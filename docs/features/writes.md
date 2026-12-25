@@ -206,7 +206,7 @@ own tool does:
   and a roll back say that each pod takes it once deleted, and with a
   `partition` that only the pods from that ordinal up do. Under `Recreate`
   they say that all the pods stop before new ones start (`TemplateReach`).
-- ConfigMaps and Secrets: Restart readers (`kube/ReaderRestart.kt`), while a
+- ConfigMaps and Secrets: Restart readers (`kube/SeveralRestart.kt`), while a
   Deployment, a StatefulSet or a DaemonSet runs with what it read before the
   last change. The sheet lists them, all picked, and any can be left out. Each
   gets what `kubectl rollout restart` sends, one after the other, once the dry
@@ -214,6 +214,10 @@ own tool does:
   replaces none by itself (`OnDelete`) or a part (`partition`); a paused
   Deployment is refused. When one is refused as they are sent, the sheet says
   which were restarted, and "Check again" goes on with the others.
+- Namespaces: Restart workloads, in the menu, sends the same to the
+  Deployments, StatefulSets and DaemonSets picked among those it holds, none
+  picked at first and all of them in a tap from the fourth on. They come from
+  Search's index: while it lacks one of these kinds the action is not offered.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those

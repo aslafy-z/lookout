@@ -179,7 +179,7 @@ import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.GoneWays
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.kube.ConditionReadings
-import casa.nerds.lookout.kube.ReaderRestart
+import casa.nerds.lookout.kube.SeveralRestart
 import casa.nerds.lookout.kube.Readers
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -1144,7 +1144,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
     val actions =
       WorkloadWrites.actions(type.group, key.kind, raw, family.revisions) +
-        listOfNotNull(family.ofSet.takeIf { key.builtIn == "StatefulSet" }, family.readerRestart) +
+        listOfNotNull(family.ofSet.takeIf { key.builtIn == "StatefulSet" }, family.restarts) +
         if (designed) IntegrationModules.actions(type.group, key.kind, raw, type.path(key.namespace, key.name)) else emptyList()
     val rollout = if (type.group == "apps") Rollouts.of(key.kind, raw, family.replicaSets) else null
     // The headline follows the rollout block: past its deadline it is broken, paused a look, running under way.
@@ -1266,7 +1266,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var ofSet: SetClaims.Grow? = null
 
     /** The restart of what still runs with what a ConfigMap or a Secret held before. */
-    var readerRestart: ReaderRestart? = null
+    var restarts: SeveralRestart? = null
 
     /** The labels the Services in front of the pods are found by, and where among [links] those go. */
     var podLabels: Map<String, String>? = null
@@ -1592,6 +1592,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
             val nsPods = read?.pods
             failing = ObjectLists.pods(nsPods.orEmpty().filter { it.problem != null })
             quotas = QuotaReads.uses(client, key.name, quotaList.await(), nsPods)
+            // Nothing starts again in a namespace that is being deleted.
+            restarts = index?.takeIf { raw.path("metadata", "deletionTimestamp") == null }?.let { SeveralRestart.of(key.name, it.objects, it.unread) }
             val policies = NetworkPolicyPages.namespaceList(policyLists.awaitAll().filterNotNull().flatten())
             Namespaces.page(raw, nsPods, index.heldIn(key.name), limitRangeList.await()).let { p -> if (policies == null) p else p.copy(lists = p.lists + policies) }
           }
@@ -1620,7 +1622,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       }
     return ofPage(page.copy(lists = page.lists + listOfNotNull(readers?.takeUnless { used && it.entries.isEmpty() && it.unread.isEmpty() }))).apply {
       podsRefused = pods?.refused
-      readerRestart = read?.let { ReaderRestart.of(key.namespace.orEmpty(), key.name, it) }
+      restarts = read?.let { SeveralRestart.of(key.namespace.orEmpty(), key.name, it) }
     }
   }
 

@@ -12,34 +12,54 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-/** The restart of the workloads that still run with what a ConfigMap or a Secret held before. */
-class ReaderRestartTest {
+/** The restart of several workloads at once: those that still run with what a ConfigMap or a Secret held before, or those of a namespace. */
+class SeveralRestartTest {
   private val api = WorkloadRef("Deployment", "shop", "api")
   private val db = WorkloadRef("StatefulSet", "shop", "db")
   private val agent = WorkloadRef("DaemonSet", "shop", "agent")
 
   private fun row(kind: String, name: String, look: Boolean = true) = Entry(name, target = Ref(kind, "shop", name), look = look)
 
-  private fun choices(r: ReaderRestart) = (r.parts.single() as WritePart.Several).choices
+  private fun choices(r: SeveralRestart) = (r.parts.last() as WritePart.Several).choices
 
   @Test
   fun onlyWhatRunsWithTheOldValuesAndCanBeRestartedIsOffered() {
     val list = EntryList(Readers.KEY, raw("Read by"), listOf(row("Deployment", "api"), row("Job", "import"), row("Pod", "shell"), row("StatefulSet", "db"), row("Deployment", "front", look = false)))
-    assertEquals(listOf(api, db), ReaderRestart.of("shop", "login", list)!!.readers)
-    assertNull(ReaderRestart.of("shop", "login", list.copy(entries = listOf(row("Deployment", "front", look = false), row("Job", "import")))))
+    assertEquals(listOf(api, db), SeveralRestart.of("shop", "login", list)!!.workloads)
+    assertNull(SeveralRestart.of("shop", "login", list.copy(entries = listOf(row("Deployment", "front", look = false), row("Job", "import")))))
   }
 
   @Test
   fun anyOfThemCanBeLeftOut() {
-    val all = ReaderRestart("shop", "login", listOf(api, db))
+    val all = SeveralRestart("shop", "login", listOf(api, db))
     assertEquals(listOf("api" to true, "db" to true), choices(all).map { it.name to it.on })
     assertNull(all.asks)
-    val one = choices(all)[1].toggled as ReaderRestart
+    val one = choices(all)[1].toggled as SeveralRestart
     assertEquals(listOf(api), one.picked)
-    val none = choices(one)[0].toggled as ReaderRestart
+    val none = choices(one)[0].toggled as SeveralRestart
     assertEquals("Pick at least one", none.asks?.en())
-    assertEquals("back in the order of the page", listOf(api, db), ((choices(choices(none)[1].toggled as ReaderRestart)[0]).toggled as ReaderRestart).picked)
-    assertEquals(listOf("Deployment/db", "StatefulSet/db"), choices(ReaderRestart("shop", "login", listOf(WorkloadRef("Deployment", "shop", "db"), db))).map { it.name })
+    assertEquals("back in the order of the page", listOf(api, db), ((choices(choices(none)[1].toggled as SeveralRestart)[0]).toggled as SeveralRestart).picked)
+    assertEquals(listOf("Deployment/db", "StatefulSet/db"), choices(SeveralRestart("shop", "login", listOf(WorkloadRef("Deployment", "shop", "db"), db))).map { it.name })
+  }
+
+  @Test
+  fun aNamespaceOffersItsWorkloadsNonePicked() {
+    fun held(kind: String, name: String, namespace: String = "shop", group: String? = null) = IndexedObject(kind, namespace, name, group = group)
+    val objects = listOf(held("StatefulSet", "db"), held("Deployment", "api"), held("Service", "api"), held("Deployment", "api", "media"), held("StatefulSet", "queue", group = "apps.kruise.io"), held("DaemonSet", "agent"))
+    val some = SeveralRestart.of("shop", objects, unread = listOf("Certificate"))!!
+    assertEquals(listOf(agent, api, db), some.workloads)
+    assertEquals("Pick at least one", some.asks?.en())
+    assertEquals("few enough to tap each", 1, some.parts.size)
+    assertNull("a kind not read yet would be missing without a word", SeveralRestart.of("shop", objects, unread = listOf("DaemonSet")))
+    assertNull(SeveralRestart.of("empty", objects, unread = emptyList()))
+
+    val more = SeveralRestart.of("shop", objects + held("Deployment", "front"), unread = emptyList())!!
+    fun all(r: SeveralRestart) = (r.parts.first() as WritePart.Options).options.single()
+    assertEquals(false, all(more).on)
+    val every = all(more).toggled as SeveralRestart
+    assertEquals(4, every.picked.size)
+    assertEquals(true, all(every).on)
+    assertEquals(emptyList<WorkloadRef>(), (all(every).toggled as SeveralRestart).picked)
   }
 
   @Test
@@ -57,7 +77,7 @@ class ReaderRestartTest {
         else -> MockResponse(body = """{"metadata":{"name":"$name"},"spec":${specs.getValue(name)}}""")
       }
     }
-    val restart = ReaderRestart("shop", "login", listOf(api, db, agent)).askedAt(Instant.parse("2026-12-25T06:00:00.123Z"))
+    val restart = SeveralRestart("shop", "login", listOf(api, db, agent)).askedAt(Instant.parse("2026-12-25T06:00:00.123Z"))
     val sent = writes.apply(restart, dryRun = false)
     val paths = listOf("/apis/apps/v1/namespaces/shop/deployments/api", "/apis/apps/v1/namespaces/shop/statefulsets/db", "/apis/apps/v1/namespaces/shop/daemonsets/agent")
     assertEquals(paths, patched)
@@ -68,7 +88,7 @@ class ReaderRestartTest {
     refuses = "db"
     val partly = assertThrows(PartlyDoneException::class.java) { runBlocking { writes.apply(restart, dryRun = false) } }
     assertEquals("db: statefulsets.apps \"db\" is forbidden. Restarted: api.", partly.txt.en())
-    assertEquals("one that was restarted is not again", listOf(db, agent), (partly.left as ReaderRestart).picked)
+    assertEquals("one that was restarted is not again", listOf(db, agent), (partly.left as SeveralRestart).picked)
     assertThrows("a check restarts none", KubeApiException::class.java) { runBlocking { writes.apply(restart, dryRun = true) } }
 
     specs["api"] = """{"paused":true}"""

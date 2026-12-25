@@ -5640,12 +5640,17 @@
     <string name="write_readers">Restart readers</string>
     <string name="write_readers_title">Restart what reads it?</string>
     <string name="write_readers_effect">These run with the values from before its last change. Each picked one is restarted, as kubectl rollout restart does.</string>
-    <string name="write_readers_which">Workloads</string>
-    <string name="write_readers_none">Pick at least one</string>
+    <!-- On the page of a namespace. -->
+    <string name="write_restarts">Restart workloads</string>
+    <string name="write_restarts_title">Restart workloads?</string>
+    <string name="write_restarts_effect">Each picked one is restarted, as kubectl rollout restart does.</string>
+    <string name="write_restarts_all">All of them</string>
+    <string name="write_restarts_which">Workloads</string>
+    <string name="write_restarts_none">Pick at least one</string>
     <!-- %1$s is a Deployment. -->
-    <string name="write_readers_paused">%1$s is paused: no pod would be replaced until it is resumed. Leave it out, or resume it first</string>
+    <string name="write_restarts_paused">%1$s is paused: no pod would be replaced until it is resumed. Leave it out, or resume it first</string>
     <!-- %1$s and %3$s are workloads, %2$s why. -->
-    <string name="write_readers_partly">%1$s: %2$s. Restarted: %3$s.</string>
+    <string name="write_restarts_partly">%1$s: %2$s. Restarted: %3$s.</string>
     <plurals name="reader_behind">
         <item quantity="one">%1$d of %2$d pod started before the last change</item>
         <item quantity="other">%1$d of %2$d pods started before the last change</item>

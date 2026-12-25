@@ -4,7 +4,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.ModuleWrite
-import casa.nerds.lookout.kube.ReaderRestart
+import casa.nerds.lookout.kube.SeveralRestart
 import casa.nerds.lookout.kube.WriteAction
 
 /**
@@ -38,7 +38,7 @@ object AfterWrite {
   fun of(action: WriteAction): Set<Shared> =
     when (action) {
       is WriteAction.Cordon -> setOf(Shared.NODES)
-      is WriteAction.Restart, is WriteAction.Rollback, is WriteAction.RolloutPause, is WriteAction.Scale, is ReaderRestart -> POD_MAKERS
+      is WriteAction.Restart, is WriteAction.Rollback, is WriteAction.RolloutPause, is WriteAction.Scale, is SeveralRestart -> POD_MAKERS
       is WriteAction.Edit -> edited(action.path)
       is WriteAction.EditYaml -> edited(action.path)
       is WriteAction.RunCronJob -> setOf(Shared.PODS, Shared.JOBS)

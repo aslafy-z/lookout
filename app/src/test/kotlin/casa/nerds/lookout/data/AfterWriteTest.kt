@@ -5,7 +5,7 @@ import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.CloudNativePgWrites
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.ClusterWatch
-import casa.nerds.lookout.kube.ReaderRestart
+import casa.nerds.lookout.kube.SeveralRestart
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.kube.WriteAction
 import kotlinx.serialization.json.JsonObject
@@ -30,7 +30,7 @@ class AfterWriteTest {
   fun whatMakesPodsAgainMakesThePodsAndTheWorkloadsStale() {
     val both = setOf(Shared.PODS, Shared.WORKLOADS)
     assertEquals(both, AfterWrite.of(WriteAction.Restart("Deployment", "media", "web")))
-    assertEquals(both, AfterWrite.of(ReaderRestart("media", "login", listOf(WorkloadRef("Deployment", "media", "web")))))
+    assertEquals(both, AfterWrite.of(SeveralRestart("media", "login", listOf(WorkloadRef("Deployment", "media", "web")))))
     assertEquals(both, AfterWrite.of(WriteAction.Scale("Deployment", "media", "web", 0, 2)))
     assertEquals(both, AfterWrite.of(WriteAction.Delete("/apis/apps/v1/namespaces/media/deployments/web", "Deployment", "apps", "media", "web", "uid")))
     assertEquals(both, AfterWrite.of(yaml("/apis/apps/v1/namespaces/media/statefulsets/db")))
