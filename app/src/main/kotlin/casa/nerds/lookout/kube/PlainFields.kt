@@ -35,8 +35,8 @@ object PlainFields {
     field.folded?.let { return it }
     val value = field.value.orEmpty()
     val lines = value.lines().size
-    // The word that stands for a credential is no secret.
-    val hidden = YamlView.HIDDEN !in value && ChartValues.isOwn(value) && (ChartValues.isCredential(field.key) || ChartValues.isPrivateKey(value))
+    // The word that stands for a credential is no secret by itself. A text that has one among the rest can hold another.
+    val hidden = !InlineCredentials.isWord(value) && ChartValues.isOwn(value) && (ChartValues.isCredential(field.key) || ChartValues.isPrivateKey(value))
     return KeyValue(field.key, value, detail = plural(R.plurals.page_bytes_lines, lines, value.toByteArray().size, lines), hidden = hidden)
   }
 
