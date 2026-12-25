@@ -4086,6 +4086,23 @@
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace</string>
     <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
     <string name="gw_state_no_request">Gets no request</string>
+    <!-- What a gateway does with the requests of a rule, next to each other: "sent as /v2…", "copied to shadow:80". %1$s is a path, a host or a Service. -->
+    <string name="gw_rule_rewrite">sent as %1$s</string>
+    <string name="gw_rule_mirror">copied to %1$s</string>
+    <!-- %1$s is the Service that is asked whether a request may pass. -->
+    <string name="gw_rule_auth">let in by %1$s</string>
+    <string name="gw_rule_filter">filter %1$s</string>
+    <!-- %1$s is a duration, such as "10s". -->
+    <string name="gw_rule_timeout">%1$s at most</string>
+    <string name="gw_rule_try">%1$s each try</string>
+    <string name="gw_rule_no_timeout">no time limit</string>
+    <plurals name="gw_rule_retries">
+        <item quantity="one">%1$d retry</item>
+        <item quantity="other">%1$d retries</item>
+    </plurals>
+    <!-- %1$s is gw_rule_retries, %2$s the HTTP codes that are tried again: "3 retries on 502, 503". -->
+    <string name="gw_rule_retries_on">%1$s on %2$s</string>
+    <string name="gw_rule_retries_any">retries</string>
     <plurals name="gw_rule_taken">
         <item quantity="one">Its requests go to %1$s, an older route that matches the same</item>
         <item quantity="other">Its requests go to %1$s, older routes that match the same</item>
