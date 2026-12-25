@@ -40,6 +40,27 @@ object CloudNativePgPages {
   /** The phase of a Cluster that runs as asked: the headline of its page says it. */
   private const val HEALTHY = "Cluster in healthy state"
 
+  /** The phase of a Cluster nothing brings back by itself. */
+  private const val LOST = "Cluster is unrecoverable and needs manual intervention"
+
+  /** The phases in which the operator does nothing more for a Cluster until their cause is mended, though its instances may run. */
+  private val STOPPED =
+    setOf(
+      LOST,
+      "Cluster cannot proceed to reconciliation due to an unknown plugin being required",
+      "Cluster cannot proceed to reconciliation due to an error while interacting with plugins",
+      "Cluster has incomplete or invalid image catalog",
+      "Cluster cannot execute instance online upgrade due to missing architecture binary",
+      "Unable to create required cluster objects",
+      "Invalid cluster definition",
+    )
+
+  /** The phase of a Cluster whose `primaryUpdateStrategy` is `supervised`, once only its primary is left to update. */
+  private const val AWAITED = "Waiting for user action"
+
+  /** A phase of [STOPPED] this short may be a plugin that restarts. */
+  val STOPPED_GRACE: Duration = Duration.ofMinutes(2)
+
   /** WAL that could not be archived for less than this may be one failed upload. */
   val ARCHIVING_GRACE: Duration = Duration.ofMinutes(10)
 
@@ -49,7 +70,7 @@ object CloudNativePgPages {
   /**
    * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
    * its primary is fenced (no failover follows), some of its replicas are, fewer instances are
-   * ready than asked for, its WAL has not been archived for over [ARCHIVING_GRACE] (no recovery
+   * ready than asked for, its operator is [held], its WAL has not been archived for over [ARCHIVING_GRACE] (no recovery
    * to a point in time, and the volume fills), or its backups fail or are not made, given its
    * [schedules] ([CloudNativePgBackups.trouble]). A hibernated cluster is stopped on purpose.
    */
@@ -69,9 +90,18 @@ object CloudNativePgPages {
     val ready = status.int("readyInstances") ?: 0
     if (fenced.isNotEmpty() && ready >= want - fenced.size) return Trouble(txt(R.string.intg_fenced, fenced.joinToString()), failing = false)
     if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
+    held(obj, now)?.let { return it }
     val archiving = obj.condition("ContinuousArchiving")
     if (archiving?.at("status")?.text() == "False" && time(archiving.at("lastTransitionTime"))?.let { Duration.between(it, now) < ARCHIVING_GRACE } != true) return Trouble(notArchiving(archiving), failing = false)
     return CloudNativePgBackups.trouble(obj, schedules, now)
+  }
+
+  /** Why the operator goes no further with a Cluster: a cause to mend, for over [STOPPED_GRACE] (its Ready condition follows the phase), or a person it waits for. */
+  private fun held(obj: JsonObject, now: Instant): Trouble? {
+    val phase = obj.text("status", "phase")
+    if (phase == AWAITED) return Trouble(txt(R.string.intg_primary_awaited), failing = false)
+    if (phase !in STOPPED || time(obj.condition("Ready")?.at("lastTransitionTime"))?.let { Duration.between(it, now) < STOPPED_GRACE } == true) return null
+    return Trouble(txt(R.string.intg_operator_stopped, obj.text("status", "phaseReason")?.ifBlank { null } ?: phase.orEmpty()), failing = phase == LOST)
   }
 
   private fun notArchiving(condition: JsonElement): Txt = txt(R.string.intg_wal_archiving_failing) + why(condition)?.let { ": $it" }.orEmpty()
@@ -114,7 +144,7 @@ object CloudNativePgPages {
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
-        status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.let { " · $it" }.orEmpty()) },
+        status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.takeUnless { trouble != null && trouble == held(obj, now) }?.let { " · $it" }.orEmpty()) },
         if (fenced.isEmpty()) null else row(R.string.label_fence, txt(R.string.intg_fence_ends, FENCED)),
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },

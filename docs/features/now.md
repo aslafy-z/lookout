@@ -106,7 +106,10 @@ amber for the others and for one in conflict with another), or that no
 Gateway has answered (amber: its target may be misspelt or gone), and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
-one: no failover follows),
+one: no failover follows), those their operator stopped working on for over
+2 min though the instances run (a plugin it cannot reach, an image catalog it
+cannot read), in its words, amber, red when it says the cluster cannot be
+recovered, those whose update waits for a person to switch the primary,
 whose WAL has not been archived for over 10 min, or whose last backup
 failed (as the condition `LastBackupSucceeded` tells it of every method, and
 the dates of the status without it), or whose backups stopped: every

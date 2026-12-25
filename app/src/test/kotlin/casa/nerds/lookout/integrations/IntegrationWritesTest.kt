@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KubeWrites
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -289,6 +290,8 @@ class IntegrationWritesTest {
       listOf(CloudNativePgWrites.Restart(path, "media", "a"), CloudNativePgWrites.Promote(path, "media", "a", "a-1", listOf("a-2", "a-3"), "a-2")),
       IntegrationModules.actions("postgresql.cnpg.io", "Cluster", json(healthy), path),
     )
+    val supervised = json("""{${meta()},"spec":{"primaryUpdateStrategy":"supervised"},"status":{}}""")
+    assertEquals(R.string.write_database_restart_supervised_effect, IntegrationModules.actions("postgresql.cnpg.io", "Cluster", supervised, path).single().effect)
     val sized = json("""{${meta()},"spec":{"storage":{"size":"10Gi"},"walStorage":{"size":"2Gi"}},"status":{}}""")
     val sizes = mapOf(CloudNativePgWrites.Volume.DATA to "10Gi", CloudNativePgWrites.Volume.WAL to "2Gi")
     assertEquals(listOf(CloudNativePgWrites.Restart(path, "media", "a"), CloudNativePgWrites.Grow(path, "media", "a", sizes)), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", sized, path))
