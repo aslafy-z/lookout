@@ -100,6 +100,37 @@ class CloudNativePgPagesTest {
     assertEquals("PostgreSQL stays stopped until the annotation cnpg.io/fencedInstances is removed", page.rows.single { it.first == "Fence" }.second)
   }
 
+  /** pg-main-2 diverged, and is out of the cluster; the fence holds [names]. */
+  private fun diverged(names: String, ready: Int = 2) =
+    database(
+      """{"instances":3,"readyInstances":$ready,"currentPrimary":"pg-main-1","targetPrimary":"pg-main-1","phase":"Waiting for the instances to become active",
+        "instanceNames":["pg-main-1","pg-main-2","pg-main-3"],"instancesStatus":{"healthy":["pg-main-1","pg-main-3"],"replicating":["pg-main-2"]},
+        "divergedInstances":{"pg-main-2":{"timeLineID":3,"primaryTimeLineID":4,"forkLSN":"0/5000060","replayLSN":"0/6000000","detectedAt":"2026-12-05T11:00:00Z","parked":true}}}""",
+      ""","annotations":{"cnpg.io/fencedInstances":${JsonPrimitive(names)}}""",
+    )
+
+  @Test
+  fun aReplicaThatDivergedIsToRebuildAndNotFencedByHand() {
+    val obj = diverged("""["pg-main-2"]""")
+    assertEquals(Trouble("Diverged from the primary, to rebuild: pg-main-2", failing = false), CloudNativePgPages.databaseTrouble(obj, now)?.en())
+    val page = CloudNativePgPages.database(obj, now).en()
+    assertEquals(EntryEn("pg-main-2", "replica · diverged", target = Ref("Pod", "media", "pg-main-2"), look = true), page.entries[1])
+    assertEquals("kubectl cnpg destroy -n media pg-main pg-main-2", page.rows.single { it.first == "Rebuild" }.second)
+    assertFalse(page.rows.any { it.first == "Fence" })
+    // The operator may not have fenced it yet: it still counts as ready.
+    assertEquals("Diverged from the primary, to rebuild: pg-main-2", CloudNativePgPages.databaseTrouble(diverged("[]", ready = 3), now)?.en()?.message)
+    val both = CloudNativePgPages.databaseTrouble(diverged("""["pg-main-2","pg-main-3"]""", ready = 1), now)
+    assertEquals("Diverged from the primary, to rebuild: pg-main-2 · Fenced, stopped by hand: pg-main-3", both?.en()?.message)
+    assertEquals("1 of 3 instances ready: Waiting for the instances to become active", CloudNativePgPages.databaseTrouble(diverged("""["pg-main-2"]""", ready = 1), now)?.en()?.message)
+  }
+
+  @Test
+  fun aPrimaryLostWithReplicasThatAllDivergedIsNotReplaced() {
+    fun lost(condition: String) = database("""{"instances":2,"readyInstances":1,"currentPrimary":"pg-main-1","targetPrimary":"pending","phase":"Failing over","conditions":[{"type":"NoPromotableInstance","status":"$condition"}]}""")
+    assertEquals(Trouble("No primary: pg-main-1 is lost, and no replica can replace it, all diverged from it", failing = true), CloudNativePgPages.databaseTrouble(lost("True"), now)?.en())
+    assertEquals("No primary: pg-main-1 is lost, a failover is choosing its replacement", CloudNativePgPages.databaseTrouble(lost("False"), now)?.en()?.message)
+  }
+
   @Test
   fun aFencedPrimaryStopsTheDatabase() {
     val message = "No primary: pg-main-1 is fenced, stopped by hand"
@@ -194,6 +225,24 @@ class CloudNativePgPagesTest {
     assertEquals("exit status 4", page.problem)
     assertEquals(listOf(Stat("3 min", "took"), Stat("barmanObjectStore", "method")), page.stats)
     assertEquals(listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "pod" to Ref("Pod", "media", "pg-main-2")), page.links)
+  }
+
+  @Test
+  fun aRoleSaysWhyItsPasswordOrCertificateIsNotMade() {
+    fun page(spec: String, status: String) =
+      CloudNativePgPages.declared(json("""{"metadata":{"name":"app","namespace":"media","generation":2},"spec":{"cluster":{"name":"pg-main"},"name":"app"$spec},"status":{"applied":true,"observedGeneration":2$status}}"""))
+    val refused = page(""","password":{"mode":"generate"}""", ""","password":{"message":"Secret \"app-password\" already exists"},"clientCertificate":{"message":"no client CA"}""")
+    assertEquals("Applied", refused.headline?.en())
+    assertEquals(PageHealth.WARN, refused.health)
+    assertEquals("password: Secret \"app-password\" already exists\nclient certificate: no client CA", refused.problem?.en())
+    val made = page(""","password":{"mode":"generate"}""", ""","password":{"secretName":"app-password"},"clientCertificate":{"expiration":"2027-03-01T00:00:00Z"}""")
+    assertNull(made.health)
+    assertNull(made.problem)
+    assertEquals(
+      listOf("cluster" to Ref("Cluster", "media", "pg-main", "postgresql.cnpg.io"), "secret" to Ref("Secret", "media", "app-password"), "certificate" to Ref("Secret", "media", "app-client-cert")),
+      made.links.map { (label, to) -> label.en() to to },
+    )
+    for (spec in listOf(""","password":{"mode":"secret","secret":"mine"}""", ""","passwordSecret":{"name":"mine"}""")) assertEquals(spec, Ref("Secret", "media", "mine"), page(spec, "").links.last().second)
   }
 
   @Test

@@ -44,6 +44,14 @@ class DataDeletesTest {
   }
 
   @Test
+  fun aRoleIsDroppedWithWhatSignsInWithIt() {
+    val dropped = declared("DatabaseRole", ""","databaseRoleReclaimPolicy":"delete"""")
+    assertEquals("CloudNativePG also drops the role orders in PostgreSQL: what signs in with it no longer can.", dropped.warning?.en())
+    assertFalse(dropped.typed)
+    assertEquals("The role orders stays in PostgreSQL: its databaseRoleReclaimPolicy is retain.", declared("DatabaseRole", "").note?.en())
+  }
+
+  @Test
   fun theNameIsTypedUntilTheObjectIsRead() {
     assertTrue(IntegrationModules.deletes("Database", "postgresql.cnpg.io")?.typed == true)
     assertTrue(IntegrationModules.deletes("ObjectBucketClaim", "objectbucket.io")?.typed == true)

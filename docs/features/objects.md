@@ -549,15 +549,17 @@ what its pods ask for, how often it was put back); a Job that asks for a queue
 says there whether it waits, and why, or how long it waited, and that it can
 never be let in when it asks for more than the queue has in all;
 CloudNativePG Clusters
-(primary, instances with the fenced ones, WAL archiving, what plans their
+(primary, instances with the fenced ones and those that diverged, with the
+command that rebuilds them, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
 `pods/proxy` and is left out without it), Backups, ScheduledBackups (when
 they run, next and last, how, and the Backups each made), and what is declared
-inside a database (Database, Publication, Subscription: applied or not as it
-is written now, the operator's reason, the extensions, schemas and foreign
-servers it refused, then its fields); Gateways
+inside a database (Database, Publication, Subscription, DatabaseRole: applied
+or not as it is written now, the operator's reason, the extensions, schemas
+and foreign servers it refused, why the password or the client certificate of
+a role is not made, then its fields); Gateways
 (listeners with their state, the certificate of each host as an Ingress
 tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
 with its names where the listener takes any host, and the routes of every

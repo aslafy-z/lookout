@@ -70,10 +70,11 @@ object CloudNativePgPages {
 
   /**
    * Why a CloudNativePG Cluster needs a person: it has no primary, a failover is under way,
-   * its primary is fenced (no failover follows), some of its replicas are, fewer instances are
-   * ready than asked for, its operator is [held], its WAL has not been archived for over [ARCHIVING_GRACE] (no recovery
-   * to a point in time, and the volume fills), or its backups fail or are not made, given its
-   * [schedules] ([CloudNativePgBackups.trouble]). A hibernated cluster is stopped on purpose.
+   * its primary is fenced (no failover follows), some of its replicas diverged from it or are
+   * fenced, fewer instances are ready than asked for, its operator is [held], its WAL has not been
+   * archived for over [ARCHIVING_GRACE] (no recovery to a point in time, and the volume fills), or
+   * its backups fail or are not made, given its [schedules] ([CloudNativePgBackups.trouble]). A
+   * hibernated cluster is stopped on purpose.
    */
   fun databaseTrouble(obj: JsonObject, now: Instant, schedules: List<JsonObject> = emptyList()): Trouble? {
     if (hibernated(obj) || settingUp(obj, now)) return null
@@ -83,13 +84,15 @@ object CloudNativePgPages {
     if (primary.isEmpty()) return Trouble(txt(R.string.state_no_primary) + phase?.let { ": $it" }.orEmpty(), failing = true)
     val target = status?.at("targetPrimary")?.text().orEmpty()
     // The operator writes "pending" as the target while it picks the replica to promote.
-    if (target == "pending") return Trouble(txt(R.string.intg_primary_lost, primary), failing = true)
+    if (target == "pending") return Trouble(txt(if (obj.condition("NoPromotableInstance").isTrue()) R.string.intg_primary_lost_diverged else R.string.intg_primary_lost, primary), failing = true)
     if (target.isNotEmpty() && target != primary) return Trouble(txt(R.string.intg_primary_moving, primary, target), failing = false)
-    val fenced = fenced(obj)
+    val diverged = diverged(obj)
+    val fenced = fencedByHand(obj)
     if (primary in fenced) return Trouble(txt(R.string.intg_primary_fenced, primary), failing = true)
     val want = obj.at("spec").int("instances") ?: status.int("instances") ?: 0
     val ready = status.int("readyInstances") ?: 0
-    if (fenced.isNotEmpty() && ready >= want - fenced.size) return Trouble(txt(R.string.intg_fenced, fenced.joinToString()), failing = false)
+    val out = listOfNotNull(diverged.takeIf { it.isNotEmpty() }?.let { txt(R.string.intg_diverged, it.joinToString()) }, fenced.takeIf { it.isNotEmpty() }?.let { txt(R.string.intg_fenced, it.joinToString()) })
+    if (out.isNotEmpty() && ready >= want - fenced.size - diverged.size) return Trouble(out.joined(" · "), failing = false)
     if (ready < want) return Trouble(txt(R.string.intg_instances_ready, ready, want) + phase?.let { ": $it" }.orEmpty(), failing = ready == 0)
     held(obj, now)?.let { return it }
     val archiving = obj.condition("ContinuousArchiving")
@@ -141,11 +144,13 @@ object CloudNativePgPages {
           else -> null
         },
       )
-    val fenced = fenced(obj)
+    val fenced = fencedByHand(obj)
+    val diverged = diverged(obj)
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
         status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.takeUnless { trouble != null && trouble == held(obj, now) }?.let { " · $it" }.orEmpty()) },
+        if (diverged.isEmpty()) null else row(R.string.label_rebuild, diverged.joinToString("\n") { "kubectl cnpg destroy -n $ns ${obj.text("metadata", "name").orEmpty()} $it" }),
         if (fenced.isEmpty()) null else row(R.string.label_fence, txt(R.string.intg_fence_ends, FENCED)),
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
@@ -162,13 +167,13 @@ object CloudNativePgPages {
     val instances = instances(obj).ifEmpty { states.keys.sorted() }
     val entries =
       instances.map { name ->
-        val stopped = name in fenced
+        val stopped = name in fenced || name in diverged
         val state = states[name].takeUnless { stopped }
-        // One that starts, fails or is fenced says so: it does not stream.
+        // One that starts, fails, diverged or is fenced says so: it does not stream.
         val behind = beside?.lags?.takeIf { name != primary && state == "healthy" }?.let { CloudNativePgReplication.line(name, it) }
         Entry(
           name,
-          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(R.string.intg_fenced_word) else state?.let(::raw), behind?.first).joined(" · "),
+          listOfNotNull(txt(if (name == primary) R.string.stat_primary else R.string.intg_replica), if (stopped) txt(if (name in diverged) R.string.intg_diverged_word else R.string.intg_fenced_word) else state?.let(::raw), behind?.first).joined(" · "),
           ok = when (state) {
             "healthy" -> true
             "failed" -> false
@@ -244,7 +249,10 @@ object CloudNativePgPages {
   }
 
   /** The kinds a person declares for what is inside PostgreSQL, with their plurals: the operator makes it, and says in the status whether it could. */
-  internal val DECLARED = mapOf("Database" to "databases", "Publication" to "publications", "Subscription" to "subscriptions")
+  internal val DECLARED = mapOf("Database" to "databases", "Publication" to "publications", "Subscription" to "subscriptions", ROLE to "databaseroles")
+
+  /** The kind of a role of PostgreSQL that is an object of its own, from CloudNativePG 1.30. */
+  internal const val ROLE = "DatabaseRole"
 
   /** Why an object of [DECLARED] needs a person: the operator could not apply it. One just created may wait for its cluster or its owner. */
   fun declaredTrouble(obj: JsonObject, now: Instant): Trouble? {
@@ -256,7 +264,8 @@ object CloudNativePgPages {
   /**
    * An object of [DECLARED]: whether the operator applied it as it is written now (it dates only what it applied, a
    * refusal has no generation), why it could not, the parts of a
-   * Database it refused (an extension its image has not), and what the object asks for, field by field.
+   * Database it refused (an extension its image has not), what it says of the password and the client certificate it
+   * makes for a role, and what the object asks for, field by field.
    */
   fun declared(obj: JsonObject): KindPage {
     val status = obj.at("status")
@@ -265,21 +274,40 @@ object CloudNativePgPages {
       PARTS.flatMap { (field, part) ->
         obj.list("status", field).filter { it.at("applied")?.text() == "false" }.map { raw(listOfNotNull("$part ${it.at("name")?.text().orEmpty()}", it.at("message")?.text()).joinToString(": ")) }
       }
+    val refused = if (applied == true) emptyList<Txt>() else listOfNotNull(status?.at("message")?.text()?.ifEmpty { null }?.let(::raw)) + parts
+    val made = MADE.mapNotNull { (field, part) -> obj.text("status", field, "message")?.ifEmpty { null }?.let { raw("$part: $it") } }
+    val secrets =
+      listOfNotNull(
+        (obj.text("status", "password", "secretName") ?: obj.text("spec", "password", "secret") ?: obj.text("spec", "passwordSecret", "name"))?.let { txt(R.string.link_secret) to it },
+        obj.text("metadata", "name")?.takeIf { obj.text("status", "clientCertificate", "expiration") != null }?.let { txt(R.string.link_certificate) to "$it-client-cert" },
+      )
     val fields = PlainFields.page(obj) ?: KindPage()
     return fields.copy(
       headline = txt(if (applied == null) R.string.cnpg_not_applied_yet else if (applied) R.string.cnpg_applied else R.string.cnpg_not_applied),
-      problem = if (applied == true) null else (listOfNotNull(status?.at("message")?.text()?.ifEmpty { null }?.let(::raw)) + parts).takeIf { it.isNotEmpty() }?.joined("\n"),
-      health = if (applied == null) PageHealth.PENDING else if (applied) null else PageHealth.FAIL,
-      links = listOfNotNull(obj.text("spec", "cluster", "name")?.let { txt(R.string.link_cluster) to Ref("Cluster", obj.namespace(), it, GROUP) }),
+      problem = (refused + made).takeIf { it.isNotEmpty() }?.joined("\n"),
+      health = if (applied == null) PageHealth.PENDING else if (!applied) PageHealth.FAIL else PageHealth.WARN.takeIf { made.isNotEmpty() },
+      links = listOfNotNull(obj.text("spec", "cluster", "name")?.let { txt(R.string.link_cluster) to Ref("Cluster", obj.namespace(), it, GROUP) }) + secrets.map { (label, name) -> label to Ref("Secret", obj.namespace(), name) },
     )
   }
+
+  /** What the operator makes for a role, whose status says why it did not. */
+  private val MADE = listOf("password" to "password", "clientCertificate" to "client certificate")
 
   /** The parts of a Database its status tells one by one. */
   private val PARTS = listOf("extensions" to "extension", "schemas" to "schema", "fdws" to "foreign data wrapper", "servers" to "foreign server")
 
   private fun instances(obj: JsonObject): List<String> = obj.list("status", "instanceNames").mapNotNull { it.text() }
 
-  /** The instances of the cluster a person fenced: PostgreSQL is stopped on them while their pods run. */
+  /**
+   * The replicas that wrote what their primary never had, so that they can never follow it again
+   * (CloudNativePG 1.31): the operator fences each, and keeps it so until its volume is made anew.
+   */
+  internal fun diverged(obj: JsonObject): Set<String> = (obj.at("status", "divergedInstances") as? JsonObject).orEmpty().keys.toSortedSet()
+
+  /** The instances a person fenced: those the operator did not fence itself, for having [diverged]. */
+  internal fun fencedByHand(obj: JsonObject): List<String> = fenced(obj) - diverged(obj)
+
+  /** The instances of the cluster that are fenced: PostgreSQL is stopped on them while their pods run. */
   internal fun fenced(obj: JsonObject): List<String> {
     val written = obj.at("metadata", "annotations", FENCED)?.text() ?: return emptyList()
     val names = (runCatching { Json.parseToJsonElement(written) }.getOrNull() as? JsonArray).orEmpty().mapNotNull { it.text() }

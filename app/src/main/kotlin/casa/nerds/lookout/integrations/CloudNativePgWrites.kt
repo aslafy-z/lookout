@@ -247,10 +247,9 @@ object CloudNativePgWrites {
     if (obj.text("metadata", "annotations", "cnpg.io/hibernation") == "on") return emptyList()
     val primary = obj.text("status", "currentPrimary").orEmpty()
     val settled = primary.isNotEmpty() && obj.text("status", "targetPrimary") == primary
-    val healthy = (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-    // Only a healthy replica can take over, and only while no other change of primary is under way.
-    val candidates = if (settled) healthy - primary else emptyList()
-    val fenced = CloudNativePgPages.fenced(obj)
+    // No other change of primary may be under way.
+    val candidates = if (settled) ready(obj) - primary else emptyList()
+    val fenced = CloudNativePgPages.fencedByHand(obj)
     val sizes = Volume.entries.mapNotNull { v -> obj.text("spec", v.field, "size")?.takeIf { larger(it).isNotEmpty() }?.let { v to it } }.toMap()
     return listOfNotNull(
       Restart(path, namespace, name, supervised = obj.text("spec", "primaryUpdateStrategy") == "supervised"),
@@ -319,6 +318,13 @@ object CloudNativePgWrites {
   fun restart(now: Instant): String = annotationsPatch("kubectl.kubernetes.io/restartedAt" to now.truncatedTo(ChronoUnit.SECONDS).toString())
 
   /**
+   * The instances of the Cluster [obj] that can be its primary: the operator stops the primary as
+   * soon as another is asked for, so one that cannot take over at once leaves the cluster without any.
+   */
+  private fun ready(obj: JsonObject): List<String> =
+    (obj.at("status", "instancesStatus", "healthy") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull } - CloudNativePgPages.fenced(obj).toSet() - CloudNativePgPages.diverged(obj)
+
+  /**
    * What `kubectl cnpg promote` writes to the status of [current], the Cluster as it is now: the
    * operator then switches the primary over to [instance].
    */
@@ -326,6 +332,7 @@ object CloudNativePgWrites {
     val primary = current.text("status", "currentPrimary")
     checkTxt(primary != instance) { txt(R.string.write_cnpg_already_primary, instance) }
     checkTxt(current.text("status", "targetPrimary") == primary) { txt(R.string.write_cnpg_primary_changing) }
+    checkTxt(instance in ready(current)) { txt(R.string.write_cnpg_not_ready, instance) }
     return buildJsonObject {
       lock(current)
       putJsonObject("status") {
@@ -337,13 +344,14 @@ object CloudNativePgWrites {
     }.toString()
   }
 
-  /** What `kubectl cnpg fencing off` sends of [current], the Cluster as it is now; refused when others than [fenced] are. */
+  /** What `kubectl cnpg fencing off` sends of [current], the Cluster as it is now; refused when others than [fenced] are. Those the operator fenced stay so. */
   fun liftFence(current: JsonObject, fenced: List<String>): String {
-    checkTxt(CloudNativePgPages.fenced(current) == fenced) { txt(R.string.write_lift_fence_changed) }
+    checkTxt(CloudNativePgPages.fencedByHand(current) == fenced) { txt(R.string.write_lift_fence_changed) }
+    val kept = (CloudNativePgPages.fenced(current) - fenced.toSet()).map(::JsonPrimitive)
     return buildJsonObject {
       putJsonObject("metadata") {
         current.text("metadata", "resourceVersion")?.let { put("resourceVersion", it) }
-        putJsonObject("annotations") { put(CloudNativePgPages.FENCED, JsonNull) }
+        putJsonObject("annotations") { put(CloudNativePgPages.FENCED, if (kept.isEmpty()) JsonNull else JsonPrimitive(JsonArray(kept).toString())) }
       }
     }.toString()
   }

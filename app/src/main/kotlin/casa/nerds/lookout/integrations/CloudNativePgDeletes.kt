@@ -25,11 +25,13 @@ internal object CloudNativePgDeletes {
   /** What goes with [obj], a [kind]. One the operator never applied has nothing of its own in PostgreSQL. */
   fun of(kind: String, obj: JsonObject): ModuleDelete {
     if (obj.text("status", "observedGeneration") == null) return ModuleDelete()
-    val word = kind.lowercase()
+    val word = if (kind == CloudNativePgPages.ROLE) "role" else kind.lowercase()
+    val policy = kind.replaceFirstChar { it.lowercase() } + "ReclaimPolicy"
     val name = obj.text("spec", "name").orEmpty()
     return when {
-      obj.text("spec", "${word}ReclaimPolicy") != "delete" -> ModuleDelete(note = txt(R.string.delete_cnpg_keeps, word, name, "${word}ReclaimPolicy"))
+      obj.text("spec", policy) != "delete" -> ModuleDelete(note = txt(R.string.delete_cnpg_keeps, word, name, policy))
       kind == DATABASE -> ModuleDelete(warning = txt(R.string.delete_cnpg_database, name), typed = true)
+      kind == CloudNativePgPages.ROLE -> ModuleDelete(warning = txt(R.string.delete_cnpg_role, name))
       else -> ModuleDelete(warning = txt(R.string.delete_cnpg_replication, word, name))
     }
   }

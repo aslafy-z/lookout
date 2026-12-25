@@ -230,14 +230,36 @@ class IntegrationWritesTest {
   @Test
   fun databaseRestartAndPromote() {
     assertEquals("""{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"2026-12-05T12:00:00Z"}}}""", CloudNativePgWrites.restart(now))
-    val cluster = json("""{"metadata":{"resourceVersion":"77"},"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-1"}}""")
+    fun cluster(rest: String = "", fence: String = "") =
+      json("""{"metadata":{"resourceVersion":"77"$fence},"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-1","instanceNames":["pg-app-1","pg-app-2","pg-app-3"],"instancesStatus":{"healthy":["pg-app-1","pg-app-2"],"replicating":["pg-app-3"]}$rest}}""")
     assertEquals(
       """{"metadata":{"resourceVersion":"77"},"status":{"targetPrimary":"pg-app-2","targetPrimaryTimestamp":"2026-12-05T12:00:00.123456Z","phase":"Switchover in progress","phaseReason":"Switching over to pg-app-2"}}""",
-      CloudNativePgWrites.promote(cluster, "pg-app-2", now),
+      CloudNativePgWrites.promote(cluster(), "pg-app-2", now),
     )
-    assertEquals("pg-app-1 is already the primary", runCatching { CloudNativePgWrites.promote(cluster, "pg-app-1", now) }.exceptionOrNull()?.en())
+    assertEquals("pg-app-1 is already the primary", runCatching { CloudNativePgWrites.promote(cluster(), "pg-app-1", now) }.exceptionOrNull()?.en())
     val moving = json("""{"status":{"currentPrimary":"pg-app-1","targetPrimary":"pg-app-2"}}""")
     assertEquals("The primary is already changing; wait for it to settle", runCatching { CloudNativePgWrites.promote(moving, "pg-app-3", now) }.exceptionOrNull()?.en())
+    // The primary is stopped at once: one that cannot take over leaves the cluster without any.
+    fun refused(cluster: JsonObject, instance: String) = assertEquals("$instance is not ready to take over", runCatching { CloudNativePgWrites.promote(cluster, instance, now) }.exceptionOrNull()?.en())
+    refused(cluster(), "pg-app-3")
+    refused(cluster(fence = ""","annotations":{"cnpg.io/fencedInstances":"[\"pg-app-2\"]"}"""), "pg-app-2")
+    refused(cluster(rest = ""","divergedInstances":{"pg-app-2":{"timeLineID":1,"primaryTimeLineID":2}}"""), "pg-app-2")
+  }
+
+  /** The operator puts a replica that diverged out of the cluster by the same annotation. */
+  @Test
+  fun theFenceOfTheOperatorIsNotLifted() {
+    val path = "/apis/postgresql.cnpg.io/v1/namespaces/media/clusters/pg"
+    fun cluster(fence: String) =
+      json(
+        """{"metadata":{"namespace":"media","name":"pg","resourceVersion":"77","annotations":{"cnpg.io/fencedInstances":"$fence"}},"status":{"currentPrimary":"pg-1","targetPrimary":"pg-1",
+          "instanceNames":["pg-1","pg-2","pg-3"],"instancesStatus":{"healthy":["pg-1"],"replicating":["pg-2","pg-3"]},"divergedInstances":{"pg-3":{"parked":true}}}}"""
+      )
+    val restart = CloudNativePgWrites.Restart(path, "media", "pg")
+    assertEquals(listOf(restart), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", cluster("""[\"pg-3\"]"""), path))
+    val both = cluster("""[\"pg-2\",\"pg-3\"]""")
+    assertEquals(listOf(restart, CloudNativePgWrites.LiftFence(path, "media", "pg", listOf("pg-2"))), IntegrationModules.actions("postgresql.cnpg.io", "Cluster", both, path))
+    assertEquals("""{"metadata":{"resourceVersion":"77","annotations":{"cnpg.io/fencedInstances":"[\"pg-3\"]"}}}""", CloudNativePgWrites.liftFence(both, listOf("pg-2")))
   }
 
   @Test

@@ -130,7 +130,9 @@ TraefikServices left out for the same, each with the count of its routes; what
 they name in a namespace the credentials cannot read is not judged, and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
-one: no failover follows), those their operator stopped working on for over
+one: no failover follows; replicas that diverged from the primary, which the
+operator puts aside until they are rebuilt, are named too, and a lost primary
+none of them can replace), those their operator stopped working on for over
 2 min though the instances run (a plugin it cannot reach, an image catalog it
 cannot read), in its words, amber, red when it says the cluster cannot be
 recovered, those whose update waits for a person to switch the primary,
@@ -140,7 +142,7 @@ the dates of the status without it), or whose backups stopped: every
 ScheduledBackup of the cluster is suspended or has missed two runs, for over
 a day. A cluster nothing plans a backup for is no item, nor is a failure in
 the past of one set for no backup: its page says so. A Database, a
-Publication or a Subscription the operator could not apply for over 5 min
+Publication, a Subscription or a DatabaseRole the operator could not apply for over 5 min
 after it was created is an item too, with the reason of its status.
 With the Vertical Pod Autoscaler found, a workload with a container
 OOMKilled in the last hour whose memory limit, or else request, is below

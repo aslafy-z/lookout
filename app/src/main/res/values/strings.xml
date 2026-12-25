@@ -2133,7 +2133,8 @@
     <string name="delete_cnpg_database">CloudNativePG also drops the database %1$s, with its data.</string>
     <!-- %1$s is publication or subscription, %2$s its name. -->
     <string name="delete_cnpg_replication">CloudNativePG also drops the %1$s %2$s in PostgreSQL: the replication through it ends.</string>
-    <!-- %1$s is database, publication or subscription, %2$s its name, %3$s the name of a field. -->
+    <string name="delete_cnpg_role">CloudNativePG also drops the role %1$s in PostgreSQL: what signs in with it no longer can.</string>
+    <!-- %1$s is database, publication, subscription or role, %2$s its name, %3$s the name of a field. -->
     <string name="delete_cnpg_keeps">The %1$s %2$s stays in PostgreSQL: its %3$s is retain.</string>
     <!-- %1$s is the name of a bucket. -->
     <string name="delete_bucket_lost">The bucket %1$s is deleted too, with all it holds.</string>
@@ -3964,18 +3965,23 @@
     <string name="intg_request_denied">The request was denied.</string>
     <string name="intg_issuer_failed_request">The issuer failed the request.</string>
     <string name="intg_primary_lost">No primary: %1$s is lost, a failover is choosing its replacement</string>
+    <string name="intg_primary_lost_diverged">No primary: %1$s is lost, and no replica can replace it, all diverged from it</string>
     <string name="intg_primary_moving">The primary is moving from %1$s to %2$s</string>
     <string name="intg_instances_ready">%1$d of %2$d instances ready</string>
     <string name="intg_working">working</string>
     <string name="intg_failing">failing</string>
     <string name="intg_replica">replica</string>
     <string name="intg_fenced_word">fenced</string>
+    <string name="intg_diverged_word">diverged</string>
+    <!-- %1$s are the replicas that wrote what the primary never had: they never follow it again. -->
+    <string name="intg_diverged">Diverged from the primary, to rebuild: %1$s</string>
     <string name="intg_fenced">Fenced, stopped by hand: %1$s</string>
     <string name="intg_primary_awaited">Its update waits for a person to switch the primary</string>
     <!-- %1$s is the reason in the words of the operator. -->
     <string name="intg_operator_stopped">Its operator stopped working on it: %1$s</string>
     <string name="intg_primary_fenced">No primary: %1$s is fenced, stopped by hand</string>
     <string name="label_fence">Fence</string>
+    <string name="label_rebuild">Rebuild</string>
     <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>
@@ -4269,6 +4275,7 @@
     <string name="write_cnpg_grow_kept">This cluster does not resize the volumes in use (resizeInUseVolumes is false): only a new instance would get the size</string>
     <string name="write_grow_unknown">The StorageClass of its volumes cannot be read. When it does not allow expansion, the volumes stay as they are.</string>
     <string name="write_cnpg_already_primary">%1$s is already the primary</string>
+    <string name="write_cnpg_not_ready">%1$s is not ready to take over</string>
     <string name="write_cnpg_primary_changing">The primary is already changing; wait for it to settle</string>
     <string name="write_job_no_name">The Job to create has no name</string>
     <string name="write_kind_not_restartable">%1$s cannot be restarted or scaled</string>
