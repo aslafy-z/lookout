@@ -3259,6 +3259,9 @@
     <string name="entries_not_read">Not read: %1$s</string>
     <string name="object_no_endpoint">No endpoint</string>
     <string name="page_problem_said">What the cluster says</string>
+    <!-- %1$s is the name of a Service, %2$s its namespace. -->
+    <string name="service_name_missing">There is no Service %1$s in %2$s: nothing answers by this name.</string>
+    <string name="service_name_is_address">An address in place of a name: the cluster\'s DNS answers nothing for this Service.</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <string name="service_no_address">No address for its load balancer</string>
