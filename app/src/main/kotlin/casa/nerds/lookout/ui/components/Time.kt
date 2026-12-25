@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.res.stringResource
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ObjectFacts
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -18,6 +19,9 @@ import kotlinx.coroutines.delay
 @Composable
 @ReadOnlyComposable
 fun ago(then: Instant?, now: Instant): String = if (then == null) "" else span(then, now) ?: stringResource(R.string.time_now)
+
+/** The time from [then] to [now] as words around it need it: "40 s" where [ago] says "now", as in "for 40 s". */
+fun lasted(then: Instant?, now: Instant): String = if (then == null) "" else ObjectFacts.age(Duration.between(then, now))
 
 /** The age in its largest unit, written the same in every language; null under a minute. */
 private fun span(then: Instant, now: Instant): String? {

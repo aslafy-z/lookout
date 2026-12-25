@@ -296,6 +296,8 @@ own tool does:
   put it back. For one that picks its Secrets by label, the sheet says that
   the push of the others may erase it, or that it stays in the store for good
   when no other is left, from the labels of the Secrets of the namespace.
+  A ClusterPushSecret says the same of the PushSecrets that go with it, with
+  how many namespaces have one.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted
@@ -308,11 +310,14 @@ own tool does:
   at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
+  A Volume of Longhorn says in red that its data goes with every copy, and a
+  Backup or a BackupVolume that the store loses it too, or that it stays there
+  when the label `longhorn.io/delete-custom-resource-only` says so.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
   Kopiur and the ObjectBucketClaims whose data goes, the PushSecrets that erase
-  what they pushed, and the objects of Rook
+  what they pushed, and the objects of Rook and of Longhorn
   above; a kind that could not be read is under "Not counted". A CRD says how
   many of its objects do, as its delete is that of each one: the machines of a
   NodePool and the databases of a Database count there too, and when it has
@@ -323,7 +328,7 @@ own tool does:
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, a PushSecret, a
-  Secret whose copies are erased, an object of
+  Secret whose copies are erased, one of these of Longhorn, an object of
   Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name

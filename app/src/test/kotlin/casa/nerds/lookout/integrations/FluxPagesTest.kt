@@ -102,8 +102,8 @@ class FluxPagesTest {
   private val b = "9c0d3e5f7a1b2c3d4e5f60718293a4b5c6d7e8f9"
   private val now = Instant.parse("2026-12-24T12:00:00Z")
 
-  private fun kept(digest: String, first: String, last: String, commit: String, status: String = "ReconciliationSucceeded") =
-    """{"digest":"sha256:$digest","firstReconciled":"2026-12-$first:00Z","lastReconciled":"2026-12-$last:00Z","lastReconciledStatus":"$status","metadata":{"revision":"main@sha1:$commit"}}"""
+  private fun kept(digest: String, first: String, last: String, commit: String, status: String = "ReconciliationSucceeded", took: String = "0s", times: Int = 9) =
+    """{"digest":"sha256:$digest","firstReconciled":"2026-12-$first:00Z","lastReconciled":"2026-12-$last:00Z","lastReconciledStatus":"$status","lastReconciledDuration":"$took","totalReconciliations":$times,"metadata":{"revision":"main@sha1:$commit"}}"""
 
   private fun changes(vararg history: String, url: String = "https://github.com/acme/homelab"): List<Entry> {
     val page = FluxPages.kustomization(json("""{"spec":{},"status":{"history":[${history.joinToString(",")}]}}"""), json("""{"spec":{"url":"$url"}}"""), now)
@@ -124,9 +124,49 @@ class FluxPagesTest {
   }
 
   @Test
+  fun aHealthCheckThatFailedForAWhileDatesNoManifestsAgain() {
+    val rows = changes(kept("22", "20T12:00", "24T11:58", b), kept("22", "24T09:00", "24T11:38", b, "HealthCheckFailed"), kept("33", "24T08:00", "24T08:30", a, "ReconciliationFailed"), kept("11", "10T12:00", "20T11:50", a))
+    assertEquals(listOf("4 d ago", "3 h ago · HealthCheckFailed"), rows.take(2).map { it.detail?.en() })
+  }
+
+  @Test
   fun theSameManifestsAreComparedWithTheOnesBeforeThem() {
     val rows = changes(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "HealthCheckFailed"), kept("11", "20T12:00", "24T11:38", a))
     assertEquals(List(2) { "https://github.com/acme/homelab/compare/$a...$b" }, rows.take(2).map { it.url })
+  }
+
+  /** When Now says that the [history] of a Kustomization brought new manifests. */
+  private fun told(vararg history: String): List<String> =
+    FluxModule.changes(FluxLists(listOf(json("""{"metadata":{"namespace":"flux-system","name":"apps"},"status":{"history":[${history.joinToString(",")}]}}""")), emptyList(), emptyList()), now).map { it.at.toString() }
+
+  @Test
+  fun nowTellsTheManifestsAppliedThisWeek() {
+    assertEquals(
+      listOf("2026-12-24T11:48:00Z", "2026-12-20T12:00:00Z"),
+      told(kept("22", "24T11:48", "24T11:58", b), kept("11", "20T12:00", "24T11:38", a), kept("33", "10T12:00", "20T11:50", b)),
+    )
+    assertEquals("once, whatever ways it ended", listOf("2026-12-24T11:40:00Z"), told(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "HealthCheckFailed")))
+    assertEquals("refused, then applied", listOf("2026-12-24T11:50:00Z"), told(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "ReconciliationFailed")))
+    assertEquals("refused", emptyList<Any>(), told(kept("22", "24T11:40", "24T11:45", b, "ReconciliationFailed")))
+    assertEquals("came back", "2026-12-24T11:38:00Z", told(kept("11", "20T12:00", "24T11:58", a), kept("22", "24T09:00", "24T11:38", b)).first())
+    assertEquals(emptyList<Any>(), told())
+  }
+
+  @Test
+  fun aFailureOfManifestsThatWereThereIsNoChange() {
+    val old = kept("11", "10T12:00", "20T11:50", a)
+    val monday = listOf("2026-12-20T12:00:00Z")
+    assertEquals("a crash", monday, told(kept("22", "20T12:00", "24T11:58", b), kept("22", "24T09:00", "24T11:38", b, "HealthCheckFailed"), old))
+    assertEquals("still down", monday, told(kept("22", "24T09:00", "24T11:58", b, "HealthCheckFailed"), kept("22", "20T12:00", "24T08:50", b), old))
+    assertEquals("others refused meanwhile", monday, told(kept("22", "20T12:00", "24T11:58", b), kept("33", "24T09:00", "24T11:38", a, "ReconciliationFailed"), old))
+  }
+
+  @Test
+  fun manifestsCameWhenTheirReconciliationBeganNotWhenItsChecksEnded() {
+    assertEquals(listOf("2026-12-24T11:33:00Z"), told(kept("22", "24T11:48", "24T11:48", b, "HealthCheckFailed", took = "15m0s", times = 1)))
+    assertEquals("tried again", listOf("2026-12-24T11:33:00Z"), told(kept("22", "24T11:48", "24T12:18", b, "HealthCheckFailed", took = "15m0s", times = 3)))
+    assertEquals(listOf("2026-12-24T11:46:00Z"), told(kept("22", "24T11:48", "24T11:48", b, took = "2m0s", times = 1)))
+    assertEquals("how long the first one took is not kept", listOf("2026-12-24T11:48:00Z"), told(kept("22", "24T11:48", "24T11:58", b, took = "2m0s")))
   }
 
   @Test

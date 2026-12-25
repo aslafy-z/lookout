@@ -2,12 +2,11 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
-import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
-import java.time.Duration
+import casa.nerds.lookout.ui.components.lasted
 import java.time.Instant
 
 /** What Now says of a node, line by line. */
@@ -23,6 +22,4 @@ internal object NodeWords {
     val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.now_talos_services, it.size, it.joinToString()) }
     return listOfNotNull(listOfNotNull(state, cordon).joined(" · "), services).joined("\n")
   }
-
-  private fun lasted(since: Instant, now: Instant): String = ObjectFacts.age(Duration.between(since, now))
 }

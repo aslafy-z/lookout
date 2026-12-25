@@ -342,7 +342,7 @@ object Karpenter {
       conditions[type]?.takeIf { it.at("status")?.text() == "True" }?.let { c ->
         // A reason that repeats the type (Consolidatable) says nothing more.
         val said = why(c)?.takeIf { it != type }?.let(::raw)
-        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }, said).joined(" · "))
+        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_lasts, ObjectFacts.age(Duration.between(it, now))) }, said).joined(" · "))
       }
     val rows =
       listOfNotNull(

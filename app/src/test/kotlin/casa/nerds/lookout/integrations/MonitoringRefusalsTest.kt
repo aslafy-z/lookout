@@ -74,7 +74,9 @@ class MonitoringRefusalsTest {
   fun aFailureOfTheVersionBeforeSaysNothingOfThisOne() {
     val old = applied("main.mon.vmalert", ok = false, seen = 2)
     assertNull(said(obj("VMRule", """{"observedGeneration":2,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
-    assertEquals("the operator could not read the change", "None of its rules runs. $error", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
+    assertEquals("the operator could not read the change", "None of its rules runs. cannot parse", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"cannot parse","conditions":[$old]}"""), "VMRule"))
+    val gone = applied("old.mon.vmalert", ok = false, seen = 2)
+    assertNull("summed up from the answer to it", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[$gone,${applied("main.mon.vmalert", ok = true)}]}"""), "VMRule"))
   }
 
   @Test

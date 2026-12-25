@@ -54,7 +54,7 @@ class ReachingTest {
       "example.org/v1beta1/namespaces/argocd/databases" to items("""{"kind":"Database","metadata":{"name":"shop"},"spec":{"compositionRef":{"name":"small"},"resourceRef":{"kind":"XDatabase","name":"shop-x"}}}"""),
     )
     val told = ofNamespace(own = listOf(own("Bucket", "managed"), own("Database", "claim"), own("App", "composite"), own("Network", "managed", namespaced = false)))
-    assertEquals("What these hold outside of the namespace may go with them: Bucket (2), Database (1).", told?.warning?.en())
+    assertEquals("a claim comes before what is managed", "What these hold outside of the namespace may go with them: Database (1), Bucket (2).", told?.warning?.en())
     assertEquals("a composite is made of what the namespace holds, a cluster-wide kind is not in it", emptyList<String>(), told?.unread)
   }
 
@@ -65,6 +65,8 @@ class ReachingTest {
     assertEquals("What these hold outside of the namespace may go with them: Kind1 (1), Kind2 (1), Kind3 (1), Kind4 (1), Kind5 (1), Kind6 (1) +34.", told?.warning?.en())
     assertEquals(listOf("Kind41, Kind42, Kind43, Kind44, Kind45, Kind46 +2"), told?.unread)
     assertEquals(Reaches.OWN_KINDS, server.requestCount)
+    val claimed = ofNamespace(own = (1..Reaches.OWN_KINDS).map { own("Kind$it", "managed") } + own("Database", "claim"))
+    assertEquals("a claim comes before them", listOf("Kind40"), claimed?.unread)
   }
 
   /** The sheet is not silent when the kinds of the cluster are not known. */

@@ -26,7 +26,7 @@ class StringsTest {
   /** A tile reads as its count and what it counts, "1 backend": a label with a plural word is a plural, unless its value is a part of a whole ("3/3 nodes ready") or a size. */
   @Test
   fun theLabelOfATileFollowsItsCount() {
-    val parts = setOf("stat_listeners_ready", "stat_instances_ready", "stat_gateways_ok", "stat_pods_ready", "stat_nodes_ready", "stat_velero_items", "stat_velero_bytes")
+    val parts = setOf("stat_listeners_ready", "stat_instances_ready", "stat_gateways_ok", "stat_pods_ready", "stat_nodes_ready", "stat_velero_items", "stat_velero_bytes", "stat_lh_copies")
     val labels = Regex("""<string name="((?:mon_)?stat_\w+)">([^<]*)</string>""").findAll(MainSources.strings.readText()).associate { it.groupValues[1] to it.groupValues[2] }
     // "status" and "access" are not plurals.
     assertEquals("Labels of tiles that say \"1 backends\": make them plurals", emptyMap<String, String>(), labels.filter { (name, text) -> name !in parts && Regex("""[^su\W]s\b""").containsMatchIn(text) })

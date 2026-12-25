@@ -74,7 +74,7 @@ class ClusterAutoscalerTest {
     assertEquals("eks-gpu: In backoff: InsufficientInstanceCapacity: We currently do not have sufficient g5.xlarge capacity in the Availability Zone you requested (eu-west-1a).", page.problem)
     assertEquals(listOf(Stat("6/7", "nodes ready", true), Stat("3", "node groups"), Stat("InProgress", "scale-up"), Stat("1", "to remove")), page.stats)
     assertEquals("6 of 7 ready · 1 starting", page.rows.toMap()["Nodes"])
-    assertEquals("CandidatesPresent · since 13 min ago · 1 node to remove", page.rows.toMap()["Scale down"])
+    assertEquals("CandidatesPresent · for 13 min · 1 node to remove", page.rows.toMap()["Scale down"])
     assertEquals("3 of 4 ready · 1 starting · size 5, 2 to 10 · growing", page.entries[0].detail)
     assertEquals("3 of 3 ready · size 3, 2 to 3 · at its maximum · 1 node to remove", page.entries[1].detail)
     assertTrue(page.entries[2].detail!!.startsWith("no node · size 0, 0 to 2 · In backoff: InsufficientInstanceCapacity"))

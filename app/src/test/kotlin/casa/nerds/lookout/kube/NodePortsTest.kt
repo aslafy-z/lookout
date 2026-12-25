@@ -53,6 +53,18 @@ class NodePortsTest {
   }
 
   @Test
+  fun aPortOfAnotherProtocolHasItsAddressAndNothingToOpen() {
+    fun url(port: String) = shown(Json.parseToJsonElement("""{"spec":{"type":"NodePort","ports":[{$port,"nodePort":30001}]}}""").jsonObject, emptyList()).single()
+    assertEquals("192.168.0.11:30001" to null, url(""""port":5432"""))
+    assertEquals("192.168.0.11:30001" to null, url(""""port":7000,"name":"redis""""))
+    assertEquals("192.168.0.11:30001" to null, url(""""port":9090,"name":"grpc""""))
+    assertEquals("192.168.0.11:30001" to "https://192.168.0.11:30001", url(""""port":8443"""))
+    assertEquals("192.168.0.11:30001" to "http://192.168.0.11:30001", url(""""port":8123,"name":"main""""))
+    assertEquals("192.168.0.11:30001" to "http://192.168.0.11:30001", url(""""port":8096"""))
+    assertEquals("192.168.0.11:30001" to "http://192.168.0.11:30001", url(""""port":7000,"appProtocol":"kubernetes.io/ws","name":"web""""))
+  }
+
+  @Test
   fun anAddressOfIpv6IsWrittenInBrackets() {
     assertEquals("[2001:db8::11]:30080" to "http://[2001:db8::11]:30080", shown(service("NodePort"), emptyList(), listOf(node("a", "2001:db8::11"))).first())
   }

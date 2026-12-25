@@ -25,7 +25,9 @@ only where its group serves Applications, as Argo Rollouts, Workflows and
 Events share it),
 Rook Ceph
 (every CephCluster: health, capacity, placement groups, OSDs, and a page
-per pool, filesystem and object store), plus
+per pool, filesystem and object store),
+Longhorn (by its group `longhorn.io`, read at v1beta2: volumes, their copies,
+disks, backups), plus
 cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik,
 Cilium LB IPAM and MetalLB (the pools of load balancer addresses), Kueue, Flux, Velero and Kopiur,
 whose kinds have pages of their own, and vmalert detection. An object of an integration opens on

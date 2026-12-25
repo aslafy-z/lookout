@@ -220,7 +220,7 @@ ones that add screens can be turned off per cluster.
 | Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
 | Platform | Crossplane |
-| Storage | Rook Ceph |
+| Storage | Rook Ceph, Longhorn |
 | Certificates | cert-manager |
 | Secrets | External Secrets |
 | Databases | CloudNativePG |
@@ -311,7 +311,7 @@ Each line opens on its detail. The full description of every screen is in
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - While nothing needs a person, what comes next: the CronJobs that run
   within the hour, certificates and volumes close to their limit, and what
-  Argo CD and Helm changed in the last week.
+  Argo CD, Flux and Helm changed in the last week.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.
 - A home-screen widget shows what needs you in one or several clusters
@@ -420,7 +420,7 @@ Each line opens on its detail. The full description of every screen is in
   logs of a pod that is gone.
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
-  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
+  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, Longhorn, cert-manager,
   External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
