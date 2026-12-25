@@ -25,7 +25,6 @@ import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
-import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.at
