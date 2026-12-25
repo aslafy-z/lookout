@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.FilterChip
@@ -159,12 +160,14 @@ private fun VeleroContents(file: VeleroFile, fetched: VeleroFetched, volumes: Ve
         item { SectionTitle(pluralStringResource(R.plurals.velero_contents_objects, all.sumOf { it.count }, all.sumOf { it.count })) }
         items(kinds, key = { "${it.apiVersion}/${it.kind}" }) { kind ->
           KindOfBackup(kind)
-          only?.let { ns -> RestoreKind(kind.kind, enabled = off == null) { restore(ns, VeleroFiles.resource(kind, cluster?.let(app::data)?.catalog?.last?.value?.value)) } }
+          // The button takes every object of the kind: not under a list the filter cut.
+          val whole = all.any { it.apiVersion == kind.apiVersion && it.kind == kind.kind && it.count == kind.count }
+          only?.takeIf { whole }?.let { ns -> RestoreKind(kind.kind, enabled = off == null) { restore(ns, VeleroFiles.resource(kind, cluster?.let(app::data)?.catalog?.last?.value?.value)) } }
           Hairline()
         }
         if (disks.isNotEmpty()) {
           item { SectionTitle(stringResource(R.string.velero_contents_volumes)) }
-          items(disks, key = { "volume/${it.claim}" }) { v ->
+          itemsIndexed(disks, key = { i, v -> "volume/$i/${v.claim}" }) { _, v ->
             VolumeOfBackup(v)
             Hairline()
           }

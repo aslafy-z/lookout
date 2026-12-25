@@ -84,6 +84,7 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.saidOf
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Fix
@@ -435,7 +436,10 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
         }
         if (folds) FoldChevron(open)
         if (!stacked) unpack()
-        if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        if (v.hidden) {
+          val word = stringResource(if (shown) R.string.object_hide else R.string.object_show)
+          TextButton(onClick = { shown = !shown }, modifier = Modifier.saidOf(word, v.key)) { Text(word) }
+        }
         if (value != null) {
           CopyMenu(
             v.key,

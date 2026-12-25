@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -365,7 +366,8 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         }
         Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A row control: it acts on this service, not on the page.
-        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
+        val restart = stringResource(R.string.talos_restart)
+        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp).saidOf(restart, s.id)) { Text(restart) }
       }
     }
     item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }

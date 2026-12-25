@@ -614,7 +614,11 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
               selected = picked == c,
               onClick = { pick(c) },
               shape = SegmentedButtonDefaults.itemShape(i, choices.size, Corners.inset),
-              modifier = if (default) Modifier.semantics { stateDescription = word } else Modifier,
+              modifier =
+                Modifier.semantics {
+                  contentDescription = "${field.label} $c"
+                  if (default) stateDescription = word
+                },
               colors = SegmentedButtonDefaults.colors(inactiveContainerColor = if (default && picked.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface),
               icon = {},
             ) {
@@ -625,12 +629,16 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
       }
     } else {
       var open by remember { mutableStateOf(false) }
+      val empty = picked.isEmpty()
+      val value = if (empty) field.default ?: field.type.word else picked
       Row(
-        Modifier.fillMaxWidth().clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 40.dp).padding(start = 12.dp).semantics { contentDescription = field.label },
+        Modifier.fillMaxWidth().clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 40.dp).padding(start = 12.dp).semantics {
+          contentDescription = field.label
+          stateDescription = value
+        },
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        val empty = picked.isEmpty()
-        Text(if (empty) field.default ?: field.type.word else picked, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (empty) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (empty) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { MenuArrow() }
       }
       DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

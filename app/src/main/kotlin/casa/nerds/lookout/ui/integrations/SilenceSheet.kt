@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
+import kotlinx.coroutines.CancellationException
+import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -271,7 +273,8 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
       FilledTonalButton(onClick = { onChange(Silences.toggleRegex(m)) }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { contentDescription = mode }) {
         Text(m.operator, fontFamily = Mono)
       }
-      TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_remove)) }
+      val remove = stringResource(R.string.silence_remove)
+      TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp).saidOf(remove, m.name)) { Text(remove) }
     }
   }
 }
@@ -308,7 +311,15 @@ private fun AlertWriteSheet(
   LaunchedEffect(action) {
     // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
     if (!unconfirmed) error = null
-    if (action != null) runCatching { send(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
+    if (action == null) return@LaunchedEffect
+    try {
+      request = action to send(action, false, null)
+    } catch (e: CancellationException) {
+      // The silence changed meanwhile: its own request is on its way.
+      throw e
+    } catch (e: Exception) {
+      if (!unconfirmed) error = changeNotice(app, e, dryRun = true, recheck = false)
+    }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
@@ -352,6 +363,8 @@ private fun AlertWriteSheet(
             try {
               val _ = send(confirmed, true, requireUnlock(context, title, alertmanager, target))
               onDone(done)
+            } catch (e: CancellationException) {
+              throw e
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.
               error = changeNotice(app, e, dryRun = false, recheck = false).also { unconfirmed = it.cause == Cause.FAILED }
