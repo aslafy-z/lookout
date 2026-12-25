@@ -201,7 +201,7 @@ interface IntegrationModule<R> {
   /** The objects of this integration that send traffic to the Service [of], a line each, and its kinds that may and could not be read ([casa.nerds.lookout.kube.RoutedBy]). */
   suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = NamedBy.Found()
 
-  /** The objects of this integration that need the Secret [of], a line each, and its kinds that may and could not be read ([casa.nerds.lookout.kube.ServedWith]). */
+  /** The objects of this integration that need the Secret [of] or copy it out of the cluster, a line each, and its kinds that may and could not be read ([casa.nerds.lookout.kube.ServedWith]). */
   suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = NamedBy.Found()
 
   /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
@@ -261,6 +261,9 @@ interface IntegrationModule<R> {
 
   /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
+
+  /** What an object of this integration does elsewhere once [of], an object of Kubernetes, is gone, read now; null when none does anything. */
+  suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? = null
 
   /** The kinds whose objects take more with them than the cluster deletes itself: the sheets of a Namespace and of a CustomResourceDefinition say so. */
   val reaching: List<Reaching>
@@ -506,6 +509,9 @@ object IntegrationModules {
   /** [IntegrationModule.deleted] of the module that knows [kind] of [group]. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
     all.firstOrNull { it.deletes(kind, group) != null }?.deleted(kube, kind, group, uid, path)
+
+  /** [IntegrationModule.followed] of the first module that has something to say of [of]. */
+  suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? = all.firstNotNullOfOrNull { it.followed(of, kube, versionOf) }
 
   /** What the modules [told], each trouble once, in the order of [all]: not in that of their answers. */
   fun items(told: Map<IntegrationKind, List<AttentionItem>>): List<AttentionItem> {
