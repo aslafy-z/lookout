@@ -1,0 +1,39 @@
+package casa.nerds.lookout.kube
+
+import casa.nerds.lookout.navigation.ClusterKey
+import casa.nerds.lookout.navigation.target
+import casa.nerds.lookout.testing.FakeServer
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import okhttp3.Headers.Companion.headersOf
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ClusterClockTest {
+  /** What is told of a server whose answers are dated [offset] from now, none without it. */
+  private fun read(offset: Duration?): List<AttentionItem> {
+    val server = FakeServer()
+    val date = offset?.let { headersOf("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format((Instant.now() + it).atOffset(ZoneOffset.UTC))) } ?: headersOf()
+    server.dispatcher = { MockResponse(code = 403, headers = date, body = "{}") }
+    return runBlocking { ClusterClock.read(KubeClient(server.url("").toString().trimEnd('/'), server.client)) }
+  }
+
+  @Test
+  fun clocksThatDifferAreToldByTheDateOfAnyAnswer() {
+    assertEquals(listOf(AttentionItem.ClocksApart(12)), read(Duration.ofSeconds(-12 * 60 - 30)))
+    val behind = read(Duration.ofSeconds(5 * 60 + 30)).single()
+    assertEquals(AttentionItem.ClocksApart(-5), behind)
+    assertEquals(ClusterKey("lab"), behind.target("lab"))
+  }
+
+  @Test
+  fun closeClocksAndAServerThatGivesNoDateTellNothing() {
+    assertEquals(emptyList<AttentionItem>(), read(Duration.ofSeconds(-90)))
+    assertEquals(emptyList<AttentionItem>(), read(Duration.ofSeconds(90)))
+    assertEquals(emptyList<AttentionItem>(), read(null))
+  }
+}

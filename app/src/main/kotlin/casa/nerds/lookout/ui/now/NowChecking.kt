@@ -78,6 +78,7 @@ data class NowChecking(
         is AttentionItem.RestartsAgain,
         is AttentionItem.KubeconfigCertificate -> null
         is AttentionItem.ServerCertificate -> NowPart.OfWatch(ClusterWatch.CERTIFICATE)
+        is AttentionItem.ClocksApart -> NowPart.OfWatch(ClusterWatch.CLOCK)
         is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LeavingClaim -> NowPart.OfCluster.CLAIMS

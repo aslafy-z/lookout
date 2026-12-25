@@ -308,6 +308,16 @@ sealed interface AttentionItem {
   }
 
   /**
+   * The clock of this device is [minutes] ahead of the server's, or behind when that is negative.
+   * One of the two is wrong: ages and waits are counted with both.
+   */
+  @Serializable
+  data class ClocksApart(val minutes: Long) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
+  /**
    * An admission webhook configuration ([kind] Mutating or ValidatingWebhookConfiguration, named
    * [name]) whose [webhooks] call Services that have no ready endpoint. When one of them fails
    * closed ([failClosed]) the writes it catches are turned down, a rollout of what it checks

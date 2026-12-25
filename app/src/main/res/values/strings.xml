@@ -639,6 +639,9 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig</item>
     </plurals>
+    <string name="now_clock_title">Clocks differ</string>
+    <string name="now_clock_ahead">This device is %1$s ahead of the cluster: every age shown is off by that</string>
+    <string name="now_clock_behind">This device is %1$s behind the cluster: every age shown is off by that</string>
     <string name="now_server_certificate_title">Server certificate</string>
     <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail</string>
     <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect</string>
