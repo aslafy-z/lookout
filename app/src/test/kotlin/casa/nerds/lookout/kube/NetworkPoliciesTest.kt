@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -100,6 +101,32 @@ class NetworkPoliciesTest {
     assertEquals("From pods app=web in namespace netpol-shop", line.detail)
     assertEquals(listOf("HTTP" to "GET /public", "Matches" to "web-74fc5cf7f8-blspx, web-74fc5cf7f8-xh8tc"), line.facts)
     assertTrue(page.lists.none { it.first == "Outgoing" })
+  }
+
+  /** The conditions Cilium's operator writes on a policy of version 1.20. */
+  @Test
+  fun aPolicyCiliumRefusedIsToldAsNotApplied() {
+    fun with(status: String, message: String) =
+      NetworkPolicies.read(
+        NetworkPolicies.CILIUM,
+        "CiliumNetworkPolicy",
+        JsonObject(obj("cilium", "api-l7") + ("status" to Json.parseToJsonElement("""{"conditions":[{"type":"Valid","status":"$status","message":"$message"}]}"""))),
+      )!!
+    val why = "CiliumNetworkPolicy rule cannot have NodeSelector, use CiliumClusterwideNetworkPolicy instead"
+    val refused = with("False", why)
+    val page = page(refused)
+    assertEquals("Refused by Cilium: not applied as written", page.headline)
+    assertEquals(why, page.problem)
+    assertEquals(PageHealth.WARN, NetworkPolicyPages.page(refused, Result.success(pods), namespaces).health)
+    assertEquals("CiliumNetworkPolicy · Refused by Cilium: not applied as written", NetworkPolicyPages.namespaceList(listOf(refused))!!.entries.single().detail?.en())
+
+    val fine = with("True", "Policy validation succeeded")
+    assertNull(fine.refused)
+    assertEquals(page(cilium("api-l7")).headline, page(fine).headline)
+    // It isolates the pods it picks no more than one that is not there.
+    val pod = NetworkPolicyPages.selected(fine, pods, namespaces).first()
+    assertEquals(Stance.RESTRICTED, NetworkPolicyPages.forPod(listOf(fine), pod, namespaces.getValue(pod.namespace)).stance(TrafficDirection.INGRESS))
+    assertEquals(Stance.OPEN, NetworkPolicyPages.forPod(listOf(refused), pod, namespaces.getValue(pod.namespace)).stance(TrafficDirection.INGRESS))
   }
 
   @Test

@@ -5736,6 +5736,9 @@
     <string name="netpath_in_denied">Denied on its way in by %1$s</string>
     <string name="netpath_untold">Cannot be told: rules by address, by Service, by cluster or in an order in %1$s</string>
     <string name="netpath_on_host">%1$s is on the network of its machine: policies might not apply to it</string>
+    <string name="netpath_refused">Cannot be told: Cilium refused %1$s</string>
+    <!-- A Cilium policy: its agents keep what they took of it before, when they had. -->
+    <string name="netpol_refused">Refused by Cilium: not applied as written</string>
     <string name="netpol_isolates_nothing">Isolates no traffic</string>
     <string name="netpol_no_incoming_rule">No rule: all incoming traffic is denied.</string>
     <string name="netpol_no_outgoing_rule">No rule: all outgoing traffic is denied.</string>

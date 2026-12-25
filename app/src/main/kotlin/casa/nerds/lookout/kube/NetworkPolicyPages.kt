@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -43,7 +44,7 @@ data class PodInfo(val namespace: String, val name: String, val labels: Map<Stri
   }
 }
 
-/** A policy that picks a pod, as the pod's page lists it, and what it makes of each direction. */
+/** A policy that picks a pod, as the pod's page lists it, and what it makes of each direction: nothing when it is refused. */
 data class PodPolicy(val policy: Policy, val ingress: Stance, val egress: Stance)
 
 /**
@@ -140,6 +141,8 @@ object NetworkPolicyPages {
       txt(R.string.list_selected_pods),
       picked.map { Entry(it.name, if (policy.namespace == null) raw(it.namespace) else null, target = Ref("Pod", it.namespace, it.name)) },
       headline = headline(policy),
+      problem = policy.refused?.ifEmpty { null }?.let(::raw),
+      health = PageHealth.WARN.takeIf { policy.refused != null },
       links = links.map { (ref, label) -> label to ref },
       search = search(policy),
       lists = lists,
@@ -160,6 +163,7 @@ object NetworkPolicyPages {
 
   /** What [policy] makes of incoming and outgoing traffic, in a few words. */
   fun headline(policy: Policy): Txt {
+    if (policy.refused != null) return txt(R.string.netpol_refused)
     val parts =
       listOfNotNull(
         when (policy.stance(TrafficDirection.INGRESS)) {
@@ -182,7 +186,10 @@ object NetworkPolicyPages {
       policies
         .filter { it.selects(pod.namespace, pod.labels, nsLabels, pod.serviceAccount) == true }
         .sortedWith(compareBy({ it.family }, { it.namespace == null }, { it.name }))
-        .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
+        .map { p ->
+          fun stance(d: TrafficDirection) = if (p.refused != null) Stance.OPEN else p.stance(d)
+          PodPolicy(p, stance(TrafficDirection.INGRESS), stance(TrafficDirection.EGRESS))
+        }
     )
 
   /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all. */
