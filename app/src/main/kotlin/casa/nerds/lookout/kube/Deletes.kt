@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -81,7 +82,19 @@ data class ModuleDelete(
   val note: Txt? = null,
   @StringRes val effect: Int? = null,
   val typed: Boolean = false,
-)
+) {
+  /** This and what [other] says of the same delete. */
+  operator fun plus(other: ModuleDelete): ModuleDelete =
+    ModuleDelete(
+      goes + other.goes,
+      stays + other.stays,
+      (unread + other.unread).distinct(),
+      joined("\n", warning, other.warning),
+      joined("\n", note, other.note),
+      effect ?: other.effect,
+      typed || other.typed,
+    )
+}
 
 /** What follows the delete of a pod; [effect] is the line of its sheet that says so. */
 enum class PodAfter(@StringRes val effect: Int) {

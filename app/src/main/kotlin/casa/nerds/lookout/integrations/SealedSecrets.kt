@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.settingUp
+import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindCount
 import casa.nerds.lookout.kube.KindPage
@@ -15,6 +16,7 @@ import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -46,6 +48,21 @@ object SealedSecrets {
   /** How many keys that do not open are named, over which they are counted. */
   private const val NAMED = 3
 
+  /** Whether a SealedSecret has its Secret: [NOT] at all, one from [BEFORE] what its controller says against it, or one it made [SINCE]. */
+  enum class Made { NOT, BEFORE, SINCE }
+
+  /**
+   * Which it is for [obj], whose Secret is [secret], null when there is none. A controller of 0.24
+   * leaves what it said of a first try once a later one makes the Secret, often within the second.
+   */
+  fun madeOf(obj: JsonObject, secret: JsonObject?): Made {
+    if (secret == null) return Made.NOT
+    val uid = obj.text("metadata", "uid") ?: return Made.BEFORE
+    val said = time(obj.condition(SYNCED).at("lastUpdateTime")) ?: return Made.BEFORE
+    val from = time(secret.at("metadata", "creationTimestamp")) ?: return Made.BEFORE
+    return if (from >= said && secret.list("metadata", "ownerReferences").any { it.text("uid") == uid }) Made.SINCE else Made.BEFORE
+  }
+
   /** Whether [obj] changed since its controller last read it. */
   private fun behind(obj: JsonObject): Boolean {
     val read = obj.at("status").int("observedGeneration") ?: return false
@@ -60,8 +77,8 @@ object SealedSecrets {
 
   private fun sealed(obj: JsonObject): Set<String> = (obj.at("spec", "encryptedData") as? JsonObject)?.keys.orEmpty()
 
-  /** Why [obj] did not make its Secret, which is [there] all the same or not (null when that is not known): the pods that need it then run with what it had. */
-  fun trouble(obj: JsonObject, there: Boolean? = null): Trouble? = refusal(obj)?.let { Trouble(why(obj, it), failing = there != true) }
+  /** Why [obj] did not make its Secret, null when it did after all; [made] is null when that is not known. With one from before, the pods that need it run with what it had. */
+  fun trouble(obj: JsonObject, made: Made? = null): Trouble? = if (made == Made.SINCE) null else refusal(obj)?.let { Trouble(why(obj, it), failing = made != Made.BEFORE) }
 
   private fun why(obj: JsonObject, refusal: String): Txt =
     when {
@@ -78,8 +95,8 @@ object SealedSecrets {
       else -> txt(R.string.ss_some_values, closed.size, all.size)
     }
 
-  /** What is in the Secret of [obj], in trouble, when it is [there]; null when its trouble says so, or when it is not known. */
-  fun kept(obj: JsonObject, there: Boolean?): Txt? = txt(R.string.ss_kept).takeIf { there == true && refusal(obj)?.contains(NOT_ITS_OWN) == false }
+  /** What is in the Secret of [obj], in trouble, when it has one from before; null when its trouble says so, or when it is not known. */
+  fun kept(obj: JsonObject, made: Made?): Txt? = txt(R.string.ss_kept).takeIf { made == Made.BEFORE && refusal(obj)?.contains(NOT_ITS_OWN) == false }
 
   /** Where a sealed value opens: its name and its namespace are part of the seal, unless an annotation of the object says otherwise. */
   private enum class Scope(val said: Int, val unopened: Int) {
@@ -103,30 +120,34 @@ object SealedSecrets {
 
   /**
    * The page of [obj]: whether its Secret was made from it, else why, with the keys that do not
-   * open; where it opens, and the keys of the Secret. Whether the Secret is [there] is asked only
-   * for one in trouble.
+   * open; where it opens, and the keys of the Secret. Whether it is [made] is asked only for one
+   * in trouble.
    */
-  fun page(obj: JsonObject, now: Instant = Instant.now(), there: Boolean? = null): KindPage {
+  fun page(obj: JsonObject, now: Instant = Instant.now(), made: Made? = null): KindPage {
     val synced = obj.condition(SYNCED)
-    val trouble = trouble(obj, there)
+    val trouble = trouble(obj, made)
     val silent = synced == null && !settingUp(obj, now)
     val (headline, health) =
       when {
         trouble != null -> txt(R.string.ss_not_unsealed) to trouble.health
         behind(obj) -> txt(R.string.ss_changed) to PageHealth.PENDING
-        synced.isTrue() -> txt(R.string.ss_unsealed) to null
+        synced.isTrue() || made == Made.SINCE -> txt(R.string.ss_unsealed) to null
         else -> txt(R.string.ss_unread) to if (silent) PageHealth.WARN else PageHealth.PENDING
       }
     val sealed = sealed(obj)
     val template = (obj.at("spec", "template", "data") as? JsonObject).orEmpty()
-    val closed = refusal(obj)?.let(::refused).orEmpty()
+    val closed = refusal(obj)?.takeIf { trouble != null }?.let(::refused).orEmpty()
     fun key(name: String, detail: Txt?) = Entry(name, detail, ok = (name !in closed).takeIf { closed.isNotEmpty() })
     val keys =
       sealed.sorted().map { key(it, if (template[it] is JsonNull) txt(R.string.ss_key_left_out) else null) } +
         template.filter { (name, value) -> name !in sealed && value !is JsonNull }.keys.sorted().map { key(it, txt(R.string.ss_key_template)) }
     val rows =
       listOfNotNull(
-        kept(obj, there)?.let { row(R.string.label_secret, it) } ?: row(R.string.label_secret, txt(R.string.ss_not_made)).takeIf { there == false },
+        when (made) {
+          Made.NOT -> txt(R.string.ss_not_made)
+          Made.SINCE -> txt(R.string.ss_made_since)
+          else -> kept(obj, made)
+        }?.let { row(R.string.label_secret, it) },
         row(R.string.label_ss_next, txt(R.string.ss_next)).takeIf { trouble != null },
         obj.text("spec", "template", "type")?.ifEmpty { null }?.let { row(R.string.label_type, it) },
         row(R.string.label_ss_scope, txt(scope(obj).said)),
@@ -140,7 +161,7 @@ object SealedSecrets {
       keys,
       headline,
       trouble?.message ?: txt(R.string.ss_silent).takeIf { silent },
-      listOf(raw("secret") to Ref("Secret", obj.namespace(), name)).takeIf { there != false }.orEmpty(),
+      listOf(raw("secret") to Ref("Secret", obj.namespace(), name)).takeIf { made != Made.NOT }.orEmpty(),
       health = health,
     )
   }

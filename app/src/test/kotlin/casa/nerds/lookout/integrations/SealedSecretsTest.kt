@@ -1,15 +1,20 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.SealedSecrets.Made
 import casa.nerds.lookout.kube.KindCount
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -69,7 +74,7 @@ class SealedSecretsTest {
 
   @Test
   fun theKeysThatDoNotOpenAreNamedOrCounted() {
-    val one = SealedSecrets.page(refused("no key could decrypt secret (token)"), now, there = true)
+    val one = SealedSecrets.page(refused("no key could decrypt secret (token)"), now, made = Made.BEFORE)
     assertEquals("No key of this cluster opens token: the seal may be for another cluster, name or namespace", one.problem?.en())
     assertEquals(listOf("password" to true, "token" to false, "user" to true), one.entries.map { it.title to it.ok })
     val many = SealedSecrets.trouble(refused("no key could decrypt secret (a, b, c, d)", keys = listOf("a", "b", "c", "d", "e", "f")))
@@ -81,19 +86,38 @@ class SealedSecretsTest {
 
   @Test
   fun aSecretThatIsThereAllTheSameIsLessOfATrouble() {
-    val kept = SealedSecrets.page(refused(noKey), now, there = true)
+    val kept = SealedSecrets.page(refused(noKey), now, made = Made.BEFORE)
     assertEquals("Not unsealed" to PageHealth.WARN, kept.headline?.en() to kept.health)
     assertEquals("The Secret keeps what it had", kept.rows()["Secret"])
-    assertEquals("when it changes, or when its controller starts again", kept.rows()["Next try"])
-    val none = SealedSecrets.page(refused(noKey), now, there = false)
+    assertEquals("when its spec changes, or when its controller starts again", kept.rows()["Next try"])
+    val none = SealedSecrets.page(refused(noKey), now, made = Made.NOT)
     assertEquals(PageHealth.FAIL to "not made", none.health to none.rows()["Secret"])
     assertTrue("there is no page to open", none.links.isEmpty())
     val unknown = SealedSecrets.page(refused(noKey), now)
     assertEquals(PageHealth.FAIL to null, unknown.health to unknown.rows()["Secret"])
-    val other = SealedSecrets.page(refused("failed update: Resource \\\"db\\\" already exists and is not managed by SealedSecret"), now, there = true)
+    val other = SealedSecrets.page(refused("failed update: Resource \\\"db\\\" already exists and is not managed by SealedSecret"), now, made = Made.BEFORE)
     assertEquals("The Secret was there before and is not its own: it is left as it is", other.problem?.en())
     assertEquals("the trouble says it", null, other.rows()["Secret"])
     assertTrue("it is about no key", other.entries.all { it.ok == null })
+  }
+
+  @Test
+  fun aSecretMadeAfterAFirstTryThatFailedIsNoTrouble() {
+    val said = json(
+      """{"metadata":{"namespace":"shop","name":"db","uid":"s1","generation":1},"spec":{"encryptedData":{"user":"AgB0"}},
+        "status":{"observedGeneration":1,"conditions":[{"type":"Synced","status":"False","message":"$noKey","lastUpdateTime":"2026-12-24T10:00:00Z"}]}}"""
+    )
+    fun made(at: String, owner: String = "s1") = SealedSecrets.madeOf(said, json("""{"metadata":{"name":"db","creationTimestamp":"$at","ownerReferences":[{"kind":"SealedSecret","uid":"$owner"}]}}"""))
+    assertEquals(Made.NOT, SealedSecrets.madeOf(said, null))
+    assertEquals(Made.BEFORE, made("2026-12-24T09:59:59Z"))
+    assertEquals("the next try may be of the same second", Made.SINCE, made("2026-12-24T10:00:00Z"))
+    assertEquals("made by someone else", Made.BEFORE, made("2026-12-24T11:00:00Z", owner = "s0"))
+    assertNull(SealedSecrets.trouble(said, Made.SINCE))
+    val page = SealedSecrets.page(said, now, made = Made.SINCE)
+    assertEquals(Triple("Unsealed", null, null), Triple(page.headline?.en(), page.problem, page.health))
+    assertEquals("made since, which its controller does not say", page.rows()["Secret"])
+    assertNull(page.rows()["Next try"])
+    assertTrue(page.entries.all { it.ok == null })
   }
 
   @Test
@@ -128,6 +152,8 @@ class SealedSecretsTest {
         "authorization.k8s.io" in path -> MockResponse(body = """{"status":{"allowed":true}}""")
         path.endsWith("/sealedsecrets") -> MockResponse(body = """{"items":[${items.joinToString()}]}""")
         path.endsWith("/secrets") && secrets != null -> MockResponse(body = """{"items":[$secrets]}""")
+        "/secrets/" in path && secrets != null ->
+          Json.parseToJsonElement("[$secrets]").jsonArray.firstOrNull { it.text("metadata", "name") == path.substringAfterLast('/') }?.let { MockResponse(body = it.toString()) } ?: MockResponse(code = 404, body = "{}")
         else -> MockResponse(code = 403, body = "{}")
       }
     }
@@ -148,7 +174,7 @@ class SealedSecretsTest {
   @Test
   fun theSecretsAreReadOnlyWhileOneIsInTrouble() {
     answer(listOf(sample), "")
-    assertNull(read().secrets)
+    assertNull(read().made)
     assertTrue(asked.none { it.endsWith("/secrets") })
     answer(listOf(refused(noKey)), null)
     assertEquals("whether its Secret is there is not known", listOf(true), SealedSecretsModule.problems(read(), now).map { it.failing })
@@ -179,8 +205,24 @@ class SealedSecretsTest {
     assertEquals(true, key?.typed)
     assertNull(followed("other"))
     assertNull("not in this cluster", followed("key-1") { _, _ -> null })
+    assertNull("gone already", followed("key-0"))
+    assertEquals("its label tells it without the kinds of the cluster", true, followed("key-1") { _, _ -> error("not read") }?.typed)
     answer(emptyList(), null)
-    assertEquals(listOf("Secret"), followed("key-1")?.unread)
+    val unread = followed("key-1")
+    assertEquals("Whether this is a key of Sealed Secrets could not be read. What was sealed with such a key opens with no other.", unread?.note?.en())
+    assertEquals(null to true, unread?.warning to unread?.typed)
+  }
+
+  @Test
+  fun theDeleteOfASecretSaysWhatEveryModuleSays() {
+    answer(emptyList(), """{"metadata":{"namespace":"sealed-secrets","name":"key-1","labels":{"sealedsecrets.bitnami.com/sealed-secrets-key":"active"}}}""")
+    val said = runBlocking { withTimeout(10_000) { IntegrationModules.followed(Ref("Secret", "sealed-secrets", "key-1"), kube, served) } }
+    assertEquals("the PushSecrets are refused", listOf("PushSecret"), said?.unread)
+    assertTrue(said?.warning?.en().orEmpty().startsWith("This is a key of Sealed Secrets."))
+    assertEquals(true, said?.typed)
+    val both = ModuleDelete(warning = raw("a"), effect = R.string.ss_values) + ModuleDelete(goes = listOf(KindCount("Pod", 2)), warning = raw("b"), note = raw("c"), effect = R.string.ss_kept)
+    assertEquals(listOf("a\nb", "c", R.string.ss_values, false), listOf(both.warning?.en(), both.note?.en(), both.effect, both.typed))
+    assertEquals(listOf(KindCount("Pod", 2)), both.goes)
   }
 
   @Test
