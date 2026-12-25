@@ -8,6 +8,7 @@ import casa.nerds.lookout.integrations.Longhorn.BACKUP
 import casa.nerds.lookout.integrations.Longhorn.BACKUP_VOLUME
 import casa.nerds.lookout.integrations.Longhorn.ENGINE
 import casa.nerds.lookout.integrations.Longhorn.GROUP
+import casa.nerds.lookout.integrations.Longhorn.JOB
 import casa.nerds.lookout.integrations.Longhorn.NODE
 import casa.nerds.lookout.integrations.Longhorn.REPLICA
 import casa.nerds.lookout.integrations.Longhorn.TARGET
@@ -45,7 +46,7 @@ data class LonghornLists(val volumes: List<JsonObject>, val nodes: List<JsonObje
 object LonghornModule : IntegrationModule<LonghornLists> {
   override val kind = IntegrationKind.LONGHORN
 
-  override val known = Known.each(GROUP, listOf("v1beta2"), VOLUME, REPLICA, ENGINE, NODE, TARGET, BACKUP, BACKUP_VOLUME)
+  override val known = Known.each(GROUP, listOf("v1beta2"), VOLUME, REPLICA, ENGINE, NODE, TARGET, BACKUP, BACKUP_VOLUME, JOB)
 
   override val lists = setOf(Listed(GROUP, VOLUMES), Listed(GROUP, Longhorn.NODES), Listed(GROUP, Longhorn.TARGETS))
 
@@ -122,13 +123,16 @@ object LonghornModule : IntegrationModule<LonghornLists> {
     }
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
-    if (of.group != GROUP || of.kind != VOLUME) return@coroutineScope null
+    if (of.group != GROUP) return@coroutineScope null
+    if (of.kind == JOB) return@coroutineScope Longhorn.job(of.json(), Instant.now(), IntegrationReads.within(kube, versionOf, GROUP, VOLUME, VOLUMES, of.namespace))
+    if (of.kind != VOLUME) return@coroutineScope null
+    val jobs = async { IntegrationReads.within(kube, versionOf, GROUP, JOB, Longhorn.JOBS, of.namespace) }
     val selector = "${Longhorn.OF_VOLUME}=${of.name}"
     val replicas = async { IntegrationReads.within(kube, versionOf, GROUP, REPLICA, Longhorn.REPLICAS, of.namespace, selector) }
     val engines = async { IntegrationReads.labelled(kube, versionOf, GROUP, ENGINE, Longhorn.ENGINES, of.namespace, selector) }
     // A volume that moves to another machine has two for a moment: the one it is served by is active.
     val engine = engines.await().let { all -> all.firstOrNull { it.text("spec", "active") == "true" } ?: all.firstOrNull() }
-    Longhorn.volume(of.json(), Instant.now(), replicas.await(), engine)
+    Longhorn.volume(of.json(), Instant.now(), replicas.await(), engine, jobs.await())
   }
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
@@ -139,6 +143,7 @@ object LonghornModule : IntegrationModule<LonghornLists> {
         NODE -> Longhorn.node(obj)
         TARGET -> Longhorn.target(obj, now)
         BACKUP -> Longhorn.backup(obj, now)
+        JOB -> Longhorn.job(obj, now)
         else -> null
       }
 
@@ -150,12 +155,13 @@ object LonghornModule : IntegrationModule<LonghornLists> {
         VOLUME -> ModuleDelete(warning = txt(R.string.delete_lh_volume), typed = true)
         BACKUP -> ModuleDelete(warning = txt(R.string.delete_lh_backup), typed = true)
         BACKUP_VOLUME -> ModuleDelete(warning = txt(R.string.delete_lh_backups), typed = true)
+        JOB -> ModuleDelete(note = txt(R.string.delete_lh_job))
         else -> null
       }
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? {
     val said = deletes(kind, group)
-    if (said == null || kind == VOLUME) return said
+    if (said == null || kind != BACKUP && kind != BACKUP_VOLUME) return said
     return if (staysInStore(kube.raw(path))) ModuleDelete(note = txt(R.string.delete_lh_kept)) else said
   }
 

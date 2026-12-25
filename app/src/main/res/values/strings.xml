@@ -3642,6 +3642,28 @@
     <string name="delete_lh_volume">Its data goes with every copy of it, whatever the reclaim policy of its PersistentVolume.</string>
     <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
     <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
+    <!-- A recurring job: what it does, then when -->
+    <string name="lh_job_backup">Backup</string>
+    <string name="lh_job_snapshot">Snapshot</string>
+    <string name="lh_job_cleanup">Clears removed snapshots</string>
+    <string name="lh_job_delete">Deletes old snapshots</string>
+    <string name="lh_job_trim">Gives unused space back</string>
+    <string name="lh_job_system">Backup of Longhorn itself</string>
+    <string name="label_lh_task">Task</string>
+    <string name="label_lh_groups">Groups</string>
+    <plurals name="lh_keeps">
+        <item quantity="one">The last one</item>
+        <item quantity="other">The last %1$d</item>
+    </plurals>
+    <!-- %1$s is an age: 30 d -->
+    <string name="lh_keeps_age">Those under %1$s old</string>
+    <string name="lh_no_volume">No volume has it, nor one of its groups.</string>
+    <!-- %1$s is how long ago: 3 h ago -->
+    <string name="lh_last_backup">Last backup %1$s</string>
+    <string name="lh_never_backed_up">No backup yet</string>
+    <string name="list_lh_jobs">Recurring jobs</string>
+    <string name="lh_no_job">No recurring job takes it.</string>
+    <string name="delete_lh_job">Longhorn takes it off its volumes. The snapshots and backups it made stay, and no job deletes the old ones any more.</string>
     <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->

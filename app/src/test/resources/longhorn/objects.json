@@ -1,7 +1,7 @@
 [
   {
     "apiVersion": "longhorn.io/v1beta2", "kind": "Volume",
-    "metadata": {"name": "pvc-0d2f7f0e", "namespace": "longhorn-system", "uid": "a1", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "metadata": {"name": "pvc-0d2f7f0e", "namespace": "longhorn-system", "uid": "a1", "creationTimestamp": "2026-12-01T09:00:00Z", "labels": {"longhornvolume": "pvc-0d2f7f0e", "recurring-job-group.longhorn.io/default": "enabled"}},
     "spec": {"size": "10737418240", "numberOfReplicas": 3, "nodeID": "worker-1", "accessMode": "rwo", "dataEngine": "v1", "backupTargetName": "default", "frontend": "blockdev"},
     "status": {
       "state": "attached", "robustness": "degraded", "currentNodeID": "worker-1", "actualSize": 3221225472,
@@ -83,5 +83,14 @@
       "state": "Completed", "progress": 100, "size": "3221225472", "newlyUploadDataSize": "104857600", "volumeName": "pvc-0d2f7f0e", "volumeSize": "10737418240",
       "snapshotName": "daily-1", "snapshotCreatedAt": "2026-12-24T03:00:00Z", "backupCreatedAt": "2026-12-24T03:04:00Z", "backupTargetName": "default"
     }
+  },
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "RecurringJob",
+    "metadata": {"name": "daily", "namespace": "longhorn-system", "uid": "a6", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "spec": {
+      "name": "daily", "task": "backup", "cron": "0 3 * * *", "groups": ["default"], "retain": 7, "retainAge": "0s", "retentionPolicy": "count-based",
+      "concurrency": 2, "labels": {}, "parameters": {"full-backup-interval": "0"}
+    },
+    "status": {"ownerID": "worker-1", "executionCount": 24, "conditions": []}
   }
 ]
