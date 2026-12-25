@@ -34,8 +34,8 @@ import kotlinx.serialization.json.contentOrNull
  * volumes of the claims that go and the claims a StatefulSet leaves, for a claim the pods that
  * mount it and its volume's reclaim policy, for a ConfigMap or a Secret the workloads that name
  * it with the [users] its page tells, and what an integration says goes with an object of
- * its own ([told] by the page when the integration knows it by its shape alone) or with the
- * objects of a Namespace or of a CustomResourceDefinition's kind. A part that
+ * its own ([told] by the page when the integration knows it by its shape alone), after a Secret
+ * or with the objects of a Namespace or of a CustomResourceDefinition's kind. A part that
  * cannot be read is left out, but for the kinds that may name the object, which are told.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String, told: ModuleDelete? = null, users: NamedBy.Found = NamedBy.Found()): DeleteScope = coroutineScope {
@@ -81,6 +81,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   val module =
     async {
       if (kind == "Namespace" && builtIn) return@async runCatching { call(Priority.USER) { kube -> Reaches.ofNamespace(kube, { of, served -> versionOf(of, served) }, kindsServed(), name) } }.getOrDefault(Reaches.notRead)
+      if (kind == "Secret" && builtIn) return@async runCatching { call(Priority.USER) { kube -> IntegrationModules.followed(Ref(kind, namespace, name), kube) { of, served -> versionOf(of, served) } } }.getOrNull()
       if (VolumeSnapshots.deletes(kind, group)) return@async runCatching { call(Priority.USER) { kube -> VolumeSnapshots.deleted(kube, kind, path) } }.getOrNull()
       val known = IntegrationModules.deletes(kind, group)
       val unread = known ?: told ?: return@async null

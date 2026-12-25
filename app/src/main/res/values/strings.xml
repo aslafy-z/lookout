@@ -349,6 +349,8 @@
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
+    <string name="now_group_ps_failing">%1$d PushSecrets never pushed</string>
+    <string name="now_group_ps_stale">%1$d PushSecrets not pushed again</string>
     <string name="now_group_gateways">%1$d Gateways not programmed</string>
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
@@ -2142,6 +2144,21 @@
     <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
     <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
     <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <!-- The delete of a PushSecret; %2$s is a store. -->
+    <plurals name="delete_ps_erased">
+        <item quantity="one">External Secrets erases from %2$s the secret it pushed there.</item>
+        <item quantity="other">External Secrets erases from %2$s the %1$d secrets it pushed there.</item>
+    </plurals>
+    <string name="delete_ps_kept">What it pushed stays in the store.</string>
+    <!-- The delete of a Secret; %1$s is a PushSecret, %2$s a store. -->
+    <string name="delete_ps_source">At its next refresh, the PushSecret %1$s erases from %2$s what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</string>
+    <string name="delete_ps_source_once">The next time it changes, the PushSecret %1$s erases from %2$s what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</string>
+    <!-- It picks its Secrets by their labels, and pushes others too. -->
+    <string name="delete_ps_picked">The PushSecret %1$s may erase from %2$s what it pushed from this Secret, as the other Secrets it picks do not hold it.</string>
+    <!-- It picks its Secrets by their labels, and this is the only one left. -->
+    <string name="delete_ps_forgotten">What the PushSecret %1$s pushed from it stays in %2$s, and is not erased with the PushSecret either: it forgets it with the last Secret it picks.</string>
+    <!-- %1$s lists the names of secrets in a store. -->
+    <string name="delete_ps_places">Erased there: %1$s</string>
     <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->
     <string name="delete_reach_namespace">What these hold outside of the namespace may go with them: %1$s.</string>
     <plurals name="delete_reach_kind">
@@ -3727,6 +3744,10 @@
     <string name="list_keys">Keys</string>
     <!-- The values an ExternalSecret reads. -->
     <string name="list_es_reads">Read from the store</string>
+    <!-- What a PushSecret wrote into the store. -->
+    <string name="list_ps_pushed">Written to the store</string>
+    <!-- On the page of a store: the PushSecrets that write to it. -->
+    <string name="list_ps_writers">Written to by</string>
     <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <string name="list_certificates">Certificates</string>
@@ -6566,6 +6587,35 @@
         <item quantity="other">ExternalSecrets</item>
     </plurals>
     <string name="es_no_readers">No ExternalSecret reads from it</string>
+
+    <!-- External Secrets: a PushSecret copies a Secret of the cluster into a store, again at each interval. -->
+    <string name="ps_pushed">Pushed</string>
+    <string name="ps_pushing">Pushing</string>
+    <string name="ps_not_pushed">Not pushed</string>
+    <!-- What it had written is gone from the store, as its Secret is. -->
+    <string name="ps_erased">Erased from the store</string>
+    <!-- %1$s is a Secret. -->
+    <string name="ps_source_gone">The Secret %1$s is gone, and what was pushed from it with it</string>
+    <!-- Before why; %1$s is "3 d ago". -->
+    <string name="ps_last_pushed">Last pushed %1$s</string>
+    <string name="stat_ps_pushed">pushed</string>
+    <!-- The labels that pick the Secrets it pushes. -->
+    <string name="label_ps_secrets">Secrets with</string>
+    <!-- It pushes what a generator makes, "Password/db". -->
+    <string name="label_ps_generator">Generator</string>
+    <!-- What it does with a value the store has already. -->
+    <string name="label_ps_existing">In the store already</string>
+    <string name="ps_existing_kept">left as it is</string>
+    <string name="ps_deletion">Delete: what it pushed is erased from the store with it</string>
+    <string name="ps_deletion_source">Delete: what it pushed is erased from the store with it, and once its Secret is gone (External Secrets 2.3 and later)</string>
+    <!-- %1$s is a key of the Secret. -->
+    <string name="ps_from_key">from the key %1$s</string>
+    <string name="ps_from_all">the whole Secret</string>
+    <!-- %1$s is a pattern, ".*". -->
+    <string name="ps_bundle">the keys %1$s, as one secret</string>
+    <string name="ps_each_key">each key that matches, under its own name</string>
+    <!-- %1$s is a store, on the page of the Secret it pushes there. -->
+    <string name="ps_to">to %1$s</string>
     <string name="label_es_namespace">Namespace there</string>
     <!-- How a store signs in to its provider: "kubernetes · my-role". -->
     <string name="label_es_auth">Signs in with</string>
