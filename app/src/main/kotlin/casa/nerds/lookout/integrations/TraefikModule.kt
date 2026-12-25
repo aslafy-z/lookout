@@ -57,12 +57,14 @@ object TraefikModule : IntegrationModule<Unit> {
   private fun plural(kind: String) = kind.lowercase() + "s"
 
   private val service = listOf(Named("Service", sets = mapOf("kind" to "Service")), Named(SERVICE, GROUP, sets = mapOf("kind" to SERVICE)))
+  private val secret = listOf(Named("Secret"))
   private val forms =
     mapOf(
-      ROUTE to Naming("services.name" to service, "middlewares.name" to listOf(Named(MIDDLEWARE, GROUP)), "options.name" to listOf(Named(TLS_OPTION, GROUP)), "parentRefs.name" to listOf(Named(ROUTE, GROUP))),
-      TCP_ROUTE to Naming("services.name" to listOf(Named("Service")), "middlewares.name" to listOf(Named(TCP_MIDDLEWARE, GROUP)), "options.name" to listOf(Named(TLS_OPTION, GROUP))),
+      ROUTE to Naming("services.name" to service, "middlewares.name" to listOf(Named(MIDDLEWARE, GROUP)), "options.name" to listOf(Named(TLS_OPTION, GROUP)), "parentRefs.name" to listOf(Named(ROUTE, GROUP)), "tls.secretName" to secret),
+      TCP_ROUTE to Naming("services.name" to listOf(Named("Service")), "middlewares.name" to listOf(Named(TCP_MIDDLEWARE, GROUP)), "options.name" to listOf(Named(TLS_OPTION, GROUP)), "tls.secretName" to secret),
       UDP_ROUTE to Naming("services.name" to listOf(Named("Service"))),
-      MIDDLEWARE to Naming("middlewares.name" to listOf(Named(MIDDLEWARE, GROUP)), "service.name" to service),
+      MIDDLEWARE to
+        Naming("middlewares.name" to listOf(Named(MIDDLEWARE, GROUP)), "service.name" to service, "basicAuth.secret" to secret, "digestAuth.secret" to secret, "redis.secret" to secret, "tls.caSecret" to secret, "tls.certSecret" to secret),
       SERVICE to Naming("services.name" to service, "mirrors.name" to service, "mirroring.name" to service, "service.name" to service, "fallback.name" to service),
     )
 

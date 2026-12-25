@@ -42,6 +42,7 @@ class FormNamesTest {
     assertEquals(listOf("Service", "TraefikService"), named(ingressRoute, "spec.routes.[0].services.[0].name"))
     assertEquals(listOf("Middleware"), named(ingressRoute, "spec.routes.[0].middlewares.[0].name"))
     assertEquals(listOf("Secret"), named(ingressRoute, "spec.tls.secretName"))
+    assertEquals(listOf("Secret"), named(type("Middleware", "traefik.io"), "spec.basicAuth.secret"))
     assertEquals(emptyList<String>(), named(type("Application", "example.com"), "spec.project"))
     assertEquals(listOf("Namespace"), named(type("Application", "example.com"), "spec.destination.namespace"))
   }
