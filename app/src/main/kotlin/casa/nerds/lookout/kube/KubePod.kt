@@ -265,6 +265,10 @@ data class ContainerStatus(
   val state: ContainerState = ContainerState(),
   val lastState: ContainerState = ContainerState(),
 ) {
+  /** Runs, or did once: one that waits for its machine, a volume or its image has not. */
+  val ran: Boolean
+    get() = restartCount > 0 || state.running != null || state.terminated != null || lastState.terminated != null
+
   /** Ended its work, as the container of a finished Job does. */
   val completed: Boolean
     get() = state.terminated?.failed == false
