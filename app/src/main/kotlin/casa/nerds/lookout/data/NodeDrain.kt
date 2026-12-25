@@ -65,7 +65,11 @@ data class DrainRows(val here: List<DrainPod>, val gone: List<DrainPod>)
  * What a dry run said of one eviction: accepted, held by a budget ([blocked]), turned away by a
  * busy API server ([busy]), or refused, with the API server's words.
  */
-data class DrainCheck(val ok: Boolean, val blocked: Boolean = false, val busy: Boolean = false, val said: String? = null)
+data class DrainCheck(val ok: Boolean, val blocked: Boolean = false, val busy: Boolean = false, val said: String? = null) {
+  /** Whether it tells what the drain will meet, as opposed to a refusal that stops it. */
+  val told: Boolean
+    get() = ok || blocked || busy
+}
 
 /**
  * A drain as its sheet shows it. [checks] and [pods] are keyed by pod UID. [cordonRefused] holds
@@ -93,7 +97,7 @@ data class DrainState(
   /** Whether the dry run leaves something to do: the cordon passes, and not every eviction is refused outright. */
   fun mayRun(withBare: Boolean): Boolean {
     val targets = plan?.targets(withBare) ?: return false
-    return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.let { c -> c.ok || c.blocked || c.busy } == true })
+    return checked && cordonRefused == null && (targets.isEmpty() || targets.any { checks[it.uid]?.told == true })
   }
 }
 
@@ -329,11 +333,12 @@ class NodeDrain(
 
   /**
    * Has the API server check the cordon and each eviction with a dry run, a few at a time. A
-   * pod checked before (the choice [withBare] changed) is not asked about again.
+   * pod checked before (the choice [withBare] changed) is not asked about again, unless it was
+   * refused: a sign-in, say, may have come since.
    */
   suspend fun check(withBare: Boolean) {
     val plan = _state.value.plan ?: plan()
-    _state.update { it.copy(checked = false) }
+    _state.update { it.copy(checked = false, checks = it.checks.filterValues(DrainCheck::told)) }
     if (!plan.cordoned && _state.value.cordonRequest == null) {
       try {
         val sent = write(WriteAction.Cordon(node, cordon = true), true, null)
