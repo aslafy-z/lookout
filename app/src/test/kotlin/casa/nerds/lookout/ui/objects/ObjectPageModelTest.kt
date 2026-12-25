@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
@@ -26,6 +27,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.kube.PodEnd
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -206,6 +209,16 @@ class ObjectPageModelTest {
   }
 
   @Test
+  fun aPodThatIsGoneSaysWhyWhenTheClusterDoes() {
+    val now = Instant.parse("2026-12-22T10:12:00Z")
+    val seen = clockOf(now, now).en()
+    val gone = ObjectUiState.Gone(null, null, logged = true)
+    assertEquals("Last read at $seen, then deleted or replaced by another.", leftNotice(gone, now, now).body?.en())
+    val end = PodEnd(raw("The machine was short of memory"), Instant.parse("2026-12-22T10:00:00Z"))
+    assertEquals("The machine was short of memory · 12 min ago\nLast read at $seen.", leftNotice(gone.copy(end = end), now, now).body?.en())
+  }
+
+  @Test
   fun aPageWhoseObjectIsGoneLeadsToTheNewestBackupThatCoversIt() {
     fun backup(name: String) = Entry(name, target = Ref("Backup", "velero", name, "velero.io"))
     val gone = ObjectUiState.Gone(null, null, logged = false, covers = EntryList("covers", raw("Backups"), listOf(backup("today"), backup("monday"))))
@@ -271,6 +284,16 @@ class ObjectPageModelTest {
     assertEquals(Instant.parse(since), page.failure.since)
     assertNull("the card says it", page.problem)
     assertEquals("before the log is read", "0 of 1 containers ready", detail.model(null).failure!!.body!!.en())
+  }
+
+  @Test
+  fun aPodThatCameBackSaysSoInAmberUnderTheStateItHasNow() {
+    val pod = pod("web-1", """{"name":"web","ready":true,"state":{"running":{}}}""")
+    val back = raw("Was not ready until 4 min ago\nReadiness probe failed: connection refused")
+    val card = detail(ObjectKey("Pod", "shop", "web-1"), "{}").copy(pod = pod, headline = raw("1 of 1 containers ready"), found = back, health = PageHealth.WARN).model(null).failure!!
+    assertEquals("1 of 1 containers ready", card.title.en())
+    assertEquals(back, card.body)
+    assertEquals(Tone.CAUTION, card.tone)
   }
 
   @Test

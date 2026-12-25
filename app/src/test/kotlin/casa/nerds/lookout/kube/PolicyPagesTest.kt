@@ -171,7 +171,7 @@ class PolicyPagesTest {
     assertEquals(PageHealth.WARN, page.health)
     val en = page.en()
     assertEquals("No disruption allowed: a drain waits", en.headline)
-    assertEquals(listOf(Stat("0", "allowed", warn = true), Stat("2", "healthy"), Stat("2", "kept healthy"), Stat("2", "pods covered")), en.stats)
+    assertEquals(listOf(Stat("2", "healthy"), Stat("2", "kept healthy"), Stat("2", "pods covered")), en.stats)
     assertEquals(listOf("Min available" to "2", "Evictions" to "it keeps every pod it covers, until there are more replicas or the budget is looser", "Selector" to "app=web"), en.rows)
   }
 
@@ -233,7 +233,7 @@ class PolicyPagesTest {
     assertNull(page.health)
     val en = page.en()
     assertEquals("Active", en.headline)
-    assertEquals(listOf(Stat("4/4", "pods ready"), Stat("0", "failing"), Stat("12", "objects")), en.stats)
+    assertEquals(listOf(Stat("4/4", "pods ready"), Stat("12", "objects")), en.stats)
     assertEquals(
       listOf(
         "Container limits" to "default cpu 500m, memory 256Mi · default request cpu 100m, memory 128Mi · max cpu 1, memory 512Mi",

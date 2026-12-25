@@ -5,6 +5,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ImpersonationInvalidException
 import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
@@ -77,6 +78,9 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
   /** Allowed to connect, not to read this. */
   FORBIDDEN(R.string.read_forbidden),
 
+  /** The API server did not get an answer from the kubelet of the machine this is read from: [KubeletWay] says why. */
+  KUBELET(null),
+
   /** The API server refused to let the credentials act as the cluster's Act as user or groups: every call fails the same. */
   IMPERSONATION(R.string.read_impersonation),
 
@@ -90,7 +94,7 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
 
   /** Whether the failure is about the way to the server or the credentials, the same for every read, as opposed to the thing read. */
   val connection: Boolean
-    get() = this != OTHER && this != FORBIDDEN
+    get() = this != OTHER && this != FORBIDDEN && this != KUBELET
 
   /** Whether the failure is the way to the server cut off: no network, a name that does not resolve, nothing listening, no answer. */
   val cutsOff: Boolean
@@ -102,7 +106,7 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
    * is read again at its own poll.
    */
   val passes: Boolean
-    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER
+    get() = this == OFFLINE || this == NO_NAME || this == REFUSED || this == NO_ANSWER || this == SERVER || this == KUBELET
 }
 
 /**
@@ -157,6 +161,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
           // Lookout's own words for this way to the server already say what to do.
           e is SaysNextStep -> said
           talosRefused -> txt(R.string.talos_api_role)
+          kind == FailureKind.KUBELET -> chain.firstNotNullOfOrNull { (it as? KubeApiException)?.message?.let(KubeletWay::said) } ?: said
           withoutVpn != null -> txt(withoutVpn)
           else -> kind.sentence?.let(::txt) ?: said
         }
@@ -177,6 +182,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
           is ListRefusedException -> if (c.cause == null) return FailureKind.FORBIDDEN
           is KubeApiException ->
             return when {
+              c.code in 500..599 && KubeletWay.said(c.message.orEmpty()) != null -> FailureKind.KUBELET
               c.code == 401 -> FailureKind.CREDENTIALS
               // No credentials reached the API server: it read the request as anonymous.
               c.code == 403 && ANONYMOUS in c.message.orEmpty() -> FailureKind.CREDENTIALS

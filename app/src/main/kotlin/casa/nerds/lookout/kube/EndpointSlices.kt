@@ -88,17 +88,19 @@ object EndpointSlices {
 
   /**
    * The rows of the slices of a Service, from their list: one per slice, with its address type and
-   * how many of its endpoints are ready. With [needPort], one without a port says so: no traffic
-   * reaches its endpoints.
+   * how many of its endpoints are ready, which the headline of the Service says when it has a
+   * single slice. With [needPort], one without a port says so: no traffic reaches its endpoints.
    */
-  fun rows(list: JsonObject, needPort: Boolean = false): List<Entry> =
-    list.list("items").map { s ->
+  fun rows(list: JsonObject, needPort: Boolean = false): List<Entry> {
+    val slices = list.list("items")
+    return slices.map { s ->
       val points = points(s)
       val ready = points.count { it.ready }
       val name = s.at("metadata", "name")?.text().orEmpty()
       val closed = needPort && s.list("ports").isEmpty()
-      val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size), txt(R.string.endpoint_slice_no_port).takeIf { closed }).joined(" · ")
+      val detail: Txt = listOfNotNull(s.at("addressType")?.text()?.let(::raw), plural(R.plurals.endpoint_slice_ready, points.size, ready, points.size).takeIf { slices.size > 1 }, txt(R.string.endpoint_slice_no_port).takeIf { closed }).joined(" · ")
       val look = ready < points.size || closed
       Entry(name, detail, ok = (!look).takeIf { it }, target = Ref("EndpointSlice", s.at("metadata", "namespace")?.text(), name, GROUP), look = look)
     }
+  }
 }

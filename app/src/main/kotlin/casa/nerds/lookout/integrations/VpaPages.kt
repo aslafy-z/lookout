@@ -160,6 +160,10 @@ object Vpas {
     return gap.request?.let { txt(R.string.vpa_gap, what, shown(gap.resource, it), target) } ?: txt(R.string.vpa_gap_unset, what, target)
   }
 
+  /** [said] where the figures are next to it: "memory request below the target". */
+  private fun short(gap: VpaGap): Txt =
+    txt(if (gap.request == null) R.string.vpa_gap_none else if (gap.request < gap.target) R.string.vpa_gap_below else R.string.vpa_gap_above, resourceWord(gap.resource))
+
   /**
    * The HPAs of [hpas] that fight [vpa]: they scale its target on a resource it sets the requests
    * of while it applies them to running pods. Each with the resources they share. [containers]
@@ -252,7 +256,8 @@ object Vpas {
     val rows =
       listOfNotNull(
         row(R.string.label_updates, modeSaid(mode)),
-        row(R.string.label_recommendation, txt(if (provided || recommendations.isNotEmpty()) R.string.vpa_provided else R.string.vpa_not_yet)),
+        // A recommendation is the containers below.
+        row(R.string.label_recommendation, txt(R.string.vpa_not_yet)).takeUnless { provided || recommendations.isNotEmpty() },
         if (on("LowConfidence")) row(R.string.label_confidence, txt(R.string.vpa_low_confidence)) else null,
         noPods?.let { row(R.string.label_pods_matched, txt(R.string.vpa_none_matched)) },
         unsupported?.let { row(R.string.label_config, txt(R.string.vpa_unsupported)) },
@@ -291,7 +296,7 @@ object Vpas {
           when {
             policy?.off == true -> txt(R.string.vpa_container_off)
             r == null -> txt(R.string.vpa_state_waiting)
-            else -> gaps.firstOrNull { it.container == container }?.let(::said)
+            else -> gaps.firstOrNull { it.container == container }?.let(::short)
           }
         val facts =
           if (r == null || policy?.off == true) emptyList()

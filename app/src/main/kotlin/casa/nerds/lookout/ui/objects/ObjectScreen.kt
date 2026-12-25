@@ -108,6 +108,7 @@ import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.page.PageCopy
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.text
@@ -183,6 +184,8 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodEnd
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -258,7 +261,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
       is ObjectUiState.Gone -> {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Text(stringResource(if (s.deleted) R.string.delete_gone else R.string.object_absent), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-          Text(stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_absent_what, key.kind), style = MaterialTheme.typography.bodyMedium)
+          Text(s.end?.words(Instant.now())?.text() ?: stringResource(if (s.deleted) R.string.delete_gone_what else R.string.object_absent_what, key.kind), style = MaterialTheme.typography.bodyMedium)
           val logs = if (s.store != null) stringResource(R.string.object_gone_logs, s.store) else if (s.logged) stringResource(R.string.object_gone_no_store) else null
           logs?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
           LinksRow(withNamespace(key.namespace, s.ways), navigate)
@@ -1068,8 +1071,12 @@ private fun TypedAndGone(id: DraftId) {
 }
 
 /** What a page says over its last state once its object left the cluster ([gone]), dated by the read that showed it. */
-@Composable
-internal fun leftNotice(gone: ObjectUiState.Gone, since: Instant?): Notice {
-  val seen = clockOf(since ?: Instant.now(), Instant.now())
-  return Notice(Cause.INFO, txt(if (gone.deleted) R.string.delete_gone else R.string.object_gone_here), txt(if (gone.deleted) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen), tone = Tone.CAUTION, freshness = Freshness.Last)
+internal fun leftNotice(gone: ObjectUiState.Gone, since: Instant?, now: Instant = Instant.now()): Notice {
+  val seen = clockOf(since ?: now, now)
+  val why = gone.end?.words(now)
+  val read = txt(if (gone.deleted || why != null) R.string.object_gone_here_deleted else R.string.object_gone_here_what, seen)
+  return Notice(Cause.INFO, txt(if (gone.deleted) R.string.delete_gone else R.string.object_gone_here), listOfNotNull(why, read).joined("\n"), tone = Tone.CAUTION, freshness = Freshness.Last)
 }
+
+/** Why the pod is gone, and how long ago. */
+private fun PodEnd.words(now: Instant): Txt = listOfNotNull(said, at?.let { ObjectFacts.ago(it, now) }).joined(" · ")

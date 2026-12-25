@@ -10,6 +10,7 @@ import casa.nerds.lookout.data.ShellEvent
 import casa.nerds.lookout.data.ShellPlace
 import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.batched
+import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.navigation.ShellKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -155,7 +156,7 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
           finish(id, end(null, null, stopped = true))
           throw e
         } catch (e: Exception) {
-          finish(id, end(null, e.message ?: e::class.simpleName, stopped = false))
+          finish(id, end(null, KubeletWay.told(e.message) ?: e::class.simpleName, stopped = false))
         } finally {
           _state.update { it.copy(running = false) }
         }

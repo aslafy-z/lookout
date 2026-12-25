@@ -152,8 +152,18 @@
     <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
     <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <!-- 1: the line of its log: "exec /app: exec format error". -->
+    <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
+    <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
+    <string name="pod_was_not_ready">Was not ready until %1$s</string>
+    <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>
+    <!-- After the pod that came back last: how many others did. -->
+    <plurals name="pods_were_not_ready_more">
+        <item quantity="one">%1$d more in the last hour</item>
+        <item quantity="other">%1$d more in the last hour</item>
+    </plurals>
     <string name="pod_killed_memory_no_limit">Killed for memory · no limit set</string>
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
@@ -411,6 +421,7 @@
     <string name="notice_impersonation">Act as refused</string>
     <string name="notice_act_as_invalid">Act as cannot be used</string>
     <string name="notice_server">Server error</string>
+    <string name="notice_kubelet">Machine not reached</string>
     <string name="notice_failed">Read failed</string>
     <string name="notice_stale">Data from %1$s</string>
     <string name="notice_details">Technical details</string>
@@ -491,6 +502,9 @@
     <string name="read_wrong_name">The server\'s certificate is for another name: use that name, or set tls-server-name in the kubeconfig.</string>
     <string name="read_clock_late">The server\'s certificate is not valid yet by the clock of this device: check its date and time.</string>
     <string name="read_server_expired">The server\'s certificate has expired: it has to be renewed on the cluster.</string>
+    <string name="kubelet_unreached">The API server does not reach the kubelet of this machine: the machine is off, or a firewall closes its port 10250.</string>
+    <string name="kubelet_no_certificate">The kubelet of this machine has no certificate to answer the API server with: its CertificateSigningRequest waits for an approval.</string>
+    <string name="kubelet_untrusted">The API server does not trust the certificate of the kubelet of this machine.</string>
     <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
     <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
     <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>
@@ -1277,6 +1291,11 @@
     <string name="object_gone_here_deleted">Last read at %1$s.</string>
     <string name="object_gone_actions">It is no longer in the cluster: nothing can change it.</string>
     <string name="link_replaced_by">replaced by</string>
+    <string name="link_made_room">made room for</string>
+    <string name="pod_end_room">It made room on %1$s for a pod of a higher priority</string>
+    <string name="pod_end_room_for">It made room on %1$s for %2$s, of a higher priority</string>
+    <string name="pod_end_critical">It made room on its machine for a critical pod</string>
+    <string name="pod_end_taint">Its machine got a taint that it does not tolerate</string>
     <string name="link_others">all</string>
     <string name="link_cover">backup</string>
     <string name="list_covers">Backups that cover it</string>
@@ -2990,6 +3009,8 @@
     </plurals>
     <string name="fleet_group_look">%1$d to look at</string>
     <string name="fleet_group_rebooting">%1$d rebooting</string>
+    <string name="fleet_group_joining">%1$d joining</string>
+    <string name="fleet_joining">Joining the cluster for %1$s</string>
     <plurals name="fleet_group_rest"><item quantity="one">%1$d other as expected</item><item quantity="other">%1$d others as expected</item></plurals>
     <string name="fleet_services_unhealthy">%1$s unhealthy</string>
     <string name="fleet_node_pods_failing">%1$s failing here</string>
@@ -3141,7 +3162,6 @@
     <string name="word_off">off</string>
     <string name="word_none">none</string>
     <string name="word_never">never</string>
-    <string name="word_busy">busy</string>
     <string name="word_pending">pending</string>
     <string name="error_no_cluster">No cluster selected</string>
     <string name="error_kind_not_served">This cluster serves no %1$s</string>
@@ -3330,7 +3350,6 @@
     <string name="stat_failed">failed</string>
     <string name="stat_took">took</string>
     <string name="stat_running_for">running for</string>
-    <string name="stat_expired">expired</string>
     <string name="stat_to_expiry">to expiry</string>
     <string name="stat_to_renewal">to renewal</string>
     <string name="stat_renewal_due">renewal due</string>
@@ -3608,6 +3627,7 @@
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">
         <item quantity="one">%1$d B · %2$d line</item>
@@ -3908,7 +3928,6 @@
     <string name="vpa_mode_auto">Auto: evicts pods to give them new requests, as Recreate</string>
     <string name="vpa_mode_in_place_or_recreate">InPlaceOrRecreate: resizes running pods, evicts them when it cannot</string>
     <string name="vpa_mode_in_place">InPlace: resizes running pods, never evicts</string>
-    <string name="vpa_provided">provided</string>
     <string name="vpa_not_yet">not yet</string>
     <string name="vpa_low_confidence">low, too little history yet</string>
     <string name="vpa_none_matched">none</string>
@@ -3917,6 +3936,9 @@
     <string name="vpa_cpu">CPU</string>
     <string name="vpa_memory">memory</string>
     <string name="vpa_gap">%1$s requests %2$s, VPA targets %3$s</string>
+    <string name="vpa_gap_below">%1$s request below its target</string>
+    <string name="vpa_gap_above">%1$s request above its target</string>
+    <string name="vpa_gap_none">%1$s has no request</string>
     <string name="vpa_gap_unset">%1$s has no request, VPA targets %2$s</string>
     <string name="vpa_range">target %1$s, from %2$s to %3$s</string>
     <string name="vpa_requests">requests %1$s</string>
@@ -4938,7 +4960,6 @@
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>
     <string name="list_pods_covered">Pods covered</string>
-    <string name="stat_allowed">allowed</string>
     <string name="stat_healthy">healthy</string>
     <string name="stat_must_stay_healthy">kept healthy</string>
     <plurals name="stat_pods_covered">
@@ -4955,7 +4976,6 @@
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
     <string name="stat_pods_ready">pods ready</string>
-    <string name="stat_failing">failing</string>
     <string name="label_limits_for">%1$s limits</string>
     <string name="limit_default">default %1$s</string>
     <string name="limit_default_request">default request %1$s</string>

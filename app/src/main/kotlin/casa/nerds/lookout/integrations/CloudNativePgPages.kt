@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
@@ -118,7 +119,7 @@ object CloudNativePgPages {
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
         schedules?.let { row(R.string.label_backups_planned, CloudNativePgBackups.planned(it)) },
-        backup?.let { row(R.string.label_last_successful_backup, ObjectFacts.moment(it, now)) },
+        backup?.let { row(R.string.label_last_successful_backup, clockOf(it, now)) },
         failedBackup?.let { row(R.string.label_last_failed_backup, ObjectFacts.moment(it, now)) },
         time(status?.at("firstRecoverabilityPoint"))?.let { row(R.string.label_recoverable_from, ObjectFacts.moment(it, now)) },
         archiving?.let { c -> row(R.string.label_wal_archiving, if (c.isTrue()) txt(R.string.intg_working) else txt(R.string.intg_failing) + why(c)?.let { " · $it" }.orEmpty()) },

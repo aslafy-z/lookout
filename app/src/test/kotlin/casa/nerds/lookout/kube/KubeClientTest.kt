@@ -75,6 +75,13 @@ class KubeClientTest {
     assertEquals("/api/v1/events?fieldSelector=involvedObject.kind%3DNode%2CinvolvedObject.name%3Dpolaris", server.takeRequest().target)
   }
 
+  @Test
+  fun asksForTheEventsOfOneReasonAboutAnyPod() = runTest {
+    server.enqueue(MockResponse(body = """{"metadata":{},"items":[$eventJson]}"""))
+    assertEquals(1, client().podEvents("media", "Preempted").size)
+    assertTrue(server.takeRequest().target.contains("fieldSelector=involvedObject.kind%3DPod%2Creason%3DPreempted"))
+  }
+
   // The API server lists by namespace: what one page leaves out is always the end of the alphabet.
   @Test
   fun theWarningsOfTheBackgroundCheckAreReadToTheLastPage() = runTest {

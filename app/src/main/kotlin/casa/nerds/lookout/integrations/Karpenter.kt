@@ -430,10 +430,9 @@ object Karpenter {
       entries = obj.list("status", "images").mapNotNull { i -> i.at("id")?.text()?.let { Entry(it.substringAfterLast("/images/").ifEmpty { it }) } }
     }
     return KindPage(
-      listOf(stat(txt(if (ok) R.string.state_ready else R.string.state_not_ready), R.string.stat_status, !ok)),
-      rows,
-      listTitle,
-      entries,
+      rows = rows,
+      listTitle = listTitle,
+      entries = entries,
       headline = txt(if (ok) R.string.state_ready else if (ready == null) R.string.state_pending else R.string.state_not_ready),
       problem = if (ok) null else unmet?.let { c -> raw(listOfNotNull(c.at("type")?.text(), why(c)).joinToString(": ")) },
     )

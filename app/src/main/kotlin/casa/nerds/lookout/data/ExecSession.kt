@@ -3,6 +3,7 @@ package casa.nerds.lookout.data
 import casa.nerds.lookout.kube.ExecEvent
 import casa.nerds.lookout.kube.ExecStatus
 import casa.nerds.lookout.kube.KubeExec
+import casa.nerds.lookout.kube.KubeletWay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -70,12 +71,12 @@ class ExecSession internal constructor(
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
-        emit(ShellEvent.End(null, e.message ?: e::class.simpleName))
+        emit(ShellEvent.End(null, KubeletWay.told(e.message) ?: e::class.simpleName))
         return@flow
       }
     kube
       .run(target.namespace, target.pod, target.container, shell + line)
-      .catch { end = ShellEvent.End(null, it.message ?: it::class.simpleName) }
+      .catch { end = ShellEvent.End(null, KubeletWay.told(it.message) ?: it::class.simpleName) }
       .collect { event ->
         when (event) {
           is ExecEvent.Output -> (if (event.stderr) err else out).feed(event.bytes).forEach { emit(ShellEvent.Line(it, event.stderr)) }

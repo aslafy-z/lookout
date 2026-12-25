@@ -478,7 +478,7 @@ left out. A pull reads again all that a Resources tab lists, that of a
 Kustomization or a composite too. A kind of Kubernetes' own has no such
 tab: a workload's page lists its pods, ReplicaSets or runs itself.
 Kinds of integrations that have no screen get one too, told apart by API
-group: cert-manager Certificates (Ready, time to expiry and renewal, names,
+group: cert-manager Certificates (time to expiry and renewal, names,
 issuer and secret; while one is issued or fails, its last request and the
 challenge of each name), Issuers, CertificateRequests and ACME Challenges
 (whether it passed, why not, where the authority looks for the proof); the
@@ -608,7 +608,7 @@ the copies a SnapshotReplication made); VerticalPodAutoscalers in `autoscaling.k
 one as written; RecommendationProvided, LowConfidence, NoPodsMatched and
 ConfigUnsupported in plain words; per container the target and its range
 from lower to upper bound next to the requests of the running pods, the
-biggest gap said as "memory requests 64 MiB, VPA targets 410 MiB", and
+biggest gap said as "memory request below its target", and
 folded under it the uncapped target, the allowed range and what it
 controls; an HPA on the same workload and resource while the VPA applies
 its targets to running pods is said to fight it, amber).
@@ -823,6 +823,15 @@ The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
 ReplicaSets: each names its object (`pod/web-7c9f`). The pods are asked for
 by name up to 5, else found among the pod events of the namespace.
+They also have why a pod that is gone was put out (`kube/PodEnds.kt`): it
+made room for one of a higher priority, whose name replaces the UID the
+scheduler writes, its machine got a taint, or lacked memory or disk. Nothing
+else tells it, as the events of a pod are otherwise found by the pods that are
+there. They are asked for by their reason when a pod of the workload is less
+than an hour old, as long as the API server keeps events. The page of a pod
+that is gone says the same in words, with how long ago and a chip to the pod
+it made room for. The cluster writes nothing of the kind about a pod that a
+person, a drain or its own workload deleted.
 The page reads the object again every 30 s while it is shown, and at once
 on a pull.
 The YAML tab shows the object as `kubectl get -o yaml` does, line by
@@ -862,7 +871,7 @@ opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, that its liveness or
 startup probe stopped it, with what the probe got, the line of the log that
-says why one crashed, what the kubelet said of one that cannot start, in words for an image it
+says why one crashed (after what "exec format error" means), what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
 registry of ECR, Google or Azure), the one it names is not there, is of a
@@ -870,7 +879,11 @@ type the kubelet does not read or has a login for other registries, or the
 registry refuses that login (of the Secrets read for it, only the names of
 the registries are kept, and none is read on a page shown at rest beside a
 list or reopened after an update), a long message of the cluster kept whole under
-Technical details); then the critical alerts
+Technical details). A pod that is ready again after its readiness probe
+failed says so for an hour, in amber, on its page and on that of its workload
+("web-1 was not ready until 4 min ago", with what the probe got): it left its
+Services and came back with no restart (`ReadyAgain`); one that turned ready
+within 10 min of its start was starting. Then come the critical alerts
 about it, each opening its page (a node exporter's alert is on the page of
 the machine it measured), an "alerts N" chip that opens Alerts while
 others name it, and a chip for those a silence holds back ("silenced until

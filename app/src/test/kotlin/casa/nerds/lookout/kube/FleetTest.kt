@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,6 +135,24 @@ class FleetTest {
     val ms = listOf(Fleet.machine(node("cp-1", null, cp = true), now), Fleet.machine(node("worker-1", null), now), Fleet.machine(node("worker-3", null, ready = false), now))
     assertEquals("the control planes lead the groups", "cp-1", Fleet.groups(ms, FleetGrouping.ROLE).first().machines.first().name)
     assertEquals("worker-3", Fleet.worstFirst(ms).first().name)
+  }
+
+  @Test
+  fun aMachineThatJustJoinedIsOnItsWayUntilItsFirstReadyOrFiveMinutes() {
+    fun joined(made: String, status: String = "False", since: String = made) =
+      node("wasabi", "space").let { n ->
+        n.copy(metadata = n.metadata.copy(creationTimestamp = made), status = n.status.copy(conditions = listOf(NodeCondition("Ready", status, since))))
+      }
+    val joins = Fleet.machine(joined("2026-12-05T11:58:00Z"), now)
+    assertEquals(MachineRank.JOINING, joins.rank)
+    assertEquals(Instant.parse("2026-12-05T11:58:00Z"), joins.joining)
+    assertFalse(joins.down)
+    assertEquals(MachineRank.FINE, Fleet.machine(joined("2026-12-05T11:58:00Z", "True"), now).rank)
+    // Its network still does not start: something is wrong with it.
+    assertEquals(MachineRank.DOWN, Fleet.machine(joined("2026-12-05T11:55:00Z"), now).rank)
+    // It was ready and is no more, or its kubelet went silent.
+    assertEquals(MachineRank.DOWN, Fleet.machine(joined("2026-12-05T11:57:00Z", since = "2026-12-05T11:59:00Z"), now).rank)
+    assertEquals(MachineRank.DOWN, Fleet.machine(joined("2026-12-05T11:58:00Z", "Unknown"), now).rank)
   }
 
   @Test

@@ -248,7 +248,7 @@ fun FailureKind.toNotice(): Notice {
   val (cause, tone, recovery) =
     when (this) {
       FailureKind.OFFLINE, FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER -> Triple(Cause.DISCONNECTED, Tone.CAUTION, Recovery.AUTOMATIC)
-      FailureKind.SERVER, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, Recovery.AUTOMATIC)
+      FailureKind.SERVER, FailureKind.KUBELET, FailureKind.OTHER -> Triple(Cause.FAILED, Tone.CAUTION, Recovery.AUTOMATIC)
       FailureKind.TLS -> Triple(Cause.DISCONNECTED, Tone.CRITICAL, Recovery.PERSON)
       FailureKind.FORBIDDEN -> Triple(Cause.DENIED, Tone.NEUTRAL, Recovery.PERSON)
       FailureKind.IMPERSONATION -> Triple(Cause.DENIED, Tone.CRITICAL, Recovery.PERSON)
@@ -306,6 +306,7 @@ private val FailureKind.title: Int
       FailureKind.CREDENTIALS -> R.string.notice_credentials
       FailureKind.TALOS_CREDENTIALS -> R.string.notice_talos_credentials
       FailureKind.FORBIDDEN -> R.string.notice_forbidden
+      FailureKind.KUBELET -> R.string.notice_kubelet
       FailureKind.IMPERSONATION -> R.string.notice_impersonation
       FailureKind.ACT_AS_INVALID -> R.string.notice_act_as_invalid
       FailureKind.SERVER -> R.string.notice_server

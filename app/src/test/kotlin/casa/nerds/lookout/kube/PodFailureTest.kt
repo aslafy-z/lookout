@@ -40,6 +40,7 @@ class PodFailureTest {
     assertEquals("Killed for memory · no limit set", PodTrouble.cause(pod(killed), "listening on :8080")?.en())
     assertTrue(PodTrouble.logTells(pod(crashLoop("5m0s"))))
     assertEquals("boom", PodTrouble.cause(pod(crashLoop("5m0s")), "boom")?.en())
+    assertEquals("Its image is for another processor, or its script lacks a #! line: exec /app: exec format error", PodTrouble.cause(pod(crashLoop("5m0s")), "exec /app: exec format error")?.en())
   }
 
   @Test

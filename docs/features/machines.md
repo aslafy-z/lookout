@@ -48,7 +48,9 @@ the Talos page lead there as well. A tap on a machine opens its page. A machine 
 DiskPressure, PIDPressure) needs a look and says which. A machine rebooted
 from the app takes the blue ring and says "Rebooting for 1 min, asked here"
 in place of NotReady, a silent Talos API and its services, for as long as it
-is followed (10 min at most).
+is followed (10 min at most). A machine whose Node was made less than 5 min
+ago and has not been ready yet takes it too and says "Joining the cluster for
+2 min": its kubelet registers it before its network has started.
 
 The Resources of a machine's page have a **Disk** line, in use of what it
 holds, and an **Image disk** line where the images have a disk of their own.
@@ -174,7 +176,8 @@ machine or as a Node: from a card of Machines, the "on" chip of a pod,
 Search (kind `node`), an item of Now, an event, a member of etcd, a
 machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
-as `kubectl` does (with "cordoned" when it is, and under it the reason and
+as `kubectl` does (with "joining the cluster" while it is not ready yet in its
+first 5 min, with "cordoned" when it is, and under it the reason and
 message of the kubelet when it is not ready, or how many pods are left to
 drain on a cordoned one: static pods and those of DaemonSets stay, and with
 credentials held to some namespaces the count is a least), and a machine that runs

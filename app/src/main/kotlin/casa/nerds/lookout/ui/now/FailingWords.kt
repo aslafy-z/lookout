@@ -42,7 +42,7 @@ internal object FailingWords {
    */
   fun cause(item: AttentionItem.FailingWorkload, failure: PodFailure, log: String?): Cause? =
     killed(item, failure)?.let { Cause(it, Cause.From.LOOKOUT) }
-      ?: log?.takeIf { crashed(item) }?.let { Cause(raw(it), Cause.From.LOG) }
+      ?: log?.takeIf { crashed(item) }?.let { Cause(PodTrouble.logged(it), Cause.From.LOG) }
       ?: failure.image?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: failure.said?.let { Cause(raw(it), Cause.From.KUBELET) }
 

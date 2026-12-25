@@ -78,7 +78,8 @@ internal val MachineRank.health: Health
       MachineRank.DOWN,
       MachineRank.ALERT -> Health.FAIL
       MachineRank.LOOK -> Health.WARN
-      MachineRank.REBOOTING -> Health.PENDING
+      MachineRank.REBOOTING,
+      MachineRank.JOINING -> Health.PENDING
       MachineRank.FINE -> Health.OK
     }
 
@@ -219,6 +220,7 @@ private fun GroupHeader(group: FleetGroup, fold: Fold, onClick: () -> Unit) {
         counts[MachineRank.ALERT]?.let { stringResource(R.string.fleet_group_alert, it) },
         counts[MachineRank.LOOK]?.let { stringResource(R.string.fleet_group_look, it) },
         counts[MachineRank.REBOOTING]?.let { stringResource(R.string.fleet_group_rebooting, it) },
+        counts[MachineRank.JOINING]?.let { stringResource(R.string.fleet_group_joining, it) },
       )
       .joinToString(" · ")
   ListRow(
@@ -319,8 +321,11 @@ internal class Why(val text: String, val failing: Boolean = false, val look: Boo
 /** The line of a machine on its way back from a reboot sent from here at [sent]. */
 @Composable internal fun rebooting(sent: Instant) = Why(stringResource(R.string.now_talos_rebooting, ObjectFacts.age(Duration.between(sent, Instant.now()))), look = false)
 
+/** The line of a machine that joins the cluster since [made]. */
+@Composable internal fun joining(made: Instant) = Why(stringResource(R.string.fleet_joining, ObjectFacts.age(Duration.between(made, Instant.now()))), look = false)
+
 /**
- * The one thing to know of [m], the worst first: that it reboots, asked here, which explains the rest, that it is down, then a critical alert, then what is said of the
+ * The one thing to know of [m], the worst first: that it reboots, asked here, or joins the cluster, which explains the rest, that it is down, then a critical alert, then what is said of the
  * machine itself, then of its pods, then a usage that nears its room. Null for a machine as
  * expected: its row is its name.
  */
@@ -331,6 +336,7 @@ internal fun why(m: FleetMachine): Why? {
   val memory = m.memoryPercent
   return when {
     m.rebooting != null -> rebooting(m.rebooting)
+    m.joining != null -> joining(m.joining)
     !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
     m.talosError != null -> Why(m.talosError.text(), failing = true)
     m.criticalAlerts.isNotEmpty() -> Why(m.criticalAlerts.joinToString(", "))

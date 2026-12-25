@@ -119,6 +119,9 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     return get("$base?fieldSelector=" + enc("involvedObject.kind=$kind,involvedObject.name=$name"), EventList.serializer())
   }
 
+  /** The events of [namespace] about any pod, with this [reason] alone. */
+  suspend fun podEvents(namespace: String, reason: String): List<KubeEvent> = eventPages(namespace, "involvedObject.kind=Pod,reason=$reason").items
+
   /** Every pod, or every pod of [namespace], as one `kubectl get pods` line, far lighter than [listPods] for a whole cluster. */
   suspend fun podSummaries(fieldSelector: String? = null, namespace: String? = null): List<PodSummary> =
     withContext(Dispatchers.IO) {

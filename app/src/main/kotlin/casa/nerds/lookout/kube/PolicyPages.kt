@@ -286,7 +286,6 @@ object Budgets {
   fun page(pdb: JsonObject, pods: List<KubePod>): KindPage {
     val spec = pdb.at("spec")
     val status = pdb.at("status")
-    val allowed = status.int("disruptionsAllowed")
     val healthy = status.int("currentHealthy")
     val needed = status.int("desiredHealthy")
     val expected = status.int("expectedPods")
@@ -294,7 +293,6 @@ object Budgets {
     val headline = headline(pdb)
     val stats =
       listOf(
-        stat("$allowed", R.string.stat_allowed, blocked),
         stat("$healthy", R.string.stat_healthy, healthy < needed),
         stat("$needed", R.string.stat_must_stay_healthy),
         countStat(expected, R.plurals.stat_pods_covered),
@@ -365,10 +363,8 @@ object Namespaces {
         val live = it.filter { p -> p.status.phase != "Succeeded" && p.status.phase != "Failed" }
         // A pod that runs a crashing container is not ready: it counts among the failing, not here.
         val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { c -> c.ready } }
-        val failing = it.count { p -> p.problem != null }
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
-          failedStat(failing, R.string.stat_failing),
           (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
         )
       }.orEmpty()

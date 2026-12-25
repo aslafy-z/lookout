@@ -72,7 +72,8 @@ item per CronJob, with the count of failed runs and the last failure, not
 one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
 Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
-set aside, then switched off, reads apart from one that fell), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+set aside, then switched off, reads apart from one that fell; one made less
+than 5 min ago that has not been ready yet is no item), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,
@@ -469,7 +470,10 @@ for another name or has expired, the server refused the client
 certificate, the kubeconfig's client certificate has ended, the cluster
 refused the sign-in (OpenID Connect, a cloud) or the credentials of the
 kubeconfig, Talos refused the talosconfig, the credentials may connect
-but not read this (403), or the API server answers 5xx. A failure of no
+but not read this (403), the API server answers 5xx, or it does not reach
+the kubelet that a log, a shell, a forward or the use of a machine goes
+through (`KubeletWay`: the machine is off or its port 10250 closed, or its
+kubelet has no certificate yet or one that is not trusted). A failure of no
 such kind keeps its own words. When the cluster page shows beside the list
 it says why, and Now keeps the headline alone. Talos calls are put in
 the same kinds (UNAUTHENTICATED, PERMISSION_DENIED, UNAVAILABLE,
