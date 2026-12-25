@@ -31,6 +31,16 @@ class ClusterClockTest {
   }
 
   @Test
+  fun aSlowAnswerOrADeviceThatSleptMeanwhileIsNoGap() {
+    val sent = 1_798_185_600_000L
+    fun told(dated: Long, received: Long) = ClusterClock.told(ClusterClock.Answer(sent, sent + dated * 60_000, sent + received * 60_000))
+    assertEquals(emptyList<AttentionItem>(), told(dated = 0, received = 10))
+    assertEquals(emptyList<AttentionItem>(), told(dated = 10, received = 10))
+    assertEquals("it slept, and is ahead", listOf(AttentionItem.ClocksApart(5)), told(dated = -5, received = 10))
+    assertEquals("it slept, and is behind", listOf(AttentionItem.ClocksApart(-5)), told(dated = 15, received = 10))
+  }
+
+  @Test
   fun closeClocksAndAServerThatGivesNoDateTellNothing() {
     assertEquals(emptyList<AttentionItem>(), read(Duration.ofSeconds(-90)))
     assertEquals(emptyList<AttentionItem>(), read(Duration.ofSeconds(90)))

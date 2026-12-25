@@ -7,7 +7,6 @@ import casa.nerds.lookout.integrations.ApiGroupList
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
-import java.time.Duration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -267,10 +266,10 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       http.newCall(request("/version")).await().use { response -> response.handshake?.peerCertificates?.firstOrNull()?.let { ServedCertificate.of(X509CertificateHolder(it.encoded)) } }
     }
 
-  /** How far the clock of this device is ahead of the server's, negative when it is behind, by the date of the answer to a small request, whatever it is; null without a date on it. */
-  suspend fun ahead(): Duration? =
+  /** The date the server puts on its answer to a small request, whatever it is, between those of this device when it was sent and received; null without a date on it. */
+  suspend fun dated(): ClusterClock.Answer? =
     withContext(Dispatchers.IO) {
-      http.newCall(request("/version")).await().use { response -> response.headers.getDate("Date")?.let { Duration.ofMillis(response.receivedResponseAtMillis - it.time) } }
+      http.newCall(request("/version")).await().use { response -> response.headers.getDate("Date")?.let { ClusterClock.Answer(response.sentRequestAtMillis, it.time, response.receivedResponseAtMillis) } }
     }
 
   /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */
