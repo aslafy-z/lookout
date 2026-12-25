@@ -105,6 +105,33 @@ class SetClaimsTest {
     refuses = "$path/data-db-1"
     val e = assertThrows(TxtException::class.java) { runBlocking { writes.apply(grow, dryRun = false) } }
     assertEquals("data-db-1: exceeded quota. Grown: data-db-0.", e.txt.en())
+    val checked = assertThrows(KubeApiException::class.java) { runBlocking { writes.apply(grow, dryRun = true) } }
+    assertEquals("a check changes nothing, so no part of it is done", "exceeded quota", checked.message)
+  }
+
+  @Test
+  fun aClaimThatGrowsToMoreIsNotBroughtBack() = runBlocking {
+    val server = FakeServer()
+    val writes = KubeWrites(server.url("").toString().trimEnd('/'), server.client)
+    val grow = SetClaims.grow(set(), listOf(claim("data-db-0"), claim("data-db-1")))!!
+    assertEquals("15Gi", grow.to)
+    var both = false
+    val patched = mutableListOf<String>()
+    server.dispatcher = { r ->
+      val name = r.url.encodedPath.substringAfterLast('/')
+      when {
+        r.method == "PATCH" -> MockResponse(body = "{}").also { patched += name }
+        name == "fast" -> MockResponse(body = """{"allowVolumeExpansion":true}""")
+        name == "data-db-0" || both -> MockResponse(body = claimText(name, asks = "20Gi", has = "10Gi"))
+        else -> MockResponse(body = claimText(name))
+      }
+    }
+    val _ = writes.apply(grow, dryRun = false)
+    assertEquals(listOf("data-db-1"), patched)
+    both = true
+    val e = assertThrows(TxtException::class.java) { runBlocking { writes.apply(grow, dryRun = false) } }
+    assertEquals("The claim asks for 20Gi already.", e.txt.en())
+    assertEquals(listOf("data-db-1"), patched)
   }
 
   @Test
