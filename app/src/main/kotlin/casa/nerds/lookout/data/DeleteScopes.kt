@@ -30,12 +30,18 @@ import kotlinx.serialization.json.contentOrNull
  * what it owns, from the index Search follows `of:` through (read again first, it may be
  * minutes old), what a Namespace holds, the objects of a CustomResourceDefinition's kind, the
  * volumes of the claims that go and the claims a StatefulSet leaves, for a claim the pods that
- * mount it and its volume's reclaim policy, and what an integration says goes with an object of
+ * mount it and its volume's reclaim policy, for a ConfigMap or a Secret the workloads that name
+ * it with the [users] its page tells, and what an integration says goes with an object of
  * its own ([told] by the page when the integration knows it by its shape alone). A part that
  * cannot be read is left out.
  */
-suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String, told: ModuleDelete? = null): DeleteScope = coroutineScope {
+suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String, told: ModuleDelete? = null, users: List<Ref> = emptyList()): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
+  val naming =
+    async<List<Ref>> {
+      if (!(builtIn && kind in READ_BY_PODS && namespace != null)) return@async emptyList()
+      runCatching { call(Priority.USER) { kube -> NamedBy.read(kube, Ref(kind, namespace, name)).workloads.mapNotNull { it.target } } }.getOrDefault(emptyList())
+    }
   val claim =
     async {
       if (!(kind == "PersistentVolumeClaim" && builtIn && namespace != null)) return@async null
@@ -93,7 +99,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     customExact = count?.second ?: true,
     mountedBy = read?.users?.pods,
     mountedByRefused = read?.users?.refused,
-    namedBy = read?.named.orEmpty(),
+    namedBy = read?.named ?: (users + naming.await()).distinct(),
     owners = read?.owners.orEmpty(),
     volume = read?.volume,
     reclaimPolicy = read?.policy,
@@ -105,6 +111,9 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,
   )
 }
+
+/** The kinds pods read as they start, by name. */
+private val READ_BY_PODS = setOf("ConfigMap", "Secret")
 
 /** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, the pods that mount it, and without any the workloads that name it and its owners. */
 private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers, val named: List<Ref>, val owners: List<String>)

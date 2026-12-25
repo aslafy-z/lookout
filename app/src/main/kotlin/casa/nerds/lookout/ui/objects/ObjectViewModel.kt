@@ -160,6 +160,7 @@ import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.Rollouts
 import casa.nerds.lookout.kube.RoutedBy
+import casa.nerds.lookout.kube.ServedWith
 import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.kube.InlineCredentials
 import androidx.navigation3.runtime.NavKey
@@ -487,7 +488,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   suspend fun deleteScope(d: ObjectDetail): DeleteScope {
     val data = data ?: throw TxtException(txt(R.string.error_no_cluster))
     return try {
-      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path, d.goes)
+      // What the page of a ConfigMap or a Secret tells that uses it.
+      val users = (d.page?.lists.orEmpty() + d.about).filter { it.key == Readers.KEY || it.key == ServedWith.KEY }.flatMap { it.entries }.mapNotNull { it.target }
+      data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path, d.goes, users)
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
@@ -1056,6 +1059,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val moduleGuards = async { if (key.builtIn != null) IntegrationModules.guards(pageObject, client, versionOf) else emptyList() }
     val moduleLists = async { if (key.builtIn != null || type.group == GatewayPages.GROUP) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
     val routedBy = async { if (key.builtIn == "Service") RoutedBy.read(client, pageObject, versionOf) else null }
+    val servedWith = async { if (key.builtIn == "Secret") ServedWith.read(client, pageObject, versionOf) else null }
     val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
     val endpointSlices =
       async {
@@ -1081,8 +1085,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Service" -> ofService(client, raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
-        "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods)
-        "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods)
+        "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods, used = false)
+        "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods, used = servedWith.await() != null)
         "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
@@ -1192,7 +1196,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
-      about = listOfNotNull(routedBy.await()) + moduleLists.await(),
+      about = listOfNotNull(routedBy.await(), servedWith.await()) + moduleLists.await(),
       edits =
         raw.takeIf { managedBy == null && it.path("metadata", "resourceVersion") != null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
@@ -1563,8 +1567,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     }
   }
 
-  /** The [page] of a ConfigMap or a Secret, with who reads it. */
-  private suspend fun ofRead(client: KubeClient, raw: JsonObject, page: KindPage, readerPods: Deferred<Readers.Pods?>): Family {
+  /** The [page] of a ConfigMap or a Secret, with who reads it; that no pod does is left out when something else is known to need it ([used]). */
+  private suspend fun ofRead(client: KubeClient, raw: JsonObject, page: KindPage, readerPods: Deferred<Readers.Pods?>, used: Boolean): Family {
     val pods = readerPods.await()
     suspend fun named() = NamedBy.read(client, Ref(key.kind, key.namespace, key.name))
     val read = pods?.items?.let { Readers.list(raw, key.kind, it) }
@@ -1574,7 +1578,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         read.entries.isEmpty() -> Readers.unread(read, named())
         else -> read
       }
-    return ofPage(page.copy(lists = page.lists + listOfNotNull(readers))).apply { podsRefused = pods?.refused }
+    return ofPage(page.copy(lists = page.lists + listOfNotNull(readers?.takeUnless { used && it.entries.isEmpty() }))).apply { podsRefused = pods?.refused }
   }
 
   /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */

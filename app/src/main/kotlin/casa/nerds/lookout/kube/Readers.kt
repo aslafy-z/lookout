@@ -16,6 +16,9 @@ import kotlinx.serialization.json.JsonObject
  * variable, or a file mounted alone by its `subPath`, keeps what it held as its container started.
  */
 object Readers {
+  /** The key of the list on the page. */
+  const val KEY = "readers"
+
   /** How a container reads the object. [atStart] is whether it does so only as it starts. */
   private enum class By(@StringRes val word: Int, val atStart: Boolean) {
     ENVIRONMENT(R.string.reader_environment, true),
@@ -52,7 +55,7 @@ object Readers {
     val changed = (if (kind == "ConfigMap") listOf("data", "binaryData") else listOf("data")).mapNotNull { instant(ManagedFields.last(obj.at("metadata", "managedFields"), it)) }.maxOrNull()
     val entries = pods.mapNotNull { reader(it, ref, changed) }.groupBy { it.pod.workload }.map { (workload, readers) -> entry(workload, readers) }.sortedWith(compareBy({ !it.look }, { it.title }))
     if (entries.isEmpty() && kind == "Secret" && obj.text("type").let { it != null && it != OPAQUE }) return null
-    return EntryList("readers", txt(R.string.list_read_by), entries, txt(R.string.reader_nobody))
+    return EntryList(KEY, txt(R.string.list_read_by), entries, txt(R.string.reader_nobody))
   }
 
   /** [list], which holds no pod, with the workloads that name the object ([found]) in place, or the word that none does. */
@@ -63,7 +66,7 @@ object Readers {
   fun aside(obj: JsonObject, kind: String): Boolean = kind == "Secret" && obj.text("type") in ASIDE
 
   /** The workloads that name such a Secret, which no pod reads now; null when none does, as that says nothing of who reads it. */
-  fun named(found: NamedBy.Found): EntryList? = found.workloads.ifEmpty { null }?.let { EntryList("readers", txt(R.string.list_named_by), it, txt(R.string.reader_nobody)) }
+  fun named(found: NamedBy.Found): EntryList? = found.workloads.ifEmpty { null }?.let { EntryList(KEY, txt(R.string.list_named_by), it, txt(R.string.reader_nobody)) }
 
   private fun entry(workload: WorkloadRef, readers: List<Reader>): Entry {
     val behind = readers.count { it.behind }

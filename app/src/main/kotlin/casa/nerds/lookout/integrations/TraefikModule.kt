@@ -218,4 +218,15 @@ object TraefikModule : IntegrationModule<TraefikLists> {
       .awaitAll()
       .flatten()
   }
+
+  /** The routes, the middlewares and the TLSOptions of the namespace of the Secret [of] that name it. */
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = coroutineScope {
+    val namespace = of.namespace
+    if (namespace == null || of.found.none { it.kind == kind && !it.unread }) return@coroutineScope emptyList()
+    val secret = Ref("Secret", namespace, of.name)
+    listOf(ROUTE, TCP_ROUTE, MIDDLEWARE, TLS_OPTION)
+      .map { kind -> async { IntegrationReads.labelled(kube, versionOf, GROUP, kind, plural(kind), namespace).mapNotNull { TraefikPages.needs(kind, it, secret) } } }
+      .awaitAll()
+      .flatten()
+  }
 }
