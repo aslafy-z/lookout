@@ -11,7 +11,7 @@ pager, a chat) can carry a link that opens the right page in Lookout.
 | `lookout://now` | Now |
 | `lookout://alerts` | Alerts |
 | `lookout://machines`, `lookout://events` | That tab |
-| `lookout://search?q=<search>` | Search on what follows `q=`, written as in its field: `lookout://search?q=ns:media%20is:failing`. Without `q`, Browse with the keyboard open |
+| `lookout://search?q=<search>` | Search on what follows `q=`, written as in its field: `lookout://search?q=ns:media%20is:failing`. A `&` or a `+` of the search itself is written `%26` or `%2B`; a parameter other than `q`, `cluster` and `server` makes it no link. Without `q`, Browse with the keyboard open |
 | `lookout://alert/<fingerprint>` | The alert with that Alertmanager fingerprint. When Alertmanager does not list it any more, Alerts, with a line saying so: by the alert's name and with the way to its object when the link has them (`?name=<alertname>&object=<kind>[.<group>]/<namespace>/<name>`) |
 | `lookout://object/<kind>[.<group>]/<namespace>/<name>` | The object's page |
 | `lookout://object/<kind>[.<group>]/<name>` | The page of a cluster-scoped object (a Node, a Namespace, a ClusterIssuer) |

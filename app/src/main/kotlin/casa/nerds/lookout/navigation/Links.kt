@@ -72,6 +72,9 @@ object Links {
   /** The parameters that only tell more of an alert: one that does not read is left out. */
   private val TOLD = setOf("name", "object")
 
+  /** The parameters a search takes. */
+  private val SEARCH = setOf("q", "cluster", "server")
+
   /** The link [text] holds, or null when it is not one Lookout reads. */
   fun parse(text: String): DeepLink? {
     val trimmed = text.trim()
@@ -97,7 +100,8 @@ object Links {
         "alerts" -> if (names.isEmpty()) LinkTarget.Alerts else null
         "machines" -> if (names.isEmpty()) LinkTarget.Machines else null
         "events" -> if (names.isEmpty()) LinkTarget.Events else null
-        "search" -> if (names.isEmpty()) LinkTarget.Search(query["q"].orEmpty().trim()) else null
+        // A bare "&" of the words ends them: a search cut short would list more than was asked.
+        "search" -> if (names.isEmpty() && query.keys.all { it in SEARCH }) LinkTarget.Search(query["q"].orEmpty().trim()) else null
         "alert" -> if (names.size == 1) LinkTarget.Alert(names[0], query["name"]?.takeIf { it.isNotBlank() }?.let(::shown), query["object"]?.let { objectAt(it.split('/').map { part -> name(part) ?: return@let null }) }) else null
         "object" -> objectAt(names)
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null

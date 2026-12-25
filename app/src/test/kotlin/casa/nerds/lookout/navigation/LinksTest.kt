@@ -30,6 +30,8 @@ class LinksTest {
     assertEquals(DeepLink(LinkTarget.Search("ns:media is:failing"), "lab"), Links.parse("lookout://search?q=ns:media%20is:failing&cluster=lab"))
     assertEquals("a template writes a space as a plus", LinkTarget.Search("kind:pod image:web:1.2+b"), target("lookout://search?q=kind%3Apod+image%3Aweb%3A1.2%2Bb"))
     assertNull("a line break", target("lookout://search?q=a%0Ab"))
+    assertNull("a bare & would cut the words", target("lookout://search?q=app=web&tier=db"))
+    assertEquals(LinkTarget.Search("app=web&tier=db"), target("lookout://search?q=app=web%26tier=db"))
     assertEquals(LinkRoute(TopLevel.SEARCH, listOf(SearchKey("is:failing "))), Links.route(LinkTarget.Search("is:failing")))
     assertEquals(LinkRoute(TopLevel.SEARCH, emptyList(), typing = true), Links.route(LinkTarget.Search()))
   }
