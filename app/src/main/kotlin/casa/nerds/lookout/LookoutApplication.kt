@@ -57,6 +57,7 @@ import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.Access
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Impersonation
@@ -689,7 +690,7 @@ class LookoutApplication : Application() {
         is Auth.Cloud -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, auth.plugin) }
         else -> null
       }
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build(), unnamed = context.namespace == null) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build(), home = context.namespace ?: Access.DEFAULT, named = context.namespace != null) { clusters.namespaces.value[cluster.key].orEmpty() }
   }
 
   companion object {
