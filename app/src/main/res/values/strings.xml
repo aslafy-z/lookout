@@ -461,6 +461,7 @@
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
     <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>
+    <string name="drain_nowhere_apart">The other nodes that can run it are taken by pods it stays away from</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>

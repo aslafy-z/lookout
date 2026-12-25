@@ -45,9 +45,32 @@ internal object PodPlacement {
       else -> selector.isEmpty()
     }
 
-  private fun terms(affinity: JsonElement?, kind: String, said: (JsonElement, Txt, Txt) -> Txt): List<Txt> =
-    // A term without a selector picks no pod.
+  /** The names of the [nodes] closed to [pod] by one of the [running] pods, which it shares no node or zone with. */
+  fun closed(pod: JsonObject, running: List<PodSummary>, nodes: List<JsonObject>): Set<String> {
+    val terms = required(pod.at("spec", "affinity"), "podAntiAffinity")
+    if (terms.isEmpty()) return emptySet()
+    val labels = nodes.associate { it.text("metadata", "name").orEmpty() to (it.at("metadata", "labels") as? JsonObject).orEmpty() }
+    return terms.flatMapTo(HashSet()) { term ->
+      val key = term.text("topologyKey").orEmpty()
+      val selector = term.at("labelSelector")
+      val taken =
+        running
+          .filter { it.node != null && it.state != PodState.DONE && picks(term, pod.text("metadata", "namespace"), it.namespace) && LabelSelectors.matches(selector, it.meta.labels) }
+          .mapNotNullTo(HashSet()) { labels[it.node]?.get(key)?.text() }
+      labels.filterValues { it[key]?.text() in taken }.keys
+    }
+  }
+
+  /** Whether [term], of a pod of the namespace [own], is about the pods of [namespace], for sure: one that is picked by its labels is not known here. */
+  private fun picks(term: JsonElement, own: String?, namespace: String): Boolean =
+    (namespace == own && picksOwnNamespace(term)) || (term.at("namespaceSelector") as? JsonObject)?.isEmpty() == true || term.list("namespaces").any { it.text() == namespace }
+
+  /** The rules of [kind] that bind the scheduler. One without a selector picks no pod. */
+  private fun required(affinity: JsonElement?, kind: String): List<JsonElement> =
     affinity.list(kind, "requiredDuringSchedulingIgnoredDuringExecution").filter { it.at("labelSelector") is JsonObject }
+
+  private fun terms(affinity: JsonElement?, kind: String, said: (JsonElement, Txt, Txt) -> Txt): List<Txt> =
+    required(affinity, kind)
       .map { said(it, place(it), LabelSelectors.text(it.at("labelSelector"))?.let(::raw) ?: txt(R.string.placed_any_pod)) }
       .distinct()
 
