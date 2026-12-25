@@ -2326,7 +2326,7 @@
     <string name="edit_existing">On the object now</string>
     <!-- What the container used, under the form's field: %1$s is a length of time ("7 d"), %2$s and %3$s quantities ("120Mi", "12m"). -->
     <string name="edit_resource_week">Used in %1$s, per pod: %2$s average, %3$s peak</string>
-    <string name="edit_resource_under_peak">Under that peak: a pod would be killed for memory.</string>
+    <string name="edit_resource_under_peak">Under that peak: a pod may be killed for memory.</string>
     <string name="edit_resource_unset">Not set now</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>

@@ -6,15 +6,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.integrations.MetricWindow
 import casa.nerds.lookout.integrations.Prom
+import casa.nerds.lookout.integrations.SharedStore
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.WeekUse
 import casa.nerds.lookout.kube.ContainerResources
@@ -30,8 +33,9 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * What [container] of a pod of [obj] used of [resource] in the last 7 days, for the number a
- * person is about to give it; nothing while that is not known or without a metrics store. [limit]
- * is the memory limit as it is typed: under what a pod used, it says that the kernel kills it there.
+ * person is about to give it; nothing while that is not known, or without a metrics store known to
+ * answer for this cluster alone, as pods are found by their names. [limit] is the memory limit as it
+ * is typed: under what a pod used, it warns that the kernel may kill it there.
  */
 @Composable
 internal fun WeekUsed(obj: JsonObject, container: String, resource: String, limit: String?) {
@@ -53,7 +57,8 @@ internal fun WeekUsed(obj: JsonObject, container: String, resource: String, limi
 @Composable
 private fun weekUse(obj: JsonObject, container: String, resource: String): WeekUse? {
   val app = LocalContext.current.applicationContext as LookoutApplication
-  val store = rememberMetricsStore() ?: return null
+  val held by app.integrations.storeClusters.collectAsStateWithLifecycle()
+  val store = SharedStore.own(rememberMetricsStore(), held) ?: return null
   val namespace = obj.text("metadata", "namespace") ?: return null
   val pods = WeekUse.podsOf(obj.text("kind").orEmpty(), obj.text("metadata", "name").orEmpty()) ?: return null
   val queries = WeekUse.queries(resource, namespace, pods, container) ?: return null
