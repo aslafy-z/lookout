@@ -367,7 +367,7 @@ class AttentionTest {
       )
     val table = """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${lines.joinToString(",")}]}"""
     val items = Attention.items(PodTable.parse(table).map { it.asPod() }, listOf(node("fine"), node("dead", ready = false), node("gone", ready = false)), now)
-    val db = HeldPods(WorkloadRef("StatefulSet", "media", "db"), listOf("db-0", "db-1"))
+    val db = HeldPods(WorkloadRef("StatefulSet", "media", "db"), listOf("db-0", "db-1"), blocked = true)
     val agent = HeldPods(WorkloadRef("StatefulSet", "media", "agent"), listOf("agent-0"))
     val machines = items.filterIsInstance<AttentionItem.NodeNotReady>()
     assertEquals(mapOf("dead" to listOf(agent, db), "gone" to listOf(db)), machines.associate { it.node.metadata.name to it.held })
@@ -389,6 +389,17 @@ class AttentionTest {
     val both = Attention.items(listOf(web("web-a", "dead"), web("web-b", "fine")), nodes, now)
     assertEquals(listOf("web-a", "web-b"), both.filterIsInstance<AttentionItem.NotReadyWorkload>().single().pods.sorted())
     assertEquals(emptyList<HeldPods>(), both.filterIsInstance<AttentionItem.NodeNotReady>().single().held)
+  }
+
+  @Test
+  fun aKubeletThatStillAnswersKeepsOnlyPodsFromStarting() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${line("db-0", "db", "Terminating", "sick", "2026-12-04T13:00:00Z")},${line("cache-0", "cache", "ContainerCreating", "sick")}]}"""
+    val sick = node("sick").let { it.copy(status = it.status.copy(conditions = listOf(NodeCondition("Ready", "False")))) }
+    val web = unready("web-a", "2026-12-04T12:00:00Z").copy(spec = PodSpec(nodeName = "sick"))
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() } + web, listOf(node("fine"), sick), now)
+    assertEquals(listOf("cache"), items.filterIsInstance<AttentionItem.NodeNotReady>().single().held.map { it.workload.name })
+    assertEquals(mapOf("web" to listOf("sick"), "db" to listOf("sick")), items.filterIsInstance<AttentionItem.OfPods>().associate { it.workload.name to it.lost })
   }
 
   @Test

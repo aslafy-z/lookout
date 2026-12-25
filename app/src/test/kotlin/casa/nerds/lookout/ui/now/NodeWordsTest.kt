@@ -47,6 +47,11 @@ class NodeWordsTest {
     assertEquals("Node NotReady\nHolds pods of web", said(held("Deployment/web", "Deployment/web")))
     assertEquals("Node NotReady\nHolds pods of db, web, agent", said(held("DaemonSet/agent", "Deployment/web", "StatefulSet/db")))
     assertEquals("Node NotReady\nHolds pods of api, db, web and 2 more", said(held("DaemonSet/agent", "DaemonSet/logs", "Deployment/web", "StatefulSet/db", "Deployment/api")))
+    // A StatefulSet whose pod does not go is told apart, once.
+    val db = HeldPods(WorkloadRef("StatefulSet", "shop", "db"), listOf("db-0"), blocked = true)
+    assertEquals("Node NotReady\ndb waits for its pod to be deleted\nHolds pods of web", said(held("Deployment/web", "StatefulSet/db") + db))
+    val queue = db.copy(workload = WorkloadRef("StatefulSet", "shop", "queue"))
+    assertEquals("Node NotReady\ndb, queue wait for their pods to be deleted", said(listOf(queue, db)))
   }
 
   @Test

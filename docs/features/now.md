@@ -364,9 +364,12 @@ that work under way stays out:
 - pods still there 10 min after the end of their grace period (stuck
   Terminating, a finalizer), one item per workload. These, the pods that do
   not start and the ones not ready have no item of their own when every
-  machine they are on is NotReady: the item of the machine names their
-  workloads ("Holds pods of db, web and 4 more", DaemonSets last), and takes
-  the alerts about them;
+  machine they are on is silent (its kubelet stopped answering): the item of
+  the machine names their workloads ("Holds pods of api, web and 4 more",
+  DaemonSets last), and takes the alerts about them. A StatefulSet whose pod
+  does not go comes first ("db waits for its pod to be deleted"), as it makes
+  no other one until a person deletes it. On a machine that is NotReady while
+  its kubelet answers, only the pods that do not start are told that way;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being
@@ -593,7 +596,8 @@ kind, namespace, name and kind of trouble, and dropped once they end; an
 "until it changes" one holds while its item is not listed. An alert is
 snoozed by its name, every instance with it, and an alert told on an
 object's item is set aside with that item; another critical alert that
-starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
+starts on it brings the item back, whatever it was snoozed for, and so does
+a StatefulSet that starts to wait on a machine down. Tiles for nodes, pods and firing alerts (red when
 some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
 running of those that are to run, a Completed pod in neither, nor one its
 ReplicaSet replaced, and opens the failing ones in Search when there are

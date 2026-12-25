@@ -414,8 +414,12 @@ sealed interface AttentionItem {
  */
 @Serializable data class ModuleTile(val value: Txt?, val label: Txt, val opens: ModuleObject? = null, val refused: Boolean = false)
 
-/** The [pods] of [workload] that a machine which is not ready keeps from starting, serving or going. */
-@Serializable data class HeldPods(val workload: WorkloadRef, val pods: List<String>)
+/**
+ * The [pods] of [workload] that a machine which is not ready keeps from starting, serving or
+ * going. [blocked] when a person has to delete them: a StatefulSet makes no other pod while the one
+ * that was asked to go is there.
+ */
+@Serializable data class HeldPods(val workload: WorkloadRef, val pods: List<String>, val blocked: Boolean = false)
 
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
@@ -559,10 +563,12 @@ object Attention {
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     val down = notReady.mapTo(HashSet()) { it.node.metadata.name }
-    // What the machines down hold is told on them, their one cause.
+    val mute = notReady.filter { it.node.isSilent }.mapTo(HashSet()) { it.node.metadata.name }
+    // What the machines down hold is told on them, their one cause. A kubelet that still answers
+    // may fail to start a pod, but one that does not stop or is not ready there has a cause of its own.
     val (held, stuck) =
-      (stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, lostOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf)).partition { it.lost.isNotEmpty() && it.lost.all(down::contains) }
-    val machinesDown = notReady.map { m -> m.copy(held = held.filter { m.node.metadata.name in it.lost }.map { HeldPods(it.workload, it.pods) }) }
+      (stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, lostOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf)).partition { it.lost.isNotEmpty() && (if (it is AttentionItem.StuckStarting) down else mute).containsAll(it.lost) }
+    val machinesDown = notReady.map { m -> m.copy(held = held.filter { m.node.metadata.name in it.lost }.map { HeldPods(it.workload, it.pods, it is AttentionItem.StuckDeletion && it.workload.kind == "StatefulSet") }) }
     val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
       AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
     }
