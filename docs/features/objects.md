@@ -201,7 +201,8 @@ conditions) and the node Kubernetes plans to run it on (one
 that waits for room lists the machines the closest to have it, those short
 of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
-have in all when none is large enough; `kube/PodRooms.kt`, for a pod open
+have in all when none is large enough, or that none has the device it asks
+for, and whether a device plugin offers it; `kube/PodRooms.kt`, for a pod open
 to 10 machines at most, as the pods of each are read), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may

@@ -816,7 +816,7 @@ private fun LazyListScope.kindOverview(
   val cap = ObjectLists.CAP
   rollout?.let { item(key = "rollout") { RolloutSection(it, navigate) } }
   room?.let { r ->
-    item(key = "room") { SectionTitle(stringResource(if (r.tooSmall) R.string.pod_room_too_small else R.string.pod_room_closest)) }
+    item(key = "room") { SectionTitle(r.title.text()) }
     rowList("room-rows", r.rows) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   d.page?.let { page ->

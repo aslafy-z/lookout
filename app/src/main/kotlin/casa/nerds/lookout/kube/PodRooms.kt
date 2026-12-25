@@ -6,8 +6,8 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonObject
 
-/** What a pod [asks] of a [resource], and what a machine [has] of it: left, or in all for one that is too small. */
-data class Lack(val resource: String, val asks: Double, val has: Double) {
+/** What a pod [asks] of a [resource], and what a machine [has] of it: left, or in all for one that is too small. It is [told] when the machine names the resource, be it to say 0. */
+data class Lack(val resource: String, val asks: Double, val has: Double, val told: Boolean = true) {
   /** How much of what is asked is not there, from 0 to 1. */
   val share: Double
     get() = ((asks - has) / asks).coerceIn(0.0, 1.0)
@@ -18,15 +18,29 @@ data class TightMachine(val machine: String, val lacks: List<Lack>)
 
 /** The [machines] a waiting pod may run on, the closest to have room for it first; with [tooSmall] none has it even when empty. */
 data class PodRoom(val tooSmall: Boolean, val machines: List<TightMachine>) {
+  /** The devices it asks for that none of [machines] has. */
+  private val absent: List<String> =
+    if (tooSmall) machines.flatMap { it.lacks }.groupBy { it.resource }.filter { (r, lacks) -> PodRooms.isDevice(r) && lacks.size == machines.size && lacks.all { it.has == 0.0 } }.keys.sorted() else emptyList()
+
+  /** What [rows] are, as a title. */
+  val title: Txt
+    get() =
+      when {
+        absent.isNotEmpty() -> txt(R.string.pod_room_absent, absent.joinToString())
+        tooSmall -> txt(R.string.pod_room_too_small)
+        else -> txt(R.string.pod_room_closest)
+      }
+
   /** The closest machines, those short of the same on one row: it opens the machine when it names one. */
   val rows: List<Entry>
     get() =
-      machines.groupBy({ m -> m.lacks.map(::said) }, { it.machine }).entries.take(SHOWN).map { (lacks, names) ->
+      machines.groupBy({ m -> m.lacks.map(::said).distinct() }, { it.machine }).entries.take(SHOWN).map { (lacks, names) ->
         Entry(names.take(SHOWN).joinToString(", ") + if (names.size > SHOWN) " +${names.size - SHOWN}" else "", lacks.joined(" \u00b7 "), target = names.singleOrNull()?.let { Ref("Node", null, it) })
       }
 
   private fun said(l: Lack): Txt {
     if (l.resource == NodeResources.PODS) return txt(R.string.pod_room_no_slot)
+    if (l.resource in absent) return txt(if (l.told) R.string.pod_room_none_now else R.string.pod_room_no_plugin)
     val asks = ContainerResources.show(l.resource, l.asks)
     // Rounded, unless what is missing is lost that way.
     val has = ContainerResources.showUse(l.resource, l.has).takeIf { l.has > 0 && it != asks } ?: ContainerResources.show(l.resource, l.has)
@@ -71,11 +85,22 @@ object PodRooms {
     return if (tight.isEmpty()) null else PodRoom(tooSmall = false, closest(tight))
   }
 
-  private fun asks(pod: JsonObject): Map<String, Double> = NodeResources.requests(pod).of + (NodeResources.PODS to 1.0)
+  /**
+   * What [pod] asks for. A device the scheduler does not name as short is left out: a DeviceClass
+   * may give it, and the machines then have none of it to tell.
+   */
+  private fun asks(pod: JsonObject): Map<String, Double> {
+    val said = pod.list("status", "conditions").firstOrNull { it.text("type") == "PodScheduled" }?.text("message").orEmpty()
+    val short = SHORT_OF.findAll(said).map { it.groupValues[1] }.toSet()
+    return NodeResources.requests(pod).of.filterKeys { !isDevice(it) || it in short } + (NodeResources.PODS to 1.0)
+  }
+
+  /** Whether [resource] is an extended one, which a device plugin offers: the others have no slash in their name. */
+  fun isDevice(resource: String): Boolean = '/' in resource
 
   private fun large(asks: Map<String, Double>, open: Map<String, Map<String, Double>>) = open.filterValues { lacks(asks, it).isEmpty() }
 
-  private fun lacks(asks: Map<String, Double>, has: Map<String, Double>): List<Lack> = asks.map { (r, ask) -> Lack(r, ask, has[r] ?: 0.0) }.filter { it.asks > it.has + EPS }
+  private fun lacks(asks: Map<String, Double>, has: Map<String, Double>): List<Lack> = asks.map { (r, ask) -> Lack(r, ask, has[r] ?: 0.0, told = r in has) }.filter { it.asks > it.has + EPS }
 
   /** The machines of [tight] that lack the least of what they lack the most, first. */
   private fun closest(tight: List<TightMachine>): List<TightMachine> = tight.sortedWith(compareBy({ m -> m.lacks.maxOf { it.share } }, { it.machine }))
@@ -85,4 +110,7 @@ object PodRooms {
 
   /** What the scheduler writes of a machine without room. */
   private val NO_ROOM = listOf("Insufficient ", "Too many pods")
+
+  /** A resource it names: "0/3 nodes are available: 3 Insufficient example.com/gpu." */
+  private val SHORT_OF = Regex("""Insufficient (\S+?)[.,]?(?=\s|$)""")
 }
