@@ -210,8 +210,10 @@ to give the device that path, and a read-only identity to hand it.
 
 ## Supported integrations
 
-Lookout finds them by itself in the cluster. Nothing is configured, and the
-ones that add screens can be turned off per cluster.
+Lookout finds them by itself in the cluster, and nothing is configured. The
+metrics and log stores, Alertmanager, Argo CD, Rook Ceph and Helm can be
+turned off per cluster. [Integrations](docs/features/integrations.md) says how
+each is found, the versions read and what it adds.
 
 | For | Found |
 |---|---|

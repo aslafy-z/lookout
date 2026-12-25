@@ -4,58 +4,92 @@ What Lookout finds in the cluster and shows with pages of its own.
 
 ## Integrations
 
-Found from nodes, API groups and services, reached through
-the API server proxy: Talos Linux, VictoriaMetrics, Mimir or Prometheus
-(as their operators install them, or the community chart of Prometheus and
-the charts of VictoriaMetrics; a Prometheus or an Alertmanager of an
-operator is asked under the `routePrefix` and over the TLS its object sets,
-one installed otherwise at the root and over HTTP; two of them in one
-namespace have a row each, the first one on being asked;
-a Prometheus found next to one of the other two starts off; Mimir at the
-gateway of its chart, nginx in older versions, else its query frontend,
-else the single binary on 8080 or 9009, always under `/prometheus`; its row on the cluster
-page has the tenant sent as `X-Scope-OrgID`, `anonymous` until changed,
-kept per cluster),
-VictoriaLogs or Loki (the history of logs; VictoriaLogs is asked when both
-are on; Loki at its gateway, else its query frontend, read path or querier,
-else the single binary; its row has the tenant sent as `X-Scope-OrgID`,
-none until one is named, kept per cluster),
-Alertmanager (alerts, their silences), Argo CD (apps, resources, history;
-only where its group serves Applications, as Argo Rollouts, Workflows and
-Events share it), Argo Rollouts (where that group serves Rollouts, read at
-v1alpha1: updates that go step by step, and what measures them),
-Rook Ceph
-(every CephCluster: health, capacity, placement groups, OSDs, and a page
-per pool, filesystem and object store),
-Longhorn (by its group `longhorn.io`, read at v1beta2: volumes, their copies,
-disks, backups), KEDA (by its group `keda.sh`, read at v1alpha1: what scales a
-workload or starts Jobs by its triggers, and where these sign in), Sealed
-Secrets (by its group `bitnami.com`, read at v1alpha1: whether each SealedSecret
-made its Secret), the policy reports of Kyverno and Kubewarden (by their
-groups `wgpolicyk8s.io`, read at v1alpha2, and `openreports.io`, read at
-v1alpha1: the policies an object does not follow, on its page), plus
-cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik,
-Cilium LB IPAM and MetalLB (the pools of load balancer addresses), Kueue, Flux, Velero and Kopiur,
-whose kinds have pages of their own, and vmalert detection. An object of an integration opens on
-the screen that knows it, from Search, Events or a link: an Argo CD
-Application, ApplicationSet or AppProject on its page, a
-CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or
-object store on its page, an Alertmanager or VMAlertmanager on the alerts. The ones that add screens, tiles or panels (metrics,
-cert-manager, CloudNativePG, Gateway API, the Vertical Pod Autoscaler,
-Flux and Karpenter (by its group `karpenter.sh`, read at v1), whose kinds have pages of
-their own, Cluster Autoscaler (by its status ConfigMap, looked for across the cluster, else
-in kube-system; else by a Service of its chart, listed with no page), and vmalert
-detection. An Argo CD Application, an ApplicationSet, an
-AppProject, a CephCluster and a Ceph pool, filesystem or object store
-open on the object page, from Search, Events or a link, like any
-object: their designed content is the Overview, with the Events and
-YAML tabs, Edit and Delete of every object. An ApplicationSet tells the
-error Argo CD reports on it, its generators, project and strategy, and
-the apps it made with the state of each. One that syncs step by step
-(`RollingSync`) says the step it is at, what the next one waits for and
-the step of each app; an app in no step is synced by hand. An Alertmanager or a
-VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
-log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster.
+Nothing is configured: Lookout finds what the cluster runs, and reads it
+through the API server like the rest. Those that answer over HTTP (metrics,
+logs, alerts) are found by the names of their Services and by the labels
+their charts and operators set, the others by the API group they serve,
+Helm by what it stores and Talos by its nodes. The kinds of an API group
+have pages of their own, and Now tells what is wrong with them (see
+[Now](now.md)); the last column says what comes besides.
+
+| Integration | Found by | Versions read | What it adds |
+|---|---|---|---|
+| VictoriaMetrics | Its Service | | Graphs of CPU, memory, network, restarts and volumes |
+| Mimir | Its Service | | The same graphs; on Now, alerting rules that do not evaluate |
+| Prometheus | Its Service | | The same as Mimir |
+| VictoriaLogs | Its Service | | The history of logs |
+| Loki | Its Service | | The history of logs |
+| Alertmanager | Its Service | | The Alerts view, silences, the alerts that page on Now |
+| vmalert | Its Service | | On Now, alerting rules that do not evaluate |
+| Prometheus operator | `monitoring.coreos.com` | v1, v1alpha1 | On Now, scrapes with targets down and rules refused |
+| VictoriaMetrics operator | `operator.victoriametrics.com` | v1beta1 | The same as the Prometheus operator |
+| Argo CD | `argoproj.io`, when it serves Applications | v1alpha1 | The Argo CD apps view and tile, sync, refresh, roll back |
+| Argo Rollouts | `argoproj.io`, when it serves Rollouts | v1alpha1 | Updates step by step and what measures them; promote, abort, retry, restart, pause |
+| Flux | `kustomize.toolkit.fluxcd.io` | Kustomizations v1; HelmReleases v2, v2beta2, v2beta1; sources and images v1, v1beta2 | Reconcile, suspend, resume |
+| Helm | Secrets or ConfigMaps labelled `owner=helm` | | The Helm view and tile, read only |
+| Rook Ceph | `ceph.rook.io` | v1 | The Ceph view and tile: health, capacity, placement groups, OSDs, pools |
+| Longhorn | `longhorn.io` | v1beta2 | The volume behind a claim: its copies, its disks, its backups |
+| Crossplane | `apiextensions.crossplane.io` | v1; definitions v2, v1; the Objects and Releases of its Kubernetes and Helm providers | What a composite is made of; pause, resume |
+| cert-manager | `cert-manager.io` | v1 | The Certificate behind a Secret or an Ingress; renew |
+| External Secrets | `external-secrets.io` | v1, v1beta1; PushSecrets v1alpha1 | The ExternalSecret behind a Secret; refresh |
+| Sealed Secrets | `bitnami.com` | v1alpha1 | The SealedSecret behind a Secret |
+| Policy reports of Kyverno and Kubewarden | `wgpolicyk8s.io`, `openreports.io` | v1alpha2, v1alpha1 | On an object's page, the policies it does not follow; nothing on Now |
+| CloudNativePG | `postgresql.cnpg.io` | v1 | Restart, switch primary, back up now, grow its volumes |
+| Gateway API | `gateway.networking.k8s.io` | v1, v1beta1; TCP and UDP routes v1, v1alpha2; TLS routes v1, v1alpha3, v1alpha2 | The routes to a Service, on its page |
+| Envoy Gateway | `gateway.envoyproxy.io` | v1alpha1 | The policies that apply, on the page of a route or a Gateway |
+| Traefik | `traefik.io` | v1alpha1 | The routes to a Service, on its page |
+| Cilium LB IPAM | `cilium.io` | Pools v2, v2alpha1; announcements v2alpha1 | The pool of an address, on the page of its Service |
+| MetalLB | `metallb.io` | v1beta1 | The pool of an address, on the page of its Service |
+| Kueue | `kueue.x-k8s.io` | v1beta2, v1beta1 | On a Job's page, what it waits for in its queue |
+| Velero | `velero.io` | v1, v2alpha1 | Back up, restore, delete a backup, pause a schedule; logs and contents |
+| Kopiur | `kopiur.home-operations.com` | v1alpha1 | Back up, restore, run maintenance or a replication, suspend, resume |
+| Karpenter | `karpenter.sh` | v1; AKSNodeClasses v1beta1 | The NodePools view and tile; what it says of a pod that waits for a node |
+| Cluster Autoscaler | Its status ConfigMap, else the Service of its chart | ProvisioningRequests v1, CapacityBuffers v1beta1 | Its view and tile; what it says of a pod that waits for a node |
+| Vertical Pod Autoscaler | `autoscaling.k8s.io` | v1 | What it sets, on the page of its workload |
+| KEDA | `keda.sh` | v1alpha1 | What scales a workload, on its page; pause, resume |
+| Talos Linux | The OS its nodes report | | The machines, see [Talos](machines.md#talos) |
+
+A group serves some kinds at more than one version: Lookout reads the
+newest it was written for, so an operator upgrade that adds a version
+changes nothing until Lookout knows it. A kind served only at versions
+Lookout does not know opens on the generic object page, with one gray
+line: "Lookout's page for Application does not know version v1 yet;
+showing the object as it is.", and offers no action. An integration none
+of whose kinds is served at a known version is listed on the cluster's
+page as found, with "argoproj.io serves v1, a version Lookout does not
+know yet" in gray, adds no view, and Now skips it. The Projects of Argo
+(CD, Rollouts, Workflows, Events) share `argoproj.io`, so each is told by
+its own kind.
+
+An object of an integration opens on its page from Search, Events or a
+link, like any object: its designed content is the Overview, beside the
+Events and YAML tabs of every object. A Helm release is no API object, and
+has a page of its own.
+
+The metrics stores, the log stores, Alertmanager, Argo CD, Rook Ceph and
+Helm have a switch on the cluster's page, kept per cluster. The others are
+listed there as found.
+
+### Which one is asked
+
+- **Metrics**: the first found and on, in the order VictoriaMetrics, Mimir,
+  Prometheus. A Prometheus found next to one of the other two starts off.
+  Two in one namespace have a row each.
+- **A Prometheus or an Alertmanager of an operator** is asked under the
+  `routePrefix` and over the TLS its object sets, one installed otherwise
+  at the root and over HTTP.
+- **Mimir** is asked at the gateway of its chart (nginx in older versions),
+  else its query frontend, else the single binary on 8080 or 9009, always
+  under `/prometheus`. Its row has the tenant sent as `X-Scope-OrgID`,
+  `anonymous` until changed, kept per cluster.
+- **Logs**: VictoriaLogs when both are on. Loki is asked at its gateway,
+  else its query frontend, read path or querier, else the single binary.
+  Its row has the tenant too, none until one is named.
+- **Cluster Autoscaler** is looked for by its status across the cluster,
+  else in `kube-system`. One known by its Service alone has no page.
+
+### One that is not found
+
 A metrics store, a log store or an Alertmanager that is not found, or is
 taken for something else, is added by hand on the cluster's page (`integrations/GivenService.kt`):
 what it is and its address as the pods use it, `https://prometheus.monitoring:9090/path`,
@@ -65,30 +99,21 @@ refused; a Service the last discovery did not see is told, and may be saved.
 Add asks it once (`integrations/GivenCheck.kt`) and saves it when it answers as
 what it was said to be; else the sheet says what answered (a web page, HTTP 404,
 no running pod, nothing) and the button becomes Add anyway. It is asked before those found, until it is
-turned off or removed, and is kept per cluster. A cluster where no
-metrics store was found says so among its integrations, with how many
-Services were read for one (none when the credentials may not list them).
-Credentials held to some namespaces have their Services looked for there
-only: a line says which, over the way to add one of another namespace. The gap also names
-up to 3 Services named after one that discovery does not know how to
-ask (a Thanos query, a Prometheus on a port of its own), each with Add,
-which fills the same sheet (`integrations/MetricsGap.kt`). The last
-discovery is kept per cluster, so a failed read never shows as "nothing
-found"; one that failed is made again once the cluster's nodes and pods
-answer, so the cluster page stops saying why it could not be read, and an
-app opened again more than an hour after the last one looks again. Each
-designed page, screen, Now item and action of an
-integration knows the CRD versions it was written for, and reads the
-newest of them the cluster serves, so an operator upgrade that adds a
-version changes nothing until Lookout knows it. A kind served only at
-versions Lookout does not know opens on the generic object page, with
-one gray line: "Lookout's page for Application does not know version
-v1 yet; showing the object as it is.", and offers no action. An
-integration none of whose kinds is served at a known version is listed
-on the cluster's page as found, with "argoproj.io serves v1, a version
-Lookout does not know yet" in gray, adds no view, and Now skips it. On
-an HTTPRoute's page, a Gateway it names that cannot be read gets a row
-with why, under the route's own parents.
+turned off or removed, and is kept per cluster.
+
+A cluster where no metrics store was found says so among its integrations,
+with how many Services were read for one (none when the credentials may not
+list them). Credentials held to some namespaces have their Services looked
+for there only: a line says which, over the way to add one of another
+namespace. The gap also names up to 3 Services named after one that
+discovery does not know how to ask (a Thanos query, a Prometheus on a port
+of its own), each with Add, which fills the same sheet
+(`integrations/MetricsGap.kt`).
+
+The last discovery is kept per cluster, so a failed read never shows as
+"nothing found". One that failed is made again once the cluster's nodes and
+pods answer, so the cluster page stops saying why it could not be read, and
+an app opened again more than an hour after the last one looks again.
 
 ## Argo CD
 
@@ -226,6 +251,11 @@ breaks the app later is told by its state, not put on the sync.
   page reads the project in v1alpha1 whenever the cluster serves it, a
   newer version preferred or not; a project served only in a version
   Lookout does not know opens on the generic page, with a line saying so.
+- **An ApplicationSet** tells the error Argo CD reports on it, its
+  generators, project and strategy, and the apps it made with the state of
+  each. One that syncs step by step (`RollingSync`) says the step it is at,
+  what the next one waits for and the step of each app; an app in no step is
+  synced by hand.
 
 ## Helm
 
