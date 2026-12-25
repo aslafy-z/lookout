@@ -9,24 +9,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.ui.objects.Events
 import casa.nerds.lookout.ui.objects.Link
 import casa.nerds.lookout.ui.objects.LinksRow
 import casa.nerds.lookout.ui.objects.PageBody
 import casa.nerds.lookout.ui.objects.PageHeader
 import casa.nerds.lookout.ui.objects.PageTab
 import casa.nerds.lookout.ui.theme.LookoutTheme
+import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -65,6 +72,31 @@ class ObjectPageTest {
     rule.onNodeWithText("pg-main").assertIsDisplayed()
     rule.onNodeWithContentDescription("Failing").assertIsDisplayed()
     for (words in listOf("Bound", "NearlyFull", "KubePersistentVolumeFillingUp")) rule.onNodeWithText(words).assertIsNotDisplayed()
+  }
+
+  private fun event(reason: String, message: String, name: String, kind: String = "Pod", seconds: Long = 0) =
+    EventRow("$kind/$name|$reason", reason, message, isWarning = false, kind, name, "shop", occurrences = 1, firstSeen = null, lastSeen = Instant.now().minusSeconds(60 + seconds))
+
+  @Test
+  fun theSameWordsOfManyPodsAreOneEventAndARowOpensItsPod() {
+    val opened = mutableListOf<NavKey>()
+    val events =
+      listOf(event("Unhealthy", "Readiness probe failed", "web-5")) +
+        (1..3).map { event("Started", "Started container app", "web-$it", seconds = it.toLong()) } +
+        event("ScalingReplicaSet", "Scaled up replica set web", "web", kind = "Deployment", seconds = 9)
+    rule.setContent {
+      LookoutTheme(dark = true) { Column(Modifier.width(360.dp)) { Events(events, of = "web", navigate = { opened += it }) } }
+    }
+    rule.onAllNodesWithText("Started container app").assertCountEquals(1)
+    rule.onNodeWithText("web-2").assertDoesNotExist()
+    rule.onNodeWithText("Pod · 3 objects").performClick()
+    rule.waitForIdle()
+    rule.onNodeWithText("web-2").performClick()
+    rule.onNodeWithText("pod/web-5").performClick()
+    // The event about the object of the page opens nothing.
+    rule.onNodeWithText("Scaled up replica set web").performClick()
+    rule.waitForIdle()
+    assertEquals(listOf(ObjectKey("Pod", "shop", "web-2"), ObjectKey("Pod", "shop", "web-5")), opened)
   }
 
   @Test

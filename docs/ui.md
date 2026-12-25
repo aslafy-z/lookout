@@ -987,8 +987,8 @@ namespaces.
 
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
-an HTTPRoute, the endpoints of a Service and the entries of an integration's
-kind. One row per item, at least 48 dp, the name in Mono, the line under it,
+an HTTPRoute, the endpoints of a Service, the entries of an integration's
+kind and its events. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
 glyph, the blue ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a

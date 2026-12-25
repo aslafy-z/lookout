@@ -363,9 +363,9 @@ private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () ->
 }
 
 /** An item of the list: a [row]; the head of a [burst], which unfolds; or a row [under] an open one. */
-private data class EventEntry(val key: String, val row: EventRow, val burst: EventLine? = null, val open: Boolean = false, val under: EventLine? = null)
+internal data class EventEntry(val key: String, val row: EventRow, val burst: EventLine? = null, val open: Boolean = false, val under: EventLine? = null)
 
-private fun entriesOf(line: EventLine, open: Boolean): List<EventEntry> =
+internal fun entriesOf(line: EventLine, open: Boolean): List<EventEntry> =
   when {
     !line.ofMany -> listOf(EventEntry("row|" + line.key, line.newest))
     open -> listOf(EventEntry(line.key, line.newest, burst = line, open = true)) + line.rows.map { EventEntry("row|" + it.key, it, under = line) }
@@ -403,7 +403,7 @@ private fun EventCard(entry: EventEntry, now: Instant, selected: Boolean, first:
       trailing = if (entry.burst == null) null else ({ FoldChevron(entry.open) }),
     ) {
       if (entry.under == null) Text(row.reason, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-      if (entry.burst != null) Text(objects(entry.burst), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      if (entry.burst != null) Text(burstObjects(entry.burst), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       else row.objectName?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     }
     return
@@ -433,14 +433,14 @@ private fun EventCard(entry: EventEntry, now: Instant, selected: Boolean, first:
 
 /** The kind of the objects of [burst], how many they are, and how long it took to say it of them all. */
 @Composable
-private fun objects(burst: EventLine): String {
+internal fun burstObjects(burst: EventLine): String {
   val many = pluralStringResource(R.plurals.events_burst, burst.objects, burst.newest.objectKind ?: stringResource(R.string.events_object), burst.objects)
   return burst.span?.let { stringResource(R.string.events_burst_over, many, ObjectFacts.age(it)) } ?: many
 }
 
 /** An object of an open line, which says the reason and the message: its name, age and count, and its namespace where the line has several. */
 @Composable
-private fun EventUnder(row: EventRow, now: Instant, inNamespace: Boolean, marked: Boolean) {
+internal fun EventUnder(row: EventRow, now: Instant, inNamespace: Boolean, marked: Boolean) {
   val tint = { c: Color -> if (marked) Color.Unspecified else c }
   CompositionLocalProvider(LocalContentColor provides if (marked) MaterialTheme.colorScheme.onPrimaryContainer else LocalContentColor.current) {
     Row(Modifier.heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -470,7 +470,7 @@ private fun EventLines(entry: EventEntry, now: Instant, whole: Boolean, onWhole:
           Text(row.reason, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
           Text(ago(row.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = tint(LookoutTheme.colors.textTertiary))
         }
-        if (burst != null) Text(objects(burst), style = MaterialTheme.typography.bodySmall, color = tint(MaterialTheme.colorScheme.onSurface))
+        if (burst != null) Text(burstObjects(burst), style = MaterialTheme.typography.bodySmall, color = tint(MaterialTheme.colorScheme.onSurface))
         else if (row.objectName != null) {
           Text(
             "${row.objectKind?.lowercase() ?: stringResource(R.string.events_object)}/${row.objectName}",

@@ -851,7 +851,9 @@ card comes right under the state when a condition is news the state
 does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
-ReplicaSets: each names its object (`pod/web-7c9f`). The pods are asked for
+ReplicaSets: each names its object (`pod/web-7c9f`) and opens it on a tap. The
+same words said of 3 pods or more within minutes are one row, how many and
+over how long, which unfolds to the pods. The pods are asked for
 by name up to 5, else found among the pod events of the namespace.
 They also have why a pod that is gone was put out (`kube/PodEnds.kt`): it
 made room for one of a higher priority, whose name replaces the UID the
