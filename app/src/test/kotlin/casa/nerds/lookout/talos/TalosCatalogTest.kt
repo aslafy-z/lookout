@@ -201,6 +201,16 @@ class TalosGateTest {
   }
 
   @Test
+  fun theStagedUpgradeIsReadWithoutTheUnlockWhateverTalosSaysOfItsType() {
+    for (sensitivity in listOf(null, "sensitive")) {
+      val keys = type(Definitions.spec(FleetHealth.META_KEY, "runtime", emptyList(), sensitivity = sensitivity))
+      assertTrue(TalosGate.open(keys, FleetHealth.STAGED_UPGRADE_ID))
+      assertEquals(sensitivity == null, TalosGate.open(keys, "0x0a"))
+    }
+    assertFalse(TalosGate.open(type(Definitions.osRoot), FleetHealth.STAGED_UPGRADE_ID))
+  }
+
+  @Test
   fun masksOnlyTheMachineToken() {
     assertTrue(TalosGate.masked(type(Definitions.spec("UniqueMachineTokens.runtime.talos.dev", "runtime", emptyList()))))
     listOf("KernelCmdlines.runtime.talos.dev", "Environments.runtime.talos.dev", "MetaKeys.runtime.talos.dev", "MachineStatuses.runtime.talos.dev", "Members.cluster.talos.dev").forEach {
@@ -227,10 +237,14 @@ class CosiYamlTest {
       )
     assertEquals(
       "metadata:\n    namespace: runtime\n    type: MachineStatuses.runtime.talos.dev\n    id: machine\n    version: 12\n    owner: runtime.MachineStatusController\n    phase: running\n" +
-        "    created: 2026-12-01T10:00:00Z\n    updated: 2026-12-04T17:22:40Z\n    labels:\n        a: 1\n        b: 2\n",
+        "    created: 2026-12-01T10:00:00Z\n    updated: 2026-12-04T17:22:40Z\n    labels:\n        a: \"1\"\n        b: \"2\"\n",
       r.metadataYaml(),
     )
     assertEquals("spec:\n    stage: running\n    status:\n        ready: true\n", r.specYaml())
     assertEquals("metadata:\n    id: bare\n", CosiResource("bare", "").metadataYaml())
+    val redacted = CosiResource("kubespan", "", annotations = mapOf("talos.dev/redacted" to "true"))
+    assertTrue(redacted.redacted)
+    assertFalse(r.redacted)
+    assertEquals("metadata:\n    id: kubespan\n    annotations:\n        talos.dev/redacted: \"true\"\n", redacted.metadataYaml())
   }
 }

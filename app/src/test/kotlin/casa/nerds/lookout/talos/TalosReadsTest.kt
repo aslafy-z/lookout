@@ -35,6 +35,7 @@ class TalosReadsTest {
         "cosi.resource.State/Watch" -> StateOuterClass.WatchRequest.parseFrom(message).let { Triple(it.namespace, it.type, it.id.ifEmpty { null }) }
         else -> error("unexpected call $method")
       }
+    assertEquals("accept", request.header("x-talos-dev-redact"))
     seen += listOfNotNull(method.substringAfter('/'), namespace, type, id, request.header("node")).joinToString(" ")
     val resource = ResourceOuterClass.Resource.newBuilder().setMetadata(ResourceOuterClass.Metadata.newBuilder().setNamespace(namespace).setType(type).setId(id ?: "r1")).build()
     val answer =

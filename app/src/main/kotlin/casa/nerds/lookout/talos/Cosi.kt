@@ -1,10 +1,12 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.kube.YamlTree
+import casa.nerds.lookout.kube.YamlWrite
 import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonPrimitive
 
 /** COSI resource types Lookout reads, as namespace and full type name. */
 enum class CosiType(val namespace: String, val type: String) {
@@ -25,7 +27,12 @@ data class CosiResource(
   val created: Instant? = null,
   val updated: Instant? = null,
   val labels: Map<String, String> = emptyMap(),
+  val annotations: Map<String, String> = emptyMap(),
 ) {
+  /** Whether the machine put `REDACTED` in place of the values the role of the talosconfig may not see. */
+  val redacted: Boolean
+    get() = annotations["talos.dev/redacted"] == "true"
+
   fun <T> spec(serializer: KSerializer<T>): T = YamlTree.decode(yamlSpec, serializer).first
 
   /** The spec as a tree, for reading any field by its path; null when the server sent no YAML. */
@@ -45,9 +52,10 @@ data class CosiResource(
     line("phase", phase)
     line("created", created?.toString().orEmpty())
     line("updated", updated?.toString().orEmpty())
-    if (labels.isNotEmpty()) {
-      append("    labels:\n")
-      labels.toSortedMap().forEach { (k, v) -> append("        $k: $v\n") }
+    for ((name, values) in listOf("labels" to labels, "annotations" to annotations)) {
+      if (values.isEmpty()) continue
+      append("    $name:\n")
+      values.toSortedMap().forEach { (k, v) -> append("        $k: ${YamlWrite.scalar(JsonPrimitive(v))}\n") }
     }
   }
 

@@ -3109,6 +3109,7 @@
     <string name="talos_locked_token">it holds the token the machine proves itself with</string>
     <string name="talos_locked_secrets">it sits in the secrets namespace</string>
     <string name="talos_locked_sensitive">Talos marks it sensitive</string>
+    <string name="talos_resource_redacted">REDACTED: a value only a talosconfig with os:admin shows</string>
     <string name="talos_unlock_show">Show secrets?</string>
     <string name="sites_no_zone">no zone label</string>
 

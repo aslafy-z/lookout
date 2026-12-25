@@ -139,7 +139,7 @@ private fun LockedResource(data: ClusterData, key: TalosResourceKey, type: Talos
         when {
           found == null -> LockedType(why, data.demo, read, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
           found.resource == null -> EmptyNote(stringResource(R.string.talos_resource_none, type.name), Modifier.padding(16.dp))
-          page != null -> PageBody(page, tab, { tab = it }, Modifier.fillMaxSize(), banners = { CredentialsMark(why) })
+          page != null -> PageBody(page, tab, { tab = it }, Modifier.fillMaxSize(), banners = { if (found.resource.redacted) Text(stringResource(R.string.talos_resource_redacted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) else CredentialsMark(why) })
         }
       }
       LockedActions(read)

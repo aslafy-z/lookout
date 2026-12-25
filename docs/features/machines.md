@@ -35,7 +35,8 @@ before 1.25), a warning beyond it or when the kubelet is the newer one. A
 machine that is not running, not ready or out of sync sorts with the ones
 that are down. The Talos part is three resources per machine
 (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
-image of a staged upgrade), each admitted by `talos/TalosGate.kt` and read
+image of a staged upgrade, read as it is though Talos 1.15 marks the META
+keys sensitive), each admitted by `talos/TalosGate.kt` and read
 with the version; the skew needs no Talos. The tab lists machines and
 nothing else: it has no links to etcd, to Ceph or to the Talos resources
 of every machine (removed at the owner's request, 2026-12-08). etcd and
@@ -583,7 +584,10 @@ never by the cache of reads, and gone when the screen is left; Read again
 and a pull ask the unlock again. While it shows, the window stays out of
 screenshots and of the recent apps (`FLAG_SECURE`), and every copy, by a
 button, a menu or a selection, is flagged sensitive. The machine token
-stays masked on top of that, until Show. The demo cluster holds none of
+stays masked on top of that, until Show. From Talos 1.15 a talosconfig
+below `os:admin` opens these types too, with the secret values replaced by
+`REDACTED` by the machine, and a line at the top of the page says so; the
+certificates and keys stay refused. The demo cluster holds none of
 these types and refuses a read of one; its screens say so without asking
 for the unlock.
 Ids, column values, every field of a page and the YAML each have a copy
