@@ -291,6 +291,7 @@ class DrainTest {
     val free = of(apart(), line("web-2", "n2"))
     assertEquals("n3 has none", null to listOf("n3"), free.pods.single().nowhere to free.toPlace.single().nodes)
     assertEquals("one that ended, one without a node", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", status = "Completed"), line("web-4", null)).pods.single().nowhere)
+    assertEquals("one that failed for good", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", status = "Error").copy(ended = true)).pods.single().nowhere)
     assertEquals("of another namespace", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", namespace = "blog")).pods.single().nowhere)
     val blog = arrayOf(line("web-2", "n2", namespace = "blog"), line("web-3", "n3", namespace = "blog"))
     assertEquals(Nowhere.APART, of(apart(more = ""","namespaces":["blog"]"""), *blog).pods.single().nowhere)

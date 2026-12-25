@@ -55,7 +55,7 @@ internal object PodPlacement {
       val selector = term.at("labelSelector")
       val taken =
         running
-          .filter { it.node != null && it.state != PodState.DONE && picks(term, pod.text("metadata", "namespace"), it.namespace) && LabelSelectors.matches(selector, it.meta.labels) }
+          .filter { it.node != null && !it.ended && it.state != PodState.DONE && picks(term, pod.text("metadata", "namespace"), it.namespace) && LabelSelectors.matches(selector, it.meta.labels) }
           .mapNotNullTo(HashSet()) { labels[it.node]?.get(key)?.text() }
       labels.filterValues { it[key]?.text() in taken }.keys
     }
