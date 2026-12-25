@@ -94,6 +94,17 @@ class ReadFailureTest {
   }
 
   @Test
+  fun nothingAtTheDeviceItselfIsTheAddressToChange() {
+    val refused = ConnectException("Failed to connect to /127.0.0.1:6443")
+    val f = ReadFailure.of(refused, onVpn = false, server = "https://127.0.0.1:6443", here = true)
+    assertEquals(txt(R.string.read_here, "127.0.0.1"), f.sentence)
+    assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), f.toNotice().fixes)
+    assertEquals(txt(R.string.read_here, "kubernetes.docker.internal"), ReadFailure.of(UnknownHostException("kubernetes.docker.internal"), server = "https://kubernetes.docker.internal:6443", here = true).sentence)
+    // A tunnel that answers has another trouble.
+    assertEquals(txt(R.string.read_credentials), ReadFailure.of(KubeApiException(401, "Unauthorized"), server = "https://127.0.0.1:6443", here = true).sentence)
+  }
+
+  @Test
   fun aNameThatDoesNotResolveIsTheVpnOrTheDns() {
     val http = OkHttpClient.Builder().dns(Dns { host -> throw UnknownHostException("Unable to resolve host \"$host\": No address associated with hostname") }).build()
     val e = runCatching { http.newCall(Request.Builder().url("https://k8s.lab.internal:6443/version").build()).execute() }.exceptionOrNull()!!

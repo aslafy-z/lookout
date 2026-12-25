@@ -17,8 +17,10 @@ whose name is stored for another server is added as a second cluster: the
 sheet names that server, and it starts read-only when the stored one is. Each context,
 on the sheet and in the first run, says in amber when the certificate of its
 server or of its OpenID Connect issuer is not checked, then the proxy it goes
-through and who it acts as. When several are not checked, each has a short tag
-and what it means stands once under them. One stored already also names what is not as
+through and who it acts as; and, for an address that is the device itself
+(`127.0.0.1`, as k3s and kind write it), that the computer's is to be
+given. When several are not checked, each has a short tag and what it means
+stands once under them. One stored already also names what is not as
 stored: that check, the proxy, the CA, the TLS server name, the identity. A stored file
 Lookout can no longer open (the Keystore key that sealed it is gone, as
 after a restore from a backup, or it no longer reads as a kubeconfig) is
@@ -34,7 +36,7 @@ it replaces a stored file and which cluster a talosconfig is paired with,
 and stores it on **Add** only. The clusters of a kubeconfig come ticked, with
 the rows of the first run: what is unticked is not stored, and leaves a
 cluster already on the device as it is; one that cannot open cannot be
-ticked; a new one can take a name and a color. **Start read-only**, on, is
+ticked; a new one can take a name, another address and a color. **Start read-only**, on, is
 for the new ones. Once added, a cluster that came alone is tried: the sheet
 shows its version and nodes, or why it does not answer, and **Use this
 cluster** when another is in use. A talosconfig replaces the stored contexts
@@ -98,6 +100,13 @@ change sheet, the target of each shell and forward, and the title of
 each unlock. The cluster page keeps the context name in a line
 under its title. Links still name the context, which is what other
 devices know. Removing the kubeconfig forgets the names of its contexts.
+Change address, in the same menu (and in sight when the address is the
+device itself), has the cluster reached elsewhere than its kubeconfig says:
+an address with or without `https://`, kept on the device and never written
+into the kubeconfig, whose own then stands under Connection. The
+certificate may name either address, or the `tls-server-name` when there is
+one. Saving forgets what was read, as Act as does; the same file imported
+again keeps the address, and a link names the cluster by either.
 Act as, right after the sign-in, sets who every call to the cluster acts
 as (`kubectl --as`): a user and its groups, a UID and extra fields under
 Details, from the kubeconfig's `as` fields until changed, kept on the

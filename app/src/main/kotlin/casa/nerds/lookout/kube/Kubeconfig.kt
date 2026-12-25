@@ -297,7 +297,12 @@ data class ResolvedContext(
   val rancher: RancherRoute? = null,
   /** Who every call of the Kubernetes API acts as: the user's `as` fields, or the Act as setting of the cluster in their place. */
   val impersonation: Impersonation = Impersonation.NONE,
-)
+  /** The host the kubeconfig names, when the person gave [server] in its place: the certificate may name either. */
+  val writtenHost: String? = null,
+) {
+  /** The same context, reached at [address]. */
+  fun movedTo(address: String): ResolvedContext = copy(server = address, writtenHost = ServerAddress.host(server))
+}
 
 sealed interface Auth {
   data class ClientCertificate(val certificatePem: String, val keyPem: String) : Auth {

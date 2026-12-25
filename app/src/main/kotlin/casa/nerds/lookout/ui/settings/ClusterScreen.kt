@@ -74,6 +74,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.RescanSummary
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.kube.NodeShellPod
+import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.TalosKey
@@ -92,6 +93,7 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ClusterColorRow
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.AddressField
 import casa.nerds.lookout.ui.components.SwitchRow
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.text
@@ -139,6 +141,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cloudStatus = cloud?.status?.collectAsStateWithLifecycle()?.value
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
   var renaming by rememberSaveable { mutableStateOf(false) }
+  var moving by rememberSaveable { mutableStateOf(false) }
   val name = cluster?.let { clusterName(it) }
   var importNotice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { importNotice = it }
@@ -254,6 +257,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
         PageAction(stringResource(R.string.cluster_rename), ActionRole.CHANGE, menu = true) { renaming = true },
+        // In sight when the address leads nowhere from here.
+        if (cluster.server != null && !cluster.demo) PageAction(stringResource(R.string.cluster_address_change), ActionRole.CHANGE, menu = !cluster.here) { moving = true } else null,
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
@@ -289,6 +294,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
 
   if (renaming && cluster != null) RenameDialog(cluster, name.orEmpty(), onRename = { app.clusters.setName(cluster.key, it) }) { renaming = false }
+
+  if (moving && cluster != null) AddressDialog(cluster, onMove = { app.appScope.launch { app.setServer(cluster, it) } }) { moving = false }
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
@@ -349,6 +356,36 @@ private fun RenameDialog(cluster: StoredCluster, name: String, onRename: (String
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
   )
   LaunchedEffect(Unit) { focus.requestFocus() }
+}
+
+/**
+ * Has [cluster] reached at another address than the one of its kubeconfig, which is not changed:
+ * that of the computer it runs on, when the kubeconfig was written there, or the one of another
+ * network.
+ */
+@Composable
+private fun AddressDialog(cluster: StoredCluster, onMove: (String) -> Unit, onDismiss: () -> Unit) {
+  var text by rememberSaveable(cluster.key) { mutableStateOf(cluster.server.orEmpty()) }
+  val typed = ServerAddress.typed(text)
+  val save = {
+    if (typed != null) {
+      if (typed != cluster.server) onMove(typed)
+      onDismiss()
+    }
+  }
+  PaneDialog(
+    onDismissRequest = onDismiss,
+    title = { Text(stringResource(R.string.cluster_address_change)) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.cluster_address_text, cluster.address.orEmpty()), style = MaterialTheme.typography.bodyMedium)
+        AddressField(text, { text = it }) { save() }
+        cluster.address?.let { written -> TextButton(onClick = { text = written }, enabled = typed != written, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_reset)) } }
+      }
+    },
+    confirmButton = { TextButton(onClick = save, enabled = typed != null) { Text(stringResource(R.string.cluster_address_save)) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
+  )
 }
 
 /**
@@ -432,14 +469,16 @@ private fun connectionFailure(app: LookoutApplication, cluster: StoredCluster, i
 
 /**
  * The way to the API server: why the cluster in use cannot be read, the one place that tells the
- * failure in its own words (under Details), then what the kubeconfig sets about the way: that
- * the server's certificate is not checked, the name asked of the server, the proxy (its password masked), and until when its client
- * certificate is valid. Nothing when there is nothing to tell.
+ * failure in its own words (under Details), then what is set about the way: the address the
+ * kubeconfig gives when another is used, that the server's certificate is not checked, the name
+ * asked of the server, the proxy (its password masked), and until when its client certificate is
+ * valid. Nothing when there is nothing to tell.
  */
 @Composable
 private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: Long) {
   val facts =
     listOfNotNull(
+      cluster.address?.takeIf { cluster.moved }?.let { FactRow(stringResource(R.string.cluster_address_written), it, mono = true) },
       cluster.way?.tlsServerName?.let { FactRow(stringResource(R.string.cluster_tls_server_name), it, mono = true) },
       cluster.way?.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
     )

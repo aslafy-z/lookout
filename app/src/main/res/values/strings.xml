@@ -570,6 +570,7 @@
     <string name="read_no_name_no_vpn">The server\'s name does not resolve and Lookout is on no VPN: turn yours on, or check the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
     <string name="read_refused_no_vpn">Nothing answers at the server\'s address and Lookout is on no VPN: check that the server runs and its port, or turn your VPN on.</string>
+    <string name="read_here">%1$s is this device itself, where no cluster answers: change the address on the cluster page.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
     <string name="read_no_answer_no_vpn">The server does not answer in time and Lookout is on no VPN: turn yours on, or check the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
@@ -710,7 +711,7 @@
         <item quantity="one">Add %1$d cluster</item>
         <item quantity="other">Add %1$d clusters</item>
     </plurals>
-    <string name="first_run_edit_title">Name and color</string>
+    <string name="first_run_edit_title">Name, address and color</string>
     <string name="first_run_context">Context %1$s</string>
     <plurals name="first_run_added">
         <item quantity="one">%1$d cluster added</item>
@@ -934,6 +935,14 @@
     <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
     <string name="cluster_rename_reset">Use the kubeconfig name</string>
     <string name="cluster_rename_name">Name</string>
+    <string name="cluster_address">Address</string>
+    <string name="cluster_address_change">Change address</string>
+    <string name="cluster_address_text">Where this device reaches the API server. The kubeconfig keeps %1$s, and the certificate may name either.</string>
+    <string name="cluster_address_bad">Write an address, such as https://10.0.0.1:6443.</string>
+    <string name="cluster_address_reset">Use the kubeconfig\'s address</string>
+    <string name="cluster_address_save">Change</string>
+    <string name="cluster_address_written">Address in the kubeconfig</string>
+    <string name="cluster_here">%1$s is this device itself: right only with a tunnel on it. Else give the address of the computer the cluster runs on.</string>
     <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this device.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>

@@ -83,6 +83,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
           val chosen = ticked.firstOrNull { it.line.name == cluster.context } ?: continue
           app.clusters.setName(cluster.key, chosen.name)
           app.clusters.setColor(cluster.key, chosen.color)
+          chosen.given?.let { app.setServer(cluster, it) }
         }
         added = stored.map { it.key }
       } catch (e: Exception) {
