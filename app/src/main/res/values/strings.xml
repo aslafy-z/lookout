@@ -2039,6 +2039,7 @@
     <string name="delete_fate_policy">Follows its own policy</string>
     <string name="delete_fate_holds">Holds it until gone</string>
     <string name="delete_fate_named">Still named by</string>
+    <string name="delete_named_owner">its owner</string>
     <string name="delete_fate_not_counted">Not counted</string>
     <string name="delete_policy_unread">reclaimPolicy not read</string>
     <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
@@ -5051,8 +5052,8 @@
     <string name="account_no_role">No role given to it</string>
     <string name="list_read_by">Read by</string>
     <string name="reader_nobody">No pod reads it now</string>
-    <string name="reader_nobody_named">No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it</string>
-    <string name="claim_nobody_named">No Deployment, StatefulSet, DaemonSet or CronJob names it</string>
+    <string name="reader_nobody_named">No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
+    <string name="claim_nobody_named">No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
     <string name="named_no_pod">no pod now</string>
     <string name="named_between_runs">between two runs</string>
     <string name="reader_environment">environment</string>
