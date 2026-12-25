@@ -382,8 +382,8 @@ sealed interface AttentionItem {
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
 
-/** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, and the host of the [machine] it measured. */
-@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null, val machine: String? = null)
+/** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, the host of the [machine] it measured, and [since] when it fires. */
+@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null, val machine: String? = null, val since: String? = null)
 
 /** An object as an alert or an item names it; [namespace] is empty for a cluster-wide one. */
 @Serializable data class Subject(val kind: String, val namespace: String, val name: String)
@@ -746,7 +746,7 @@ object Attention {
       .filter { it.critical }
       .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
       .groupBy { it.name }
-      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine) }) }
+      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine, it.startsAt) }) }
       .sortedBy { it.name }
 
   /** The object [alert] names, as an item names the one it is about. */

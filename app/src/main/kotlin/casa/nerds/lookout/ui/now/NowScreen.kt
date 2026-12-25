@@ -831,11 +831,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
     is AttentionItem.Alert -> {
-      val n = item.instances.size
-      val first = item.instances.first()
-      val firing = pluralStringResource(R.plurals.now_alert_detail, n, n)
       // One alert opens on its page; several of one name on the list, which groups them by name.
-      SimpleRow(health, nested, where, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, AlertWords.firing(item, now).text(), onSnooze = onSnooze) { open() }
     }
     is AttentionItem.FailedJob -> {
       val started = instant(item.started)

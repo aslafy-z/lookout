@@ -276,7 +276,8 @@ reads them too, and counts the 5 minutes from one read to the next (from
 a read over 3 h old it starts again); a failed read keeps the last.
 With an Alertmanager in use it lists the alerts that page: firing with a
 severity of `critical` or `page`, neither silenced nor inhibited, one item
-per alert name with the count of its instances, opening the alert's page
+per alert name with the count of its instances and for how long the oldest
+has been firing, opening the alert's page
 (the alert list when several fire). An alert that names an object already
 listed (a pod or its workload, a node, a claim, a Certificate) is not an item of its own:
 it shows as one more line on that object's card, "Alert X firing".
