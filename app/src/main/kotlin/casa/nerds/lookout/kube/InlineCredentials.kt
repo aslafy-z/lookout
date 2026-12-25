@@ -66,14 +66,14 @@ object InlineCredentials {
 
   /**
    * The word that stands for [value], at [path] of a text, when [obj] holds it: [YamlView.HIDDEN],
-   * with the place of its item when it is in a list, so [meant] finds it again once items were
-   * moved, added or removed. Null when [obj] holds no such value there, nor in another item.
+   * with the place of its item when it is in a list (`item 1.2` for the second item of a list in
+   * the first of another), so [meant] finds it again once items were moved, added or removed. Null
+   * when [obj] holds no such value there, nor in another item.
    */
   fun word(obj: JsonObject, path: List<String>, value: JsonElement): String? {
-    val depth = listDepth(obj, path) ?: return YamlView.HIDDEN.takeIf { at(obj, path) == value }
-    val places = listOfNotNull(path[depth].toIntOrNull()) + (at(obj, path.take(depth)) as JsonArray).indices
-    val holder = places.firstOrNull { at(obj, ofItem(path, depth, it)) == value } ?: return null
-    return "<hidden, item ${holder + 1}>"
+    if (place(obj, path).isEmpty()) return YamlView.HIDDEN.takeIf { at(obj, path) == value }
+    val holder = alike(obj, path).sortedBy { it != path }.firstOrNull { at(obj, it) == value } ?: return null
+    return "<hidden, item ${place(obj, holder)}>"
   }
 
   /**
@@ -83,10 +83,9 @@ object InlineCredentials {
    * name its item, as the one at [path] may have come from another place.
    */
   fun meant(obj: JsonObject, now: JsonObject, path: List<String>, value: JsonElement): JsonElement? {
-    val place = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
-    if (place.isEmpty()) return if (listDepth(obj, path) == null && listDepth(now, path) == null) at(now, path) else null
-    val own = ofItem(path, listDepth(obj, path) ?: return null, place.toInt() - 1)
-    return if (own in paths(obj)) at(obj, own)?.takeIf { word(now, path, it) != null } else null
+    val said = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
+    if (said.isEmpty()) return if (place(obj, path).isEmpty() && place(now, path).isEmpty()) at(now, path) else null
+    return alike(obj, path).firstOrNull { place(obj, it) == said }?.let { at(obj, it) }?.takeIf { word(now, path, it) != null }
   }
 
   /** Whether [text] is a word a text shown here has in place of a credential, or the start of one: YAML ends a value at its comma within braces. */
@@ -108,11 +107,13 @@ object InlineCredentials {
       is JsonPrimitive -> if (isWord(value.contentOrNull.orEmpty())) listOf(path) else emptyList()
     }
 
-  /** Which of the keys of [path] is the place of an item in a list of [obj]; null for none. */
-  private fun listDepth(obj: JsonObject, path: List<String>): Int? = path.indices.firstOrNull { at(obj, path.take(it)) is JsonArray }
+  /** The place, from 1, of [path] in each list of [obj] it goes through, `1.2`; empty when it goes through none. */
+  private fun place(obj: JsonObject, path: List<String>): String =
+    path.indices.filter { at(obj, path.take(it)) is JsonArray }.mapNotNull { path[it].toIntOrNull()?.plus(1) }.joinToString(".")
 
-  /** [path] in the item at [place] of the list it goes through at [depth]. */
-  private fun ofItem(path: List<String>, depth: Int, place: Int): List<String> = path.mapIndexed { i, key -> if (i == depth) "$place" else key }
+  /** The paths of [obj]'s credentials that are the same field as [path], in any item of the lists they go through. */
+  private fun alike(obj: JsonObject, path: List<String>): List<List<String>> =
+    paths(obj).filter { held -> held.size == path.size && held.indices.all { held[it] == path[it] || at(obj, held.take(it)) is JsonArray } }
 
   private fun inside(value: JsonElement, key: String): JsonElement? =
     when (value) {
@@ -135,7 +136,7 @@ object InlineCredentials {
   private val NAMED by lazy { Regex("""\bkind["']?\s*:\s*["']?(${(IntegrationModules.sensitive + "Secret").joinToString("|")})\b""") }
 
   /** The word an editor writes for a credential, and the place of the item that holds it. */
-  private val WORD = Regex("<hidden(?:, item (\\d{1,6}))?>")
+  private val WORD = Regex("<hidden(?:, item ([\\d.]+))?>")
 
   /** The index of an item within a path. */
   private val INDEX = Regex("\\.(\\d+)(?=\\.|$)")
