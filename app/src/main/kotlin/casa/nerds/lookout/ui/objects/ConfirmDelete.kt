@@ -300,7 +300,7 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
   val builtIn = a.group.isNullOrEmpty()
   return when {
     a.force -> R.string.delete_force_effect
-    a.kind == "Pod" && builtIn -> if (a.owned) R.string.write_delete_pod_effect else R.string.write_delete_pod_effect_bare
+    a.kind == "Pod" && builtIn -> a.after.effect
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
     a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd

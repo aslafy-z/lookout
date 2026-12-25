@@ -39,6 +39,18 @@ class SetClaimsTest {
   }
 
   @Test
+  fun aScaleDownDropsTheClaimsOfTheReplicasItStopsWhenTheSetAsksForIt() {
+    fun dropped(from: Int, to: Int, spec: String) =
+      SetClaims.dropped(json("""{"metadata":{"name":"db","namespace":"shop"},"spec":{"volumeClaimTemplates":[{"metadata":{"name":"data"}},{"metadata":{"name":"wal"}}]$spec}}"""), from, to).map { it.second }
+    val drops = ""","persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Retain","whenScaled":"Delete"}"""
+    assertEquals(listOf("data-db-1", "data-db-2", "wal-db-1", "wal-db-2"), dropped(3, 1, drops))
+    assertEquals(listOf("data-db-5", "wal-db-5"), dropped(1, 0, """$drops,"ordinals":{"start":5}"""))
+    assertEquals("no replica stops", emptyList<String>(), dropped(1, 3, drops))
+    assertEquals("kept unless asked", emptyList<String>(), dropped(3, 1, ""))
+    assertEquals(emptyList<String>(), dropped(3, 1, ""","persistentVolumeClaimRetentionPolicy":{"whenDeleted":"Delete","whenScaled":"Retain"}"""))
+  }
+
+  @Test
   fun aTemplateSmallerThanItsClaimsSaysWhatANewReplicaGets() {
     val rows = rows(set(), listOf(claim("data-db-0", asks = "20Gi"), claim("data-db-1", asks = "20Gi", has = "10Gi")))
     assertEquals(listOf("20Gi", "Growing from 10Gi to 20Gi", "a new replica starts with 10Gi"), rows.map { it.detail!!.en() })

@@ -9,8 +9,8 @@ import org.junit.Test
 
 class EtcdTest {
 
-  private fun status(id: Long, leader: Long = 1, term: Long = 4, index: Long = 900, applied: Long = 900, size: Long = 100, inUse: Long = 90) =
-    EtcdMemberStatus(id, size, inUse, leader, index, term, applied, emptyList(), false, "3.6.0")
+  private fun status(id: Long, leader: Long = 1, term: Long = 4, index: Long = 900, applied: Long = 900, size: Long = 100, inUse: Long = 90, errors: List<String> = emptyList()) =
+    EtcdMemberStatus(id, size, inUse, leader, index, term, applied, errors, false, "3.6.0")
 
   private fun view(id: Long, name: String, s: EtcdMemberStatus?, alarms: List<String> = emptyList()) = EtcdMemberView(TalosEtcdMember(name, id, false), s, alarms, if (s == null) raw("unreachable") else null)
 
@@ -92,26 +92,67 @@ class EtcdTest {
   }
 
   @Test
-  fun aDefragmentIsAskedForWithWhatHoldsEtcdMeanwhile() {
+  fun aDefragmentSaysWhatHoldsEtcdMeanwhile() {
     val a = view(1, "a", status(1))
     val b = view(2, "b", status(2))
-    fun before(views: List<EtcdMemberView>, v: EtcdMemberView) = Etcd.beforeDefragment(read(views), v)?.en()
+    val away = view(3, "c", null)
+    fun does(views: List<EtcdMemberView>, v: EtcdMemberView?) = Etcd.defragmenting(read(views), v).let { it::class.simpleName to it.reason.en() }
     val three = listOf(a, b, view(3, "c", status(3)))
-    assertEquals(null, before(three, b))
-    assertTrue(before(three, a).orEmpty().startsWith("It is the leader"))
-    assertTrue(before(listOf(a, b, view(3, "c", null)), b).orEmpty().startsWith("c does not answer"))
-    assertTrue(before(listOf(a), a).orEmpty().startsWith("It is the only voting member"))
+    assertEquals("Safe" to "The other members answer meanwhile.", does(three, b))
+    assertEquals("NoMargin" to "It is the leader: hand off the leadership first, or writes may wait until it is done.", does(three, a))
+    assertEquals("Refused" to "1 of 3 members would be left to answer meanwhile. Bring back c (does not answer) first.", does(listOf(a, b, away), b))
+    assertEquals("NoMargin" to "3 of 5 members would be left to answer meanwhile. Bring back c (does not answer) first.", does(listOf(a, b, away, view(4, "d", status(4)), view(5, "e", status(5))), b))
+    // Two members that both answer: nothing to bring back, so it is said and not refused.
+    assertEquals("NoMargin" to "One other member is left to answer until it is done.", does(listOf(a, b), b))
+    assertEquals("NoMargin", does(listOf(a), a).first)
+    assertEquals("Refused", does(three, null).first)
+  }
+
+  @Test
+  fun overItsQuotaADefragmentIsNotRefused() {
+    val said = listOf("memberID:1 alarm:NOSPACE ")
+    val a = view(1, "a", status(1, errors = said), listOf("NOSPACE"))
+    val b = view(2, "b", status(2, errors = said))
+    val verdict = Etcd.defragmenting(read(listOf(a, b, view(3, "c", null))), b)
+    assertTrue(verdict.reason.en(), verdict is QuorumVerdict.NoMargin)
+  }
+
+  @Test
+  fun theAlarmEachMemberRepeatsIsSaidOnce() {
+    val said = listOf("memberID:1 alarm:NOSPACE ")
+    val views = listOf(view(1, "a", status(1, errors = said), listOf("NOSPACE")), view(2, "b", status(2, errors = said + "etcdserver: corrupt")))
+    assertEquals(listOf("b: etcdserver: corrupt"), read(views).findings.map { it.en() }.filter { "alarm:" in it || "corrupt" in it })
+  }
+
+  @Test
+  fun theAlarmsAreKnownWithoutTheirList() {
+    // An id past what a signed number holds, as the list of members gives it.
+    val id = "10276657743932975437"
+    val said = listOf("memberID:$id alarm:CORRUPT ", "memberID:2  alarm:NOSPACE")
+    val views = listOf(view(id.toULong().toLong(), "a", status(1, errors = said)), view(2, "b", status(2, errors = said)))
+    val read = Etcd.read(Etcd.members(views, emptyList(), listed = true))
+    assertEquals(listOf(listOf("CORRUPT"), listOf("NOSPACE")), read.members.map { it.alarms })
+    assertEquals(setOf("CORRUPT", "NOSPACE"), read.alarms)
+    assertFalse(Etcd.disarms(read))
+    val verdict = Etcd.disarming(read)
+    assertTrue(verdict.reason.en(), verdict is QuorumVerdict.Refused && "CORRUPT" in verdict.reason.en())
   }
 
   @Test
   fun onlyTheAlarmOfAFullDatabaseIsClearedHereAndOnceThereIsRoom() {
-    val full = status(1, size = 1000 * MIB, inUse = 200 * MIB)
+    // Less than half of it is free, and it is still what keeps etcd over its quota.
+    val full = status(1, size = 2000 * MIB, inUse = 1400 * MIB)
     fun raising(vararg alarms: String, s: EtcdMemberStatus = status(1)) = read(listOf(view(1, "a", s, alarms.toList()), view(2, "b", status(2))))
     assertFalse(Etcd.disarms(raising()))
     assertTrue(Etcd.disarms(raising("NOSPACE")))
     assertFalse(Etcd.disarms(raising("NOSPACE", "CORRUPT")))
-    assertEquals(null, Etcd.beforeDisarm(raising("NOSPACE")))
-    assertEquals("Defragment first: a.", Etcd.beforeDisarm(raising("NOSPACE", s = full))?.en())
+    assertTrue(Etcd.disarming(raising("NOSPACE")) is QuorumVerdict.Safe)
+    assertTrue("cleared since the sheet opened", Etcd.disarming(raising()) is QuorumVerdict.Refused)
+    assertEquals("Defragment first: a.", Etcd.disarming(raising("NOSPACE", s = full)).reason.en())
+    val silent = Etcd.disarming(read(listOf(view(1, "a", status(1), listOf("NOSPACE")), view(2, "b", null))))
+    assertTrue(silent.reason.en(), silent is QuorumVerdict.NoMargin && silent.reason.en().startsWith("No answer from b"))
+    val corrupt = Etcd.disarming(raising("NOSPACE", "CORRUPT"))
+    assertTrue(corrupt.reason.en(), corrupt is QuorumVerdict.Refused && "CORRUPT" in corrupt.reason.en())
   }
 
   private companion object {

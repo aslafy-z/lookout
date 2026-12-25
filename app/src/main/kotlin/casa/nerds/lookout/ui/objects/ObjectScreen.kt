@@ -196,6 +196,7 @@ import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodAfter
 import casa.nerds.lookout.kube.PodEnd
 import casa.nerds.lookout.kube.TemplateReach
 
@@ -673,7 +674,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, refu
 private fun deletion(d: ObjectDetail, namespace: String?): WriteAction.Delete? {
   if (d.managedBy != null || d.path.isEmpty()) return null
   if (!IntegrationModules.deletable(d.key.kind, d.key.group)) return null
-  return WriteAction.Delete(d.path, d.key.kind, d.key.group, namespace.orEmpty(), d.key.name, d.uid.ifEmpty { null }, owned = d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+  return WriteAction.Delete(d.path, d.key.kind, d.key.group, namespace.orEmpty(), d.key.name, d.uid.ifEmpty { null }, after = d.pod?.let(PodAfter::of) ?: PodAfter.BARE)
 }
 
 /** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */

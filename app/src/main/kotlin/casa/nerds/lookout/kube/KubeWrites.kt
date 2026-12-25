@@ -43,8 +43,8 @@ sealed interface WriteAction {
 
   /**
    * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
-   * What it owns goes after it, in the background, as kubectl deletes. A pod a controller
-   * [owned] is replaced by it. [force] is for a pod past its grace period: the API server
+   * What it owns goes after it, in the background, as kubectl deletes. [after] is what follows
+   * the delete of a pod. [force] is for a pod past its grace period: the API server
    * forgets it at once, without waiting for its kubelet. Sent only with a fresh unlock, see
    * [casa.nerds.lookout.data.Unlocked].
    */
@@ -56,7 +56,7 @@ sealed interface WriteAction {
     override val name: String,
     val uid: String?,
     val force: Boolean = false,
-    val owned: Boolean = false,
+    val after: PodAfter = PodAfter.BARE,
   ) : WriteAction
 
   /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. Sent only with a fresh unlock. */
@@ -181,7 +181,12 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         // A ReplicaSet a Deployment owns is scaled by it: a count set here would be put back at once.
         if (action.kind == "ReplicaSet") checkTxt(WorkloadWrites.controller(get(path)) == null) { txt(R.string.write_scale_owned) }
         val sent = scale("$path/scale", action.from, action.to, dryRun)
-        if (dryRun && action.to > action.from) sent.copy(caution = scaleRoom(action.namespace, path, action.from, action.to)) else sent
+        when {
+          !dryRun -> sent
+          action.to > action.from -> sent.copy(caution = scaleRoom(action.namespace, path, action.from, action.to))
+          action.kind == "StatefulSet" -> sent.copy(caution = dropped(path, action.from, action.to))
+          else -> sent
+        }
       }
       is WriteAction.AutoscalerRange -> {
         checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
@@ -211,7 +216,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
         val sent = send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
         val job = cronJob.at("spec", "jobTemplate", "spec")
-        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job))) else sent
+        if (dryRun) sent.copy(caution = joined("\n", WorkloadWrites.beside(cronJob), QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job)))) else sent
       }
       is WriteAction.Rollback -> {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)
@@ -305,7 +310,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
     val after = withContext(Dispatchers.Default) { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }
     val lines = withContext(Dispatchers.Default) { diff(before, after) }
-    return Sent("PATCH", path, patch.shown, lines, caution = if (dryRun) editBounds(before, after) ?: editRoom(before, after) else null)
+    return Sent("PATCH", path, patch.shown, lines, caution = if (dryRun) joined("\n", dropped(after, QuotaRoom.replicas(before), QuotaRoom.replicas(after)), editBounds(before, after) ?: editRoom(before, after)) else null)
   }
 
   /**
@@ -361,6 +366,36 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         return null
       }
     return QuotaRoom.added(quotas, workload.at("spec", "template", "spec"), to - made(workload, from))
+  }
+
+  /** What goes with the replicas the StatefulSet at [path] stops, scaled [from] so many [to] fewer; null when nothing does. */
+  private suspend fun dropped(path: String, from: Int, to: Int): Txt? {
+    val set =
+      try {
+        get(path)
+      } catch (_: IOException) {
+        return null
+      }
+    return dropped(set, from, to)
+  }
+
+  /** That the claims of the replicas [set] stops are deleted, and what becomes of the data on their volumes. */
+  private suspend fun dropped(set: JsonObject, from: Int, to: Int): Txt? {
+    val claims = SetClaims.dropped(set, from, to).ifEmpty { return null }
+    val volumes =
+      try {
+        Deletes.volumes(get("/api/v1/persistentvolumes"), claims)
+      } catch (_: IOException) {
+        VolumesGone(unread = true)
+      }
+    val data =
+      when {
+        volumes == null -> null
+        volumes.unread -> txt(R.string.write_scale_claims_unread)
+        volumes.lost > 0 -> plural(R.plurals.delete_volumes_lost, volumes.lost, volumes.lost)
+        else -> txt(R.string.write_scale_claims_kept)
+      }
+    return joined(" ", plural(R.plurals.write_scale_claims, claims.size, claims.size), data)
   }
 
   /** How many of the [wanted] pods of [workload] there are. */

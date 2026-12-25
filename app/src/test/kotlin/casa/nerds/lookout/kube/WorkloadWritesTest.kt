@@ -245,6 +245,17 @@ class WorkloadWritesTest {
   }
 
   @Test
+  fun runNowSaysThatARunIsUnderWayWhereTheCronJobLetsOne() {
+    fun beside(policy: String, active: String) = WorkloadWrites.beside(json("""{"spec":{$policy},"status":{$active}}"""))?.en()
+    val running = """"active":[{"kind":"Job","name":"backup-29944351"}]"""
+    val said = "Job backup-29944351 still runs. This one starts beside it, though the CronJob lets one run at a time."
+    assertEquals(said, beside(""""concurrencyPolicy":"Forbid"""", running))
+    assertEquals(said, beside(""""concurrencyPolicy":"Replace"""", running))
+    assertNull("its runs may overlap", beside(""""concurrencyPolicy":"Allow"""", running))
+    assertNull("none is under way", beside(""""concurrencyPolicy":"Forbid"""", ""))
+  }
+
+  @Test
   fun runNowWithoutAJobNameSendsNothing() = runTest {
     val error = runCatching { writes().apply(WriteAction.RunCronJob("db", "backup", ""), dryRun = true) }.exceptionOrNull()
     assertTrue(error is TxtException)

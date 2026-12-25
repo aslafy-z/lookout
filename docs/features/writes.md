@@ -26,6 +26,10 @@ own tool does:
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.
+- A StatefulSet scaled down, from Scale or an edit of its replicas, whose
+  `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`: Kubernetes
+  deletes the claims of the replicas it stops. The check says so in amber,
+  with how many volumes lose their data by their reclaim policy.
 - A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
   the API server takes the change of the workload and refuses its pods
   later, so the check of a scale up, a restart, a rollback, "Run now" and an
@@ -142,7 +146,10 @@ own tool does:
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
-  is created, the bar offers to open the new Job.
+  is created, the bar offers to open the new Job. Its check says in amber when a
+  run of the schedule is under way and the CronJob lets one at a time (`Forbid`,
+  `Replace`): its controller does not hold back one started by hand. An earlier
+  one started by hand is not told, as the CronJob does not list it.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
@@ -198,7 +205,10 @@ own tool does:
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
   a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
   change), built-in or custom: Delete, last in the menu of the bar, in the
-  error color; on a pod it is Delete pod and keeps its button. The sheet
+  error color; on a pod it is Delete pod and keeps its button, and the sheet
+  says what follows: another pod by its controller, none for a bare one, the
+  same one again for a static pod (its kubelet runs it from a file), nothing
+  stopped for one that has ended, as an evicted pod. The sheet
   lists what becomes of the things around it, a group for each and a row a
   kind or an object. "Deleted with it": the objects it owns at any depth, by
   kind with their count, from the index Search follows `of:` through (read
@@ -526,7 +536,7 @@ own tool does:
   What a kind has beyond its schema is its `FormCustom`
   (`kube/FormCustoms.kt`), each part optional: the fields shown from the
   start (`replicas`, the `app` a Service selects, the storage class of a
-  claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
+  claim, the first rule of a role), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
   from a claim, a ConfigMap or a Secret and `args` on a workload, for the
   first container the form still has; any other
   kind offers its first optional fields), and another control for a field
@@ -544,7 +554,9 @@ own tool does:
   picking one then fills the fields beside it (`namespace`, `kind`). The
   names come from the index of Search, or are read by name when the field
   shows. Any other text can be typed, and nothing is offered when the list
-  cannot be read. The port of a backend, by name or by number, is offered
+  cannot be read. The rules of a role offer the verbs, the resources and
+  the API groups the cluster serves, one after the other on the same line
+  (`kube/FormWords.kt`): a resource adds its group beside it. The port of a backend, by name or by number, is offered
   from the Service named beside it; one of the two is enough.
   Each field is checked while it is typed (`kube/FormChecks.kt`): against
   the bounds, length, pattern and format of the schema, and against the rules
@@ -993,14 +1005,24 @@ roles that may ask (`os:admin`, `os:operator`).
 - **Defragment** on a member of the etcd screen
   (`machine.MachineService/EtcdDefragment`, `talosctl etcd defrag`), offered
   when it gives space back or under the `NOSPACE` alarm. The member answers
-  nothing until its database is written again, and the call waits for that
-  without a timeout. The sheet says in amber when the member is the only one,
-  when another one does not answer, or when it leads.
+  nothing until its database is written again, nor does the API server of
+  its machine, though it goes on voting, and the call waits for that without
+  a timeout. etcd is read as the sheet opens and again right before the
+  call. It is refused when fewer than a quorum of other members are left to
+  answer and one can be brought back, except under `NOSPACE`, when etcd takes
+  no write anyway. The sheet says in amber when the member is the only one,
+  when one other is left to answer, when another one does not, or when it
+  leads. etcd goes on when the connection is lost: the sheet then says that
+  the member may be at it still, and does not offer to send it again.
 - **Disarm alarm** in the bar of the etcd screen
   (`machine.MachineService/EtcdAlarmDisarm`, `talosctl etcd alarm disarm`),
   under `NOSPACE` alone: Talos clears every alarm at once, and `CORRUPT` tells
-  of a member whose data differs, which clearing would hide. The sheet names
-  the members still to defragment.
+  of a member whose data differs, which clearing would hide. The alarms are
+  read again right before the call, from their list and from what each member
+  repeats of it in its status, and the call is refused when another one was
+  raised since, or when none is told any more. The sheet names the members
+  still to defragment (100 MiB or more to give back, whatever share that is)
+  and those that did not answer.
 
 Once the machine took the call, what shows it is read again at once, on
 every screen: its row in Machines, its page and its System tab, and etcd

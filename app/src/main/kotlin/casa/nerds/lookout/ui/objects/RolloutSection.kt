@@ -64,7 +64,7 @@ internal fun RolloutSection(rollout: Rollout, navigate: (NavKey) -> Unit) {
         // A failure the notice below tells keeps no glyph here: it is told once.
         if (rollout.failure == null) HealthGlyph(health)
         Text(stringResource(title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-        Text(rollout.summary.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rollout.summary?.let { Text(it.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       }
       val fraction = rollout.fraction
       if (fraction == null) ProgressBar(null, Modifier.padding(horizontal = 12.dp))

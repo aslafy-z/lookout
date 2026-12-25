@@ -297,7 +297,8 @@ answer, amber, as "etcd members, no leader". A control plane's page links
 to etcd by name.
 etcd keeps one list of alarms, which every member tells whole: each alarm is
 shown on the member that raised it, and one of a member that is not listed
-in a line of its own. Under `NOSPACE` (a database over its quota: etcd takes
+in a line of its own. Each member repeats them among its errors, which are
+left out, and still counts toward quorum. Under `NOSPACE` (a database over its quota: etcd takes
 no write) the screen says in which order it is cleared: defragment, disarm,
 and only then delete objects, as the API server cannot compact etcd while
 the alarm is on (its compaction starts with a write). Each card offers
