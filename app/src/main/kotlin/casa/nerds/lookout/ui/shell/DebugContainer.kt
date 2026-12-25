@@ -194,11 +194,12 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
                   name = KubeDebug.newName()
                   app.shellSettings.setDebugImage(cluster.key, chosen)
                 }
+                added = AddedContainer(next, chosen, over = false)
                 starting = next
                 try {
                   debug.awaitRunning(target, next)
-                } catch (e: Exception) {
-                  added = AddedContainer(next, chosen, over = (e as? DebugContainerException)?.over == true)
+                } catch (e: DebugContainerException) {
+                  added = AddedContainer(next, chosen, over = e.over)
                   throw e
                 }
                 val place = target.copy(container = next)
