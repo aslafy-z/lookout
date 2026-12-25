@@ -2822,6 +2822,7 @@
     <string name="write_cron_resume_title">Resume this CronJob?</string>
     <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
+    <string name="write_cron_resume_due">A run came due while it was suspended: it starts a Job as soon as it is resumed.</string>
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back this workload?</string>
     <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
@@ -5445,7 +5446,7 @@
     <string name="write_velero_pause_title">Pause schedule</string>
     <string name="write_velero_unpause_title">Unpause schedule</string>
     <string name="write_velero_pause_effect">Velero makes no backup from this schedule until it is unpaused.</string>
-    <string name="write_velero_unpause_effect">Velero makes backups from this schedule again, from its next run.</string>
+    <string name="write_velero_unpause_effect">Velero makes backups from this schedule again. If it missed a run meanwhile, it makes one backup at once.</string>
     <string name="write_velero_restore">Restore</string>
     <string name="write_velero_restore_title">Restore backup</string>
     <string name="write_velero_restore_effect">Velero puts back everything this backup holds, in the namespaces it was taken from. What exists there already is kept as it is.</string>
@@ -5924,13 +5925,13 @@
     <string name="write_kopiur_suspend_title">Suspend</string>
     <string name="write_kopiur_resume_title">Resume</string>
     <string name="write_kopiur_suspend_schedule_effect">The schedule takes no snapshot until it is resumed.</string>
-    <string name="write_kopiur_resume_schedule_effect">The schedule takes snapshots again, from its next run.</string>
+    <string name="write_kopiur_resume_schedule_effect">The schedule takes snapshots again. If it missed a run meanwhile, it takes one snapshot at once.</string>
     <string name="write_kopiur_suspend_policy_effect">Schedules skip this policy until it is resumed. A snapshot made by hand still runs.</string>
     <string name="write_kopiur_resume_policy_effect">Schedules run this policy again.</string>
     <string name="write_kopiur_suspend_repository_effect">Kopiur runs no snapshot, restore or maintenance against this repository until it is resumed.</string>
     <string name="write_kopiur_resume_repository_effect">Kopiur runs snapshots, restores and maintenance against this repository again.</string>
     <string name="write_kopiur_suspend_replication_effect">No copy runs until it is resumed.</string>
-    <string name="write_kopiur_resume_replication_effect">Copies run on its schedule again.</string>
+    <string name="write_kopiur_resume_replication_effect">Copies run on its schedule again. If one was missed meanwhile, it runs at once.</string>
     <string name="write_kopiur_maintenance_title">Run maintenance now</string>
     <string name="write_kopiur_replication_title">Copy now</string>
     <string name="write_kopiur_full">Full pass</string>
