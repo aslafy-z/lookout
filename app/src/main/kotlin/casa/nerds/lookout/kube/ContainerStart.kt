@@ -49,6 +49,9 @@ object ContainerStart {
     return if (command.isEmpty()) txt(R.string.command_of_image, line) else line
   }
 
+  /** The [arguments] of a process, as its machine gives them on one line, without the credentials they hold. */
+  fun arguments(arguments: String): String = shown(shown(arguments.split(' ')).joinToString(" "), Int.MAX_VALUE)
+
   /** [words] without the one after a flag that asks for a credential: `--password x`. */
   private fun shown(words: List<String>): List<String> =
     words.mapIndexed { i, word -> if (i > 0 && !word.startsWith("-") && words[i - 1].let { it.startsWith("-") && '=' !in it && secret(it) }) HIDDEN else word }
