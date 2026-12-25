@@ -154,6 +154,14 @@ class ChartValuesTest {
         # - made-up-4
       - {name: ci, value: made-up-5}
       global: {imagePullSecrets: [registry], apiKeys: [made-up-6]}
+      tokens: {ci: made-up-10, existingSecret: web-tokens}
+      dbPasswords:
+        admin: made-up-11
+        secretName: web-db
+        reader: {role: read}
+      apiKeys:
+      - name: ci
+        role: read
       DB_PASSWORD: {value: made-up-7}
       API_TOKEN:
         value: made-up-8
@@ -176,17 +184,25 @@ class ChartValuesTest {
         # - <hidden, value 4>
       - {name: ci, value: "<hidden, value 5>"}
       global: {imagePullSecrets: [registry], apiKeys: ["<hidden, value 6>"]}
-      DB_PASSWORD: {value: "<hidden, value 7>"}
+      tokens: {ci: "<hidden, value 7>", existingSecret: web-tokens}
+      dbPasswords:
+        admin: <hidden, value 8>
+        secretName: web-db
+        reader: {role: read}
+      apiKeys:
+      - name: ci
+        role: read
+      DB_PASSWORD: {value: "<hidden, value 9>"}
       API_TOKEN:
-        value: <hidden, value 8>
+        value: <hidden, value 10>
         description: of the shop
       secrets:
         web:
           stringData:
-            user: <hidden, value 9>
+            user: <hidden, value 11>
             port: {{ .Values.port }}
             app.yaml: |
-              <hidden, value 10>
+              <hidden, value 12>
           enabled: true
       """
         .trimIndent()
@@ -360,13 +376,13 @@ class ChartValuesTest {
   fun aFieldIsToldByWhatHoldsItToo() {
     val live =
       release(
-        """{"passwords":["made-up-1","made-up-2"],"imagePullSecrets":["registry"],"db":{"DB_PASSWORD":{"value":"made-up-3"}},"secrets":[{"name":"web","key":"-----BEGIN PRIVATE KEY-----\nmade-up\n"}],"web":{"stringData":{"user":"made-up-4"}}}"""
+        """{"passwords":["made-up-1","made-up-2"],"imagePullSecrets":["registry"],"db":{"DB_PASSWORD":{"value":"made-up-3"}},"secrets":[{"name":"web","key":"-----BEGIN PRIVATE KEY-----\nmade-up\n"}],"web":{"stringData":{"user":"made-up-4"}},"tokens":{"ci":"made-up-5","secretName":"web-ci"},"apiKeys":[{"name":"ci","role":"read"}]}"""
       )
-    val at = listOf("passwords[0]", "passwords[1]", "db.DB_PASSWORD.value", "secrets[0].key", "web.stringData.user")
+    val at = listOf("passwords[0]", "passwords[1]", "db.DB_PASSWORD.value", "secrets[0].key", "web.stringData.user", "tokens.ci")
     assertEquals(at.map { "spec.values.$it" }, InlineCredentials.paths(live).map { InlineCredentials.text(it) })
     val base = YamlEdit.clean(live)
     val typed = YamlEdit.write(base)
-    assertTrue(typed, "- registry" in typed && "made-up" !in typed)
+    assertTrue(typed, listOf("- registry", "secretName: web-ci", "name: ci", "role: read").all { it in typed } && "made-up" !in typed)
     assertEquals(base, ok(YamlEdit.read(typed, base)))
     refused(typed.replace("user: \"<hidden>\"", "level: \"<hidden>\""), base)
     val edited = ok(YamlEdit.read(typed.replace("- \"<hidden, item 2>\"", "- made-up-new\n    - \"<hidden, item 2>\""), base))
@@ -386,7 +402,8 @@ class ChartValuesTest {
     var count = 0
     fun value(kind: String, texts: List<String> = said): JsonElement = JsonPrimitive(texts.random(random).format("$kind${count++}x"))
     fun held(): JsonElement =
-      when (random.nextInt(4)) {
+      when (random.nextInt(5)) {
+        4 -> JsonObject(mapOf("tokens" to JsonObject(mapOf("ci" to value("hide"), "secretName" to value("show"), "of" to JsonObject(mapOf("note" to value("show")))))))
         0 -> JsonObject(mapOf("passwords" to JsonArray(List(random.nextInt(1, 4)) { value("hide") }), "level" to value("show")))
         1 -> JsonObject(mapOf("API_TOKEN" to JsonObject(mapOf("value" to value("hide"), "note" to value("show")))))
         2 -> JsonObject(mapOf("stringData" to JsonObject(mapOf("user" to value("hide"), "app" to JsonArray(listOf(value("hide")))))))

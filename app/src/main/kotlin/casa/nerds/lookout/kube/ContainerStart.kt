@@ -96,7 +96,10 @@ object ContainerStart {
   internal fun isOwn(value: String): Boolean = value.isNotEmpty() && value.toBooleanStrictOrNull() == null && !REFERENCE.matches(value)
 
   /** Whether [name] is that of a credential, not of where one is or of how long it lasts. */
-  internal fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !PLACE.containsMatchIn(name)
+  internal fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !isPlace(name)
+
+  /** Whether [name] says where something is or how long it lasts, `TOKEN_FILE`. */
+  internal fun isPlace(name: String): Boolean = PLACE.containsMatchIn(name)
 
   /** [text] on one line of [most] characters, without the credentials it holds. An address is read whole, as its password ends at the `@`. */
   private fun shown(text: String, most: Int): String {

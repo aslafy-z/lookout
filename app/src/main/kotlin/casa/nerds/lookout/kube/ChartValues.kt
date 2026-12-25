@@ -19,10 +19,10 @@ internal object ChartValues {
 
   /**
    * The paths of the credentials of [values], held as fields, [path] being theirs, and of the words
-   * left in place of one. [holder] is the name of what holds [values], and [whole] whether all of it
-   * is a credential.
+   * left in place of one. [holder] is the name of what holds [values], a field of it when [direct]
+   * and not an item of a list, and [whole] whether all of it is a credential.
    */
-  fun paths(values: JsonElement, path: List<String>, holder: String = "", whole: Boolean = false): List<List<String>> {
+  fun paths(values: JsonElement, path: List<String>, holder: String = "", direct: Boolean = false, whole: Boolean = false): List<List<String>> {
     fun one(value: JsonPrimitive, key: String, named: Boolean): List<List<String>> {
       val hidden = value != JsonNull && (InlineCredentials.isWord(value.content) || isOwn(value.content) && (whole || named || isPrivateKey(value.content)))
       return if (hidden) listOf(path + key) else emptyList()
@@ -30,9 +30,10 @@ internal object ChartValues {
     return when (values) {
       is JsonObject ->
         values.flatMap { (name, value) ->
-          if (value is JsonPrimitive) one(value, name, isCredential(name) || name == "value" && holdsCredentials(holder)) else paths(value, path + name, name, whole || name == STRING_DATA)
+          if (value is JsonPrimitive) one(value, name, isCredential(name) || name == "value" && holdsCredentials(holder) || direct && namesCredential(holder, name))
+          else paths(value, path + name, name, direct = true, whole = whole || name == STRING_DATA)
         }
-      is JsonArray -> values.flatMapIndexed { i, item -> if (item is JsonPrimitive) one(item, "$i", holdsCredentials(holder)) else paths(item, path + "$i", holder, whole) }
+      is JsonArray -> values.flatMapIndexed { i, item -> if (item is JsonPrimitive) one(item, "$i", holdsCredentials(holder)) else paths(item, path + "$i", holder, whole = whole) }
       else -> emptyList()
     }
   }
@@ -42,6 +43,9 @@ internal object ChartValues {
 
   /** Whether the items of the list [name] are, `passwords: [a, b]`, and the `value` under it, `DB_PASSWORD: {value: x}`. Those of `imagePullSecrets` are names of Secrets. */
   fun holdsCredentials(name: String): Boolean = (isCredential(name) || name.endsWith("s", ignoreCase = true) && isCredential(name.dropLast(1))) && !PULL_SECRETS.containsMatchIn(name)
+
+  /** Whether the field [name] right under [holder] is one, by what it is for: `tokens: {ci: x}`. Not one that says where they are, `existingSecret`. */
+  fun namesCredential(holder: String, name: String): Boolean = BY_USE.containsMatchIn(holder) && !WHERE.containsMatchIn(name) && !ContainerStart.isPlace(name)
 
   /** Whether [value] is one of its own, and does not say where it comes from. */
   fun isOwn(value: String): Boolean = ContainerStart.isOwn(value) && !ELSEWHERE.matches(value)
@@ -148,6 +152,10 @@ internal object ChartValues {
 
   private val PULL_SECRETS = Regex("""pull[_.-]?secrets?$""", RegexOption.IGNORE_CASE)
 
+  /** What holds credentials by what each is for. `secrets` and `credentials` hold names and switches as often. */
+  private val BY_USE = Regex("""passwords$|^tokens$|^api[_.-]?keys$""", RegexOption.IGNORE_CASE)
+  private val WHERE = Regex("""[a-z](?:Name|Key|Ref|File|Path)$|[Ee]xisting""")
+
   /** What says where a credential comes from: a template, a variable. One with a text of its own, a default, is one in clear. */
   private val ELSEWHERE = Regex("""(?:\{\{[^\{\}"'`]*\}\})+|\$\{(?:env:)?[\w.]+\}""")
 
@@ -199,11 +207,14 @@ internal data class ChartSpot(
 private class ChartLines(private val text: String) {
   private data class Line(val start: Int, val end: Int)
 
-  /** A key that starts at [column], for the items and the fields under it; [whole] when all it holds is a credential. */
-  private class Holder(val column: Int, val name: String, val whole: Boolean)
+  /** A key that starts at [column], for the items and the fields under it, each an item of its list when [listed]; [whole] when all it holds is a credential. */
+  private class Holder(val column: Int, val name: String, val whole: Boolean, val listed: Boolean = false) {
+    /** The same key for an object in its list. */
+    fun ofItem() = Holder(column, name, whole, listed = true)
+  }
 
-  /** An object of the text whose keys start at [column], for the item of a list that has a `name` and a `value`; within braces, what they open, under [holder]. */
-  private class Item(val column: Int, val holder: Holder? = null, val isList: Boolean = false) {
+  /** An object of the text whose keys start at [column], for one that has a `name` and a `value`, [inList] when it is an item of one; within braces, what they open, under [holder]. */
+  private class Item(val column: Int, val holder: Holder? = null, val isList: Boolean = false, val inList: Boolean = false) {
     var name: Scalar? = null
     var value: Scalar? = null
   }
@@ -285,20 +296,20 @@ private class ChartLines(private val text: String) {
     val first = mark.length - mark.trimStart(' ').length
     if (key == null) {
       val holder = within.holder(if (dash >= 0) dash else mark.length - 1) ?: if (comment) open.holder(if (dash >= 0) first else first - 1) else null
-      if (opens) return opened(at, end, holder)
+      if (opens) return opened(at, end, if (dash >= 0) holder?.ofItem() else holder)
       val scalar = (if (dash < 0) null else scalar(i, at, if (comment) i else under(i, mark.lastIndexOf('-')))) ?: return braces(start, end)
       take(Item(mark.length), null, scalar, holder)
       return inside(scalar)
     }
     val column = mark.length
     within.close(column, another = true)
-    val above = within.holder(column - 1) ?: if (comment) open.holder(first - 1) else null
+    val item = within.items.lastOrNull()?.takeIf { it.column == column } ?: Item(column, inList = dash >= 0).also(within.items::addLast)
+    val above = (within.holder(column - 1) ?: if (comment) open.holder(first - 1) else null).let { if (item.inList) it?.ofItem() else it }
     val name = key.groupValues[2].trim('"', '\'')
     val holder = Holder(column, name, name == ChartValues.STRING_DATA || above?.whole == true)
     if (opens) return opened(at, end, holder)
     within.holders.addLast(holder)
     val scalar = scalar(i, at, if (comment) i else under(i, column)) ?: return
-    val item = within.items.lastOrNull()?.takeIf { it.column == column } ?: Item(column).also(within.items::addLast)
     take(item, name, scalar, above)
     inside(scalar)
   }
@@ -341,7 +352,7 @@ private class ChartLines(private val text: String) {
       val template = if (item != null && (key != null || item.isList) && text.startsWith("{{", at)) text.indexOf("}}", at).takeIf { it in 0 until end } else null
       when {
         template == null && (c == '{' || c == '[') -> {
-          val above = if (item == null) holder else if (key == null) item.holder else Holder(0, key, key == ChartValues.STRING_DATA || item.holder?.whole == true)
+          val above = if (item == null) holder else if (key == null) item.holder.let { if (item.isList) it?.ofItem() else it } else Holder(0, key, key == ChartValues.STRING_DATA || item.holder?.whole == true)
           items.addLast(Item(0, above, isList = c == '['))
         }
         c == '}' || c == ']' -> {
@@ -397,6 +408,7 @@ private class ChartLines(private val text: String) {
     val names = buildMap<String, Boolean> {
       if (name != null) this[name] = ChartValues.isCredential(name)
       if (holder != null && (name == null || name == "value")) this[holder.name] = ChartValues.holdsCredentials(holder.name)
+      if (holder != null && name != null && !holder.listed && ChartValues.namesCredential(holder.name, name)) this[holder.name] = true
       if (beside != null) this[beside] = ContainerStart.secret(beside)
     }
     val telling = names.filterValues { it }.keys
