@@ -240,8 +240,10 @@ private fun GroupCard(group: AlertGroup, now: Instant, whole: Boolean, onWhole: 
         severityHealth(group.worst)?.let { HealthGlyph(it, size = 14.dp) }
         Column(Modifier.weight(1f)) {
           Text(breakableKind(group.name), style = MaterialTheme.typography.titleMedium)
+          val severities = group.severities.joinToString(", ") { (severity, count) -> if (group.severities.size == 1) severity else "$count $severity" }
           Text(
-            pluralStringResource(R.plurals.alerts_count, group.alerts.size, group.alerts.size) + " · " + group.severities.joinToString(", ") { (severity, count) -> if (group.severities.size == 1) severity else "$count $severity" },
+            // The only alert of a group is the row under it.
+            if (group.alerts.size == 1) severities else pluralStringResource(R.plurals.alerts_count, group.alerts.size, group.alerts.size) + " · " + severities,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )

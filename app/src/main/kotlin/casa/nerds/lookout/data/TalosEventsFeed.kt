@@ -34,7 +34,8 @@ data class TalosEventsState(
  * The events of a cluster's Talos machines: one `Events` stream per machine, open only while a
  * screen collects [state]. Each stream starts with the last [TAIL] events the machine kept; one
  * that breaks is opened again after the last event it gave, so nothing shows twice; where that
- * fails too, its tail is asked for, which takes the place of what was held once it comes. Events are
+ * fails too, its tail is asked for, which takes the place of what was held once it comes. An event held already
+ * is left out, whatever a stream gives again. Events are
  * batched, and the newest [KEPT] of each machine are held. The first [MAX_MACHINES] machines
  * are followed: a stream each is a request held open on the one connection to the endpoint.
  */
@@ -105,7 +106,8 @@ class TalosEventsFeed(
 
   private fun add(name: String, node: String, events: List<TalosEvent>) {
     val list = kept.getOrPut(name) { ArrayDeque() }
-    events.forEach { list.addLast(MachineEvent(name, node, it)) }
+    val held = list.mapTo(HashSet()) { it.event.id }
+    events.forEach { if (it.id.isEmpty() || held.add(it.id)) list.addLast(MachineEvent(name, node, it)) }
     while (list.size > KEPT) list.removeFirst()
   }
 
