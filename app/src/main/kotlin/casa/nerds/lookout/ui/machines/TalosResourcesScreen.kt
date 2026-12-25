@@ -101,10 +101,18 @@ fun ResourceShortcuts(catalog: TalosCatalog, onType: (TalosType) -> Unit, onAll:
   }
 }
 
+/** The address of the machine [name] now ([Fleet.addressNow]), for a page opened with [opened]. */
+@Composable
+fun rememberMachineAddress(name: String, opened: String?): String? {
+  val nodes = loaded(rememberClusterData()?.nodes).value
+  return remember(name, nodes, opened) { Fleet.addressNow(name, nodes, opened) }
+}
+
 /** Every resource type Lookout reads on a machine; a type opens its resources on that machine. */
 @Composable
 fun TalosTypesScreen(key: TalosTypesKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  TalosTypePicker(key.machine, onBack, navigate) { navigate(TalosResourcesKey(key.node, key.machine, it.type)) }
+  val node = rememberMachineAddress(key.machine, key.node)
+  TalosTypePicker(key.machine, onBack, navigate) { navigate(TalosResourcesKey(node, key.machine, it.type)) }
 }
 
 /**
@@ -152,7 +160,8 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
   val catalog = data?.talosCatalog
   val type = catalog?.collectOnPage()?.value?.value?.find(key.type)
   val locked = type?.let(TalosGate::locked)
-  val resources = remember(data, key.node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(key.node, type) }
+  val node = rememberMachineAddress(key.machine, key.node)
+  val resources = remember(data, node, type, locked) { if (data == null || type == null || locked != null) null else data.talosResources(node, type) }
   val listState = rememberLazyListState()
   // The same type on every machine, where the cluster has more than this one to read it on.
   val nodes = loaded(data?.nodes).value
@@ -174,7 +183,7 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
           val rows by produceState<List<TalosRow>?>(null, type, list) { value = withContext(Dispatchers.Default) { list.map { TalosPage.row(type, it) } } }
           LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (list.isEmpty()) item { EmptyNote(stringResource(R.string.talos_resources_none)) }
-            items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
+            items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(node, key.machine, type.type, row.resource.id)) } }
           }
         }
       }
@@ -190,7 +199,8 @@ fun TalosResourcesScreen(key: TalosResourcesKey, onBack: () -> Unit, navigate: (
  */
 @Composable
 private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: TalosType, why: Txt, listState: LazyListState, modifier: Modifier, more: List<PageAction>, navigate: (NavKey) -> Unit) {
-  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(key.node, type, null, unlock) }
+  val node = rememberMachineAddress(key.machine, key.node)
+  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(node, type, null, unlock) }
   val list = read.value
   Box(modifier) {
     if (list == null) LockedType(why, data.demo, read, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
@@ -200,7 +210,7 @@ private fun LockedResources(data: ClusterData, key: TalosResourcesKey, type: Tal
         LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           item { CredentialsMark(why, Modifier.padding(bottom = 8.dp)) }
           if (list.isEmpty()) item { EmptyNote(stringResource(R.string.talos_resources_none)) }
-          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(key.node, key.machine, type.type, row.resource.id)) } }
+          items(rows.orEmpty(), key = { it.resource.id }) { row -> ResourceRow(type, row) { navigate(TalosResourceKey(node, key.machine, type.type, row.resource.id)) } }
         }
       }
     }

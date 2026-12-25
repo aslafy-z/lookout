@@ -194,7 +194,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val nameless = paired == true && key.node == null && kubeNode == null && detail == null && state !is ObjectUiState.Loading
   val found = loaded(data?.talosRoster.takeIf { nameless }).value?.let { TalosRoster.addressOf(key.name, it) }
   val known = key.node ?: found
-  val address = known ?: kubeNode?.address
+  val address = Fleet.addressNow(key.name, listOfNotNull(kubeNode), known)
   // Without an address its calls would be answered by the endpoint's machine, so the page offers none of them.
   val talos = paired == true && address != null && (known != null || kubeNode?.runsTalos == true)
   val infoRead = if (talos) rememberRead("machine|info|$address") { talosCall { talos().node(address) } } else null

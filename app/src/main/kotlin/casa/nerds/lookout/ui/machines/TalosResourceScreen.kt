@@ -71,7 +71,8 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit, navigate: (Na
     LockedResource(data, key, type, locked, onBack)
     return
   }
-  val read = remember(data, key.node, type, key.id) { if (data == null || type == null) null else data.talosResource(key.node, type, key.id) }
+  val node = rememberMachineAddress(key.machine, key.node)
+  val read = remember(data, node, type, key.id) { if (data == null || type == null) null else data.talosResource(node, type, key.id) }
   val pull = rememberPull(read)
   // What the resource last held stays on the page when it goes away while shown.
   val last = remember(read) { Ref<CosiResource>() }
@@ -120,7 +121,8 @@ fun TalosResourceScreen(key: TalosResourceKey, onBack: () -> Unit, navigate: (Na
 /** The page of a resource whose type holds secrets: the unlock, one read, and the page while this screen lives. */
 @Composable
 private fun LockedResource(data: ClusterData, key: TalosResourceKey, type: TalosType, why: Txt, onBack: () -> Unit) {
-  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(key.node, type, key.id, unlock).firstOrNull()?.let { TalosFound(it) } ?: TalosFound(null) }
+  val node = rememberMachineAddress(key.machine, key.node)
+  val read = rememberLockedRead(key, type, key.machine, data.demo, data::failure) { unlock -> data.talosReveal(node, type, key.id, unlock).firstOrNull()?.let { TalosFound(it) } ?: TalosFound(null) }
   val found = read.value
   val model by produceState<PageModel?>(null, found) { value = found?.resource?.let { withContext(Dispatchers.Default) { TalosPage.of(type, it, key.machine) } } }
   var tab by rememberSaveable { mutableStateOf(PageTab.OVERVIEW) }
