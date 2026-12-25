@@ -42,7 +42,20 @@ import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMParser
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 
-data class TalosService(val id: String, val state: String, val healthy: Boolean?, val lastMessage: String)
+/** A service of a machine: its [lastMessage] is of its health check, its [event] what Talos last did about it, at [eventAt]. */
+data class TalosService(val id: String, val state: String, val healthy: Boolean?, val lastMessage: String, val event: String? = null, val eventAt: Instant? = null) {
+  /** Whether it runs, or finished what it had to do. */
+  val settled: Boolean
+    get() = state in SETTLED
+
+  /** What keeps it down, in the words of Talos: what it waits for or how it failed, else what its health check met; null when it is well, or when nothing says. */
+  val why: String?
+    get() = (if (settled) lastMessage.takeIf { healthy == false } else event ?: lastMessage)?.trim()?.ifEmpty { null }
+
+  private companion object {
+    val SETTLED = setOf("Running", "Finished")
+  }
+}
 
 /** [address] is the host of the member's first client URL, which the `node` header can reach. */
 data class TalosEtcdMember(val hostname: String, val id: Long, val isLearner: Boolean, val address: String? = null)
@@ -61,10 +74,18 @@ data class TalosNodeInfo(
 ) {
   /** The services that report themselves unhealthy, or that neither run nor finished. */
   val unhealthyServices: List<String>
-    get() = services.filter { it.healthy == false || it.state !in SETTLED }.map { it.id }
+    get() = down.map { it.id }
+
+  /** The one of them to look at first, with why: "cri: Waiting for TPM to be locked". One that waits for another service only follows it. Null when none says why. */
+  val cause: String?
+    get() = down.filter { it.why != null }.let { told -> told.firstOrNull { FOLLOWS !in it.why.orEmpty() } ?: told.firstOrNull() }?.let { "${it.id}: ${it.why}" }
+
+  private val down: List<TalosService>
+    get() = services.filter { it.healthy == false || !it.settled }
 
   private companion object {
-    val SETTLED = setOf("Running", "Finished")
+    /** What Talos writes of a service that waits for another: `Waiting for service "cri" to be "up"`. */
+    const val FOLLOWS = "for service \""
   }
 }
 
@@ -99,8 +120,10 @@ class TalosClient(private val grpc: Grpc) {
       platform = version?.platform?.name,
       runsEtcd = services?.servicesList.orEmpty().any { it.id == "etcd" },
       services =
-        services?.servicesList.orEmpty().map {
-          TalosService(it.id, it.state, healthy = if (it.health.unknown) null else it.health.healthy, lastMessage = it.health.lastMessage)
+        services?.servicesList.orEmpty().map { s ->
+          // The events are kept from one state to the next: an older one says nothing of this one.
+          val event = s.events.eventsList.lastOrNull()?.takeIf { it.state == s.state }
+          TalosService(s.id, s.state, healthy = if (s.health.unknown) null else s.health.healthy, lastMessage = s.health.lastMessage, event = event?.msg, eventAt = event?.takeIf { it.hasTs() }?.ts?.let { Instant.ofEpochSecond(it.seconds) })
         },
       load1 = loadCall.await()?.load1,
       cpus = statCall.await()?.cpuCount ?: 0,

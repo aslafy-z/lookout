@@ -973,7 +973,8 @@ to the workload's own writes; it counts once in the tab's label and
 gives it the glyph. When the card of a workload short of pods names the
 webhook or the ValidatingAdmissionPolicy that turned them away ("admission
 webhook … denied the request", "failed calling webhook …"), its page links
-that configuration or policy, whether it answers or not. A workload scaled to 0, a CronJob suspended, or a Job
+that configuration or policy, whether it answers or not; so does that of a
+Deployment past its progress deadline, whose rollout block says it. A workload scaled to 0, a CronJob suspended, or a Job
 suspended or ended, creates no pod: nothing is told. A webhook called
 by URL, or whose Service is an ExternalName (the API server calls that
 name, which no endpoint slice tells), is not checked, nor one whose
@@ -1115,7 +1116,10 @@ type the kubelet does not read or has a login for other registries, or the
 registry refuses that login (of the Secrets read for it, only the names of
 the registries are kept, and none is read on a page shown at rest beside a
 list or reopened after an update), a long message of the cluster kept whole under
-Technical details). A pod that is ready again after its readiness probe
+Technical details). An app that crashes now and then and runs in between has an amber
+card with how often, how its last run ended, and the line of the log of that run that
+says why; "Log of the crash" opens that run, as Logs opens the one that goes on
+(`RepeatedFailures.crashed`). A pod that is ready again after its readiness probe
 failed says so for an hour, in amber, on its page and on that of its workload
 ("web-1 was not ready until 4 min ago", with what the probe got): it left its
 Services and came back with no restart (`ReadyAgain`); one that turned ready

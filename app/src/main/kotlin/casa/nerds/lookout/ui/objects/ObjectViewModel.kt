@@ -33,6 +33,7 @@ import casa.nerds.lookout.kube.WorkloadPods
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.ui.integrations.DesignedPage
+import casa.nerds.lookout.ui.logs.endedJobLogs
 import casa.nerds.lookout.ui.integrations.MadeOf
 import casa.nerds.lookout.ui.integrations.ModuleResources
 import kotlin.coroutines.EmptyCoroutineContext
@@ -92,6 +93,7 @@ import casa.nerds.lookout.kube.VolumeFiles
 import casa.nerds.lookout.kube.VolumeUser
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.ConfigChanges
+import casa.nerds.lookout.kube.CrashedRun
 import casa.nerds.lookout.kube.CustomKind
 import casa.nerds.lookout.kube.CustomKinds
 import casa.nerds.lookout.kube.KindSchemas
@@ -334,6 +336,10 @@ data class ObjectDetail(
   val latestRun: String? = null,
   /** The pod whose failure is the trouble of a CronJob, whose page lists no pod. */
   val blamed: KubePod? = null,
+  /** The run whose log tells why a container of the page fails again and again, while it runs in between. */
+  val crashed: CrashedRun? = null,
+  /** What a log store may hold of a Job that ended and has no pod left. */
+  val endedLog: LogsKey? = null,
   /** The probe that stopped the container a pod of the page fails by, by the name of the pod. */
   val probeStops: Map<String, Txt> = emptyMap(),
   /** Why the last run of a CronJob failed, as its Job tells it. */
@@ -874,10 +880,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return refusedBy(detail.copy(admission = read?.let { admissionView(it, type, detail.labels, catalog, podLabels, creates) }), read)
   }
 
-  /** [detail] with a link to the webhook configuration or the policy that its problem names, as [read] has them. */
+  /** [detail] with a link to the webhook configuration or the policy that what is wrong names ([saidWrong]), as [read] has them. */
   private fun refusedBy(detail: ObjectDetail, read: AdmissionRead?): ObjectDetail {
     val refusers =
-      (detail.problem as? Txt.Raw)?.let { Admission.refusers(it.value, read) }.orEmpty().map {
+      detail.saidWrong?.let { Admission.refusers(it, read) }.orEmpty().map {
         Link(txt(if (it.kind in AdmissionPages.POLICY_KINDS) R.string.link_policy else R.string.link_webhook), it.name, ObjectKey(it.kind, it.namespace, it.name, it.group))
       }
     return if (refusers.isEmpty()) detail else detail.copy(links = detail.links.filter { l -> refusers.none { it.target == l.target } } + refusers)
@@ -1184,6 +1190,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
+      crashed = family.crashed.takeIf { problem == family.problem },
+      endedLog = family.endedLog,
       probeStops = ProbeStops.of(pods + listOfNotNull(family.pod), told.about),
       runFailure = family.runFailure,
       replicas = family.replicas,
@@ -1255,6 +1263,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var remake = false
     var latestRun: String? = null
     var blamed: KubePod? = null
+    var crashed: CrashedRun? = null
+    var endedLog: LogsKey? = null
     var runFailure: Txt? = null
     var endpoints: List<Endpoint>? = null
     var endpointsUnread: ReadFailure? = null
@@ -1297,7 +1307,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
-      if ((p.starting != null || p.notReadySince != null || p.unseenBy != null) && state.health == PageHealth.WARN) problem = state.problem
+      if ((p.starting != null || p.notReadySince != null || p.unseenBy != null || problem == null) && state.health == PageHealth.WARN) problem = state.problem
+      crashed = state.crashed
       if (p.metadata.deletionTimestamp != null) problem = PodDeletion.refused(p, about)
       // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()
@@ -1372,6 +1383,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         state?.let {
           problem = it.problem
           health = it.health
+          crashed = it.crashed
         }
         // What a node autoscaler did about a pod that waits is written on that pod, and told as on its page.
         if (state?.waits == true) scaleUp = pods.firstOrNull { it.isUnschedulable }?.let { ScaleUpEvents.read(client, it) }
@@ -1393,6 +1405,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = Jobs.headline(raw)
         // A suspended Job waits for a person, not for itself: no ring.
         underWay = ended == null && raw.path("spec", "suspend")?.str() != "true"
+        if (ended != null && ns != null && selected?.isEmpty() == true) endedLog = endedJobLogs(ns, key.name, Jobs.finishedAt(raw), java.time.Instant.now())
         when (ended?.path("type")?.str()) {
           // A try that failed before the one that completed is no problem of the Job any more.
           Jobs.COMPLETE -> problem = null

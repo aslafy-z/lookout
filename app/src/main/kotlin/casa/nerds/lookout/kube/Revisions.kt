@@ -47,8 +47,8 @@ object Revisions {
    * ControllerRevision does not, but one with a lower number was then made after it.
    */
   fun made(revision: Long, holder: JsonObject, owned: List<Pair<Long, JsonObject>>): Instant? {
-    val at = time(holder.text("metadata", "creationTimestamp")) ?: return null
-    val again = !holder.text("metadata", "annotations", HAD).isNullOrEmpty() || owned.any { (number, h) -> number < revision && time(h.text("metadata", "creationTimestamp"))?.isAfter(at) == true }
+    val at = instant(holder.text("metadata", "creationTimestamp")) ?: return null
+    val again = !holder.text("metadata", "annotations", HAD).isNullOrEmpty() || owned.any { (number, h) -> number < revision && instant(h.text("metadata", "creationTimestamp"))?.isAfter(at) == true }
     return at.takeUnless { again }
   }
 
@@ -89,7 +89,7 @@ object Revisions {
 
   /** When the last rollout of a Deployment ended, which its condition keeps until the next one. */
   private fun settled(workload: JsonObject): Instant? =
-    (workload.at("status", "conditions") as? JsonArray).orEmpty().firstOrNull { it.text("type") == "Progressing" && it.text("reason") == "NewReplicaSetAvailable" }?.let { time(it.text("lastUpdateTime")) }
+    (workload.at("status", "conditions") as? JsonArray).orEmpty().firstOrNull { it.text("type") == "Progressing" && it.text("reason") == "NewReplicaSetAvailable" }?.let { instant(it.text("lastUpdateTime")) }
 
   /**
    * What the pod template [then] of an earlier revision has that differs from [now], the one that
@@ -156,8 +156,6 @@ object Revisions {
       is JsonArray -> JsonArray(e.map(::bare))
       else -> e
     }
-
-  private fun time(at: String?): Instant? = at?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   private const val TOLD = 4
 

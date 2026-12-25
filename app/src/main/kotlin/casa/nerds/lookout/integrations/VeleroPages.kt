@@ -1,6 +1,11 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.int
+import casa.nerds.lookout.integrations.Conditions.long
+import casa.nerds.lookout.integrations.Conditions.namespace
+import casa.nerds.lookout.integrations.Conditions.settingUp
+import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
@@ -32,8 +37,6 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * Designed pages for the kinds of Velero (`velero.io`), and what of them needs a person. Each
@@ -57,9 +60,6 @@ object VeleroPages {
 
   /** A schedule with no backup for this many of its periods is late. */
   const val LATE_PERIODS = 2L
-
-  /** An object this young is still being validated. */
-  private val SETUP_GRACE: Duration = Duration.ofMinutes(5)
 
   /** The phases of a backup that went wrong, the worst first. */
   private val BACKUP_FAILED = listOf("Failed", "FailedValidation", "PartiallyFailed")
@@ -757,16 +757,6 @@ object VeleroPages {
   // Reading JSON
 
   private fun onOff(value: String): Txt = txt(if (value == "true") R.string.word_on else R.string.word_off)
-
-  private fun settingUp(obj: JsonObject, now: Instant): Boolean = time(obj.at("metadata", "creationTimestamp"))?.let { Duration.between(it, now) < SETUP_GRACE } ?: false
-
-  private fun time(e: JsonElement?): Instant? = (e as? JsonPrimitive)?.contentOrNull?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
-  private fun JsonObject.namespace(): String? = text("metadata", "namespace")
-
-  private fun JsonElement?.int(key: String): Int? = this.text(key)?.toIntOrNull()
-
-  private fun JsonElement?.long(key: String): Long? = this.text(key)?.toLongOrNull()
 }
 
 /** What of Velero needs a person, as Now groups its items: the trouble of its items. */

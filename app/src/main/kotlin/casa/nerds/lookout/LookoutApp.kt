@@ -196,6 +196,8 @@ fun LookoutApp() {
 
   // The cluster of a view reopened after an update, until it is checked against the stored ones.
   var reopenedOf by rememberSaveable { mutableStateOf(restored?.cluster) }
+  // Browse, ready to type: asked by the magnifier of any tab, or by a link.
+  var searchAsked by remember { mutableStateOf(false) }
   // A link opens its page over the tab it belongs to, so Back from it stays in the app.
   val follow: (LinkRoute) -> Unit = { route ->
     // The link's pages are of the cluster in use: the check of a reopened view leaves them.
@@ -204,6 +206,7 @@ fun LookoutApp() {
     panes.dockExpanded = false
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
+    searchAsked = route.typing
     tabs.requestScrollToPage(route.tab.ordinal)
     // A log opens over its pod's page; the page of the pod's workload takes that place once the pod is read.
     (route.stack.lastOrNull() as? LogsKey)?.let { log ->
@@ -327,8 +330,7 @@ fun LookoutApp() {
         else -> openTab(tab)
       }
     }
-    // The magnifier of any tab: Browse, ready to type.
-    var searchAsked by remember { mutableStateOf(false) }
+    // The magnifier of any tab.
     val openSearch = {
       searchAsked = true
       onTab(TopLevel.SEARCH)

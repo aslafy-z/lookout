@@ -110,7 +110,7 @@ kubeconfig, whose own then stands under Connection. The certificate may name
 either address, or the `tls-server-name` when there is one. Saving forgets
 what was read, as Act as does; the same file imported again keeps the
 address, and a link names the cluster by either.
-Act as, right after the sign-in, sets who every call to the cluster acts
+Act as, right after the sign-in and what may not be read, sets who every call to the cluster acts
 as (`kubectl --as`): a user and its groups, a UID and extra fields under
 Details, from the kubeconfig's `as` fields until changed, kept on the
 device and never written into the kubeconfig. Change opens a sheet with
@@ -165,7 +165,8 @@ later).
 Credentials bound to one or a few namespaces work.
 When they cannot list across the cluster (the API server says so in a
 `SelfSubjectAccessReview`, or answers 403), Lookout reads the same lists
-in the namespace of the kubeconfig context and in the namespaces added on
+in the namespace of the kubeconfig context (`default` when it names none, as
+kubectl does, if it lets read what the cluster refuses) and in the namespaces added on
 the cluster page, and merges them: Now, the search index, Events (a list
 and a watch per namespace) and the object pages show what those
 namespaces hold, with no failure line for the rest. A
@@ -178,6 +179,10 @@ with See access. When Browse found nothing and some kinds were refused, it
 says that these credentials may not read everything, with See access, in
 place of "0 objects"; nor does it count while a list it needs fails. A new
 object is offered the namespaces read, an empty one too.
+A cluster just added says it under its name, "Answers · Kubernetes v1.34.0 ·
+reads shop only"; when nothing can be read before a namespace is named, or
+nothing in the one its context names ("may not list pods in default"), that
+line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
 kubeconfig says so, the added ones have Remove; a name where nothing may be
 read, a typo most of the time, is not added and says so; the namespaces the
@@ -387,7 +392,7 @@ in Settings.
   kubeconfig** goes back to the ways in. Another can be picked to open
   first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
-  or could not be read, the app lock and, on a build that follows a
+  or could not be read (not when the credentials may not list them), the app lock and, on a build that follows a
   release channel, automatic updates.
 
 ## Demo cluster

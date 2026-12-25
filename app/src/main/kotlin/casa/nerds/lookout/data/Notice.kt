@@ -130,6 +130,9 @@ enum class Fix {
   /** The form of the memory limit of the container that was killed for it. */
   MEMORY_LIMIT,
 
+  /** The log of the run that crashed, of a container that runs again. */
+  CRASH_LOG,
+
   /** Android's "Install unknown apps" page for Lookout. */
   ALLOW_INSTALLS,
 

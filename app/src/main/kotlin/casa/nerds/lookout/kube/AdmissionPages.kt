@@ -11,7 +11,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /**
  * The pages of the admission objects: a webhook configuration with its webhooks, whether each
@@ -94,14 +93,14 @@ object AdmissionPages {
    * there are none.
    */
   fun policy(kind: String, obj: JsonObject, read: AdmissionRead?, kinds: List<ApiKind>?): KindPage {
-    val name = obj.at("metadata", "name").str().orEmpty()
+    val name = obj.at("metadata", "name").text().orEmpty()
     val checks = read?.checks.orEmpty().filter { it.kind.configKind == kind && it.config == name }
     val spec = obj["spec"] as? JsonObject
     val rows =
       listOfNotNull(
-        row(R.string.adm_label_failure, spec.at("failurePolicy").str() ?: "Fail"),
-        (spec.at("paramKind") as? JsonObject)?.let { p -> row(R.string.adm_label_params, listOfNotNull(p.str("kind"), p.str("apiVersion")).joinToString(" · ")) },
-        (spec.at("matchConditions") as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { row(R.string.adm_label_conditions, it.mapNotNull { c -> (c as? JsonObject)?.str("name") }.joinToString(", ")) },
+        row(R.string.adm_label_failure, spec.at("failurePolicy").text() ?: "Fail"),
+        (spec.at("paramKind") as? JsonObject)?.let { p -> row(R.string.adm_label_params, listOfNotNull(p.text("kind"), p.text("apiVersion")).joinToString(" · ")) },
+        (spec.at("matchConditions") as? JsonArray)?.takeIf { it.isNotEmpty() }?.let { row(R.string.adm_label_conditions, it.mapNotNull { c -> (c as? JsonObject)?.text("name") }.joinToString(", ")) },
         (spec.at("validations") as? JsonArray)?.let { row(R.string.adm_label_validations, "${it.size}") },
         (spec.at("mutations") as? JsonArray)?.let { row(R.string.adm_label_mutations, "${it.size}") },
       )
@@ -136,12 +135,12 @@ object AdmissionPages {
   /** A binding of an admission policy: its policy, opened from its chip, how it acts and where it narrows the policy. */
   fun binding(kind: String, obj: JsonObject): KindPage {
     val spec = obj["spec"] as? JsonObject
-    val policy = spec.at("policyName").str()
+    val policy = spec.at("policyName").text()
     val narrows = spec.at("matchResources") as? JsonObject
     val rows =
       listOfNotNull(
-        (spec.at("validationActions") as? JsonArray)?.let { row(R.string.adm_label_actions, it.mapNotNull { a -> a.str() }.joinToString(", ")) },
-        (spec.at("paramRef") as? JsonObject)?.let { p -> row(R.string.adm_label_param_ref, listOfNotNull(p.str("namespace"), p.str("name")).joinToString("/").ifEmpty { "selector" }) },
+        (spec.at("validationActions") as? JsonArray)?.let { row(R.string.adm_label_actions, it.mapNotNull { a -> a.text() }.joinToString(", ")) },
+        (spec.at("paramRef") as? JsonObject)?.let { p -> row(R.string.adm_label_param_ref, listOfNotNull(p.text("namespace"), p.text("name")).joinToString("/").ifEmpty { "selector" }) },
         narrows?.get("namespaceSelector")?.let(::selector)?.let { row(R.string.adm_label_namespaces, it) },
         narrows?.get("objectSelector")?.let(::selector)?.let { row(R.string.adm_label_object_selector, it) },
       )
@@ -291,8 +290,4 @@ object AdmissionPages {
     val picked = all.filter { (_, labels) -> checks.all { c -> c.scopes.all { s -> selector(s.namespaceSelector) == null || LabelSelectors.matches(s.namespaceSelector, labels) } } }.keys
     return picked.singleOrNull()
   }
-
-  private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 }

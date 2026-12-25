@@ -29,7 +29,7 @@ class ConfigChanges(private val patience: Long = PATIENCE, private val now: () -
     val started =
       pods
         .flatMap { it.status.initContainerStatuses + it.status.containerStatuses }
-        .mapNotNull { c -> Readers.instant(c.state.running?.startedAt)?.let { c.name to it } }
+        .mapNotNull { c -> instant(c.state.running?.startedAt)?.let { c.name to it } }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, times) -> times.min() }
     val read =

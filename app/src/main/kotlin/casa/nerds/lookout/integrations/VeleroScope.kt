@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.txt
@@ -30,8 +31,8 @@ object VeleroScope {
   /** The [backup] as one that covers [of] at [now]; null when it does not, failed, runs or has expired. */
   fun cover(backup: JsonObject, of: Covered, now: Instant): Cover? {
     val phase = backup.text("status", "phase")
-    val at = time(backup.text("status", "startTimestamp")) ?: time(backup.text("metadata", "creationTimestamp")) ?: return null
-    if (phase !in WRITTEN || time(backup.text("status", "expiration"))?.isAfter(now) == false || backup.at("metadata", "deletionTimestamp") != null) return null
+    val at = instant(backup.text("status", "startTimestamp")) ?: instant(backup.text("metadata", "creationTimestamp")) ?: return null
+    if (phase !in WRITTEN || instant(backup.text("status", "expiration"))?.isAfter(now) == false || backup.at("metadata", "deletionTimestamp") != null) return null
     val spec = backup.at("spec")
     if (!covers(spec, of)) return null
     val partial = phase == "PartiallyFailed"
@@ -95,6 +96,4 @@ object VeleroScope {
     else Regex(pattern.map { c -> if (c == '*') ".*" else if (c == '?') "." else Regex.escape("$c") }.joinToString("")).matches(name)
 
   private fun JsonElement?.names(key: String): List<String> = list(key).mapNotNull { it.text() }
-
-  private fun time(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 }

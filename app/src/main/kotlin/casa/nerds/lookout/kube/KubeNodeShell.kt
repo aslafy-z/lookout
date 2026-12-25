@@ -18,8 +18,6 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -209,13 +207,13 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     /** Whether [pod] is what [pod] makes: named by Lookout, in the node's processes, with a privileged [CONTAINER] on the node's root. One who can create that has the machine already. */
     fun built(pod: JsonObject): Boolean {
       val spec = obj(pod, "spec") ?: return false
-      val named = obj(pod, "metadata")?.let { text(it, "name") }.orEmpty().startsWith(NAME_PREFIX)
-      val shell = items(spec, "containers").singleOrNull()?.takeIf { text(it, "name") == CONTAINER } ?: return false
-      val root = items(spec, "volumes").filter { v -> obj(v, "hostPath")?.let { text(it, "path") } == "/" }.mapNotNull { text(it, "name") }
+      val named = obj(pod, "metadata")?.let { it.text("name") }.orEmpty().startsWith(NAME_PREFIX)
+      val shell = items(spec, "containers").singleOrNull()?.takeIf { it.text("name") == CONTAINER } ?: return false
+      val root = items(spec, "volumes").filter { v -> obj(v, "hostPath")?.let { it.text("path") } == "/" }.mapNotNull { it.text("name") }
       return named &&
-        text(spec, "hostPID") == "true" &&
-        obj(shell, "securityContext")?.let { text(it, "privileged") } == "true" &&
-        items(shell, "volumeMounts").any { text(it, "name") in root && text(it, "mountPath") == HOST_PATH }
+        spec.text("hostPID") == "true" &&
+        obj(shell, "securityContext")?.let { it.text("privileged") } == "true" &&
+        items(shell, "volumeMounts").any { it.text("name") in root && it.text("mountPath") == HOST_PATH }
     }
 
     /**
@@ -225,9 +223,9 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
      * has one, and then ignores the `dryRun` of the query.
      */
     fun deleteOptions(pod: JsonObject, dryRun: Boolean = false): String {
-      val name = obj(pod, "metadata")?.let { text(it, "name") }.orEmpty()
+      val name = obj(pod, "metadata")?.let { it.text("name") }.orEmpty()
       checkTxt(owned(pod)) { txt(R.string.node_shell_not_owned, name, LABEL) }
-      val uid = obj(pod, "metadata")?.let { text(it, "uid") }
+      val uid = obj(pod, "metadata")?.let { it.text("uid") }
       return buildJsonObject {
           put("apiVersion", "v1")
           put("kind", "DeleteOptions")
@@ -244,13 +242,13 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
         .filter { owned(it) }
         .mapNotNull { pod ->
           val meta = obj(pod, "metadata") ?: return@mapNotNull null
-          if (text(meta, "deletionTimestamp") != null) return@mapNotNull null
+          if (meta.text("deletionTimestamp") != null) return@mapNotNull null
           NodeShellPod(
-            namespace = text(meta, "namespace") ?: return@mapNotNull null,
-            name = text(meta, "name") ?: return@mapNotNull null,
-            node = obj(pod, "spec")?.let { text(it, "nodeName") }.orEmpty(),
-            phase = obj(pod, "status")?.let { text(it, "phase") } ?: "Pending",
-            created = text(meta, "creationTimestamp"),
+            namespace = meta.text("namespace") ?: return@mapNotNull null,
+            name = meta.text("name") ?: return@mapNotNull null,
+            node = obj(pod, "spec")?.let { it.text("nodeName") }.orEmpty(),
+            phase = obj(pod, "status")?.let { it.text("phase") } ?: "Pending",
+            created = meta.text("creationTimestamp"),
             built = built(pod),
           )
         }
@@ -263,9 +261,9 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
       val container = (status["containerStatuses"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull()?.let { obj(it, "state") }
       val terminated = container?.let { obj(it, "terminated") }
       val detail = terminated ?: container?.let { obj(it, "waiting") }
-      val reason = text(status, "reason") ?: detail?.let { text(it, "reason") }
-      val message = text(status, "message") ?: detail?.let { text(it, "message") }
-      val ended = text(status, "phase") in ENDED_PHASES || terminated != null
+      val reason = status.text("reason") ?: detail?.let { it.text("reason") }
+      val message = status.text("message") ?: detail?.let { it.text("message") }
+      val ended = status.text("phase") in ENDED_PHASES || terminated != null
       if (!ended && container?.let { obj(it, "running") } != null) return NodeShellState(running = true)
       return NodeShellState(running = false, ended = ended, reason = reason, message = message)
     }
@@ -293,7 +291,5 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     private fun items(parent: JsonObject, field: String): List<JsonObject> = (parent[field] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 
     private fun obj(parent: JsonObject?, field: String): JsonObject? = parent?.get(field) as? JsonObject
-
-    private fun text(obj: JsonObject, field: String): String? = runCatching { obj[field]?.jsonPrimitive?.contentOrNull }.getOrNull()
   }
 }

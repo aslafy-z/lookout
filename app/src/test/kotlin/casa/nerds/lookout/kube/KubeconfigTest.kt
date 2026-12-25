@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,6 +96,8 @@ class KubeconfigTest {
     val ctx = config.resolve("admin@lab")
     assertEquals("https://10.0.0.1:6443", ctx.server)
     assertEquals("media", ctx.namespace)
+    // An empty one names none, as kubectl takes it.
+    assertNull(Kubeconfig.parse(text.replace("namespace: media", "namespace: ''")).resolve("admin@lab").namespace)
     assertEquals(certPem, ctx.caPem)
     val auth = ctx.auth as Auth.ClientCertificate
     assertEquals(keyPem, auth.keyPem)

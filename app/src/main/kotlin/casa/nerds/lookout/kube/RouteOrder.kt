@@ -72,7 +72,7 @@ internal object RouteOrder {
 
   private fun named(match: JsonElement, name: String) = Triple(name, match.text("type") ?: "Exact", match.text("value").orEmpty())
 
-  private fun created(route: JsonObject): Instant? = route.text("metadata", "creationTimestamp")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  private fun created(route: JsonObject): Instant? = instant(route.text("metadata", "creationTimestamp"))
 
   private fun namespace(route: JsonObject): String = route.text("metadata", "namespace").orEmpty()
 

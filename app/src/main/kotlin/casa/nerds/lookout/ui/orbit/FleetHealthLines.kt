@@ -11,15 +11,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import casa.nerds.lookout.R
 import casa.nerds.lookout.talos.FindingLevel
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.ui.components.text
 import java.time.Instant
 
@@ -28,15 +27,15 @@ import java.time.Instant
  * first text color, a note (a skew within support, an upgrade staged or under way) in the second.
  * [selectable] is for lines that stand on the page; on a row that a tap opens they are not, and
  * the machine's own page has what they say to copy. The page names the unhealthy [services] in a
- * line before them; a row has a chip for each.
+ * line before them, with [why] the first to look at is; a row has a chip for each.
  */
 @Composable
-fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, selectable: Boolean = false, services: List<String> = emptyList()) {
+fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, selectable: Boolean = false, services: List<String> = emptyList(), why: String? = null) {
   if (findings.isEmpty() && services.isEmpty()) return
   val now = Instant.now()
   Selectable(modifier, enabled = selectable) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      if (services.isNotEmpty()) FindingLine(stringResource(R.string.fleet_services_unhealthy, services.joinToString(", ")), warn = true)
+      if (services.isNotEmpty()) FindingLine(TalosItems.told(services, why).text(), warn = true)
       findings.forEach { FindingLine(it.line(now).text(), warn = it.level == FindingLevel.WARN) }
     }
   }
