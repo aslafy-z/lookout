@@ -95,6 +95,7 @@ import casa.nerds.lookout.kube.SchemaVersion
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.EndpointSlices
+import casa.nerds.lookout.kube.ExternalNames
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
@@ -1478,6 +1479,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         headline = state.headline ?: headline
         problem = state.problem
         health = state.health
+      }
+      if (raw.path("spec", "type")?.str() == Services.EXTERNAL_NAME) {
+        val named = ExternalNames.read(client, raw)
+        named.service?.let { links += linkOf(txt(R.string.link_svc) to it) }
+        problem = named.problem
+        health = named.health
       }
       if (problem != null && picked?.pods?.isEmpty() == true)
         // The closest is told only among all of them: one kind that could not be read may hold it.

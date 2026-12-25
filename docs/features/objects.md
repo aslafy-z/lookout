@@ -235,7 +235,9 @@ init containers included, and Open a
 shell on a running container or sidecar, never on a plain init container;
 the phase under Details only while no container has a state),
 Services (how many endpoints are ready, or its type and why they were not
-read, or the name an ExternalName one points to, the pods it picks, or why
+read, or the name an ExternalName one points to, with a chip to the Service of
+the cluster that name stands for, or that there is none, or that it is an
+address, for which the cluster's DNS answers nothing; the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports, with "no container declares it" on one whose number is
 none of those its pods declare, where each of their containers declares some; the workloads of
