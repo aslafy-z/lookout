@@ -561,7 +561,7 @@ credential may be), ClusterExternalSecrets and ClusterPushSecrets (what they
 make, the namespaces they pick, and each namespace with the object made there
 or why it was not); a
 Secret filled by an ExternalSecret that does not own it links to it, and lists
-the PushSecrets that copy it under "Used by";
+the PushSecrets that copy it and the TriggerAuthentications of KEDA that read it under "Used by";
 Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule
 to its Services with how they fare, the address a browser opens, the
 middlewares it goes through, its certificates), its Middlewares (type,

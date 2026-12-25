@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -17,6 +18,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
@@ -215,6 +217,69 @@ class KedaTest {
     assertNull("another kind of the same name", row("StatefulSet", "orders"))
     assertNull(row("Deployment", "web"))
     assertNull("nothing scales it", row("DaemonSet", "orders"))
+  }
+
+  @Test
+  fun aPauseAndAResumeAreAnnotations() {
+    assertEquals("""{"metadata":{"annotations":{"autoscaling.keda.sh/paused":"true"}}}""", KedaWrites.pause(true))
+    assertEquals("""{"metadata":{"annotations":{"autoscaling.keda.sh/paused":null,"autoscaling.keda.sh/paused-replicas":null}}}""", KedaWrites.pause(false))
+    fun offered(obj: JsonObject, kind: String = Keda.OBJECT) = IntegrationModules.actions(Keda.GROUP, kind, obj, "/p")
+    val active = condition("Active", "True")
+    val rest = condition("Active", "False", "ScalerNotActive")
+    assertEquals(listOf(KedaWrites.Pause("/p", "shop", "orders", Keda.OBJECT, pause = true)), offered(scaler(ready, active)))
+    assertEquals("it may be at 0", listOf(KedaWrites.Pause("/p", "shop", "orders", Keda.OBJECT, pause = true, resting = true)), offered(scaler(ready, rest)))
+    assertEquals(listOf(KedaWrites.Pause("/p", "shop", "orders", Keda.OBJECT, pause = true)), offered(scaler(ready, rest, spec = ""","minReplicaCount":1""")))
+    assertEquals(listOf(KedaWrites.Pause("/p", "shop", "orders", Keda.OBJECT, pause = false)), offered(scaler(ready, rest, annotations = """"autoscaling.keda.sh/paused-replicas":"0"""")))
+    assertEquals(listOf(KedaWrites.Pause("/p", "shop", "resize", Keda.JOB, pause = true)), offered(samples.getValue("ScaledJob"), Keda.JOB))
+    assertTrue(offered(samples.getValue("TriggerAuthentication"), Keda.AUTH).isEmpty())
+  }
+
+  @Test
+  fun theDeleteOfAScaledObjectSaysWhatItsWorkloadStaysAt() {
+    fun sheet(scaled: JsonObject, workload: MockResponse) = runBlocking {
+      server.dispatcher = { request -> if (request.url.encodedPath == "/apis/apps/v1/namespaces/shop/deployments/orders") workload else MockResponse(body = JsonObject(scaled + ("apiVersion" to JsonPrimitive("keda.sh/v1alpha1"))).toString()) }
+      withTimeout(10_000) { KedaModule.deleted(kube, Keda.OBJECT, Keda.GROUP, "u", "/apis/keda.sh/v1alpha1/namespaces/shop/scaledobjects/orders") }.let { listOf(it?.warning?.en(), it?.note?.en()) }
+    }
+    fun at(replicas: Int) = MockResponse(body = """{"spec":{"replicas":$replicas}}""")
+    assertEquals(listOf(null, "Its workload stays at 3 replicas, and nothing scales it any more."), sheet(scaler(ready), at(3)))
+    assertEquals(listOf("Its workload has no replica now, and none starts by itself any more.", null), sheet(scaler(ready), at(0)))
+    assertEquals(listOf(null, "Its workload stays at the replicas it has, even none, and nothing scales it any more."), sheet(scaler(ready), MockResponse(code = 403, body = "{}")))
+    val restored = scaler(ready, spec = ""","advanced":{"restoreToOriginalReplicaCount":true}""", status = ""","originalReplicaCount":2,"scaleTargetGVKR":{"kind":"Deployment"}""")
+    assertEquals(listOf(null, "KEDA sets its workload back to 2 replicas, as it had before."), sheet(restored, at(0)))
+    assertNull("a kind of that name of another group", KedaModule.deletes(Keda.OBJECT, "example.org"))
+  }
+
+  @Test
+  fun theDeleteOfAScaledJobCountsTheJobsThatRun() {
+    fun sheet(jobs: MockResponse) = runBlocking {
+      server.dispatcher = { request -> if (request.url.encodedPath.endsWith("/jobs")) jobs else MockResponse(body = samples.getValue("ScaledJob").toString()) }
+      withTimeout(10_000) { KedaModule.deleted(kube, Keda.JOB, Keda.GROUP, "u", "/apis/keda.sh/v1alpha1/namespaces/shop/scaledjobs/resize") }.let { it?.warning?.en() to it?.unread }
+    }
+    assertEquals("1 of its Jobs runs now and stops with it." to emptyList<String>(), sheet(MockResponse(body = """{"items":[{"status":{"active":1}},{"status":{"succeeded":1}}]}""")))
+    assertEquals(null to emptyList<String>(), sheet(MockResponse(body = """{"items":[]}""")))
+    assertEquals(null to listOf("Job"), sheet(MockResponse(code = 403, body = "{}")))
+  }
+
+  @Test
+  fun aChangeOfAScaledJobSaysThatItsJobsGo() {
+    fun told(spec: String) = Keda.scaledJob(json("""{"metadata":{"name":"resize"},"spec":{$spec}}"""), now).details.map { it.first.en() to it.second.en() }
+    val goes = listOf("On a change" to "the Jobs it started are deleted, those that run too")
+    assertEquals(goes, told(""))
+    assertEquals(goes, told(""""rollout":{"strategy":"immediate"}"""))
+    assertEquals(emptyList<Pair<String, String>>(), told(""""rollout":{"strategy":"gradual"}"""))
+    assertEquals("the field it had before", emptyList<Pair<String, String>>(), told(""""rolloutStrategy":"gradual""""))
+  }
+
+  @Test
+  fun aSecretListsTheAuthenticationsThatReadIt() {
+    answer("""{"items":[${samples.getValue("TriggerAuthentication")},{"metadata":{"name":"other","namespace":"shop"},"spec":{}}]}""")
+    fun needing(name: String) = runBlocking { withTimeout(10_000) { KedaModule.needing(PageObject("", "Secret", "shop", name, listOf(Integration(IntegrationKind.KEDA, raw("")))) { JsonObject(emptyMap()) }, kube) { _, _ -> "v1alpha1" } } }
+    val found = needing("broker-login")
+    assertEquals(listOf("broker" to "TriggerAuthentication · host"), found.entries.map { it.title to it.detail?.en() })
+    assertEquals(Ref("TriggerAuthentication", "shop", "broker", Keda.GROUP), found.entries.single().target)
+    assertTrue(needing("another").let { it.entries.isEmpty() && it.unread.isEmpty() })
+    answer("{}", code = 403)
+    assertEquals(listOf("TriggerAuthentication"), needing("broker-login").unread)
   }
 
   @Test
