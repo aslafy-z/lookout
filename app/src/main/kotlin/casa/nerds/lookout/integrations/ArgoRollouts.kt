@@ -434,8 +434,9 @@ object ArgoRollouts {
   /** A row per metric of [obj]: how it went, when it was measured, and what it is held to. */
   private fun metrics(obj: JsonObject): List<Entry> {
     val results = obj.list("status", "metricResults").associateBy { it.text("name") }
-    return obj.list("spec", "metrics").mapNotNull { metric ->
-      val name = metric.text("name") ?: return@mapNotNull null
+    val hidden = AnalysisCredentials.paths(obj)
+    return obj.list("spec", "metrics").mapIndexedNotNull { i, metric ->
+      val name = metric.text("name") ?: return@mapIndexedNotNull null
       val result = results[name]
       val phase = result.text("phase")?.ifEmpty { null }
       val last = result.list("measurements").lastOrNull()
@@ -462,7 +463,7 @@ object ArgoRollouts {
             metric.text("failureCondition")?.ifEmpty { null }?.let { row(R.string.label_rollouts_failure, it) },
             metric.text("interval")?.ifEmpty { null }?.let { row(R.string.label_rollouts_interval, durationSaid(it)) },
             provider?.takeIf { phase != null }?.let { row(R.string.label_velero_provider, it) },
-            provider?.let { metric.text("provider", it, "query") }?.ifBlank { null }?.let { row(R.string.label_keda_query, it.trim()) },
+            provider?.takeIf { listOf("spec", "metrics", "$i", "provider", it, "query") !in hidden }?.let { metric.text("provider", it, "query") }?.ifBlank { null }?.let { row(R.string.label_keda_query, it.trim()) },
           ),
         look = phase == "Inconclusive" && counts,
       )

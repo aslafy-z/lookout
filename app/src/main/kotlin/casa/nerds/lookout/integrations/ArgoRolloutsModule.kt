@@ -57,6 +57,10 @@ object ArgoRolloutsModule : IntegrationModule<List<JsonObject>> {
 
   override val reasonClass = "rollout"
 
+  override val sensitive = setOf(RUN, TEMPLATE, CLUSTER_TEMPLATE, ROLLOUT, EXPERIMENT)
+
+  override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = if (group == GROUP && kind in sensitive) AnalysisCredentials.paths(obj) else emptyList()
+
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<JsonObject> = listed(kube, versionOf, GROUP, ROLLOUT, ROLLOUTS)
 
   override fun problems(read: List<JsonObject>, now: Instant): List<AttentionItem.OfModule> =
