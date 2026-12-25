@@ -54,7 +54,7 @@ class ReachingTest {
       "example.org/v1beta1/namespaces/argocd/databases" to items("""{"kind":"Database","metadata":{"name":"shop"},"spec":{"compositionRef":{"name":"small"},"resourceRef":{"kind":"XDatabase","name":"shop-x"}}}"""),
     )
     val told = ofNamespace(own = listOf(own("Bucket", "managed"), own("Database", "claim"), own("App", "composite"), own("Network", "managed", namespaced = false)))
-    assertEquals("What these hold outside of the namespace may go with them: Bucket (2), Database (1).", told?.warning?.en())
+    assertEquals("a claim comes before what is managed", "What these hold outside of the namespace may go with them: Database (1), Bucket (2).", told?.warning?.en())
     assertEquals("a composite is made of what the namespace holds, a cluster-wide kind is not in it", emptyList<String>(), told?.unread)
   }
 
