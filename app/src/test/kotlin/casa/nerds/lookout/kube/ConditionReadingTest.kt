@@ -133,6 +133,14 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aPodWhoseContainersMayAllRestartIsNotInTrouble() {
+    assertEquals(Verdict.FINE, read("AllContainersRestarting", "False").verdict)
+    assertEquals("the pod says that it failed", Verdict.FINE, read("AllContainersRestarting", "False", "PodFailed").verdict)
+    assertEquals(Verdict.WAITING, read("AllContainersRestarting", "True", "RestartAllContainersStarted").verdict)
+    assertEquals("a Job that cannot make its pods", Verdict.LOOK, read("SchedulingBlocked", "True").verdict)
+  }
+
+  @Test
   fun aNodeNamesItsConditionsAfterProblems() {
     fun verdicts(apiVersion: String, vararg conditions: Pair<String, String>) =
       ObjectFacts.conditions(
@@ -146,6 +154,11 @@ class ConditionReadingTest {
     // Those that say a part works, and Ready itself.
     assertEquals(mapOf("Ready" to Verdict.FINE, "KernelReady" to Verdict.FINE, "EtcdIsVoter" to Verdict.FINE), verdicts("v1", "Ready" to "True", "KernelReady" to "True", "EtcdIsVoter" to "True"))
     assertEquals(mapOf("Ready" to Verdict.BROKEN, "KernelReady" to Verdict.LOOK), verdicts("v1", "Ready" to "False", "KernelReady" to "False"))
+    // What Kubernetes keeps for the person who looks after the machine.
+    val upkeep = listOf("GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    assertEquals(setOf(Verdict.WAITING), verdicts("v1", *upkeep.map { it to "True" }.toTypedArray()).values.toSet())
+    assertEquals(setOf(Verdict.FINE), verdicts("v1", *upkeep.map { it to "False" }.toTypedArray()).values.toSet())
+    assertEquals(setOf(Verdict.FINE), verdicts("v1", "Drained" to "True", "MaintenancePlanned" to "True").values.toSet())
     // The Node of a storage system has conditions of its own.
     assertEquals(mapOf("Schedulable" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "Schedulable" to "True"))
   }

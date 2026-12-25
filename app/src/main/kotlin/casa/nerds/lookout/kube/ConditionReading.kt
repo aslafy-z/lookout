@@ -94,8 +94,9 @@ object ConditionReadings {
   /** Named after a problem that stops the object, not one it lives with. */
   private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure", "NotReady")
 
-  /** True while a controller works on it, False once it is done. */
-  private val UNDER_WAY = setOf("Reconciling", "Issuing", "Resizing")
+  /** True while a controller, the kubelet or the person who looks after a machine works on it, False once it is done or was not needed. */
+  private val UNDER_WAY =
+    setOf("Reconciling", "Issuing", "Resizing", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
 
   /** Named after what the object waits for: fine when False. */
   private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")
@@ -109,7 +110,7 @@ object ConditionReadings {
     setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
-  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling")
+  private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling", "SchedulingBlocked")
 
   /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
   private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
@@ -123,9 +124,13 @@ object ConditionReadings {
   /**
    * Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at
    * its limit or that brought its workload to 0, how a CRD of the Kubernetes groups was approved, the addresses of a
-   * pool (counted in the message), how the last update was made.
+   * pool (counted in the message), how the last update was made, a machine somebody emptied or means to work on.
    */
-  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "ScaledToZero", "KubernetesAPIApprovalPolicyConformant", "IPsTotal", "IPsAvailable", "IPsUsed", "RecreateUpdateUsed", "LiveMigratable")
+  private val FACTS =
+    setOf(
+      "Unused", "Suspended", "ScalingLimited", "ScaledToZero", "KubernetesAPIApprovalPolicyConformant", "IPsTotal", "IPsAvailable", "IPsUsed", "RecreateUpdateUsed", "LiveMigratable",
+      "Drained", "MaintenancePlanned",
+    )
 
   /** What a type means when True and when False. Any other type shows as written: a rule that makes words says things that are not true. */
   private val WORDS =
