@@ -167,6 +167,7 @@ import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.JustBefore
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.text.clockOf
@@ -601,7 +602,11 @@ private fun NowContent(
       val comingUp = s.comingUp
       val lately = s.lately
       if (!comingUp.isEmpty) item(key = "coming-up") { ComingUpSection(comingUp, s.key, now, navigate) }
-      if (!lately.isEmpty) item(key = "lately") { LatelySection(lately, now, navigate) }
+      if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) }
+    } else if (!pane.compact) {
+      // While something fails, what was deployed about when it began.
+      val before = JustBefore.of(entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }, s.changes.values.flatten(), now)
+      if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) }
     }
   }
 }
@@ -637,10 +642,10 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
   }
 }
 
-/** What the integrations changed lately, the newest first: each line opens its object. */
+/** What the integrations changed, the newest first, under [title]: each line opens its object. */
 @Composable
-private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
-  QuietSection(stringResource(R.string.now_lately), lines.more) {
+private fun LatelySection(title: String, lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
+  QuietSection(title, lines.more) {
     lines.shown.forEachIndexed { i, line ->
       if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
       val ago = agoPhrase(line.at, now)
@@ -649,7 +654,7 @@ private fun LatelySection(lines: Shown<Change>, now: Instant, navigate: (NavKey)
   }
 }
 
-/** A section of a quiet Now: its title, its rows, and how many [more] lines it left out. */
+/** A section under the items of Now, or in their place: its title, its rows, and how many [more] lines it left out. */
 @Composable
 private fun QuietSection(title: String, more: Int, rows: @Composable () -> Unit) {
   Column(Modifier.padding(horizontal = 8.dp)) {
@@ -661,7 +666,7 @@ private fun QuietSection(title: String, more: Int, rows: @Composable () -> Unit)
   }
 }
 
-/** A line of a quiet Now: what it is about, what to know of it, and a tap that opens it. It tells no health: nothing of it is wrong. */
+/** A line of such a section: what it is about, what to know of it, and a tap that opens it. It tells no health: nothing of it is wrong. */
 @Composable
 private fun QuietRow(title: String, detail: String, onClick: () -> Unit) {
   ListRow(onClick = onClick, edge = 8.dp, trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) }) {

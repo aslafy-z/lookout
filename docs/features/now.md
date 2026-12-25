@@ -587,6 +587,13 @@ and the latest deployed revision of each Helm release, within 7 days, the
 newest first). A section with nothing to tell is not shown, and both go
 as soon as an item is listed.
 
+While a workload fails, is not ready, is short of replicas or does not
+start, or the DNS or a part of the control plane is down, a section under
+the items, "Changed just before" (`kube/JustBefore.kt`), lists what Argo CD
+and Helm changed from an hour before it began, three lines at most, the
+newest first. It says when, not that it is the cause. What has failed for
+over a day has none.
+
 ## Home-screen widget
 
 What needs you in one or several clusters, with
