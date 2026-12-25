@@ -230,6 +230,15 @@ class SearchTest {
   }
 
   @Test
+  fun anAddressFindsItsServiceWithItsPortOrWithout() {
+    val objects = listOf(IndexedObject("Service", "shop", "web", addresses = listOf("10.96.0.12", "192.0.2.10", "fd00:96::a")), IndexedObject("Service", "shop", "db"))
+    for ((typed, address) in listOf("10.96.0.12" to "10.96.0.12", "192.0.2.10:443" to "192.0.2.10", "[fd00:96::a]:443" to "fd00:96::a", "http://10.96.0.12:80/cart" to "10.96.0.12")) {
+      val hit = Search.search(objects, Search.parse(typed)).single()
+      assertEquals(typed, "web" to address, hit.obj.name to hit.via)
+    }
+  }
+
+  @Test
   fun readsTheTalosToken() {
     assertEquals(null, Search.parse("members").talos)
     assertEquals("", Search.parse("talos:").talos)

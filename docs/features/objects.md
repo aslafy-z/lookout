@@ -9,7 +9,10 @@ lists (pods whole, for their machine and problem; the first time, a list that
 has not answered after 10 s is named under the field and the others are
 searched without it), then matches as you type
 (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
-pasted `kubectl` line). Of a kubectl line, the kind, the name, `-n`, `-l`
+pasted `kubectl` line). An address finds the pod, the machine or the
+Service that answers on it (its cluster addresses, its external ones),
+with or without the port a log writes after it: a Service is listed by the
+columns `kubectl` prints of it, which tell them. Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
 their values and what follows `--` or a pipe do not (the pattern of a
 `grep` over a list of names does). A line pasted into the field is
