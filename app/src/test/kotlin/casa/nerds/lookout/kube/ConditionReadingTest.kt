@@ -100,6 +100,15 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aJobThatEndedSaysItOnce() {
+    fun said(vararg conditions: Pair<String, String>) = ConditionReadings.of(conditions.map { (type, status) -> Condition(type, status, "BackoffLimitExceeded", null) }).map { it.said() }
+    assertEquals(listOf(Verdict.BROKEN to "Failed"), said("FailureTarget" to "True", "Failed" to "True"))
+    assertEquals(listOf(Verdict.FINE to "Complete"), said("SuccessCriteriaMet" to "True", "Complete" to "True"))
+    assertEquals(listOf(Verdict.LOOK to "Failed, its last pods are stopping"), said("FailureTarget" to "True"))
+    assertEquals(listOf(Verdict.FINE to "Complete, its last pods are stopping"), said("SuccessCriteriaMet" to "True"))
+  }
+
+  @Test
   fun anObjectAtRestAsksForNothing() {
     // An autoscaler of KEDA with no load, never paused; a volume of Longhorn; a cluster of Cluster API; a Knative revision nobody calls.
     assertEquals(Verdict.FINE, read("Active", "False", "ScalerNotActive").verdict)
