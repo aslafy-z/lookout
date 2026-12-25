@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
@@ -73,6 +74,12 @@ class FileTransfer internal constructor(private val start: (FileTransfer, FileTa
   fun share(target: FileTarget) = start(this, target, true)
 
   fun cancel() = stop()
+
+  /** Takes back what the last transfer came to, for what another action of the page has to say. */
+  fun hush() {
+    notice = null
+    failure = null
+  }
 }
 
 /**
@@ -82,10 +89,12 @@ class FileTransfer internal constructor(private val start: (FileTransfer, FileTa
  * through the FileProvider. The picker is asked for a document of no particular type, so it
  * keeps the name of the file as it is. [FileSteps] keeps the order, the device unlocks among
  * it. The copy is deleted once downloaded, when the transfer fails or is cancelled, and, for a
- * share, when the page is left or the next transfer starts.
+ * share, when the page is left or the next transfer starts. [onStart] is told of each transfer as
+ * it starts.
  */
 @Composable
-fun rememberFileTransfer(data: ClusterData?, node: String?, machine: String): FileTransfer {
+fun rememberFileTransfer(data: ClusterData?, node: String?, machine: String, onStart: () -> Unit): FileTransfer {
+  val starts by rememberUpdatedState(onStart)
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -105,6 +114,7 @@ fun rememberFileTransfer(data: ClusterData?, node: String?, machine: String): Fi
       FileTransfer(
         start = { transfer, target, share ->
           if (job.value?.isActive != true && data != null) {
+            starts()
             job.value =
               scope.launch {
                 run(context, data, node, machine, target, share, transfer, pick = { name ->
@@ -139,8 +149,7 @@ private suspend fun run(
   pick: suspend (String) -> Uri?,
   send: (Intent) -> Unit,
 ) {
-  state.notice = null
-  state.failure = null
+  state.hush()
   val doors = PhoneDoors(context, data, node, machine, target, if (share) FileUse.SHARE else FileUse.DOWNLOAD, pick, send)
   val steps = FileSteps(doors) { received, size -> state.running = TransferProgress(target.name, received, size, share) }
   try {

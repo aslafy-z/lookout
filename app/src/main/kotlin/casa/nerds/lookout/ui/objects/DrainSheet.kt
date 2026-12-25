@@ -42,6 +42,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
@@ -267,18 +269,18 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
-    Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall)
+    Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
     if (evict.isEmpty()) EmptyNote(stringResource(R.string.drain_evict_none))
     PodRows(evict, state, started, running, heldTold, onRetry)
     if (bare.isNotEmpty()) {
-      Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
+      Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
       if (withBare) PodRows(bare, state, started, running, heldTold, onRetry)
       else bare.forEach { Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
-      Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
       if (daemon.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_daemon, daemon.size, daemon.size), daemon)
       if (mirror.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_mirror, mirror.size, mirror.size), mirror)
     }

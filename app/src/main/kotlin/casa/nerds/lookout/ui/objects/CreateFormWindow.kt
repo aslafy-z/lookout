@@ -97,6 +97,7 @@ import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.FilterField
+import casa.nerds.lookout.ui.components.saidOf
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.ListRow
@@ -325,11 +326,11 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
                   }
                 }
                 if (open) {
-                  items.forEach { (group, held) ->
+                  items.forEachIndexed { i, (group, held) ->
                     key(group.id) {
                       val root = group.root
                       val more = remember(schema, body, state.added, root) { schema != null && root != null && FormFields.takesMore(schema, body, fields + state.added, root) }
-                      form.FormGroup(group, held, onMore = if (more && root != null) ({ picking = root }) else null)
+                      form.FormGroup(group, if (items.size > 1) "$title ${i + 1}" else title, held, onMore = if (more && root != null) ({ picking = root }) else null)
                     }
                   }
                 }
@@ -406,7 +407,7 @@ private class FormParts(
 
 /** What was added at once, on a card: two short fields side by side (`name` and `value`) while the text is not enlarged; [onMore] adds another field of the same item. */
 @Composable
-private fun FormParts.FormGroup(group: CreateForm.Group, fields: List<CreateForm.Field>, onMore: (() -> Unit)?) {
+private fun FormParts.FormGroup(group: CreateForm.Group, name: String, fields: List<CreateForm.Field>, onMore: (() -> Unit)?) {
   Column(Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, Corners.inset).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)) {
     val beside = LocalDensity.current.fontScale <= BESIDE_MOST
     val lines = mutableListOf<List<CreateForm.Field>>()
@@ -418,7 +419,8 @@ private fun FormParts.FormGroup(group: CreateForm.Group, fields: List<CreateForm
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { line.forEach { f -> FormField(f, modifier = Modifier.weight(1f), narrow = line.size > 1) } }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      TextButton(onClick = { state.remove(group) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_remove)) }
+      val remove = stringResource(R.string.create_form_remove)
+      TextButton(onClick = { state.remove(group) }, modifier = Modifier.heightIn(min = 48.dp).saidOf(remove, name)) { Text(remove) }
       if (onMore != null) TextButton(onClick = onMore, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_form_more)) }
     }
   }
@@ -614,7 +616,8 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
               selected = picked == c,
               onClick = { pick(c) },
               shape = SegmentedButtonDefaults.itemShape(i, choices.size, Corners.inset),
-              modifier = if (default) Modifier.semantics { stateDescription = word } else Modifier,
+              // Its state stays Compose's own, which says whether it is picked.
+              modifier = Modifier.semantics { contentDescription = listOfNotNull(field.label, c, word.takeIf { default }).joinToString(" ") },
               colors = SegmentedButtonDefaults.colors(inactiveContainerColor = if (default && picked.isEmpty()) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface),
               icon = {},
             ) {
@@ -625,12 +628,16 @@ private fun FormParts.ChoiceControl(field: CreateForm.Field, choices: List<Strin
       }
     } else {
       var open by remember { mutableStateOf(false) }
+      val empty = picked.isEmpty()
+      val value = if (empty) field.default ?: field.type.word else picked
       Row(
-        Modifier.fillMaxWidth().clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 40.dp).padding(start = 12.dp).semantics { contentDescription = field.label },
+        Modifier.fillMaxWidth().clip(Corners.inset).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(role = Role.DropdownList) { open = true }.heightIn(min = 40.dp).padding(start = 12.dp).semantics {
+          contentDescription = field.label
+          stateDescription = value
+        },
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        val empty = picked.isEmpty()
-        Text(if (empty) field.default ?: field.type.word else picked, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (empty) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(value, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = if (empty) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) { MenuArrow() }
       }
       DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

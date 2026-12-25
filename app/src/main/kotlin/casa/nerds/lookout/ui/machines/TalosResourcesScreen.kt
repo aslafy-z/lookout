@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.saidOf
+import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.ui.components.collectOnPage
 import androidx.compose.foundation.clickable
@@ -24,11 +26,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import casa.nerds.lookout.ui.components.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +36,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +77,6 @@ import casa.nerds.lookout.ui.components.ScrollEdge
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
-import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.data.Freshness
 import casa.nerds.lookout.data.Notice
@@ -122,7 +119,7 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Uni
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding()) {
     ScreenHeader(stringResource(R.string.talos_types_title), scope, onBack)
-    FilterField(filter, { filter = it }, stringResource(R.string.talos_types_filter))
+    FilterField(filter, stringResource(R.string.talos_types_filter)) { filter = it }
     Column(Modifier.weight(1f)) {
       LoadContent(data?.talosCatalog, navigate, talos = true) { catalog ->
         val types = remember(catalog, filter) { catalog.matching(filter) }
@@ -141,27 +138,6 @@ fun TalosTypePicker(scope: String, onBack: () -> Unit, navigate: (NavKey) -> Uni
         }
       }
     }
-  }
-}
-
-/** A one-line field that narrows the list it sits next to as it is typed in. */
-@Composable
-fun FilterField(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-  Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-    TextField(
-      value = value,
-      onValueChange = onValueChange,
-      placeholder = { Text(placeholder) },
-      singleLine = true,
-      colors =
-        TextFieldDefaults.colors(
-          focusedContainerColor = Color.Transparent,
-          unfocusedContainerColor = Color.Transparent,
-          focusedIndicatorColor = Color.Transparent,
-          unfocusedIndicatorColor = Color.Transparent,
-        ),
-      modifier = Modifier.fillMaxWidth(),
-    )
   }
 }
 
@@ -258,7 +234,10 @@ fun ResourceRow(type: TalosType, row: TalosRow, onOpen: () -> Unit) {
     onOpen,
     leading = ok?.let { { HealthGlyph(if (it) Health.OK else Health.WARN, size = 10.dp) } },
     trailing = {
-      if (masked) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+      if (masked) {
+        val word = stringResource(if (shown) R.string.object_hide else R.string.object_show)
+        TextButton(onClick = { shown = !shown }, modifier = Modifier.saidOf(word, r.id)) { Text(word) }
+      }
       CopyMenu(
         r.id,
         listOfNotNull(

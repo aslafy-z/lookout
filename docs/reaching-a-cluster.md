@@ -14,13 +14,13 @@ and how to move the config onto it.
 
 | Field | Lookout |
 |---|---|
-| `server` | Used as written. The device must resolve and reach it |
+| `server` | Used as written, with `https://` before an address that has no scheme. The device must resolve and reach it. `http://` is refused, but to the device itself (`localhost`, `127.0.0.1`): the credentials would go in clear |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
 | `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
 | `proxy-url` | Used: `http://`, `https://` and `socks5://`, with a user and a password in the URL, see [A proxy](#3-a-proxy-or-a-bastion) |
 | `client-certificate-data` with `client-key-data` | Used |
-| `token` | Used |
+| `token` | Used. As for kubectl, an `exec` beside a token or an embedded certificate is not run |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features/settings.md#oidc-sign-in) |
 | `namespace` of the context | Used for credentials bound to a namespace |
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
@@ -561,6 +561,8 @@ recipe above gives that. For an existing context:
 kubectl config view --minify --flatten --context=<name> > lookout-context.yaml
 ```
 
+A file written that way in Windows PowerShell is UTF-16, which Lookout reads too.
+
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
 Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
 cluster's page, the same ways. There are three other ways in:
@@ -619,8 +621,9 @@ The menu only shows when nothing is named. These skip it:
 A context is read with `kubectl config view --minify --flatten`: the other
 contexts are left out and certificate files are put inline, since paths
 on the computer mean nothing on the device. A context that signs in with an
-`exec` plugin (`aws`, `gcloud`) keeps it, and the device cannot run it: see
-[An identity for the device](#an-identity-for-the-device).
+`exec` plugin keeps it: Lookout signs in in place of those of the
+[clouds](#clouds), and any other needs
+[an identity for the device](#an-identity-for-the-device).
 
 One code holds 2953 bytes at most, and a kubeconfig with client
 certificates does not fit: the one kind writes is about 5600 bytes, 3800
