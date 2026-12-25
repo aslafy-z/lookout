@@ -85,6 +85,12 @@ object TemplateRefs {
   /** The ServiceAccount the pods of [spec] run as; null for the default one of their namespace. */
   fun account(spec: JsonObject?): String? = spec?.at("serviceAccountName").text()?.takeIf { it.isNotEmpty() && it != DEFAULT_ACCOUNT }
 
+  /** The classes the pods of [spec] name, objects of the cluster: the one of their priority, then the one of their runtime. */
+  fun classes(spec: JsonObject?): List<Ref> =
+    listOf(Triple("priorityClassName", "PriorityClass", "scheduling.k8s.io"), Triple("runtimeClassName", "RuntimeClass", "node.k8s.io")).mapNotNull { (field, kind, group) ->
+      spec?.at(field).text()?.ifEmpty { null }?.let { Ref(kind, null, it, group) }
+    }
+
   /** What each pod of [list], a pod list of [namespace], reads, by the name of the pod. */
   fun byPod(list: JsonObject, namespace: String): Map<String, List<Ref>> =
     (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associate { p -> p.at("metadata", "name").text().orEmpty() to of(podSpec(p, "Pod"), namespace) }
