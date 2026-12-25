@@ -29,6 +29,7 @@ class ContainerStartTest {
     assertEquals("sh -c export DB_PASSWORD=<hidden>; web", command("sh", "-c", "export DB_PASSWORD=s3cret; web"))
     assertEquals("web --db postgres://<hidden>@db/web", command("web", "--db", "postgres://web:s3cret@db/web"))
     assertEquals("git clone https://<hidden>@git.example/web", command("git", "clone", "https://abcdefghij0123456789@git.example/web"))
+    assertEquals("web --db postgres://<hidden>@db/web", command("web", "--db", "postgres://web:s3@cret@db/web"))
     assertEquals("git clone ssh://git@git.example:22/web", command("git", "clone", "ssh://git@git.example:22/web"))
     assertEquals("web --key-file=/tls/key --private-key-path /tls", command("web", "--key-file=/tls/key", "--private-key-path", "/tls"))
   }

@@ -127,27 +127,27 @@ object YamlEdit {
 
   /**
    * [obj], made of [base], as the YAML [read] gives back unchanged against [base]; the credentials
-   * [base] may hold in clear ([InlineCredentials]) are written as a word, one typed since as it is.
+   * [base] may hold in clear ([InlineCredentials]) and its logins ([LoginWords]) are written as a
+   * word, one typed since as it is.
    */
-  fun write(obj: JsonObject, base: JsonObject = obj): String = YamlWrite.text(InlineCredentials.replaced(obj) { path, value -> InlineCredentials.word(base, path, value)?.let { JsonPrimitive(it) } ?: value })
+  fun write(obj: JsonObject, base: JsonObject = obj): String =
+    YamlWrite.text(LoginWords.hidden(InlineCredentials.replaced(obj) { path, value -> InlineCredentials.word(base, path, value)?.let { JsonPrimitive(it) } ?: value }, base))
 
   /**
-   * [obj] with each credential replaced by its word ([InlineCredentials.word]), or by [HIDDEN_NEW]
-   * where it is not what [before] holds.
+   * [obj] with each credential replaced by its word ([InlineCredentials.word], [LoginWords]), or by
+   * [YamlView.HIDDEN_NEW] where it is not what [before] holds.
    */
   private fun masked(obj: JsonObject, before: JsonObject): JsonObject =
-    InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(before, path, value) ?: HIDDEN_NEW) }
+    LoginWords.hidden(InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(before, path, value) ?: YamlView.HIDDEN_NEW) }, before, YamlView.HIDDEN_NEW)
 
   /**
    * [edited] with each value the editor showed as a word and left so put back as [base] holds
-   * it: the credentials, and the last-applied annotation of an object of any kind.
+   * it: the credentials, the logins, and the last-applied annotation of an object of any kind.
    */
   private fun unmasked(edited: JsonObject, base: JsonObject, written: JsonObject): JsonObject {
-    val whole = InlineCredentials.replaced(edited) { path, value -> InlineCredentials.meant(written, base, path, value) ?: value }
+    val whole = LoginWords.meant(InlineCredentials.replaced(edited) { path, value -> InlineCredentials.meant(written, base, path, value) ?: value }, written, base)
     return if (YamlView.appliedHidden(base)) whole else YamlView.withoutHiddenApplied(whole)
   }
-
-  private const val HIDDEN_NEW = "<hidden, new value>"
 
   /**
    * What a scalar written without quotes is when it is not a string, as kubectl reads it (YAML
