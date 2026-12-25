@@ -19,7 +19,8 @@ data class Backend(val state: ObjectState, val ready: Boolean?, val ports: Set<S
 
 /** The Services behind an Ingress or a route: their reads, and what each line and the page say of them. */
 object Backends {
-  private val MISSING = Backend(ObjectState(txt(R.string.backend_missing), null, PageHealth.FAIL), ready = false, ports = emptySet())
+  /** A Service the cluster does not have. */
+  val MISSING = Backend(ObjectState(txt(R.string.backend_missing), null, PageHealth.FAIL), ready = false, ports = emptySet())
 
   /** What answers behind each Service of [refs], read once with its endpoints; one that could not be read is left out. */
   suspend fun read(client: KubeClient, refs: Collection<Ref>, versionOf: VersionOf): Map<Ref, Backend> = coroutineScope {
@@ -40,9 +41,6 @@ object Backends {
     val ready = slices?.takeIf { !outside }?.let { s -> ObjectFacts.endpoints(s, needPort = Services.declaresPorts(service)).any { it.ready } }
     Backend(Services.state(service, slices, pods = null), ready, ports)
   }
-
-  /** Whether [backend] is a Service the cluster does not have. */
-  fun missing(backend: Backend): Boolean = backend == MISSING
 
   /** How the traffic sent to [port] of [backend] fares: red when nothing answers it, whoever keeps its endpoints. */
   fun state(backend: Backend, port: String?): ObjectState =
