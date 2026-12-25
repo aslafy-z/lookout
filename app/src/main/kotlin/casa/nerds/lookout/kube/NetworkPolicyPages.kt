@@ -184,7 +184,7 @@ object NetworkPolicyPages {
         .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
     )
 
-  /** The row of a pod's page for [p]: what each direction becomes, then each policy, opening its page. */
+  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. */
   fun podRows(p: PodPolicies): Pair<List<Pair<Txt, Txt>>, List<Entry>> {
     fun said(s: Stance) =
       when (s) {
@@ -192,7 +192,14 @@ object NetworkPolicyPages {
         Stance.RESTRICTED -> txt(R.string.netpol_pod_restricted)
         Stance.OPEN -> txt(R.string.netpol_pod_open)
       }
-    val rows = if (p.policies.isEmpty()) emptyList() else listOf(row(R.string.label_incoming, said(p.stance(TrafficDirection.INGRESS))), row(R.string.label_outgoing, said(p.stance(TrafficDirection.EGRESS))))
+    val incoming = p.stance(TrafficDirection.INGRESS)
+    val outgoing = p.stance(TrafficDirection.EGRESS)
+    val rows =
+      when {
+        p.policies.isEmpty() -> emptyList()
+        incoming == outgoing -> listOf(row(R.string.label_both_ways, said(incoming)))
+        else -> listOf(row(R.string.label_incoming, said(incoming)), row(R.string.label_outgoing, said(outgoing)))
+      }
     val entries = p.policies.map { pp -> Entry(listOfNotNull(pp.policy.namespace, pp.policy.name).joinToString("/"), txt(R.string.netpol_policy_line, pp.policy.kind, headline(pp.policy)), target = Ref(pp.policy.kind, pp.policy.namespace, pp.policy.name, pp.policy.group)) }
     return rows to entries
   }

@@ -212,7 +212,7 @@ class NetworkPoliciesTest {
     val p = NetworkPolicyPages.forPod(all, pod(api), namespaces["netpol-shop"].orEmpty())
     assertEquals(listOf("api", "default-deny-ingress", "api-l7", "lockdown", "deny-ops", "default-app-policy"), p.policies.map { it.policy.name })
     val (rows, entries) = NetworkPolicyPages.podRows(p)
-    assertEquals(listOf("Incoming" to "Denied unless one of these policies allows it", "Outgoing" to "Denied unless one of these policies allows it"), rows.en())
+    assertEquals(listOf("Incoming and outgoing" to "Denied unless one of these policies allows it"), rows.en())
     assertEquals(EntryEn("netpol-shop/api", "NetworkPolicy · Incoming restricted · Outgoing restricted", target = Ref("NetworkPolicy", "netpol-shop", "api", "networking.k8s.io")), entries.first().en())
     assertEquals(Ref("CiliumClusterwideNetworkPolicy", null, "lockdown", "cilium.io"), entries[3].target)
   }

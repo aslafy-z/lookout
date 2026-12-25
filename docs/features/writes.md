@@ -24,9 +24,11 @@ own tool does:
   cluster is removed.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
-  set here is undone at its next sync. "Change the autoscaler's range
+  set here is undone at its next sync; at 0, that the autoscaler stops until
+  someone scales the workload up again. "Change the autoscaler's range
   instead" turns the sheet to Edit range, the same change the autoscaler's
-  own page offers: its min and max stepped apart (the min at least 1, at
+  own page offers: its min and max stepped apart (the min at least 1, or 0
+  with an Object or External metric, which Kubernetes takes since 1.37, at
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.

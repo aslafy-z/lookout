@@ -110,7 +110,7 @@ class AddressPoolsTest {
     val page = AddressPools.page(pool, takers)
     assertEquals(listOf("2" to "given", "23" to "free"), page.stats())
     assertEquals(
-      mapOf("Addresses" to "192.0.2.0/28, 198.51.100.10-198.51.100.20", "For Services with" to "reach=lan, tier not in (test)", "Kept out" to "First and last address of each range"),
+      mapOf("Addresses" to "192.0.2.0/28, 198.51.100.10-198.51.100.20", "For Services with" to "reach=lan, tier notin (test)", "Kept out" to "First and last address of each range"),
       page.rows(),
     )
     assertEquals(listOf(Triple("api", "shop · 198.51.100.12", Ref("Service", "shop", "api")), Triple("web", "shop · 192.0.2.10", Ref("Service", "shop", "web"))), page.entries.map { Triple(it.title, it.detail?.en(), it.target) })

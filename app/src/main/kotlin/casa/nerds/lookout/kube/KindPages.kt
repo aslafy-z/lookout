@@ -46,6 +46,10 @@ fun row(@StringRes label: Int, value: String): Pair<Txt, Txt> = txt(label) to ra
 
 fun row(@StringRes label: Int, value: Txt): Pair<Txt, Txt> = txt(label) to value
 
+/** When a run began; null for one whose [end] is told beside it in the same words, as of a run of a few seconds. */
+fun startedRow(start: Instant?, end: Instant?, now: Instant): Pair<Txt, Txt>? =
+  start?.let { ObjectFacts.moment(it, now) }?.takeIf { it != end?.let { e -> ObjectFacts.moment(e, now) } }?.let { row(R.string.label_started, it) }
+
 /** An object another one points at, to open it. [group] tells kinds of the same name apart (null for built-in kinds). */
 data class Ref(val kind: String, val namespace: String?, val name: String, val group: String? = null)
 
@@ -374,7 +378,7 @@ object KindPages {
         JobRules.onFailure(obj)?.let { row(R.string.label_job_on_failure, it) },
         JobRules.enough(obj)?.let { row(R.string.label_job_enough, it) },
         obj.at("spec", "activeDeadlineSeconds")?.text()?.toLongOrNull()?.let { row(R.string.label_time_limit, ObjectFacts.age(Duration.ofSeconds(it))) },
-        start?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(start, end, now),
         end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
         obj.at("spec", "ttlSecondsAfterFinished")?.text()?.toLongOrNull()?.let { ttl -> row(R.string.label_job_removed, if (end != null) ObjectFacts.moment(end.plusSeconds(ttl), now) else txt(R.string.job_removed_after, ObjectFacts.age(Duration.ofSeconds(ttl)))) },
       )

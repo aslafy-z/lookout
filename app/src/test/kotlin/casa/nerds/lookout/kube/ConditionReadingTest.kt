@@ -95,6 +95,8 @@ class ConditionReadingTest {
   fun anAutoscalerOffAtZeroIsNoTrouble() {
     assertEquals(Verdict.FINE to "Off while the workload is at 0", read("ScalingActive", "False", "ScalingDisabled").said())
     assertEquals(Verdict.LOOK, read("ScalingActive", "False", "FailedGetResourceMetric").verdict)
+    assertEquals(Verdict.FINE, read("ScaledToZero", "False", "NotScaledToZero").verdict)
+    assertEquals(Verdict.FINE, read("ScaledToZero", "True", "ScaledToZero").verdict)
   }
 
   @Test
