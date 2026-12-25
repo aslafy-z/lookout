@@ -167,8 +167,14 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
         if (count.now != null) PageAction(stringResource(R.string.files_sizes_stop), ActionRole.READ) { count.stop() }
         else (found as? TalosPath.Directory)?.takeIf { FolderSizes.counted(it.entries).isNotEmpty() }?.let { dir -> PageAction(stringResource(R.string.files_sizes), ActionRole.READ, enabled = running == null) { count.start(dir) } },
         if (locked != null && revealed == null) PageAction(stringResource(R.string.files_preview), ActionRole.READ, primary = true, enabled = unlockable && !revealing, onClick = reveal) else null,
-        file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.download(it) } },
-        file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.share(it) } },
+        file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) {
+          count.hush()
+          transfer.download(it)
+        } },
+        file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) {
+          count.hush()
+          transfer.share(it)
+        } },
         PageAction(stringResource(R.string.files_go_to), ActionRole.READ) { goTo = true },
         PageAction(stringResource(R.string.machines_refresh), ActionRole.READ, enabled = refusal == null) {
           // What was shown after an unlock goes with the refresh: showing it again takes another.
@@ -177,8 +183,8 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
           pull()
         },
       ),
-      reason = transfer.failure ?: count.failure?.told(R.string.files_not_counted)?.text() ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
-      notice = transfer.notice?.let { ActionNotices.done(raw(it)) },
+      reason = if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
+      notice = (transfer.failure?.let { raw(it) } ?: count.failure?.told(R.string.files_not_counted))?.let { ActionNotices.failed(it) } ?: transfer.notice?.let { ActionNotices.done(raw(it)) },
     )
   }
   if (goTo) {
