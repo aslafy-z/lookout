@@ -103,12 +103,13 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
   /**
    * Running with its containers ready, yet not ready itself: a readiness gate keeps it out of its
-   * Services, as a cloud load balancer that does not find it healthy. [closedGate] says which one.
+   * Services, as a cloud load balancer that does not find it healthy ([closedGate] says which one),
+   * or its machine stopped answering, which leaves its containers as they were last told.
    */
   val heldOut: Boolean
     get() = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "False" } && readyContainers.let { (ready, of) -> of > 0 && ready == of }
 
-  /** The first readiness gate not met of a pod that is [heldOut]; null for one made of its line of the pod table, which does not name it. */
+  /** The first readiness gate not met of a pod that is [heldOut]; null when none is, and for a pod made of its line of the pod table, which does not name it. */
   val closedGate: ClosedGate?
     get() =
       if (!heldOut) null

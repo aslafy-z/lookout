@@ -511,6 +511,9 @@ class AttentionTest {
       }
     fun gate(pod: KubePod) = (Attention.items(listOf(pod), emptyList(), now).singleOrNull() as? AttentionItem.NotReadyWorkload)?.gate
     assertEquals(ClosedGate(target, "Health checks failed with these codes: [503]"), gate(whole))
+    val probed = unready("web-b", "2026-12-04T12:00:00Z")
+    val both = Attention.items(listOf(whole, probed), emptyList(), now, warnings = mapOf(("media" to "web-b") to "Unhealthy: Readiness probe failed")).single() as AttentionItem.NotReadyWorkload
+    assertEquals("the pod out for the longest is told", "Unhealthy: Readiness probe failed" to null, both.warning to both.gate)
     assertEquals("nothing said of it yet", ClosedGate(target), gate(whole.copy(status = whole.status.copy(conditions = whole.status.conditions.take(1)))))
     val line = PodSummary("media", "web-a", "wasabi", "Running", 1, 1, 0, meta = whole.metadata, gateClosed = true)
     assertEquals("its line alone does not say since when", null, gate(line.asPod()))

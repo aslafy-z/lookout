@@ -662,9 +662,11 @@ object Attention {
       .groupBy { it.first.workload }
       .map { (workload, group) ->
         val sorted = group.sortedBy { it.second }
-        val warning = sorted.firstNotNullOfOrNull { (p, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
         val held = sorted.map { it.first }
-        AttentionItem.NotReadyWorkload(workload, held.map { it.metadata.name }, sorted.first().second.toString(), warning, removalOf(held), lostOf(held), onlyOn(held), held.firstNotNullOfOrNull { it.closedGate })
+        fun warned(pod: KubePod) = warnings[pod.metadata.namespace.orEmpty() to pod.metadata.name]
+        // The gate and the warning are those of one pod: the longest out of which something is known.
+        val known = held.firstOrNull { it.closedGate != null || warned(it) != null }
+        AttentionItem.NotReadyWorkload(workload, held.map { it.metadata.name }, sorted.first().second.toString(), known?.let(::warned), removalOf(held), lostOf(held), onlyOn(held), known?.closedGate)
       }
       .sortedBy { it.since }
   }
