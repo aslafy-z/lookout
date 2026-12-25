@@ -2038,6 +2038,8 @@
     <!-- What a screen reader calls the buttons of a count. -->
     <string name="write_replicas_fewer">One replica fewer</string>
     <string name="write_replicas_more">One more replica</string>
+    <!-- Under the count of a workload at 0: sets it to the one it had before Lookout took it to 0. -->
+    <string name="write_scale_back">Back to %1$d, as before</string>
     <string name="write_range_min_lower">Lower the minimum</string>
     <string name="write_range_min_raise">Raise the minimum</string>
     <string name="write_range_max_lower">Lower the maximum</string>
