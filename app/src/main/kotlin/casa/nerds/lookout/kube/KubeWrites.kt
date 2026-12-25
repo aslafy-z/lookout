@@ -203,7 +203,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val cronJob = get(ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name))
         val sent = send("POST", "/apis/batch/v1/namespaces/${action.namespace}/jobs", WorkloadWrites.jobFromCronJob(cronJob, action.job), JSON, dryRun)
         val job = cronJob.at("spec", "jobTemplate", "spec")
-        if (dryRun) sent.copy(caution = QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job))) else sent
+        if (dryRun) sent.copy(caution = joined("\n", WorkloadWrites.beside(cronJob), QuotaRoom.added(quotas(action.namespace), job.at("template", "spec"), QuotaRoom.atOnce(job)))) else sent
       }
       is WriteAction.Rollback -> {
         val path = type(action.kind, Rollouts.KINDS).path(action.namespace, action.name)

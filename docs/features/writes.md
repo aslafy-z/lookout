@@ -142,7 +142,10 @@ own tool does:
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
-  is created, the bar offers to open the new Job.
+  is created, the bar offers to open the new Job. Its check says in amber when a
+  run of the schedule is under way and the CronJob lets one at a time (`Forbid`,
+  `Replace`): its controller does not hold back one started by hand. An earlier
+  one started by hand is not told, as the CronJob does not list it.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
