@@ -178,7 +178,8 @@ then.
 
 List then watch, paged; credentials that may list events and not watch them
 get the list again every 30 s, every 2 min past 1,000 events. A message leaves out the name and UID the kubelet
-repeats of the pod it is about. Warnings and Fold repeats are two
+repeats of the pod it is about. A run of a CronJob started by hand is no
+warning, though its controller sends one (`UnexpectedJob`) until it ends. Warnings and Fold repeats are two
 toggles; next to them Namespace, Kind and Reason each open the values the
 listed events carry as chips, the most frequent first with its count, the
 rest behind "more". The values of one kind add up, the kinds narrow each

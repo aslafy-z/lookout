@@ -58,6 +58,10 @@ class EditFormTest {
     val form = EditForm.of(ResourceType("RoleBinding", group, "v1", "rolebindings", true), KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, group, "v1", "RoleBinding")!!, Json.parseToJsonElement(binding).jsonObject)!!
     assertEquals("anna", form.typed["subjects.[0].name"])
     assertTrue(form.typed.keys.none { it.startsWith("roleRef") })
+    val to = EditForm.edited(form, form.all, form.typed + mapOf("subjects.[0].kind" to "ServiceAccount", "subjects.[0].name" to "ci"))
+    assertEquals("its group is that of the kind before", Json.parseToJsonElement("""[{"kind":"ServiceAccount","name":"ci"}]"""), to["subjects"])
+    val same = EditForm.edited(form, form.all, form.typed + ("subjects.[0].name" to "eva"))
+    assertEquals(Json.parseToJsonElement("""[{"apiGroup":"$group","kind":"User","name":"eva"}]"""), same["subjects"])
   }
 
   @Test

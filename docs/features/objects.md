@@ -10,7 +10,8 @@ has not answered after 10 s is named under the field and the others are
 searched without it), then matches as you type
 (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
 pasted `kubectl` line). An address finds the pod, the machine or the
-Service that answers on it (its cluster addresses, its external ones),
+Service that answers on it (its cluster address, the first one when it has
+one of each IP version, and its external ones),
 with or without the port a log writes after it: a Service is listed by the
 columns `kubectl` prints of it, which tell them. Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
@@ -389,7 +390,9 @@ host, else http; a path written as a pattern is left out), each hostname
 of an HTTPRoute (on the scheme and port of the Gateway listener it
 attaches to, an HTTPS one first; https when the Gateway cannot be read or
 no listener serves the name), and each address of a LoadBalancer Service
-on its first port when that port is TCP (http unless the port is 443). A
+on its first port when that port is TCP and may be a page: by its name, its
+`appProtocol` or its number, https for 443 and 8443, nothing for a database
+or a queue (`ForwardPorts.opened`). A
 Service of type NodePort, or a LoadBalancer one still without an address,
 gives a machine and the port it opens there ("Through a machine
 192.168.0.11:30080", `kube/NodePorts.kt`): a ready machine, one that runs
@@ -550,7 +553,9 @@ erase it when they go), SecretStores and ClusterSecretStores (what is behind the
 in, the namespaces served, the ExternalSecrets that read from them, the
 PushSecrets that write to them, and why
 their last check gave no answer; a URL without its login and its query, where a
-credential may be); a
+credential may be), ClusterExternalSecrets and ClusterPushSecrets (what they
+make, the namespaces they pick, and each namespace with the object made there
+or why it was not); a
 Secret filled by an ExternalSecret that does not own it links to it, and lists
 the PushSecrets that copy it under "Used by";
 Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule

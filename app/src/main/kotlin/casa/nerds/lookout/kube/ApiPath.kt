@@ -20,8 +20,8 @@ object ApiPath {
    * the `dryRun` of a check with it. Such a path is refused ([ApiPathException]).
    */
   fun url(server: String, path: String): HttpUrl {
-    // As the URL is read: a backslash is a slash, and white space is dropped.
-    val segments = ENCODED.replace(path.substringBefore('?')) { it.groupValues[1].toInt(16).toChar().toString() }.filter { it > ' ' }.split('/', '\\')
+    // As the URL is read: white space is dropped, inside an encoded character too, and a backslash is a slash.
+    val segments = ENCODED.replace(path.substringBefore('?').filter { it > ' ' }) { it.groupValues[1].toInt(16).toChar().toString() }.filter { it > ' ' }.split('/', '\\')
     if ('#' in path || segments.any { it == "." || it == ".." }) throw ApiPathException(path)
     return (server + path).toHttpUrl()
   }

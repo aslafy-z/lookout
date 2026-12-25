@@ -19,12 +19,13 @@ import kotlinx.serialization.json.JsonObject
  * a machine, data kept elsewhere. [plural] is how they are listed in a namespace; null for a kind
  * that is in none, or holds nothing outside of its own. [count] says how many of some objects do:
  * for the delete of their namespace by what is outside of it, for that of their kind (null) by all.
+ * One that is [first] is listed before the others when there are too many to list them all.
  */
-class Reaching(val group: String, val kind: String, val plural: String?, val count: suspend (kube: KubeClient, objects: List<JsonObject>, namespace: String?) -> Int) {
+class Reaching(val group: String, val kind: String, val plural: String?, val first: Boolean = false, val count: suspend (kube: KubeClient, objects: List<JsonObject>, namespace: String?) -> Int) {
   companion object {
     /** A kind whose objects tell it themselves: the ones that [takes] picks. */
-    fun each(group: String, kind: String, plural: String?, takes: (obj: JsonObject, namespace: String?) -> Boolean): Reaching =
-      Reaching(group, kind, plural) { _, objects, namespace -> objects.count { takes(it, namespace) } }
+    fun each(group: String, kind: String, plural: String?, first: Boolean = false, takes: (obj: JsonObject, namespace: String?) -> Boolean): Reaching =
+      Reaching(group, kind, plural, first) { _, objects, namespace -> objects.count { takes(it, namespace) } }
 
     /** Whether a delete of [namespace] does not take [ref] by itself; a null one takes nothing. */
     fun outside(ref: Ref, namespace: String?): Boolean = namespace == null || (ref.namespace != namespace && !(ref.kind == "Namespace" && ref.name == namespace))
@@ -52,7 +53,7 @@ object Reaches {
    */
   suspend fun ofNamespace(kube: KubeClient, versionOf: VersionOf, served: ApiCatalog, namespace: String): ModuleDelete? = coroutineScope {
     val known = kinds.filter { it.plural != null && versionOf(it.group, it.kind) != null }.map { it to async { counted(kube, versionOf, it, namespace) } }
-    val own = served.kinds.filter { it.type.namespaced }.mapNotNull { kind -> IntegrationModules.reachingOf(kind)?.let { it to kind.type.version } }
+    val own = served.kinds.filter { it.type.namespaced }.mapNotNull { kind -> IntegrationModules.reachingOf(kind)?.let { it to kind.type.version } }.sortedByDescending { it.first.first }
     val listed = own.take(OWN_KINDS).map { (kind, version) -> kind to async { counted(kube, { _, _ -> version }, kind, namespace) } }
     val unread = known.filter { it.second.await() == null }.map { it.first.kind }
     val ownUnread = listed.filter { it.second.await() == null }.map { it.first.kind } + own.drop(OWN_KINDS).map { it.first.kind }

@@ -52,6 +52,17 @@ class EventFoldTest {
   }
 
   @Test
+  fun aRunStartedByHandIsNoWarning() {
+    fun warnings(kind: String, reason: String): Int {
+      val at = event("a", reason, last = "2026-12-04T12:00:00Z")
+      return EventFold.rows(listOf(at.copy(involvedObject = at.involvedObject.copy(kind = kind))), warningsOnly = true, foldRepeats = true).size
+    }
+    assertEquals(0, warnings("CronJob", "UnexpectedJob"))
+    assertEquals(1, warnings("CronJob", "MissSchedule"))
+    assertEquals("a reason of another controller", 1, warnings("Backup", "UnexpectedJob"))
+  }
+
+  @Test
   fun keepsTheEventsOfOneObjectAmongThoseOfItsName() {
     val events = listOf(event("a", "Killing", objectUid = "pod-0", last = "2026-12-04T12:00:00Z"), event("b", "Started", objectUid = "pod-1", last = "2026-12-04T13:00:00Z"))
     assertEquals(listOf("b"), EventFold.about(events, "pod-1").map { it.metadata.name })

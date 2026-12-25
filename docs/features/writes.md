@@ -296,6 +296,8 @@ own tool does:
   put it back. For one that picks its Secrets by label, the sheet says that
   the push of the others may erase it, or that it stays in the store for good
   when no other is left, from the labels of the Secrets of the namespace.
+  A ClusterPushSecret says the same of the PushSecrets that go with it, with
+  how many namespaces have one.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted

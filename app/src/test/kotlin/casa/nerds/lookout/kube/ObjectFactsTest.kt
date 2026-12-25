@@ -48,6 +48,7 @@ class ObjectFactsTest {
     assertEquals(listOf("External" to "192.168.0.241", "External" to "lb.example.com", "External" to "10.0.0.9"), ObjectFacts.service(web).en().filter { it.first == "External" })
     assertEquals(mapOf(raw("192.168.0.241") to "http://192.168.0.241:8096", raw("lb.example.com") to "http://lb.example.com:8096"), ObjectFacts.serviceUrls(web))
     assertEquals("https://192.168.0.241", ObjectFacts.serviceUrls(svc("LoadBalancer", """[{"port":443,"protocol":"TCP"}]"""))[raw("192.168.0.241")])
+    assertEquals("a database", emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc("LoadBalancer", """[{"port":5432,"protocol":"TCP"}]""")))
     assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc("ClusterIP", """[{"port":80}]""")))
   }
 

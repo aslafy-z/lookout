@@ -1514,7 +1514,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       podsRefused = picked?.refused
       picksPods = ObjectLists.pods(picked?.pods.orEmpty())
       val machines = NodePorts.urls(raw, picksPods, data?.nodes?.last?.value?.value.orEmpty())
-      urls = ObjectFacts.serviceUrls(raw) + machines
+      urls = ObjectFacts.serviceUrls(raw) + machines.mapNotNull { (at, url) -> url?.let { at to it } }
       facts = ObjectFacts.service(raw, picksPods, machines.keys)
       Services.workloads(picksPods).forEach { w -> links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name)) }
       Services.state(raw, slices, picked?.pods).let { state ->

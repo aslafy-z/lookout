@@ -146,15 +146,16 @@ object ObjectFacts {
 
   /**
    * For each address a LoadBalancer Service was given, as its row shows it, what a browser opens:
-   * the address on the Service's first port, when that port is TCP.
+   * the address on the Service's first port, when that port is TCP and may be a page ([ForwardPorts.opened]).
    */
   fun serviceUrls(obj: JsonObject): Map<Txt, String> {
     if (obj.at("spec", "type")?.text() != "LoadBalancer") return emptyMap()
     val first = (obj.at("spec", "ports") as? JsonArray)?.firstOrNull()
     if (first != null && (first.jsonAt("protocol") ?: "TCP") != "TCP") return emptyMap()
+    val scheme = ForwardPorts.opened(first) ?: return emptyMap()
     val port = first?.jsonAt("port")?.toIntOrNull()
     return (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty()
-      .mapNotNull { i -> (i.jsonAt("ip") ?: i.jsonAt("hostname"))?.let { address -> HostUrl.loadBalancer(address, port)?.let { raw(address) to it } } }
+      .mapNotNull { i -> (i.jsonAt("ip") ?: i.jsonAt("hostname"))?.let { address -> HostUrl.of(address, https = scheme == "https", port = port)?.let { raw(address) to it } } }
       .toMap()
   }
 
