@@ -157,6 +157,13 @@ class JobsTest {
   }
 
   @Test
+  fun aJobAnotherControllerRunsNamesIt() {
+    fun runBy(controller: String) = KindPages.job(json("""{"spec":{"managedBy":"$controller"}}"""), now).rows.associate { (label, value) -> label.en() to value.en() }["Run by"]
+    assertEquals("kueue.x-k8s.io/multikueue", runBy("kueue.x-k8s.io/multikueue"))
+    assertNull("Kubernetes itself", runBy("kubernetes.io/job-controller"))
+  }
+
+  @Test
   fun aJobSaysItsTimeLimitAndWhenItIsRemoved() {
     fun rows(status: String) = KindPages.job(json("""{"spec":{"activeDeadlineSeconds":600,"ttlSecondsAfterFinished":3600},"status":$status}"""), now).rows.associate { (label, value) -> label.en() to value.en() }
     assertEquals("10 min" to "1 h after it ends", rows("{}").let { it["Time limit"] to it["Removed"] })

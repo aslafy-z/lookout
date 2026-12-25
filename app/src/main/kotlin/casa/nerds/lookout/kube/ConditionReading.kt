@@ -103,7 +103,7 @@ object ConditionReadings {
 
   /** True while a controller, the kubelet or the person who looks after a machine works on it, False once it is done or was not needed. */
   private val UNDER_WAY =
-    setOf("Reconciling", "Issuing", "Resizing", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    setOf("Reconciling", "Issuing", "Resizing", "ModifyingVolume", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
 
   /** Named after what the object waits for: fine when False. */
   private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")

@@ -141,7 +141,8 @@ machine's CPUs, memory and disk are its Node's. The homelab runs no
 Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
 of, one of them not ready), `dev/demo/devices.py` the GPUs of its
-machines, one of them held by Jellyfin through a claim, and
+machines, one of them held by Jellyfin through a claim,
+`dev/demo/reports.py` what a policy engine would say of two of its apps, and
 `dev/demo/acme.py` the Order and the Challenge of the certificate that is not
 renewed. `dev/demo/tls.py` makes with openssl the certificate of a Secret that a
 Certificate names, for its names and dates, and throws its key away.
@@ -853,7 +854,7 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 A release APK built here is about 10 MB larger than CI's: the terminal
 library ships its debug symbols, and the build strips them only where
 `ANDROID_NDK_HOME` names an NDK, as on GitHub's runners. The build needs none
-otherwise. CI fails above 23.5 MB, and tells the size against the last edge
+otherwise. CI fails above 23.75 MB, and tells the size against the last edge
 build in the summary of its run.
 
 ## Measuring performance
