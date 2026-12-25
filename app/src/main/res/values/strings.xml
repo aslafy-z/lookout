@@ -6108,6 +6108,36 @@
     <string name="adm_tab">Admission %1$d</string>
     <string name="adm_tab_line">The API server runs these on writes to this object, mutating before validating.</string>
 
+    <!-- Traefik, a proxy with kinds of its own: an IngressRoute sends requests to Services through Middlewares. It logs what it cannot build and writes no status. -->
+    <!-- %1$s is a kind: "Middleware not found". -->
+    <string name="traefik_missing">%1$s not found</string>
+    <string name="traefik_no_port">no port given</string>
+    <!-- port: "80" instead of port: 80. -->
+    <string name="traefik_port_quoted">port %1$s is in quotes: Traefik looks for a port of that name</string>
+    <string name="traefik_route_left_out">Traefik leaves such a route out: its requests get a 404 or go to another route.</string>
+    <string name="traefik_connections_left_out">Traefik leaves such a route out.</string>
+    <string name="traefik_users_left_out">Traefik leaves it out, and every route that uses it.</string>
+    <!-- allowCrossNamespace is an option of Traefik, off by default. -->
+    <string name="traefik_other_namespace">needs allowCrossNamespace</string>
+    <!-- The middlewares the requests of a route go through, in order. -->
+    <string name="traefik_through">through %1$s</string>
+    <!-- A copy of part of the requests goes there. -->
+    <string name="traefik_mirror">mirror, %1$s %%</string>
+    <string name="traefik_fallback">fallback</string>
+    <string name="traefik_unused">Nothing uses it</string>
+    <string name="traefik_middlewares">Middlewares</string>
+    <string name="traefik_services">Services</string>
+    <string name="traefik_entry_points">Entry points</string>
+    <!-- What asks an authority for the certificate, by its name in the configuration of Traefik. -->
+    <string name="traefik_resolver">Certificate resolver</string>
+    <string name="traefik_tls_options">TLS options</string>
+    <!-- After the name "default: ". Traefik reads tls.options.name of a route, and gives the options called default to the routes without one. -->
+    <string name="traefik_options_default_named">Traefik does not find these options by name, leave tls.options out</string>
+    <string name="traefik_options_default_users">every route that names no TLS options</string>
+    <string name="traefik_connections_closed">Traefik closes the connections of such a route.</string>
+    <string name="traefik_link_options">tls options</string>
+    <string name="traefik_link_parent">parent</string>
+
     <!-- External Secrets: an ExternalSecret copies values of a store (Vault, AWS…) into a Secret, again at each interval. -->
     <string name="es_synced">Synced</string>
     <string name="es_syncing">Syncing</string>

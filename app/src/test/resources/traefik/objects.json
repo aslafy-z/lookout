@@ -1,0 +1,83 @@
+[
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "IngressRoute",
+    "metadata": { "name": "shop", "namespace": "shop", "creationTimestamp": "2026-12-01T00:00:00Z" },
+    "spec": {
+      "ingressClassName": "traefik",
+      "entryPoints": ["websecure"],
+      "parentRefs": [{ "name": "front", "namespace": "edge" }],
+      "routes": [
+        {
+          "match": "Host(`shop.example.com`) && (PathPrefix(`/cart`) || Path(`/pay`))",
+          "kind": "Rule",
+          "priority": 10,
+          "middlewares": [{ "name": "sign-in" }, { "name": "limits", "namespace": "edge" }, { "name": "headers@file" }],
+          "services": [
+            { "name": "cart", "port": 80, "weight": 3 },
+            { "name": "cart-next", "namespace": "next", "port": "http", "weight": 1, "scheme": "https" }
+          ]
+        },
+        { "match": "Host(`shop.example.com`)", "kind": "Rule", "services": [{ "name": "split", "kind": "TraefikService" }] }
+      ],
+      "tls": { "secretName": "shop-tls", "options": { "name": "modern", "namespace": "edge" }, "certResolver": "public", "domains": [{ "main": "shop.example.com" }] }
+    }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "IngressRouteTCP",
+    "metadata": { "name": "database", "namespace": "shop" },
+    "spec": {
+      "entryPoints": ["postgres"],
+      "routes": [
+        { "match": "HostSNI(`db.example.com`)", "priority": 5, "middlewares": [{ "name": "office" }], "services": [{ "name": "db", "port": 5432, "weight": 1 }, { "name": "db-old", "port": 5432, "weight": 0 }] }
+      ],
+      "tls": { "secretName": "db-tls", "passthrough": false, "options": { "name": "modern" } }
+    }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "IngressRouteUDP",
+    "metadata": { "name": "names", "namespace": "shop" },
+    "spec": { "entryPoints": ["dns"], "routes": [{ "services": [{ "name": "dns", "port": 53, "weight": 1 }] }] }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "Middleware",
+    "metadata": { "name": "sign-in", "namespace": "shop" },
+    "spec": {
+      "forwardAuth": {
+        "address": "https://auth.example.com/verify",
+        "trustForwardHeader": true,
+        "authResponseHeaders": ["X-User", "X-Groups"],
+        "tls": { "caSecret": "auth-ca", "insecureSkipVerify": false }
+      },
+      "errors": { "status": ["500-599"], "query": "/{status}.html", "service": { "name": "pages", "port": 80 } },
+      "chain": { "middlewares": [{ "name": "limits", "namespace": "edge" }] },
+      "headers": { "customRequestHeaders": { "Authorization": "Bearer example", "X-Forwarded-Proto": "https" } },
+      "plugin": { "guard": { "enabled": true, "guardApiKey": "example", "cache": { "password": "example", "host": "cache:6379" } } }
+    }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "MiddlewareTCP",
+    "metadata": { "name": "office", "namespace": "shop" },
+    "spec": { "ipAllowList": { "sourceRange": ["192.0.2.0/24", "198.51.100.0/24"] } }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "TraefikService",
+    "metadata": { "name": "split", "namespace": "shop" },
+    "spec": {
+      "weighted": { "services": [{ "name": "web", "port": 80, "weight": 9 }, { "name": "web-next", "port": 80, "weight": 1 }], "sticky": { "cookie": { "name": "seen" } } },
+      "mirroring": { "name": "web", "port": 80, "mirrors": [{ "name": "web-copy", "port": 80, "percent": 10 }] },
+      "failover": { "service": { "name": "web", "port": 80 }, "fallback": { "name": "sorry", "port": 80 }, "errors": { "status": ["500-599"] } }
+    }
+  },
+  {
+    "apiVersion": "traefik.io/v1alpha1",
+    "kind": "TLSOption",
+    "metadata": { "name": "modern", "namespace": "edge" },
+    "spec": { "minVersion": "VersionTLS13", "sniStrict": true, "alpnProtocols": ["h2"], "clientAuth": { "secretNames": ["office-ca"], "clientAuthType": "RequireAndVerifyClientCert" } }
+  }
+]

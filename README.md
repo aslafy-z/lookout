@@ -225,7 +225,7 @@ ones that add screens can be turned off per cluster.
 | Secrets | External Secrets |
 | Databases | CloudNativePG |
 | Backups | Velero, Kopiur |
-| Routing | Gateway API, Envoy Gateway |
+| Routing | Gateway API, Envoy Gateway, Traefik |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
 | Autoscaling | Vertical Pod Autoscaler |
@@ -419,7 +419,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
+  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,

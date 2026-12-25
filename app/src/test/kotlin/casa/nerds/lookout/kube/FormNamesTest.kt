@@ -38,6 +38,10 @@ class FormNamesTest {
     assertEquals(listOf("AppProject"), named(type("Application", "argoproj.io"), "spec.project"))
     val external = type("ExternalSecret", "external-secrets.io")
     for (path in listOf("spec.secretStoreRef.name", "spec.data.[0].sourceRef.storeRef.name")) assertEquals(path, listOf("ClusterSecretStore", "SecretStore"), named(external, path))
+    val ingressRoute = type("IngressRoute", "traefik.io")
+    assertEquals(listOf("Service", "TraefikService"), named(ingressRoute, "spec.routes.[0].services.[0].name"))
+    assertEquals(listOf("Middleware"), named(ingressRoute, "spec.routes.[0].middlewares.[0].name"))
+    assertEquals(listOf("Secret"), named(ingressRoute, "spec.tls.secretName"))
     assertEquals(emptyList<String>(), named(type("Application", "example.com"), "spec.project"))
     assertEquals(listOf("Namespace"), named(type("Application", "example.com"), "spec.destination.namespace"))
   }

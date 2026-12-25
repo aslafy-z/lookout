@@ -41,6 +41,9 @@ object Backends {
     Backend(Services.state(service, slices, pods = null), ready, ports)
   }
 
+  /** Whether [backend] is a Service the cluster does not have. */
+  fun missing(backend: Backend): Boolean = backend == MISSING
+
   /** How the traffic sent to [port] of [backend] fares: red when nothing answers it, whoever keeps its endpoints. */
   fun state(backend: Backend, port: String?): ObjectState =
     when {
