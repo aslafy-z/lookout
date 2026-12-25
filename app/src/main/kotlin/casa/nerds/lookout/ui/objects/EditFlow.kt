@@ -44,6 +44,7 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.TemplateReach
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
 import casa.nerds.lookout.navigation.ExplainKey
@@ -253,7 +254,7 @@ fun EditFlow(
     }
   } else {
     EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, opensOn = opensOn) { edit ->
-      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit)
+      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit, TemplateReach.of(source.obj))
     }
   }
   review?.takeIf { !gone }?.let { action ->

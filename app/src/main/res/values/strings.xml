@@ -2030,6 +2030,7 @@
     <string name="write_scale_title">Scale this workload?</string>
     <string name="write_delete_pod_title">Delete this pod?</string>
     <string name="write_restart_effect">Replaces its pods as its update strategy says, as kubectl rollout restart does.</string>
+    <string name="write_restart_on_delete_effect">Its update strategy is OnDelete: this replaces no pod. Each is made again once you delete it.</string>
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
@@ -2313,6 +2314,8 @@
     <string name="write_edit_size_title">Give this claim more room?</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
+    <string name="write_edit_template_paused_effect">Changes the pod template. Its rollouts are paused: its pods stay as they are until you resume them.</string>
+    <string name="write_edit_template_on_delete_effect">Changes the pod template. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
     <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
@@ -2773,6 +2776,7 @@
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back this workload?</string>
     <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
+    <string name="write_rollback_on_delete_effect">Puts back the pod template of the revision picked below. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
