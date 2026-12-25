@@ -310,6 +310,9 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
   key, a spent refresh token, the same key refused again), the reads stop
   and Now and the cluster's page offer **Sign in again**. A cloud that
   cannot be reached signs nobody out: the token is used while it lasts.
+  The temporary credentials of an AWS role are kept in memory until they
+  near their end, for the key or the sign-in and the role they were made
+  from: another role is asked for at once, and signing out drops them.
 - **The cluster's page**, signed out, starts with that card and leaves
   out what needs the connection (access, versions, integrations, Talos,
   node shell pods): the card is the one place that says why, and Rescan

@@ -63,6 +63,6 @@ class CloudSignIns(
 
   fun forget(clusters: Collection<String>) {
     if (_running.value?.cluster in clusters) stop()
-    clusters.forEach { entries.remove(it) }
+    clusters.forEach { entries.remove(it)?.session?.remove() }
   }
 }
