@@ -94,8 +94,8 @@ page) has, while the machines are rows, **Group by** with Pool, Zone, Role
 and None, the one in use checked; then **Show machines as** with
 Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid
 (beside the page of a machine there are no cards: the menu offers Rows and
-Grid alone, the one shown checked, and closing the page brings back what was
-chosen);
+Grid alone, the one shown checked; a window of one pane has all four, and
+draws what was chosen);
 and **Group nodes by label…**, which asks for the label that names the
 pools, as the cluster's page does (see Node pools). Every choice is kept
 per cluster, and the cluster's page offers the same Show machines as
