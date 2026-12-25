@@ -54,26 +54,42 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
     return kube.access.list(Listed(Ceph.GROUP, "cephclusters")) { Integrations.cephClusters(kube, version, it) }
   }
 
-  /** Each with the check that threatens the most, and which cluster it is when there are several. */
+  /** Each with the check that threatens the most, what its operator fails on, and which cluster it is when there are several. */
   override fun problems(read: List<CephCluster>, now: Instant): List<AttentionItem.OfModule> =
     read.mapNotNull { c ->
-      val health = c.status.ceph.health ?: return@mapNotNull null
       val unchecked = Ceph.uncheckedSince(c, now)
-      if (health == OK && unchecked == null) return@mapNotNull null
+      // An operator that no longer runs wrote its error long ago.
+      val failure = if (unchecked == null) Ceph.failure(c.status) else null
+      val health = c.status.ceph.health ?: if (failure != null) OK else return@mapNotNull null
+      if (health == OK && unchecked == null && failure == null) return@mapNotNull null
       val check = Ceph.checks(c.status.ceph.details).firstOrNull()?.second?.message
       val which = "${c.metadata.namespace}/${c.metadata.name}".takeIf { read.size > 1 }
-      val said = listOfNotNull(which, check).joinToString(": ").ifEmpty { null }
+      val failsAlone = failure?.takeIf { health == OK }
+      val said = listOfNotNull(which, failsAlone ?: check).joinToString(": ").ifEmpty { null }
       AttentionItem.OfModule(
         kind,
         CLUSTER,
         Ceph.GROUP,
         c.metadata.namespace,
         c.metadata.name,
-        message = listOfNotNull(unchecked?.let { txt(R.string.now_ceph_operator) }, said?.let(::raw)).ifEmpty { listOf(raw("")) }.joined("\n"),
+        message =
+          listOfNotNull(unchecked?.let { txt(R.string.now_ceph_operator) }, said?.let(::raw), if (failsAlone == null) failure?.let { txt(R.string.ceph_not_configured, it) } else null)
+            .ifEmpty { listOf(raw("")) }
+            .joined("\n"),
         failing = health == ERROR,
-        trouble = if (unchecked != null) "$health unchecked" else health,
+        trouble =
+          when {
+            unchecked != null -> "$health unchecked"
+            failsAlone != null -> "$health not configured"
+            else -> health
+          },
         event = unchecked?.let { ModuleEvent(txt(R.string.now_ceph_last_checked), it) },
-        title = if (unchecked != null && health == OK) txt(R.string.now_ceph_unchecked_title) else txt(R.string.now_ceph_title, health),
+        title =
+          when {
+            failsAlone != null -> txt(R.string.now_ceph_not_configured_title)
+            unchecked != null && health == OK -> txt(R.string.now_ceph_unchecked_title)
+            else -> txt(R.string.now_ceph_title, health)
+          },
       )
     }
 
