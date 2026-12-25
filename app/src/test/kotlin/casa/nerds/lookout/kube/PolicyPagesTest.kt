@@ -57,7 +57,8 @@ class PolicyPagesTest {
     )
     assertEquals(listOf("deployment" to Ref("Deployment", "hp-lab", "web")), page.links)
     assertNull(Autoscalers.page(hpa, now).health)
-    assertEquals(AutoscalerHold("web", 2, 4), Autoscalers.hold(hpa))
+    // A metric of another object can ask for no pod at all.
+    assertEquals(AutoscalerHold("web", 2, 4, floor = 0), Autoscalers.hold(hpa))
     assertTrue("set to 0 by hand, it waits for somebody", Autoscalers.hold(hpa).stopsAt(0))
     assertFalse(Autoscalers.hold(hpa).stopsAt(1))
   }
