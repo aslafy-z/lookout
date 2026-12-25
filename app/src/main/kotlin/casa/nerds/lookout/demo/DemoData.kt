@@ -112,6 +112,7 @@ class DemoData(private val root: JsonObject) {
      * [element] with every time in it moved [by] later (whole seconds), its precision kept, so what was a minute
      * old at the capture is a minute old now. Helm's times move too: the seconds since the epoch
      * in the labels of its storage objects, and the times in the release a Secret of Helm holds.
+     * So do the start and the end of the certificate of a TLS Secret.
      */
     fun shifted(element: JsonElement, by: Duration): JsonElement =
       when (element) {
@@ -120,6 +121,7 @@ class DemoData(private val root: JsonObject) {
             by.isZero -> element
             string(element["owner"]) == HELM_OWNER -> JsonObject(element.mapValues { (key, value) -> if (key in HELM_EPOCHS) epochShifted(value, by) else value })
             string(element["type"]) == HELM_RELEASE -> JsonObject(element.mapValues { (key, value) -> if (key == "data") releaseShifted(value, by) else shifted(value, by) })
+            string(element["type"]) == TLS_SECRET -> JsonObject(element.mapValues { (key, value) -> if (key == "data") certificateShifted(value, by) else shifted(value, by) })
             else -> JsonObject(element.mapValues { shifted(it.value, by) })
           }
         is JsonArray -> JsonArray(element.map { shifted(it, by) })
@@ -128,6 +130,12 @@ class DemoData(private val root: JsonObject) {
 
     private const val HELM_OWNER = "helm"
     private const val HELM_RELEASE = "helm.sh/release.v1"
+    private const val TLS_SECRET = "kubernetes.io/tls"
+    private const val CERTIFICATE = "tls.crt"
+
+    /** A UTCTime of a certificate as DER writes it, one character a byte: its tag, its length, `YYMMDDHHMMSSZ`. */
+    private val DER_TIME = Regex("(\u0017\r)(\\d{12})Z")
+    private val DER_SECONDS = DateTimeFormatter.ofPattern("yyMMddHHmmss").withZone(ZoneOffset.UTC)
     private val HELM_EPOCHS = setOf("createdAt", "modifiedAt")
 
     private fun epochShifted(value: JsonElement, by: Duration): JsonElement = string(value)?.toLongOrNull()?.let { JsonPrimitive((it + by.seconds).toString()) } ?: value
@@ -146,6 +154,23 @@ class DemoData(private val root: JsonObject) {
       val zipped = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(moved) } }.toByteArray()
       return JsonObject(fields + ("release" to JsonPrimitive(Base64.getEncoder().encodeToString(Base64.getEncoder().encode(zipped)))))
     }
+
+    /**
+     * The `data` of a TLS Secret with the two times of its one certificate moved; as it is when it
+     * holds none that reads. The signature stays that of the times as captured: the app checks none.
+     */
+    private fun certificateShifted(data: JsonElement, by: Duration): JsonElement {
+      val fields = data as? JsonObject ?: return data
+      val stored = string(fields[CERTIFICATE]) ?: return data
+      val pem = runCatching { Base64.getDecoder().decode(stored).decodeToString().trim().lines() }.getOrNull() ?: return data
+      val der = runCatching { Base64.getDecoder().decode(pem.drop(1).dropLast(1).joinToString("")).toString(Charsets.ISO_8859_1) }.getOrNull()?.ifEmpty { null } ?: return data
+      val moved = DER_TIME.replace(der) { m -> m.groupValues[1] + DER_SECONDS.format(Instant.from(DER_SECONDS.parse(m.groupValues[2])).plusSeconds(by.seconds)) + "Z" }
+      val body = Base64.getMimeEncoder(PEM_LINE, "\n".toByteArray()).encodeToString(moved.toByteArray(Charsets.ISO_8859_1))
+      return JsonObject(fields + (CERTIFICATE to JsonPrimitive(Base64.getEncoder().encodeToString("${pem.first()}\n$body\n${pem.last()}\n".toByteArray()))))
+    }
+
+    /** The characters of a line of PEM. */
+    private const val PEM_LINE = 64
 
     /**
      * Log lines whose first word is a time, as `timestamps=true` writes them, each moved [by]

@@ -143,7 +143,9 @@ definition, its composition, the apps it publishes and what they are made
 of, one of them not ready), `dev/demo/devices.py` the GPUs of its
 machines, one of them held by Jellyfin through a claim, and
 `dev/demo/acme.py` the Order and the Challenge of the certificate that is not
-renewed; `capture.py` adds them at every run;
+renewed. `dev/demo/tls.py` makes with openssl the certificate of a Secret that a
+Certificate names, for its names and dates, and throws its key away.
+`capture.py` adds them at every run;
 `python3 dev/demo/capture.py --rewrite` alone puts a change of them in the data
 held, with no cluster. Run the capture again and commit `app/src/main/assets/demo/cluster.json`
 and `talos.json` when the demo or what Lookout reads changes.
