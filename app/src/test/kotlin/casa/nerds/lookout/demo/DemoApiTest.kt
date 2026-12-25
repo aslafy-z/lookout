@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.StatsSummary
 import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.Words
+import casa.nerds.lookout.text.en
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -131,8 +132,9 @@ class DemoApiTest {
     val pod = measured.pods.single()
     assertEquals("jellyfin-config", pod.volume.single().pvcRef?.name)
     val use = PodUses.of(measured).getValue("media/jellyfin-1")
-    assertEquals(listOf("512Mi", "300m"), listOf(PodSort.MEMORY.said(use), PodSort.CPU.said(use)))
+    assertEquals(listOf("512Mi", "300m"), listOf(PodSort.MEMORY.said(use), PodSort.CPU.said(use)).map { it?.en() })
     assertTrue(use.disk!! > 0)
+    assertEquals(0.0, use.waits?.most)
   }
 
   @Test

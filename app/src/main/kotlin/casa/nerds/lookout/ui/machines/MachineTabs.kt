@@ -2,9 +2,6 @@ package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DiskParts
-import casa.nerds.lookout.kube.NodeDisks
-import casa.nerds.lookout.kube.StatsSummary
-import casa.nerds.lookout.kube.VolumeStats
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
@@ -110,16 +107,16 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
   val readings = remember(detail?.conditions) { ConditionReadings.of(detail?.conditions.orEmpty()) }
   val told = detail?.toldConditions.orEmpty() + READY
   val news = ConditionReadings.news(readings, told)
-  // One kubelet is asked, for its own disks; one that refuses or does not answer leaves them out.
-  val measured = if (detail?.room != null) loaded(rememberRead("machine|disks|$name", ClusterData.SLOW_POLL) { listOfNotNull(NodeDisks.of(kube().get(VolumeStats.path(name), StatsSummary.serializer()))) }).value else null
+  // One kubelet is asked, for its own disks and what its machine waits for; one that refuses or does not answer leaves them out.
+  val measured = if (detail?.room != null) loaded(rememberMachineUse(name)).value else null
   val pressed = readings.any { it.type == "DiskPressure" && it.status == "True" }
-  val disks = remember(measured, pressed) { measured?.firstOrNull()?.copy(pressed = pressed) }
+  val disks = remember(measured, pressed) { measured?.disks?.copy(pressed = pressed) }
   val live: LazyListScope.() -> Unit = {
     item(key = "state") { state() }
     if (news) conditionsSection("conditions", txt(R.string.object_conditions), readings, told)
     if (stats != null || detail?.room != null) item(key = "resources") {
       // A way to the cluster that fails is told once, by the page's strip.
-      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), disks, navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
+      MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), disks, measured?.waits, navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
     }
   }
   val facts: LazyListScope.() -> Unit = {
@@ -180,17 +177,17 @@ private const val READY = "Ready"
  * order the kubelet evicts them.
  * [pods] is null until [all], the cluster's shared list they are taken from, was read. What each
  * uses comes from the kubelet of the machine, and orders them on demand, or at once when the
- * machine is short of it ([pressures]). Without that answer the list is as it is. Ordered by their
+ * machine is short of it ([pressures]), as what each waits for does. Without that answer the list is as it is. Ordered by their
  * disk, they come under what fills it, whose rest leads to the files of the machine ([files]).
  */
 @Composable
 fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, navigate: (NavKey) -> Unit, files: (() -> Unit)? = null, retry: (() -> Unit)? = null) {
   val fixes = clusterFixes(navigate, retry)
-  val used = loaded(rememberRead("machine|pod-use|$name", ClusterData.SLOW_POLL) { PodUses.read(kube(), name) })
+  val used = loaded(rememberMachineUse(name))
   val uses = used.value?.pods.orEmpty()
   var picked by rememberSaveable { mutableStateOf<PodSort?>(null) }
   val sort = if (used.value == null) PodSort.STATE else picked ?: PodSort.first(pressures)
-  val asks = if (sort == PodSort.STATE) null else nodeAsks(name)?.byPod
+  val asks = if (sort == PodSort.STATE || sort == PodSort.WAITS) null else nodeAsks(name)?.byPod
   val evicts = asks != null && sort.evicts(pressures)
   val sorted = remember(pods, uses, sort, asks, evicts) { pods?.let { if (asks != null && evicts) PodUses.evicted(it, uses, asks, sort) else PodUses.sorted(it, uses, sort) } }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
@@ -199,7 +196,7 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
     if (!pods.isNullOrEmpty() && (used.value != null || used.error == null))
       item(key = "sort") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          PodSort.entries.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
+          PodSort.entries.filter { it != PodSort.WAITS || uses.values.any { use -> use.waits != null } }.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
         }
       }
     if (sort == PodSort.DISK) used.value?.disk?.let { item(key = "parts") { DiskUse(it, files) } }
@@ -231,7 +228,7 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
           // A pod that runs as expected says nothing of its state.
           if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           val use = uses["${p.namespace}/${p.name}"]
-          use?.let(sort::said)?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+          use?.let(sort::said)?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
           val asked = asks?.get("${p.namespace}/${p.name}")?.let { requests -> use?.let { sort.beside(it, requests) } }
           if (asked != null) {
             // More than it asks for is as planned until the machine runs short.
@@ -279,6 +276,7 @@ private fun labelOf(sort: PodSort): Int =
     PodSort.MEMORY -> R.string.metrics_memory
     PodSort.CPU -> R.string.metrics_cpu
     PodSort.DISK -> R.string.machine_pods_disk
+    PodSort.WAITS -> R.string.res_waits
   }
 
 /**

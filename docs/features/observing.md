@@ -265,8 +265,8 @@ data so small values do not lie flat on the floor, and the legend says
 "off scale".
 For machines, besides CPU (with the time waiting on disks as a softer
 line) and memory (with the page cache): the 1 minute load against the
-CPU count, pressure stall (percent of time tasks waited on memory and on
-IO), disk throughput read and written, how full each filesystem that
+CPU count, Waits (percent of the time some process waited for a disk, and for
+memory: the pressure stall), disk throughput read and written, how full each filesystem that
 holds data is (the 4 fullest, flagged from 85 %; pod volumes under the
 kubelet's directory and network filesystems are the volume's, not the
 machine's, and left out), network throughput of the machine's own
@@ -281,6 +281,8 @@ A softer second line that fails to read (a query the store refuses)
 leaves the chart drawn with its first line.
 For pods and workloads:
 
+- **Waits**: the same share for the pod that waits the most, from cAdvisor
+  (Kubernetes 1.34 on). It takes no room in a store without these series.
 - **Requests and limits**: CPU and memory are drawn against what the pods
   shown ask for (dashed line) and may use (thin solid line), summed from
   their specs, with the amounts under the chart. "no limit" when a

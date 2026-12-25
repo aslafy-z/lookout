@@ -24,7 +24,7 @@ class PodUseTest {
   fun aPodSaysItsWorkingSetItsCpuAndItsDisk() {
     val web = uses.getValue("media/web-1")
     assertEquals(PodUse(memory = 536870912.0, cores = 0.25, disk = 1048576.0), web)
-    assertEquals(listOf("512Mi", "512Mi", "250m", "1Mi"), PodSort.entries.map { it.said(web) })
+    assertEquals(listOf("512Mi", "512Mi", "250m", "1Mi", null), PodSort.entries.map { it.said(web)?.en() })
     // Just started: the kubelet measured nothing of it yet.
     assertNull(PodSort.STATE.said(uses.getValue("media/new-1")))
   }
@@ -67,7 +67,7 @@ class PodUseTest {
     // Over what they ask for: web by the most, then cache; agent matters more than both. Under it: small by the least.
     assertEquals(listOf("web", "cache", "agent", "small", "db", "new"), PodUses.evicted(pods, used, asked, PodSort.MEMORY).map { it.name })
     assertEquals(listOf(true, false, false), listOf(PodSort.MEMORY, PodSort.CPU, PodSort.DISK).map { it.evicts(listOf("MemoryPressure")) })
-    assertEquals(listOf(false, false, false, true), PodSort.entries.map { it.evicts(listOf("DiskPressure")) })
+    assertEquals(listOf(false, false, false, true, false), PodSort.entries.map { it.evicts(listOf("DiskPressure")) })
   }
 
   @Test

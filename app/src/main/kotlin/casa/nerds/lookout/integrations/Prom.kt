@@ -283,6 +283,14 @@ class Prom(private val kube: KubeClient, private val integration: Integration) {
       return "${periods("throttled_periods_total")} / ${periods("periods_total")}"
     }
 
+    /** Percent of the time some process of the pods waited for a disk, in the one that waits the most (pressure stall, in cAdvisor from Kubernetes 1.34 on). */
+    fun diskWaits(namespace: String, podMatcher: String) = waits("io", namespace, podMatcher)
+
+    /** The same for memory. */
+    fun memoryWaits(namespace: String, podMatcher: String) = waits("memory", namespace, podMatcher)
+
+    private fun waits(resource: String, namespace: String, podMatcher: String) = "100 * max(rate(container_pressure_${resource}_waiting_seconds_total{namespace=\"$namespace\",$podMatcher}[5m]))"
+
     /** [cpu] of each container, labelled with its `pod` and `container`. */
     fun cpuByContainer(namespace: String, podMatcher: String) = cpu(namespace, podMatcher).replaceFirst("sum(", "$BY_CONTAINER (")
 

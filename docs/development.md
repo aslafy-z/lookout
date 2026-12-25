@@ -82,7 +82,7 @@ capture and moves with the time of day: a daily wave at 1 at 16:30 UTC
 (a chart ending then meets the Overview; at other hours its CPU ends up to
 a quarter under it), some noise, a burst from 14:05 to 14:20 UTC that is
 loud on `worker-1` and the `media` pods, and a backup bump at 02:14.
-Its node-exporter series (load, cache, pressure stall, disk and network
+Its node-exporter series (load, cache, waits, disk and network
 throughput, filesystems, temperature) give `worker-2` some memory pressure
 all day and fill `worker-3`'s `/var` to 88 %. The alert on the volume of
 the first PostgreSQL instance carries the expression of its rule
