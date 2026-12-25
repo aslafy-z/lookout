@@ -85,6 +85,34 @@ class TalosEventsFeedTest {
   }
 
   @Test
+  fun anEventAStreamGivesAgainIsHeldOnce() = runBlocking {
+    val asked = CopyOnWriteArrayList<String>()
+    val feed =
+      TalosEventsFeed(
+        scope,
+        machines = { listOf("cp1" to "10.0.0.1") },
+        // It starts again from its tail, whatever it is asked to resume after.
+        stream = { _, after ->
+          asked += after ?: "tail"
+          flow {
+            emit(event("a"))
+            emit(event("b"))
+            if (after == null) {
+              delay(200)
+              throw IOException("connection reset")
+            }
+            emit(event("c"))
+            awaitCancellation()
+          }
+        },
+        batch = 10,
+      )
+    val resumed = feed.await { state -> state.events.orEmpty().any { it.event.id == "c" } }
+    assertEquals(listOf("a", "b", "c"), resumed.events!!.map { it.event.id })
+    assertEquals(listOf("tail", "b"), asked.toList())
+  }
+
+  @Test
   fun theEventsOfAMachineThatGoesSilentStayUntilItsTailComes() = runBlocking {
     val asked = CopyOnWriteArrayList<String>()
     val feed =
