@@ -203,7 +203,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = FluxDeletes.read(kube, kind, path)
 
   override val reaching: List<Reaching> =
-    listOf(Reaching.each(FluxPages.KUSTOMIZE, KUSTOMIZATION, "kustomizations", FluxDeletes::reaches), Reaching.each(FluxPages.HELM, "HelmRelease", "helmreleases", FluxDeletes::reaches))
+    listOf(Reaching.each(FluxPages.KUSTOMIZE, KUSTOMIZATION, "kustomizations", takes = FluxDeletes::reaches), Reaching.each(FluxPages.HELM, "HelmRelease", "helmreleases", takes = FluxDeletes::reaches))
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? =
     when {

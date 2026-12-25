@@ -65,6 +65,8 @@ class ReachingTest {
     assertEquals("What these hold outside of the namespace may go with them: Kind1 (1), Kind2 (1), Kind3 (1), Kind4 (1), Kind5 (1), Kind6 (1) +34.", told?.warning?.en())
     assertEquals(listOf("Kind41, Kind42, Kind43, Kind44, Kind45, Kind46 +2"), told?.unread)
     assertEquals(Reaches.OWN_KINDS, server.requestCount)
+    val claimed = ofNamespace(own = (1..Reaches.OWN_KINDS).map { own("Kind$it", "managed") } + own("Database", "claim"))
+    assertEquals("a claim comes before them", listOf("Kind40"), claimed?.unread)
   }
 
   /** The sheet is not silent when the kinds of the cluster are not known. */
