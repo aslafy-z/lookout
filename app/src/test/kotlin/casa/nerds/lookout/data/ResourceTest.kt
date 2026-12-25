@@ -2,7 +2,9 @@ package casa.nerds.lookout.data
 
 import casa.nerds.lookout.text.raw
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -327,6 +329,14 @@ class ResourceTest {
     second.cancel()
   }
 
+  @Test
+  fun aReadOfAScopeThatIsGoneLeavesItsTurn() = runTest {
+    val queue = FetchQueue(slots = 1)
+    val gone = CoroutineScope(Job().apply { cancel() })
+    Resource(gone, queue) { "pods" }.refresh(Priority.USER).join()
+    assertEquals("nodes", queue.run(queue.ticket(Priority.BACKGROUND)) { "nodes" })
+  }
+
   private companion object {
     const val START = 1_000_000L
   }
@@ -334,7 +344,7 @@ class ResourceTest {
   @Test
   fun aRegistryClearsEveryReadOfItsScope() = runTest {
     val registry = ResourceRegistry()
-    val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + registry)
+    val scope = CoroutineScope(backgroundScope.coroutineContext + registry)
     var reads = 0
     val first = Resource(scope, FetchQueue()) { reads++; "nodes" }
     val second = Resource(scope, FetchQueue()) { reads++; "pods" }

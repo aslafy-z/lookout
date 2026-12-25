@@ -1,6 +1,5 @@
 package casa.nerds.lookout.data
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ConcurrentHashMap
 
@@ -29,8 +28,8 @@ class FetchQueues(private val slots: Int = 3) {
 
 /**
  * Lets at most [slots] list calls of one cluster run at once, so a slow link is not split
- * between a dozen reads. Waiting calls start by priority, then in arrival order; a waiting call
- * can be promoted when a person asks for what it reads.
+ * between a dozen reads. Waiting calls start by priority, then in the order their tickets were
+ * taken; a waiting call can be promoted when a person asks for what it reads.
  */
 class FetchQueue(private val slots: Int = 3) {
   private val lock = Any()
@@ -38,6 +37,7 @@ class FetchQueue(private val slots: Int = 3) {
   private var arrivals = 0L
   private val waiting = mutableListOf<Ticket>()
 
+  /** A place in the line, then a turn once [go] is told, until it is given up. */
   inner class Ticket internal constructor(priority: Priority, internal val seq: Long) {
     @Volatile
     var priority: Priority = priority
@@ -45,33 +45,45 @@ class FetchQueue(private val slots: Int = 3) {
 
     internal val go = CompletableDeferred<Unit>()
 
+    /** Under the lock: whether its place, or its turn, was given up. */
+    internal var left = false
+
     fun promote(to: Priority) = synchronized(lock) { if (to < priority) priority = to }
   }
 
-  fun ticket(priority: Priority): Ticket = synchronized(lock) { Ticket(priority, arrivals++) }
-
-  suspend fun <T> run(ticket: Ticket, block: suspend () -> T): T {
+  /**
+   * A place in the line from now on, or a turn while one is free: of several reads asked for one
+   * after the other, the first asked starts first, whichever of their coroutines runs first.
+   * [run] gives it up; a read that may never run does by [leave].
+   */
+  fun ticket(priority: Priority): Ticket =
     synchronized(lock) {
-      if (running < slots) {
-        running++
-        ticket.go.complete(Unit)
-      } else {
-        waiting += ticket
+      Ticket(priority, arrivals++).also {
+        if (running < slots) {
+          running++
+          it.go.complete(Unit)
+        } else {
+          waiting += it
+        }
       }
     }
+
+  suspend fun <T> run(ticket: Ticket, block: suspend () -> T): T =
     try {
       ticket.go.await()
-    } catch (e: CancellationException) {
-      // Granted a slot just as it was cancelled: hand the slot on.
-      synchronized(lock) { if (!waiting.remove(ticket)) release() }
-      throw e
-    }
-    try {
-      return block()
+      block()
     } finally {
-      synchronized(lock) { release() }
+      leave(ticket)
     }
-  }
+
+  /** Gives up the place of [ticket], or its turn, which goes to the next in line; nothing once it was given up. */
+  fun leave(ticket: Ticket) =
+    synchronized(lock) {
+      if (!ticket.left) {
+        ticket.left = true
+        if (!waiting.remove(ticket)) release()
+      }
+    }
 
   /** Called with [lock] held. */
   private fun release() {
