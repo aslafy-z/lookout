@@ -19,6 +19,16 @@ class SaidAddressesTest {
   }
 
   @Test
+  fun theUserOfAnAddressEndsAtItsLastAt() {
+    for ((said, told) in
+      listOf(
+        "Get https://shop:ex@mple@ci.example.com/check: EOF" to "Get https://ci.example.com/… EOF",
+        "Get \"http://shop:ex@mple@ci.example.com:8080\": EOF" to "Get \"http://ci.example.com:8080\": EOF",
+        "see https://keda.sh/docs or ask ops@example.com" to "see https://keda.sh/… or ask ops@example.com",
+      )) assertEquals(told, SaidAddresses.toHost(said))
+  }
+
+  @Test
   fun anAddressInAConditionStopsAtItsHost() {
     fun told(kind: String, message: String) =
       ObjectFacts.conditions(Json.parseToJsonElement("""{"kind":"$kind","status":{"conditions":[{"type":"Progressing","status":"False","message":${JsonPrimitive(message)}}]}}""").jsonObject).single().message

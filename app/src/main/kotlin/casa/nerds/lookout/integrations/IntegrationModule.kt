@@ -247,7 +247,7 @@ interface IntegrationModule<R> {
   /** The paths, as keys from the root of [obj], a [kind] of [group], and the index of an item in a list, of the fields that may hold a credential in clear: they are masked wherever the object shows. */
   fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = emptyList()
 
-  /** The kinds with [credentials] of their own: a YAML being typed that names one is not kept in clear. */
+  /** The kinds with [credentials] of their own: a YAML being typed that names one is not kept in clear, and an address their status or their events tell stops at its host. */
   val sensitive: Set<String>
     get() = emptySet()
 

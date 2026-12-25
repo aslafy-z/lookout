@@ -745,7 +745,9 @@ counts only for an object with a fallback), the hours of a cron trigger in words
 its query folds under it. Of the fields of a trigger only those that name what it
 looks at and its target are shown, as the others may hold a credential: the YAML
 tab and the editor show one that may as `<hidden>` (a password, an address with a
-user in it, any field Lookout does not know). A
+user in it, any field Lookout does not know). In what KEDA says of a request that
+failed, an address stops at its host, and the YAML tab hides a text of the status
+that names one with a user or a query. A
 ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
 ClusterTriggerAuthentication say where each parameter is read, never its value,
 and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
