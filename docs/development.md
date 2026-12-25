@@ -1365,7 +1365,8 @@ demo in it.
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels. The build and the publish are two jobs:
 the one that runs Gradle has a read-only token and no secret, and the one that
-has the release key and may write to the repository runs no Gradle. A push
+has the release key and may write to the repository runs no Gradle. The build
+is itself one job for the unit tests and one for each APK, side by side. A push
 cancels the build of the push before it, never a publish, and a publish that
 fails is tried again. Actions are named by commit; Renovate updates them.
 

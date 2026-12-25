@@ -26,11 +26,17 @@ object AutoscalerWords {
   private const val DOWN = "currently unable to handle the request"
   private const val NOT_FOUND = "could not find the requested resource"
 
-  /** The metric asked for, whose name can hold colons, as that of a recording rule; an external one comes after its namespace and before its selector. */
-  private val METRIC = Regex("""unable to get (?:metric (\S+): |external metric [^\s/]+/([^\s/]+))""")
+  /**
+   * The metric asked for, whose name can hold colons, as that of a recording rule. The object it is
+   * of comes right after it since Kubernetes 1.37, after the cause before; an external one comes
+   * after its namespace and before its selector.
+   */
+  private val METRIC = Regex("""unable to get (?:metric (\S+)(?: on \S+ [^\s/]*/\S+)?: |external metric [^\s/]+/([^\s/]+))""")
   private val NO_VALUE = Regex("""no metrics returned|could not find the (metric|requested resource)""")
   private val GONE = Regex("""current scale: \S+ "([^"]+)" not found""")
-  private val SHARED = Regex("""controlled by multiple HPAs: \[(.*)]""")
+
+  /** The autoscalers of the same pods: all of them up to Kubernetes 1.36, two or more of them since. */
+  private val SHARED = Regex("""controlled by (?:multiple HPAs: |more than one HPA \(e\.g\. )\[(.*)]""")
   private val KEY = Regex("""\{(\S+) (\S+)\}""")
 
   /** What the [words] of the controller ([Autoscalers.words]) come to, null for those Lookout does not know. */
@@ -59,7 +65,7 @@ object AutoscalerWords {
   /** [of] these [words], else their end, where the controller says the cause. */
   fun say(words: String): Txt = of(words) ?: raw(Causes.of(words))
 
-  /** The autoscalers that target the same pods, the one that says so among them. */
+  /** The autoscalers the [words] name as those of the same pods, most often the one that says so among them. */
   private fun sharing(words: String): List<String> = SHARED.find(words)?.let { m -> KEY.findAll(m.groupValues[1]).map { it.groupValues[1] }.toList() }.orEmpty()
 
   /** What to open to put right what the [words] of the autoscaler [name] say, beside its workload: the other autoscalers of its pods, or the API that does not answer. */
