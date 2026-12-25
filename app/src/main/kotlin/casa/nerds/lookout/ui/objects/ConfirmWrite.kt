@@ -191,15 +191,15 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
                 Text(stringResource(R.string.write_scale_live, a.from, shown), style = MaterialTheme.typography.bodyMedium)
               }
             }
-            a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
+            a.autoscaler?.let { hold -> AutoscalerOwns(hold, a.to, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold) } }
             Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), stringResource(R.string.write_replicas_fewer), stringResource(R.string.write_replicas_more), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
             before?.takeIf { a.from == 0 && a.to != it }?.let { count ->
               TextButton(onClick = { action = a.copy(to = count) }, enabled = !busy) { Text(stringResource(R.string.write_scale_back, count)) }
             }
           }
           is WriteAction.AutoscalerRange -> {
-            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
-            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), stringResource(R.string.write_range_max_lower), stringResource(R.string.write_range_max_raise), down = { if (a.max > a.min) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > a.floor) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
+            Stepper(!busy, stringResource(R.string.write_range_max, a.fromMax, a.max), stringResource(R.string.write_range_max_lower), stringResource(R.string.write_range_max_raise), down = { if (a.max > maxOf(a.min, 1)) action = a.copy(max = a.max - 1) }, up = { action = a.copy(max = a.max + 1) })
           }
           is ModuleWrite -> a.parts.forEach { part -> ModulePart(part, enabled = !busy) { action = it } }
           is WriteAction.RunCronJob -> Text(stringResource(R.string.write_run_now_job, a.job), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
@@ -293,14 +293,14 @@ private fun Stepper(enabled: Boolean, shown: String, fewer: String, more: String
 }
 
 /**
- * What a Scale sheet says when an autoscaler sets the count: a scale here is undone at its next
- * sync, and its range is what to change; [edit] turns the sheet to that change.
+ * What a Scale sheet to [count] says when an autoscaler sets the count: a scale here is undone at its
+ * next sync, or stops the autoscaler at 0, and its range is what to change; [edit] turns the sheet to that change.
  */
 @Composable
-private fun AutoscalerOwns(hold: AutoscalerHold, enabled: Boolean, edit: () -> Unit) {
+private fun AutoscalerOwns(hold: AutoscalerHold, count: Int, enabled: Boolean, edit: () -> Unit) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp), size = 10.dp)
-    Text(stringResource(R.string.write_scale_autoscaled), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(if (hold.stopsAt(count)) R.string.write_scale_autoscaler_stops else R.string.write_scale_autoscaled), style = MaterialTheme.typography.bodyMedium)
   }
   ValueRow(hold.name, "${hold.min} – ${hold.max}", fontFamily = Mono)
   TextButton(onClick = edit, enabled = enabled) { Text(stringResource(R.string.write_scale_edit_range)) }
