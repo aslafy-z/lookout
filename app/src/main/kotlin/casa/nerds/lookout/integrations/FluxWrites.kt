@@ -107,7 +107,12 @@ object FluxWrites {
     override val effect
       get() =
         when {
-          !suspend -> R.string.write_flux_resume_effect
+          !suspend ->
+            when (of) {
+              Of.KUSTOMIZATION -> R.string.write_flux_resume_effect
+              Of.RELEASE -> R.string.write_flux_resume_effect_release
+              Of.SOURCE -> R.string.write_flux_resume_effect_source
+            }
           of == Of.SOURCE -> R.string.write_flux_suspend_effect_source
           else -> R.string.write_flux_suspend_effect
         }

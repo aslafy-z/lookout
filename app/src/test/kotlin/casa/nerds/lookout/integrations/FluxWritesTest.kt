@@ -138,6 +138,12 @@ class FluxWritesTest {
   }
 
   @Test
+  fun aResumeSaysWhatItDoesToEachKind() {
+    val said = FluxWrites.Of.entries.map { FluxWrites.Suspend("/x", "a", "b", it, suspend = false).effect }
+    assertEquals(listOf(R.string.write_flux_resume_effect, R.string.write_flux_resume_effect_release, R.string.write_flux_resume_effect_source), said)
+  }
+
+  @Test
   fun aReconcileIsFollowedUntilFluxHandledItsMark() {
     val follow = FluxWrites.Reconcile("/x", "flux-system", "apps", FluxWrites.Of.KUSTOMIZATION).askedAt(now).follow!!
     val before = json("""{"status":{"lastHandledReconcileAt":"2026-12-24T17:00:00Z","conditions":[{"type":"Ready","status":"False","reason":"BuildFailed"}]}}""")

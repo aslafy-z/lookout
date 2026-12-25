@@ -694,13 +694,15 @@ own tool does:
   `lookout.nerds.casa/auto-sync` annotation. The time goes to
   `lookout.nerds.casa/auto-sync-off-at`, except on an app an ApplicationSet
   made, and both go when it is turned on again. The pill then says "auto-sync
-  off", and Turn auto-sync on puts the block back. What Git holds of the
+  off", and Turn auto-sync on puts the block back: with self-heal in it, its
+  check names the objects that differ and are set back. What Git holds of the
   Application may undo either, which the sheet says as for any such change. An
   ApplicationSet that made the app may too, which the sheet says; it also owns
   the annotations, so the change is refused where the block would have to move.
 - Flux Kustomizations, HelmReleases and sources: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
-  HelmRelease upgrade), Suspend and Resume. "Fetch the source first", on
+  HelmRelease upgrade), Suspend and Resume, whose sheet says that what was
+  changed by hand meanwhile is undone. "Fetch the source first", on
   unless the person turns it off, asks the same of the source before (of
   the repository, then of the chart for a HelmRelease) and waits for each
   30 s at most, looking every second, again after a look that got no answer:
