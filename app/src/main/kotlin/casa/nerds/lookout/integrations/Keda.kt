@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.SaidAddresses
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
@@ -143,7 +144,8 @@ object Keda {
       else -> Standing(txt(R.string.hpa_cannot_scale), said(ready), PageHealth.WARN, Reason.CANNOT_SCALE)
     }
 
-  private fun said(condition: JsonElement?): Txt? = (condition.text("message")?.removePrefix(NOT_SCALING)?.ifEmpty { null } ?: condition.text("reason")?.ifEmpty { null })?.let(::raw)
+  private fun said(condition: JsonElement?): Txt? =
+    (condition.text("message")?.removePrefix(NOT_SCALING)?.ifEmpty { null }?.let(SaidAddresses::toHost) ?: condition.text("reason")?.ifEmpty { null })?.let(::raw)
 
   private fun on(obj: JsonObject, annotation: String): Boolean = obj.text("metadata", "annotations", annotation)?.let { it !in FALSE } ?: false
 

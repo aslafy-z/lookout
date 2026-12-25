@@ -67,11 +67,12 @@ sealed interface AttentionItem {
   }
 
   /**
-   * Pods of one workload that the scheduler cannot place. [scaleUp] is what a node autoscaler
-   * said last about one of them (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
+   * Pods of one workload that the scheduler cannot place, or that [unseen], the scheduler they
+   * ask for, wrote nothing on. [scaleUp] is what a node autoscaler said last about one of them
+   * (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
   @Serializable
-  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null) : AttentionItem {
+  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -557,9 +558,12 @@ object Attention {
         .sortedWith(compareBy({ it.namespace }, { it.name }))
     val unschedulable =
       pods
-        .filter { it.isUnschedulable && (it.startedAt?.let { s -> Duration.between(s, now) > PENDING_GRACE } ?: true) }
+        .filter { (it.isUnschedulable || it.unseenBy != null) && (it.startedAt?.let { s -> Duration.between(s, now) > PENDING_GRACE } ?: true) }
         .groupBy { it.workload }
-        .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }) }
+        .map { (workload, group) ->
+          val scaleUp = group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }
+          AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy)
+        }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     val down = notReady.mapTo(HashSet()) { it.node.metadata.name }

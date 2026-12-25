@@ -26,11 +26,12 @@ data class KubeEvent(
   /**
    * The message, without the name the kubelet gives there to the pod the event is about ("in pod
    * web-1_shop(<uid>)", "pod=web-1_shop(<uid>)"): the event names its object already, and the UID fills a line.
+   * An address in it may stop at its host ([SaidAddresses.of]).
    */
   val said: String
     get() {
       val text = message?.trim().orEmpty()
-      if (involvedObject.kind != "Pod") return text
+      if (involvedObject.kind != "Pod") return SaidAddresses.of(involvedObject.kind, text)
       val at = text.indexOf("${involvedObject.name}_${involvedObject.namespace}(")
       val end = if (at < 0) -1 else text.indexOf(')', at)
       if (end < 0) return text

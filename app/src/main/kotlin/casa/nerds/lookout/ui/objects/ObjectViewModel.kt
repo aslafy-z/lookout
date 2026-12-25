@@ -1291,7 +1291,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
       val state = ObjectStates.pod(p, about, now)
-      if ((p.starting != null || p.notReadySince != null) && state.health == PageHealth.WARN) problem = state.problem
+      if ((p.starting != null || p.notReadySince != null || p.unseenBy != null) && state.health == PageHealth.WARN) problem = state.problem
       if (p.metadata.deletionTimestamp != null) problem = PodDeletion.refused(p, about)
       // The event of a volume that does not attach names no machine: the page says where it is.
       val holds = VolumeHolds.waited(p, about)?.let { VolumeHolds.read(client, it, p.spec.nodeName) }.orEmpty()

@@ -130,15 +130,13 @@ data class PodSummary(
     // That a container ended not long ago, though not how: enough to read the pod whole where that matters ([RepeatedFailures]).
     val before = if (status == "Running" && restarts >= RepeatedFailures.TIMES && lastRestart != null && lastRestart < RepeatedFailures.WINDOW) ContainerState(terminated = StateTerminated()) else ContainerState()
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning()), lastState = if (i == 0) before else ContainerState()) }
-    val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", if (status == GATED) GATED else "Unschedulable")) else emptyList()
+    val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", if (status == KubePod.GATED) KubePod.GATED else "Unschedulable")) else emptyList()
     return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, reason = status.takeIf { it == KubePod.EVICTED }, podIP = ip, containerStatuses = statuses, conditions = scheduling))
   }
 
   companion object {
-    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", GATED)
+    private val PENDING = setOf("Pending", "ContainerCreating", "PodInitializing", KubePod.GATED)
 
-    /** Held out of the scheduler until a queue lets it go: it waits as planned. */
-    private const val GATED = "SchedulingGated"
     const val CRASH_LOOP = "CrashLoopBackOff"
     const val LOOP_RESTARTS = 3
     val LOOP_WINDOW: java.time.Duration = java.time.Duration.ofMinutes(10)

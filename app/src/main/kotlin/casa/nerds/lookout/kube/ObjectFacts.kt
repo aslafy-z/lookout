@@ -86,13 +86,15 @@ object ObjectFacts {
     }
   }
 
+  /** The conditions of [obj]; an address in a message may stop at its host ([SaidAddresses.of]). */
   fun conditions(obj: JsonObject): List<Condition> {
-    val succeeded = obj.at("kind")?.text() == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
-    val node = obj.at("kind")?.text() == "Node" && obj.at("apiVersion")?.text() == "v1"
+    val kind = obj.at("kind")?.text()
+    val succeeded = kind == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
+    val node = kind == "Node" && obj.at("apiVersion")?.text() == "v1"
     return (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
       val o = c as? JsonObject ?: return@mapNotNull null
       val type = o.at("type")?.text() ?: return@mapNotNull null
-      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
+      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }?.let { SaidAddresses.of(kind, it) }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
       if (succeeded && !condition.healthy) condition.copy(neutral = true) else condition
     }
   }
