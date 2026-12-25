@@ -16,8 +16,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PageProblemTest {
-  private val hpa =
-    "FailedGetResourceMetric: the HPA was unable to compute the replica count: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API"
+  /** A long message that starts at its cause: no controller Lookout knows wraps it. */
+  private val refused = "the driver does not attach the volume while the machine that used it last gives no answer, and asks for it to be detached by hand first"
 
   @Test
   fun anObjectInTroubleSaysItsStateAndWhyInOneCard() {
@@ -35,9 +35,9 @@ class PageProblemTest {
 
   @Test
   fun aLongFailureIsStartedAndKeptWhole() {
-    val card = PageProblem.card(null, raw(hpa), PageHealth.FAIL)!!
+    val card = PageProblem.card(null, raw(refused), PageHealth.FAIL)!!
     assertEquals("What the cluster says", card.title.en())
-    assertEquals(hpa, card.detail!!.en())
+    assertEquals(refused, card.detail!!.en())
     assertTrue(card.excerpt)
   }
 
@@ -74,24 +74,24 @@ class PageProblemTest {
 
   @Test
   fun theDetailsShowOnlyWhenTheySayMore() {
-    val card = PageProblem.card(null, raw(hpa), PageHealth.FAIL)!!
+    val card = PageProblem.card(null, raw(refused), PageHealth.FAIL)!!
     assertTrue("cut on the card", card.hasMore(cut = true))
     assertFalse("all of it is on the card", card.hasMore(cut = false))
-    val wrapped = PageProblem.card(null, raw("ReconcileError: $hpa"), PageHealth.FAIL)!!
+    val wrapped = PageProblem.card(null, raw("ReconcileError: $refused"), PageHealth.FAIL)!!
     assertTrue("the card starts at the cause", wrapped.hasMore(cut = false))
-    val crashed = PageProblem.card(raw("Keeps crashing"), listOf(raw(hpa), raw("0 of 1 containers ready")).joined("\n"), PageHealth.FAIL, said = raw(hpa))!!
+    val crashed = PageProblem.card(raw("Keeps crashing"), listOf(raw(refused), raw("0 of 1 containers ready")).joined("\n"), PageHealth.FAIL, said = raw(refused))!!
     assertFalse("the card has it, and more", crashed.hasMore(cut = false))
-    val stated = PageProblem.card(raw("Creating"), raw("Creating: $hpa"), PageHealth.WARN)!!
+    val stated = PageProblem.card(raw("Creating"), raw("Creating: $refused"), PageHealth.WARN)!!
     assertFalse("the title has the rest", stated.hasMore(cut = false))
-    assertTrue("Lookout's words on the card, the cluster's under them", PageProblem.card(null, raw(hpa), PageHealth.FAIL, found = raw("Attached to n1"))!!.hasMore(cut = false))
+    assertTrue("Lookout's words on the card, the cluster's under them", PageProblem.card(null, raw(refused), PageHealth.FAIL, found = raw("Attached to n1"))!!.hasMore(cut = false))
     assertFalse(PageProblem.card(null, raw("Not attached"), PageHealth.FAIL)!!.hasMore(cut = true))
   }
 
   @Test
   fun theClustersWordsCountInsideLookoutsSentence() {
     // Lookout's words around a long message of the cluster: the message makes it long.
-    assertTrue(PageProblem.long(txt(R.string.mon_target_problem, "10.0.0.1:8080", raw(hpa))))
-    assertTrue(PageProblem.long(txt(R.string.kp_launch_failed, hpa)))
+    assertTrue(PageProblem.long(txt(R.string.mon_target_problem, "10.0.0.1:8080", raw(refused))))
+    assertTrue(PageProblem.long(txt(R.string.kp_launch_failed, refused)))
     // A second line is never a line.
     assertTrue(PageProblem.long(raw("Insufficient cpu\nno node group can take it")))
     assertFalse(PageProblem.long(raw("Insufficient cpu\n")))
@@ -99,8 +99,8 @@ class PageProblemTest {
 
   @Test
   fun aLookIsAmberAndWhatIsWellOrUnderWayHasNoCard() {
-    assertEquals(Tone.CAUTION, PageProblem.card(raw("Ready"), raw(hpa), PageHealth.WARN)!!.tone)
-    assertNull(PageProblem.card(raw("0 of 1 ready"), raw(hpa), PageHealth.PENDING))
+    assertEquals(Tone.CAUTION, PageProblem.card(raw("Ready"), raw(refused), PageHealth.WARN)!!.tone)
+    assertNull(PageProblem.card(raw("0 of 1 ready"), raw(refused), PageHealth.PENDING))
     assertNull(PageProblem.card(raw("Ready"), null, null))
   }
 }
