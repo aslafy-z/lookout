@@ -129,9 +129,9 @@ object ObjectFacts {
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
     outside.forEach { add(row(R.string.label_external, it)) }
     if (outside.isEmpty() && LoadBalancers.lacks(obj)) add(row(R.string.label_external, txt(R.string.fact_no_address_yet)))
-    // Who may reach it from outside; a range of every address limits nothing.
+    // Who may reach it from outside, unless the ranges let in every address of each family they name.
     if (spec.at("type")?.text() == "LoadBalancer")
-      spec.list("loadBalancerSourceRanges").mapNotNull { it.text() }.takeIf { it.isNotEmpty() && it.none { r -> r.endsWith("/0") } }?.let { add(row(R.string.label_only_from, it.joinToString())) }
+      spec.list("loadBalancerSourceRanges").mapNotNull { it.text() }.takeIf { it.groupBy { r -> ':' in r }.values.any { family -> family.none { r -> r.endsWith("/0") } } }?.let { add(row(R.string.label_only_from, it.joinToString())) }
     machines.forEach { add(row(R.string.label_through_machine, it)) }
     spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
