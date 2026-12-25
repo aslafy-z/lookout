@@ -260,7 +260,7 @@ shown only when it has something:
   `on:<machine>` to narrow them.
 - **System**, with Talos only: services (a row opens its log and has
   Restart; one that is not up says what it waits for or how it failed, in the
-  words of its last event, and for how long), disks, mounts, processes, network connections and the Talos
+  words of its last event, and how long ago Talos wrote it), disks, mounts, processes, network connections and the Talos
   resources. Its reads start when the tab comes near. From Talos 1.15, a disk
   says what its SMART check does (`talos/DiskHealth.kt`): in amber why it
   fails (the critical warnings of an NVMe disk, the attributes of a SATA one

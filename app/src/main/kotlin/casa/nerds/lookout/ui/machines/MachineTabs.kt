@@ -368,7 +368,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
           Text(s.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           (s.why ?: s.lastMessage.ifEmpty { null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4) }
         }
-        // For how long, for one that is not up: a boot takes seconds.
+        // Since Talos last wrote about one that is not up: a service that waits writes again each time a part of what it waits for comes.
         val lasts = s.eventAt?.takeIf { !s.settled }?.let { ago(it, now) }
         Text(listOfNotNull(s.state, lasts).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A row control: it acts on this service, not on the page.
