@@ -37,8 +37,11 @@ data class ConditionReading(val type: String, val status: String, val verdict: V
 
 /** The conditions of any object, read the same way whatever its kind. */
 object ConditionReadings {
-  /** [conditions] worst first, the newest change first within a rank. */
-  fun of(conditions: List<Condition>): List<ConditionReading> = conditions.map(::read).sortedWith(compareBy<ConditionReading> { it.verdict }.thenByDescending { it.since ?: Instant.EPOCH })
+  /** [conditions] worst first, the newest change first within a rank, without what a Job goes through once it ended ([ENDS]). */
+  fun of(conditions: List<Condition>): List<ConditionReading> {
+    val held = conditions.filter { it.status == "True" }.mapTo(HashSet()) { it.type }
+    return conditions.filterNot { c -> ENDS[c.type]?.let { it in held } == true }.map(::read).sortedWith(compareBy<ConditionReading> { it.verdict }.thenByDescending { it.since ?: Instant.EPOCH })
+  }
 
   fun read(c: Condition): ConditionReading = ConditionReading(c.type, c.status, verdict(c), words(c)?.let(::txt), c.reason, c.message, c.since)
 
@@ -79,6 +82,9 @@ object ConditionReadings {
       else -> null
     }
   }
+
+  /** What the controller of a Job writes while the last pods stop, by what it then ends in with the same reason and message. */
+  private val ENDS = mapOf("FailureTarget" to "Failed", "SuccessCriteriaMet" to "Complete")
 
   /** What the headline of an object that does not work says already. */
   private val HEADLINE = setOf("Ready", "ContainersReady", "Available", "Failed", "FailureTarget")
@@ -149,6 +155,8 @@ object ConditionReadings {
       "DisruptionTarget" to (R.string.cond_evicting to R.string.cond_not_evicting),
       "Complete" to (R.string.cond_complete to R.string.cond_not_complete),
       "Failed" to (R.string.cond_failed to R.string.cond_not_failed),
+      "FailureTarget" to (R.string.cond_failure_target to R.string.cond_not_failed),
+      "SuccessCriteriaMet" to (R.string.cond_success_met to R.string.cond_not_complete),
       "Unused" to (R.string.cond_not_in_use to R.string.cond_in_use),
       "Resizing" to (R.string.cond_resizing to R.string.cond_not_resizing),
       "FileSystemResizePending" to (R.string.cond_resize_waits to R.string.cond_not_resizing),
