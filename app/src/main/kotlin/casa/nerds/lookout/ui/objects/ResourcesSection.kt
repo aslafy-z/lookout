@@ -33,9 +33,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.StoreCircuit
@@ -52,6 +54,7 @@ import casa.nerds.lookout.kube.PodShare
 import casa.nerds.lookout.kube.PodsUse
 import casa.nerds.lookout.kube.ResourceLine
 import casa.nerds.lookout.kube.ResourceUse
+import casa.nerds.lookout.kube.Waits
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -69,6 +72,7 @@ import casa.nerds.lookout.ui.components.metricsSource
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.machines.rememberMachineUse
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -80,7 +84,8 @@ import kotlinx.coroutines.coroutineScope
  * What the pods of a page use now against what they ask for and may use: of one pod ([one]), or
  * of the [pods] of a workload together. A line per resource; a tap opens the same in words, with
  * the split by container and by pod. Without a source of metrics the lines tell what is asked
- * for, and with no pod running, what one asks for ([asks]). The [devices] claimed come after them.
+ * for, and with no pod running, what one asks for ([asks]). What the pods wait for and the [devices]
+ * claimed come after them.
  */
 @Composable
 internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubePod>, one: Boolean, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit) {
@@ -99,7 +104,7 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
         if (use == null && read?.error != null) stringResource(R.string.res_use_unread) else null,
       )
       .joinToString(" \u00b7 ")
-  ResourceCard(about, lines, { it.words(USAGE_WARN.toDouble()) }, devices, navigate) {
+  ResourceCard(about, lines, { it.words(USAGE_WARN.toDouble()) }, devices, navigate, waitsOf = { open -> podWaits(namespace, running, ask = open) }) {
     if (asks.containers.size > 1) {
       Hairline()
       Split("containers", stringResource(R.string.res_by_container), "${asks.containers.size}") {
@@ -121,11 +126,12 @@ internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubeP
  * The Resources section of a page: a line for each of [lines], with [about] at the end of its
  * title, then one for each group of [devices]. A tap opens each with its bar over the whole width
  * and its [words], each device, which opens its claim, then [more].
- * [flagged] is what else needs a look and shows folded too. Without a line it says that nothing
+ * [flagged] is what else needs a look and shows folded too. [waitsOf] gives what is waited for, once
+ * the card is open or not: folded it takes a line from the share that is worth one. Without a line it says that nothing
  * is asked for.
  */
 @Composable
-internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (ResourceLine) -> Txt?, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit, flagged: (@Composable () -> Unit)? = null, more: @Composable ColumnScope.() -> Unit = {}) {
+internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (ResourceLine) -> Txt?, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit, flagged: (@Composable () -> Unit)? = null, waitsOf: @Composable (Boolean) -> Waits? = { null }, more: @Composable ColumnScope.() -> Unit = {}) {
   var open by rememberSaveable("resources") { mutableStateOf(false) }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     val fold = lines.isNotEmpty() || devices.isNotEmpty()
@@ -137,10 +143,12 @@ internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (Reso
       EmptyNote(stringResource(R.string.res_none))
       return@Column
     }
+    val waits = waitsOf(open)
     Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
       if (!open) {
         Column(Modifier.clickable { open = true }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
           lines.forEach { ShortLine(it) }
+          if (waits?.told == true) ShortWaits(waits)
           devices.forEach { ShortDevices(it) }
           flagged?.invoke()
         }
@@ -150,8 +158,12 @@ internal fun ResourceCard(about: String, lines: List<ResourceLine>, words: (Reso
             if (i > 0) Hairline()
             FullLine(line, words(line))
           }
+          if (waits != null) {
+            if (lines.isNotEmpty()) Hairline()
+            FullWaits(waits)
+          }
           devices.forEachIndexed { i, group ->
-            if (i > 0 || lines.isNotEmpty()) Hairline()
+            if (i > 0 || lines.isNotEmpty() || waits != null) Hairline()
             FullDevices(group, navigate)
           }
           more()
@@ -194,6 +206,31 @@ private fun ShortLine(line: ResourceLine) {
     if (fill != null) UseBar(line, fill, Modifier.weight(1f))
     if (line.look) HealthGlyph(Health.WARN, size = 10.dp)
     Text(line.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = if (fill != null) Modifier.weight(VALUE_WEIGHT) else Modifier)
+  }
+}
+
+/** What is waited for the most on one line, with the share of the time as its bar. A disk that is slow is no trouble in itself: it stays in the color of a use. */
+@Composable
+private fun ShortWaits(waits: Waits) {
+  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(stringResource(R.string.res_waits), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(NAME_WIDTH * LocalDensity.current.fontScale))
+    ProgressBar({ (waits.most / 100).toFloat() }, Modifier.weight(1f).padding(vertical = 4.dp))
+    Text(waits.said.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = Modifier.weight(VALUE_WEIGHT))
+  }
+}
+
+/** The same over the whole width, with what it is a share of and what else is waited for. */
+@Composable
+private fun FullWaits(waits: Waits) {
+  Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(stringResource(R.string.res_waits), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+      Selectable { Text(waits.said.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
+    }
+    waits.words?.let {
+      ProgressBar({ (waits.most / 100).toFloat() }, Modifier.padding(vertical = 4.dp))
+      Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
   }
 }
 
@@ -292,6 +329,25 @@ internal fun memoryFull(namespace: String, pods: List<KubePod>): MemoryFull? {
   val running = remember(pods) { ResourceUse.running(pods) }
   val use = podsUse(namespace, running.map { it.metadata.name })?.value
   return remember(running, use) { use?.let { ResourceUse.full(running, it) } }
+}
+
+/**
+ * What the [running] pods of a page wait for, of several the one that waits the most: as all the
+ * kubelets told it last, for Now, while that is recent. Without it the kubelet of a lone pod is asked
+ * once a person wants the detail ([ask]): its answer holds every pod of the machine, too much for
+ * each page that opens.
+ */
+@Composable
+private fun podWaits(namespace: String, running: List<KubePod>, ask: Boolean): Waits? {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
+  val told = remember(cluster.key) { app.data(cluster).volumeUse }.last.collectAsStateWithLifecycle().value
+  val known =
+    remember(told, running) { told.value?.takeIf { System.currentTimeMillis() - told.fetchedAt < ClusterData.SLOW_POLL }?.let { use -> Waits.most(use.waits, namespace, running.map { it.metadata.name }) } }
+  val pod = running.singleOrNull()
+  if (known != null || !ask || pod == null) return known
+  val node = pod.spec.nodeName ?: return null
+  return rememberMachineUse(node)?.collectOnPage()?.value?.value?.pods?.get("$namespace/${pod.metadata.name}")?.waits
 }
 
 /**

@@ -18,10 +18,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
+import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DeviceGroup
+import casa.nerds.lookout.kube.MachineUse
 import casa.nerds.lookout.kube.NodeAsks
 import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.NodeResources
@@ -29,7 +32,9 @@ import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
+import casa.nerds.lookout.kube.PodUses
 import casa.nerds.lookout.kube.ResourceLine
+import casa.nerds.lookout.kube.Waits
 import casa.nerds.lookout.talos.LoadLevel
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.text.joined
@@ -41,10 +46,15 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TopFailed
 import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.collectOnPage
+import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.ui.objects.FullLine
 import casa.nerds.lookout.ui.objects.ResourceCard
 import casa.nerds.lookout.ui.theme.Mono
+
+/** What the kubelet of the machine [name] says of it and of its pods, one read for all the pages that show some of it; null without a cluster. */
+@Composable
+internal fun rememberMachineUse(name: String): Resource<MachineUse>? = rememberRead("machine|use|$name", ClusterData.SLOW_POLL) { PodUses.read(kube(), name) }
 
 /** What the pods of the machine [name] ask for, read while the caller shows; null until then. */
 @Composable
@@ -59,12 +69,12 @@ internal fun nodeAsks(name: String): NodeAsks? {
  * store when it read this machine ([usage]), so it agrees with its charts, else as Talos counts
  * it ([stats], with the [cpu] between two readings), else from metrics-server. [room] is what its
  * Node has, null for a machine without one, which tells its size itself. How full its [disks] are
- * comes from its kubelet, null while that is not read or may not be. The load, the swap and
+ * and what it [waits] for come from its kubelet, null while that is not read or may not be. The load, the swap and
  * the cache are Talos's, [devices] those its drivers offer; the load shows folded too once tasks wait. [toldAbove] says the page
  * already tells why the usage cannot be read.
  */
 @Composable
-internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, devices: List<DeviceGroup>, disks: NodeDisks?, navigate: (NavKey) -> Unit, toldAbove: Boolean, retry: (() -> Unit)?) {
+internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<MachineStats>?, cpu: Double?, usage: Loaded<NodeUsages>?, pods: Int?, devices: List<DeviceGroup>, disks: NodeDisks?, waits: Waits?, navigate: (NavKey) -> Unit, toldAbove: Boolean, retry: (() -> Unit)?) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val asks = if (room != null) nodeAsks(name) else null
   val s = stats?.value
@@ -99,6 +109,7 @@ internal fun MachineResources(name: String, room: NodeRoom?, stats: Loaded<Machi
       devices = devices,
       navigate = navigate,
       flagged = flagged(s?.takeIf { it.loadLevel != LoadLevel.OK }, back = disks?.spaceIsBack == true),
+      waitsOf = { waits },
     ) {
       swap.forEach { line ->
         Hairline()

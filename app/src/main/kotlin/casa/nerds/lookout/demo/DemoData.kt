@@ -80,7 +80,7 @@ class DemoData(private val root: JsonObject) {
     val here = list("v1/pods").orEmpty().filter { (it["spec"] as? JsonObject)?.get("nodeName")?.let(::string) == node }.mapTo(HashSet(), ::id)
     val measured = list("metrics.k8s.io/v1beta1/pods").orEmpty().filter { id(it) in here }.associate { id(it) to DemoPodUse.of(it) }
     val captured = (summary["pods"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.associateBy { p -> (p["podRef"] as? JsonObject).let { "${string(it?.get("namespace"))}/${string(it?.get("name"))}" } }
-    return JsonObject(summary + ("node" to JsonObject((summary["node"] as? JsonObject).orEmpty() + disk(node))) + ("pods" to JsonArray((captured.keys + measured.keys).sorted().map { pod -> JsonObject(measured[pod].orEmpty() + captured[pod].orEmpty()) })))
+    return JsonObject(summary + ("node" to JsonObject((summary["node"] as? JsonObject).orEmpty() + disk(node) + ("io" to DemoPodUse.machine(here.map { it.substringAfter('/') })))) + ("pods" to JsonArray((captured.keys + measured.keys).sorted().map { pod -> JsonObject(measured[pod].orEmpty() + captured[pod].orEmpty()) })))
   }
 
   /** The disk of [node], of the size its Node has. */

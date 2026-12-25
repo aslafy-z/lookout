@@ -875,7 +875,12 @@ in words with what one pod asks for, and the split by container and by
 pod, the closest to its limit first. The use comes from the metrics
 store, else from metrics-server, which stands in when the store does not
 answer; without either the lines say what is asked for ("100m–500m",
-"128Mi, no limit"). With no pod running, and for a CronJob, they say what
+"128Mi, no limit"). **Waits** tells what slows a pod down when it uses little: the
+share of the last 5 minutes in which some process of it stood still for its disk,
+for memory or for CPU time ("disk 51 %"), of the pod of a workload that waits the
+most. It comes from the kubelets' `stats/summary` Now reads, while it is under
+5 min old, and has a line from 10 %; else the kubelet of a lone pod is asked once
+the section is open, as its answer holds every pod of the machine. With no pod running, and for a CronJob, they say what
 one pod asks for, counted as Kubernetes does: sidecars add to the app
 containers, and the largest init container counts when it is more. A pod
 that claims devices (Dynamic Resource Allocation, `resource.k8s.io` v1 or

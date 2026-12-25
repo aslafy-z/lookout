@@ -176,6 +176,15 @@ class PromTest {
   }
 
   @Test
+  fun theWaitsOfPodsAreThoseOfTheOneThatWaitsTheMost() {
+    val matcher = Prom.podMatcher(listOf("a", "b"))
+    val q = Prom.diskWaits("media", matcher)
+    assertEquals("100 * max(rate(container_pressure_io_waiting_seconds_total{namespace=\"media\",pod=~\"a|b\"}[5m]))", q)
+    assertEquals(q.replace("_io_", "_memory_"), Prom.memoryWaits("media", matcher))
+    assertEquals(q.replace("[5m]", "[1440s]"), MetricWindow.DAY.stretch(q))
+  }
+
+  @Test
   fun networkRatesAreByPodAndCoverTheStepOnLongWindows() {
     val q = Prom.networkReceive("media", Prom.podMatcher(listOf("a", "b")))
     assertEquals("sum(rate(container_network_receive_bytes_total{namespace=\"media\",pod=~\"a|b\"}[5m]))", q)

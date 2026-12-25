@@ -3204,9 +3204,9 @@
         <item quantity="other">%1$d CPUs</item>
     </plurals>
     <string name="metrics_cache">cache</string>
-    <string name="metrics_pressure">Pressure stall</string>
-    <string name="metrics_pressure_memory">memory</string>
-    <string name="metrics_pressure_io">IO</string>
+    <!-- The two lines of the chart "Waits". -->
+    <string name="metrics_waits_disk">disk</string>
+    <string name="metrics_waits_memory">memory</string>
     <string name="metrics_disk_io">Disk IO</string>
     <string name="metrics_read">read</string>
     <string name="metrics_written">written</string>
@@ -3947,6 +3947,13 @@
     </plurals>
     <string name="res_title">Resources</string>
     <string name="res_title_memory">Memory</string>
+    <!-- What the pods or the machine wait for: the share of the last 5 minutes in which some process stood still for a disk, for memory or for CPU time. -->
+    <string name="res_waits">Waits</string>
+    <string name="res_waits_disk">disk %1$d %%</string>
+    <string name="res_waits_memory">memory %1$d %%</string>
+    <string name="res_waits_cpu">CPU %1$d %%</string>
+    <string name="res_waits_none">none</string>
+    <string name="res_waits_window">Share of the last 5 min some process waited</string>
     <string name="res_title_ephemeral">Ephemeral storage</string>
     <plurals name="res_pods_now">
         <item quantity="one">%d pod, now</item>

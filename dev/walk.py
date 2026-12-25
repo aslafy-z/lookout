@@ -149,6 +149,7 @@ for kind, namespace, name in [
     ("deployment", "home", "frigate"),
     ("job", "media", "library-backup-29944351"),
     ("cronjob", "media", "library-backup"),
+    ("pod", "databases", "pg-main-1"),
     ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
     ("Application.argoproj.io", "argocd", "media"),
 ]:

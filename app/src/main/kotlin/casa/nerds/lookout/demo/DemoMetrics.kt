@@ -158,6 +158,8 @@ class DemoMetrics(private val data: DemoData) {
           }
           "container_cpu_usage_seconds_total" in q -> listOf(one { t -> cores * cpuShape(key, t, loud) })
           "container_memory_working_set_bytes" in q -> listOf(one { t -> memory * memoryShape(key, t, loud) })
+          "container_pressure_io" in q -> listOf(one { t -> pods.maxOf(DemoPodUse::waits) * (0.9 + 0.2 * noise("$key|io", t)) + 9 * backup(t) })
+          "container_pressure_memory" in q -> listOf(one { t -> 0.2 + 0.1 * noise("$key|psi", t) })
           "container_network_receive_bytes_total" in q -> listOf(one { t -> NETWORK * pods.size * cpuShape("$key|rx", t, loud) })
           "container_network_transmit_bytes_total" in q -> listOf(one { t -> NETWORK * 0.6 * pods.size * cpuShape("$key|tx", t, loud) })
           else -> emptyList()
