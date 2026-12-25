@@ -132,7 +132,7 @@ def record(theme, pin):
     shots["back"] = still()
     row = middle(failed)[1]
     shots["on_restart"] = touch(at("Restart", near=row, right_of=shots["now"].width // 3))
-    wait("Restart this service?", "has no dry run", "Unlock and restart")
+    wait(f"Restart {SERVICE}", "has no dry run", "Unlock and restart")
     shots["sheet"] = still()
     shots["on_unlock"] = exact("Unlock and restart")
     unlock(pin)

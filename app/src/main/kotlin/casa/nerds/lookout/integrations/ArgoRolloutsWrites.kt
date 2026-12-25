@@ -60,6 +60,9 @@ object ArgoRolloutsWrites {
     override val title
       get() = R.string.write_rollouts_promote_title
 
+    override val done
+      get() = R.string.write_rollouts_promote_done
+
     override val effect
       get() =
         when {
@@ -101,7 +104,10 @@ object ArgoRolloutsWrites {
       get() = if (retry) R.string.write_rollouts_retry else R.string.write_rollouts_abort
 
     override val title
-      get() = if (retry) R.string.write_rollouts_retry_title else R.string.write_rollouts_abort_title
+      get() = if (retry) R.string.write_flux_retry_title else R.string.write_rollouts_abort_title
+
+    override val done
+      get() = if (retry) R.string.write_flux_retry_done else R.string.write_rollouts_abort_done
 
     override val effect
       get() = if (retry) R.string.write_rollouts_retry_effect else R.string.write_rollouts_abort_effect
@@ -132,6 +138,9 @@ object ArgoRolloutsWrites {
 
     override val title
       get() = if (pause) R.string.write_rollout_pause_title else R.string.write_rollout_resume_title
+
+    override val done
+      get() = if (pause) R.string.write_rollout_pause_done else R.string.write_rollout_resume_done
 
     override val effect
       get() =
@@ -189,6 +198,9 @@ object ArgoRolloutsWrites {
 
     override val title
       get() = R.string.write_restart_title
+
+    override val done
+      get() = R.string.write_restart_done
 
     override val effect
       get() =

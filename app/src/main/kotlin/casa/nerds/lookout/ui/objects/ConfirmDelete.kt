@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.objects
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.kube.InUse
 import casa.nerds.lookout.kube.FateRow
 import casa.nerds.lookout.kube.Fate
@@ -167,14 +168,8 @@ fun ConfirmDelete(
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetTitle(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind))
-        OnCluster(target)
-        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(16.dp)) {
-            Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          }
-        }
+        Selectable { SheetTitle(titleOf(action).text()) }
+        OnCluster(target, namespace = action.namespace)
         Text(next ?: stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -233,7 +228,7 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", target)
+              val unlocked = requireUnlock(context, titleOf(action).resolve(context.resources), action.namespace, target)
               onDone(deleted(context, action, send(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
@@ -244,7 +239,7 @@ fun ConfirmDelete(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
+        Text(if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
@@ -308,10 +303,6 @@ private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): S
       else context.resources.getQuantityString(R.plurals.delete_stays_held, stays.size, action.name, stays.joinToString())
   }
 }
-
-/** The title of a delete's sheet, for the screen lock prompt and the sheets that name it. */
-@StringRes
-internal fun deleteTitle(a: WriteAction.Delete): Int = if (a.force) R.string.delete_force_title else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod_title else R.string.delete
 
 /** The one line that says what a delete of [a] does. */
 @StringRes

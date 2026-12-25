@@ -46,7 +46,10 @@ object ArgoWrites {
       get() = if (hard) R.string.write_argo_hard_refresh else R.string.write_argo_refresh
 
     override val title
-      get() = if (hard) R.string.write_argo_hard_refresh_title else R.string.write_argo_refresh_title
+      get() = if (hard) R.string.write_argo_hard_refresh_title else R.string.write_refresh_title
+
+    override val done
+      get() = if (hard) R.string.write_argo_hard_refresh_done else R.string.write_refresh_done
 
     override val effect
       get() = if (hard) R.string.write_argo_hard_refresh_effect else R.string.write_argo_refresh_effect
@@ -80,6 +83,9 @@ object ArgoWrites {
 
     override val title
       get() = R.string.write_argo_sync_title
+
+    override val done
+      get() = R.string.write_argo_sync_done
 
     override val effect
       get() = R.string.write_argo_sync_effect
@@ -129,7 +135,10 @@ object ArgoWrites {
       get() = R.string.write_rollback
 
     override val title
-      get() = R.string.write_argo_rollback_title
+      get() = R.string.write_rollback_title
+
+    override val done
+      get() = R.string.write_argo_rollback_done
 
     override val effect
       get() = R.string.write_argo_rollback_effect
@@ -165,6 +174,9 @@ object ArgoWrites {
 
     override val title
       get() = if (on) R.string.write_argo_auto_sync_on_title else R.string.write_argo_auto_sync_off_title
+
+    override val done
+      get() = if (on) R.string.write_argo_auto_sync_on_done else R.string.write_argo_auto_sync_off_done
 
     override val effect
       get() = if (on) R.string.write_argo_auto_sync_on_effect else R.string.write_argo_auto_sync_off_effect
@@ -208,6 +220,9 @@ object ArgoWrites {
     override val title
       get() = R.string.write_argo_terminate_title
 
+    override val done
+      get() = R.string.write_argo_terminate_done
+
     override val effect
       get() = R.string.write_argo_terminate_effect
 
@@ -237,6 +252,9 @@ object ArgoWrites {
 
     override val title
       get() = if (deletion) R.string.write_argo_approve_deletion_title else R.string.write_argo_approve_prune_title
+
+    override val done
+      get() = if (deletion) R.string.write_argo_approve_deletion_done else R.string.write_argo_approve_prune_done
 
     override val effect
       get() = if (deletion) R.string.write_argo_approve_deletion_effect else R.string.write_argo_approve_prune_effect

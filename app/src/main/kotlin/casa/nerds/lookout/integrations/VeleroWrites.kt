@@ -63,6 +63,9 @@ object VeleroWrites {
     override val title
       get() = R.string.write_velero_backup_now_title
 
+    override val done
+      get() = R.string.write_velero_backup_now_done
+
     override val effect
       get() = R.string.write_velero_backup_now_effect
 
@@ -90,7 +93,10 @@ object VeleroWrites {
       get() = if (pause) R.string.write_velero_pause else R.string.write_velero_unpause
 
     override val title
-      get() = if (pause) R.string.write_velero_pause_title else R.string.write_velero_unpause_title
+      get() = if (pause) R.string.write_pause_title else R.string.write_velero_unpause_title
+
+    override val done
+      get() = if (pause) R.string.write_pause_done else R.string.write_velero_unpause_done
 
     override val effect
       get() = if (pause) R.string.write_velero_pause_effect else R.string.write_velero_unpause_effect
@@ -119,6 +125,9 @@ object VeleroWrites {
 
     override val title
       get() = R.string.write_velero_restore_title
+
+    override val done
+      get() = R.string.write_velero_restore_done
 
     override val effect
       get() =
@@ -167,6 +176,9 @@ object VeleroWrites {
 
     override val title
       get() = R.string.write_velero_delete_title
+
+    override val done
+      get() = R.string.write_velero_delete_done
 
     override val effect
       get() = R.string.write_velero_delete_effect

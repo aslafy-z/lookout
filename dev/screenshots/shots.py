@@ -215,7 +215,7 @@ def walk(theme):
     shot("restart-refused", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     link("object/deployment/monitoring/grafana", "Deployment", "Revision")
-    tap("Restart", "Confirm with screen lock", "accepts this change (dry run)")
+    tap("Restart", "Unlock and restart", "accepts this change (dry run)")
     shot("restart", theme)
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     link("object/horizontalpodautoscaler/media/immich-server", "At max 2 of 2")

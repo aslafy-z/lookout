@@ -93,7 +93,7 @@ fun ConfirmCreate(
   var error by remember { mutableStateOf<Notice?>(null) }
   LaunchedEffect(batch) { batch.check { action, dryRun -> send(action, dryRun, null) } }
   val count = objects.size
-  val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
+  val title = if (count == 1) stringResource(R.string.create_title, objects[0].type.kind, objects[0].name) else pluralStringResource(R.plurals.create_title_many, count, count)
 
   // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
   val pinned by rememberUpdatedState(busy || batch.started)
@@ -146,7 +146,7 @@ fun ConfirmCreate(
           },
           modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
-          Text(stringResource(R.string.write_confirm))
+          Text(unlockTo(stringResource(R.string.create_kind_title)))
         }
         TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       } else if (batch.done) {

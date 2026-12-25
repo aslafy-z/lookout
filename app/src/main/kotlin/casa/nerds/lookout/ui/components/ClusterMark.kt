@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.components
 
 import android.view.View
 import android.view.Window
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -95,13 +96,23 @@ fun rememberSheetCluster(cluster: StoredCluster?): StoredCluster? {
 
 /**
  * Under the title of a sheet that changes [cluster]: where the change goes, "On ● homelab", its
- * color first, and who it is made as when the cluster acts as another user ("as alice").
+ * color first, and who it is made as when the cluster acts as another user ("as alice"). The
+ * [namespace] of the object the title names comes before it: "shop on ● homelab".
  */
 @Composable
-fun OnCluster(cluster: StoredCluster?, modifier: Modifier = Modifier) {
+fun OnCluster(cluster: StoredCluster?, modifier: Modifier = Modifier, namespace: String = "") {
+  if (namespace.isEmpty()) return ClusterLine(cluster, R.string.write_on, modifier)
+  FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Selectable { Text(namespace, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+    ClusterLine(cluster, R.string.write_on_after)
+  }
+}
+
+@Composable
+private fun ClusterLine(cluster: StoredCluster?, @StringRes on: Int, modifier: Modifier = Modifier) {
   val mark = markOf(cluster) ?: return
   Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.write_on), style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(on), style = MaterialTheme.typography.titleMedium)
     mark.color?.let { ColorDot(it) }
     Selectable(Modifier.weight(1f, fill = false)) { Text(mark.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
     // Who the change is made as, when not the credentials themselves.

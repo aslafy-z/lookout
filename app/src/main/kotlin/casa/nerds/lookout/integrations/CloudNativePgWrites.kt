@@ -51,7 +51,10 @@ object CloudNativePgWrites {
       get() = R.string.write_restart
 
     override val title
-      get() = R.string.write_database_restart_title
+      get() = R.string.write_restart_title
+
+    override val done
+      get() = R.string.write_restart_done
 
     override val effect
       get() = if (supervised) R.string.write_database_restart_supervised_effect else R.string.write_database_restart_effect
@@ -75,6 +78,9 @@ object CloudNativePgWrites {
 
     override val title
       get() = R.string.write_promote_title
+
+    override val done
+      get() = R.string.write_promote_done
 
     override val effect
       get() = R.string.write_promote_effect
@@ -121,6 +127,9 @@ object CloudNativePgWrites {
     override val title
       get() = R.string.write_grow_title
 
+    override val done
+      get() = R.string.write_grow_done
+
     override val effect
       get() = R.string.write_cnpg_grow_effect
 
@@ -155,6 +164,9 @@ object CloudNativePgWrites {
 
     override val title
       get() = R.string.write_velero_backup_now_title
+
+    override val done
+      get() = R.string.write_velero_backup_now_done
 
     override val effect
       get() = R.string.write_cnpg_backup_now_effect
@@ -195,6 +207,9 @@ object CloudNativePgWrites {
     override val title
       get() = R.string.write_lift_fence_title
 
+    override val done
+      get() = R.string.write_lift_fence_done
+
     override val effect
       get() = R.string.write_lift_fence_effect
 
@@ -216,7 +231,10 @@ object CloudNativePgWrites {
       get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
 
     override val title
-      get() = if (suspend) R.string.write_cnpg_suspend_title else R.string.write_cnpg_resume_title
+      get() = if (suspend) R.string.write_suspend_title else R.string.write_resume_title
+
+    override val done
+      get() = if (suspend) R.string.write_suspend_done else R.string.write_resume_done
 
     /** Of a run missed while it was suspended, its operator makes up one, at once. */
     override val effect

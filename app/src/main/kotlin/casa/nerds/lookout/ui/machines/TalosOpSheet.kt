@@ -117,7 +117,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         object : TalosOpDoors {
           override suspend fun unlock(): Proof {
             if ((drain != null && drainFirst) || op is TalosOp.Reboot) askNotifications()
-            return requireUnlock(context, context.getString(titleOf(op)), machine, cluster)
+            return requireUnlock(context, titleOf(op, machine).resolve(context.resources), "", cluster)
           }
 
           override suspend fun confirmed(proof: Proof, operation: suspend (Confirmed) -> Unit) = data.confirmed(proof, operation)
@@ -143,7 +143,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       )
     }
   val attempt by steps.state.collectAsState()
-  val title = stringResource(titleOf(op))
+  val title = titleOf(op, machine).text()
   // The image a reboot installs on its way, when an upgrade waits for one.
   val staged = loaded(if (op is TalosOp.Reboot) remember { data.talosHealth(op.node) } else null).value?.stagedUpgrade
 
@@ -200,17 +200,8 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SheetTitle(title)
+          Selectable { SheetTitle(title) }
           OnCluster(cluster)
-          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Selectable { Text(if (op is TalosOp.ServiceRestart) "${op.service} · $machine" else machine, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-                Text(listOfNotNull(stringResource(R.string.talos_debug_target), op.node).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              }
-              CopyButton(stringResource(R.string.copy_machine_name)) { machine }
-            }
-          }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
           staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
@@ -298,13 +289,13 @@ private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): Quo
     QuorumVerdict.Refused(txt(R.string.quorum_unreadable, e.txt()))
   }
 
-private fun titleOf(op: TalosOp) =
+private fun titleOf(op: TalosOp, machine: String): Txt =
   when (op) {
-    is TalosOp.ServiceRestart -> R.string.talos_restart_title
-    is TalosOp.Reboot -> R.string.talos_reboot_title
-    is TalosOp.ForfeitLeadership -> R.string.talos_forfeit_title
-    is TalosOp.EtcdDefragment -> R.string.talos_defrag_title
-    is TalosOp.EtcdAlarmDisarm -> R.string.talos_disarm_title
+    is TalosOp.ServiceRestart -> txt(R.string.talos_restart_title, op.service, machine)
+    is TalosOp.Reboot -> txt(R.string.talos_reboot_title, machine)
+    is TalosOp.ForfeitLeadership -> txt(R.string.talos_forfeit_title, machine)
+    is TalosOp.EtcdDefragment -> txt(R.string.talos_defrag_title, machine)
+    is TalosOp.EtcdAlarmDisarm -> txt(R.string.talos_disarm_title, machine)
   }
 
 private fun effectOf(op: TalosOp) =
