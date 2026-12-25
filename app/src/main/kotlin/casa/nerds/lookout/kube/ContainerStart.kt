@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plus
@@ -25,9 +26,6 @@ object ContainerStart {
 
   /** Such a name and its value inside a text: `password=x`, `"token": "x"`. */
   private val ASSIGNED = Regex("""([\w.-]*(?:$SECRET_WORD[\w.-]*|KEY))(["']?\s*[=:]\s*)("[^"]*"?|'[^']*'?|[^\s,;]+)""", RegexOption.IGNORE_CASE)
-
-  /** The user and the password of an address, `postgres://web:s3cret@db`, or the token that stands for both: a user's name is shorter. */
-  private val IN_ADDRESS = Regex("""(?<=://)(?:[^/\s@]*:[^/\s@]+|[^/\s@:]{20,})(?=@)""")
 
   /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
   private const val AUTHORIZATION = """(?i:authorization)["']?\s*[=:]\s*["']?"""
@@ -89,7 +87,7 @@ object ContainerStart {
 
   /** [text] on one line of [most] characters, without the credentials it holds. An address is read whole, as its password ends at the `@`. */
   private fun shown(text: String, most: Int): String {
-    val line = text.replace('\n', ' ').replace(IN_ADDRESS, HIDDEN)
+    val line = Logins.hidden(text.replace('\n', ' '))
     val cut = if (line.length > most) line.take(most) + "…" else line
     val named = ASSIGNED.replace(cut) { if (secret(it.groupValues[1])) it.groupValues[1] + it.groupValues[2] + HIDDEN else it.value }
     return listOf(OTHER_HEADER, HEADER, SCHEME).fold(named) { said, header -> header.replace(said) { it.groupValues[1] + HIDDEN } }
