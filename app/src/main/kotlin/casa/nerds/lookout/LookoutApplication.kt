@@ -168,6 +168,7 @@ class LookoutApplication : Application() {
       certificateEnded = cluster?.ends?.let { !it.token && it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
       onVpn = if (cluster == null || cluster.demo) null else onVpn(),
       server = cluster?.server,
+      here = cluster?.here == true,
     )
   }
 
@@ -521,7 +522,9 @@ class LookoutApplication : Application() {
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
     if (cluster.demo) return DEMO_TALOS_CONTEXT
     talos.awaitLoaded()
-    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
+    // Its address may have changed since its data was made.
+    val server = clusters.clusters.value.firstOrNull { it.key == cluster.key }?.server ?: cluster.server
+    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(server)
   }
 
   /**
@@ -578,6 +581,15 @@ class LookoutApplication : Application() {
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
     clusters.setActAs(cluster.key, impersonation)
     startOver(cluster)
+  }
+
+  /**
+   * Reaches [cluster] at [address], or at the one of its kubeconfig when null. Another server may
+   * answer there: what was read is forgotten, as for another identity.
+   */
+  suspend fun setServer(cluster: StoredCluster, address: String?) {
+    clusters.setServer(cluster.key, address)
+    startOver(clusters.clusters.value.firstOrNull { it.key == cluster.key } ?: cluster)
   }
 
   /** Forgets what was read as the identity [cluster] had, and closes the shells and port-forwards that hold it. */

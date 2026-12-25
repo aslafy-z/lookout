@@ -11,6 +11,7 @@ import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.store.ClusterColor
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -33,8 +34,8 @@ enum class FirstRunStep {
 }
 
 /**
- * A context of the kubeconfig before it is stored: whether it is added, and the name and color
- * it takes then. [execProgram] is the exec plugin that keeps it out, one this device cannot run.
+ * A context of the kubeconfig before it is stored: whether it is added, and the name, the address
+ * and the color it takes then. [execProgram] is the exec plugin that keeps it out, one this device cannot run.
  */
 @Stable
 class FoundCluster(val line: ConfigPreview.Line, val auth: Auth?, val execProgram: String?) {
@@ -45,6 +46,17 @@ class FoundCluster(val line: ConfigPreview.Line, val auth: Auth?, val execProgra
   var ticked by mutableStateOf(opens)
   var name by mutableStateOf(proposedName(line.name))
   var color by mutableStateOf<ClusterColor?>(null)
+
+  /** Where it is reached: what the kubeconfig says until the person writes another. */
+  var address by mutableStateOf(line.where)
+
+  /** The address the person gave in place of the kubeconfig's. */
+  val given: String?
+    get() = address.takeIf { it != line.where }
+
+  /** Its host, when that is this device itself and no proxy takes it elsewhere: a kubeconfig written for the computer the cluster runs on. */
+  val here: String?
+    get() = address?.takeIf { line.way?.proxy == null && ServerAddress.here(it) }?.let(ServerAddress::host)
 
   companion object {
     fun of(preview: ConfigPreview.Kube): List<FoundCluster> {
@@ -112,7 +124,7 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
   }
 
   /**
-   * Stores the ticked clusters with their names, colors and the read-only switch. The one put in
+   * Stores the ticked clusters with their names, colors, addresses and the read-only switch. The one put in
    * use is one that opens without a sign-in, when there is one: the next page tries it.
    */
   fun add() {
@@ -133,10 +145,13 @@ class FirstRunViewModel(private val app: LookoutApplication) : ViewModel() {
           app.clusters.setName(cluster.key, chosen.name)
           app.clusters.setColor(cluster.key, chosen.color)
           app.clusters.setReadOnly(cluster.key, readOnly)
+          chosen.given?.let { app.setServer(cluster, it) }
         }
+        val keys = fresh.map { it.key }
+        val settled = app.clusters.clusters.value.filter { it.key in keys }
         val inUse = app.clusters.selected.value
-        if (inUse == null || inUse !in fresh || inUse.signsIn) (fresh.firstOrNull { !it.signsIn } ?: fresh.firstOrNull())?.let(app.clusters::select)
-        added = (added + fresh.map { it.key }).distinct()
+        if (inUse == null || inUse.key !in keys || inUse.signsIn) (settled.firstOrNull { !it.signsIn } ?: settled.firstOrNull())?.let(app.clusters::select)
+        added = (added + keys).distinct()
         text = null
         found = emptyList()
         step = FirstRunStep.ADDED

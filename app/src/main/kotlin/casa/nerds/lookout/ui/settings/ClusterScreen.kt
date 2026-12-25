@@ -139,6 +139,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val cloudStatus = cloud?.status?.collectAsStateWithLifecycle()?.value
   var cloudSigningIn by rememberSaveable { mutableStateOf(false) }
   var renaming by rememberSaveable { mutableStateOf(false) }
+  var moving by rememberSaveable { mutableStateOf(false) }
   val name = cluster?.let { clusterName(it) }
   var importNotice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { importNotice = it }
@@ -254,6 +255,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         (cloudStatus as? OidcStatus.Lapsed)?.let { PageAction(stringResource(R.string.oidc_sign_out), ActionRole.DESTRUCTIVE, menu = true, onClick = cloudSignOut) },
         PageAction(stringResource(R.string.cluster_clear_cache), ActionRole.CHANGE) { clearing = true },
         PageAction(stringResource(R.string.cluster_rename), ActionRole.CHANGE, menu = true) { renaming = true },
+        // In sight when the address leads nowhere from here.
+        if (cluster.server != null && !cluster.demo) PageAction(stringResource(R.string.cluster_address_change), ActionRole.CHANGE, menu = !cluster.here) { moving = true } else null,
         // The demo has no kubeconfig to remove: only itself.
         PageAction(stringResource(if (cluster.demo) R.string.fleet_remove else R.string.cluster_remove), ActionRole.DESTRUCTIVE) { removing = true },
       ),
@@ -289,6 +292,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   }
 
   if (renaming && cluster != null) RenameDialog(cluster, name.orEmpty(), onRename = { app.clusters.setName(cluster.key, it) }) { renaming = false }
+
+  if (moving && cluster != null) AddressDialog(app, cluster) { moving = false }
 
   if (removing && cluster != null) {
     val sameFile = clusters.filter { it.fileId == cluster.fileId }.map { it.context }
@@ -432,14 +437,16 @@ private fun connectionFailure(app: LookoutApplication, cluster: StoredCluster, i
 
 /**
  * The way to the API server: why the cluster in use cannot be read, the one place that tells the
- * failure in its own words (under Details), then what the kubeconfig sets about the way: that
- * the server's certificate is not checked, the name asked of the server, the proxy (its password masked), and until when its client
- * certificate is valid. Nothing when there is nothing to tell.
+ * failure in its own words (under Details), then what is set about the way: the address the
+ * kubeconfig gives when another is used, that the server's certificate is not checked, the name
+ * asked of the server, the proxy (its password masked), and until when its client certificate is
+ * valid. Nothing when there is nothing to tell.
  */
 @Composable
 private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: Long) {
   val facts =
     listOfNotNull(
+      cluster.address?.takeIf { cluster.moved }?.let { FactRow(stringResource(R.string.cluster_address_written), it, mono = true) },
       cluster.way?.tlsServerName?.let { FactRow(stringResource(R.string.cluster_tls_server_name), it, mono = true) },
       cluster.way?.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
     )
