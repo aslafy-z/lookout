@@ -370,7 +370,7 @@ read. A Pod and the other kinds made again by their owner list none. The page of
 an object the cluster does not have, as reached from a pod that waits for it, says
 that it was deleted, replaced or never made; that of a Secret links what is to
 make it, as the integrations hold it: the Certificate with its `secretName`,
-the ExternalSecret whose target it is, or the CloudNativePG Cluster that writes it (`<cluster>-app`), unless its spec
+the ExternalSecret whose target it is, the SealedSecret of its name, or the CloudNativePG Cluster that writes it (`<cluster>-app`), unless its spec
 names another in its place. A
 workload names its
 autoscalers and the disruption budgets that cover its pods under
@@ -548,7 +548,10 @@ issuer and secret; while one is issued or fails, its last request and the
 challenge of each name), Issuers, CertificateRequests and ACME Challenges
 (whether it passed, why not, where the authority looks for the proof); the
 TLS Secret cert-manager fills and the Ingress that asks for it link to the
-Certificate; ExternalSecrets of External Secrets (whether their Secret is made
+Certificate; SealedSecrets of Sealed Secrets (whether their Secret was made from
+their last change, else why, with the keys that do not open and when it is tried
+again, where the seal opens, and the keys of the Secret, never a value), which a
+Secret they fill without owning it links to; ExternalSecrets of External Secrets (whether their Secret is made
 and up to date, when it was refreshed and will be again, and each value with its
 key in the store, the one that fails marked, with the cause its last event
 gives), its PushSecrets (when they pushed and will again, each place of the store
