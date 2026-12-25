@@ -11,6 +11,7 @@ import casa.nerds.lookout.data.ReadOnlyException
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.writeFailure
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -84,6 +85,15 @@ class OperationNoticeTest {
   fun aServerErrorFailedAndIsCheckedAgain() {
     val n = notice(KubeApiException(500, "Internal error occurred: failed calling webhook"))
     assertEquals("Change failed", n.title.en())
+    assertEquals(listOf(Fix.RECHECK), n.fixes)
+  }
+
+  @Test
+  fun aChangeThatStoppedMidwayNeverSaysNothingWasChanged() {
+    val n = notice(PartlyDoneException(raw("data-db-1: exceeded quota. Grown: data-db-0."), KubeApiException(422, "exceeded quota")))
+    assertEquals("Partly done", n.title.en())
+    assertEquals("data-db-1: exceeded quota. Grown: data-db-0.", n.body?.en())
+    assertEquals(Tone.CRITICAL, n.tone)
     assertEquals(listOf(Fix.RECHECK), n.fixes)
   }
 

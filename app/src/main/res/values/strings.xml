@@ -509,6 +509,8 @@
     <string name="notice_op_rejected">Change rejected</string>
     <string name="notice_op_rejected_check">Change rejected by the dry run</string>
     <string name="notice_op_failed">Change failed</string>
+    <!-- A change of several objects: some took it, one did not. -->
+    <string name="notice_op_partly">Partly done</string>
     <string name="notice_op_check_failed">Check failed</string>
     <string name="notice_op_unknown_look">No answer came back: the change may or may not have been applied. Look at what the cluster holds before sending it again.</string>
     <string name="notice_op_changed">The object changed since the check</string>
@@ -4479,7 +4481,7 @@
     <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
     <string name="write_set_grow_effect">Grows the volume of each replica, which cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
     <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. For new replicas to get this size too: change it in the manifest, run kubectl delete statefulset --cascade=orphan (pods and volumes stay), then apply it again.</string>
-    <string name="write_set_grow_partly">%1$s did not take it: %2$s. Taken by: %3$s.</string>
+    <string name="write_set_grow_partly">%1$s: %2$s. Grown: %3$s.</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
     <string name="write_grow_volume">The volumes sized by:</string>
     <string name="write_grow_size">Size now: %1$s. New size:</string>
