@@ -13,8 +13,9 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * Text a person reads, as data: code outside the UI says which string of `strings.xml` and with
  * which arguments, and the UI puts it in words. An argument may be a [Txt] itself. What the
- * cluster says (a reason, a kind, a name, a quantity) is [Raw] and shown as it came. Put into a
- * string by mistake, it is its words ([Words.say]), in the language of that moment.
+ * cluster says (a reason, a kind, a name, a quantity) is [Raw] and shown as it came, but for the
+ * login of an address ([Logins]). Put into a string by mistake, it is its words ([Words.say]), in
+ * the language of that moment.
  */
 @Serializable(with = TxtSerializer::class)
 sealed interface Txt {
@@ -38,11 +39,13 @@ sealed interface Txt {
   }
 }
 
-fun txt(@StringRes id: Int, vararg args: Any): Txt = Txt.Res(id, args.toList())
+fun txt(@StringRes id: Int, vararg args: Any): Txt = Txt.Res(id, args.map(::shown))
 
-fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): Txt = Txt.Plural(id, count, args.toList())
+fun plural(@PluralsRes id: Int, count: Int, vararg args: Any): Txt = Txt.Plural(id, count, args.map(::shown))
 
-fun raw(value: String): Txt = Txt.Raw(value)
+fun raw(value: String): Txt = Txt.Raw(Logins.hidden(value))
+
+private fun shown(arg: Any): Any = if (arg is String) Logins.hidden(arg) else arg
 
 /** The parts that are there, joined; null when none is. */
 fun joined(separator: String, vararg parts: Txt?): Txt? = parts.filterNotNull().takeIf { it.isNotEmpty() }?.joined(separator)
@@ -51,7 +54,7 @@ fun List<Txt>.joined(separator: String): Txt = if (size == 1) this[0] else Txt.J
 
 operator fun Txt.plus(next: Txt): Txt = Txt.Join(listOf(this, next))
 
-operator fun Txt.plus(next: String): Txt = if (next.isEmpty()) this else Txt.Join(listOf(this, Txt.Raw(next)))
+operator fun Txt.plus(next: String): Txt = if (next.isEmpty()) this else Txt.Join(listOf(this, raw(next)))
 
 /** The text in the language of [resources]. */
 fun Txt.resolve(resources: Resources): String =
@@ -107,10 +110,10 @@ open class TxtIOException(val txt: Txt, cause: Throwable? = null) : java.io.IOEx
 }
 
 /** What [this] says, as [Txt]: its own when it has one, else its message as it came. */
-fun Throwable.txt(): Txt = (this as? TxtException)?.txt ?: (this as? TxtIOException)?.txt ?: Txt.Raw(message ?: this::class.simpleName.orEmpty())
+fun Throwable.txt(): Txt = (this as? TxtException)?.txt ?: (this as? TxtIOException)?.txt ?: raw(message ?: this::class.simpleName.orEmpty())
 
 /**
- * Written as the words it stands for at that time, and read back as [Txt.Raw]: resource ids
+ * Written as the words it stands for at that time, and read back as [raw] ones: resource ids
  * change from one build to the next, so they are never stored.
  */
 object TxtSerializer : KSerializer<Txt> {
@@ -118,5 +121,5 @@ object TxtSerializer : KSerializer<Txt> {
 
   override fun serialize(encoder: Encoder, value: Txt) = encoder.encodeString(Words.say(value))
 
-  override fun deserialize(decoder: Decoder): Txt = Txt.Raw(decoder.decodeString())
+  override fun deserialize(decoder: Decoder): Txt = raw(decoder.decodeString())
 }

@@ -38,6 +38,7 @@ object ReasonClass {
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val SERVER_CERTIFICATE = "server-certificate"
+  const val CLOCK = "clock"
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val DNS = "dns"
@@ -140,6 +141,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", if (token) "token" else "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
+      is AttentionItem.ClocksApart -> ItemId("Server", "", "clock", ReasonClass.CLOCK)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
       is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
@@ -193,6 +195,7 @@ val AttentionItem.trouble: String
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.ServerCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
+      is AttentionItem.ClocksApart -> ReasonClass.CLOCK
       // A pool that cannot launch at all is another trouble than one at its limits.
       // Claims stuck at the same step go together.
       // Groups backing off for the same error go together.

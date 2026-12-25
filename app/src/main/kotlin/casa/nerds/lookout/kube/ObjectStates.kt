@@ -121,12 +121,12 @@ object ObjectStates {
   fun lasting(pods: List<KubePod>, count: ReplicaCount?, events: Collection<KubeEvent>, now: Instant): ObjectState? {
     val items = Attention.items(pods, emptyList(), now, warnings = EventFold.lastPodWarnings(events), replicas = listOfNotNull(count), workloadWarnings = EventFold.lastWorkloadWarnings(events))
     val worst = items.minByOrNull { it.severity } ?: return null
-    fun since(text: Int, at: String, said: String?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said?.let(::raw)).joined("\n")
+    fun since(text: Int, at: String, said: Txt?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said).joined("\n")
     val said =
       when (worst) {
-        is AttentionItem.Unschedulable -> worst.message?.let(Scheduling::said) ?: worst.unseen?.let { txt(R.string.pod_unseen, it) }
-        is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning)
-        is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
+        is AttentionItem.Unschedulable -> worst.why
+        is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning?.let(::raw))
+        is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.gate?.let(PodTrouble::gate) ?: worst.warning?.let(::raw))
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
         is AttentionItem.ShortWorkload -> raw(worst.cause)
         is AttentionItem.EvictedAgain -> Evictions.said(pods.filter { it.workload == worst.workload }, now)
@@ -150,11 +150,12 @@ object ObjectStates {
     return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
   }
 
-  /** What a pod that is not settled is at: going, what holds it, why no node has it, what it starts with, or how many of its containers are ready. */
+  /** What a pod that is not settled is at: going, what holds it, why no node has it, what it starts with, the gate that keeps it out, or how many of its containers are ready. */
   private fun stage(pod: KubePod, now: Instant): Txt =
     PodDeletion.said(pod, now)
       ?: PodTrouble.gated(pod)
       ?: (pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.reason ?: pod.starting ?: "Pending".takeIf { pod.status.phase == it })?.let(::raw)
+      ?: pod.closedGate?.let(PodTrouble::gate)
       ?: containersReady(pod)
 
   /** How many of a pod's containers are ready, its sidecars counted as Kubernetes counts them. */

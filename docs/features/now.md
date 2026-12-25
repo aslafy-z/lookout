@@ -369,7 +369,10 @@ that work under way stays out:
   event of one of them (FailedAttachVolume, FailedMount);
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
-  of them (a failed readiness probe, say);
+  of them (a failed readiness probe, say), or the readiness gate that keeps
+  one out though its containers are ready and what its condition says (a
+  cloud load balancer that does not find it healthy). The table line of a pod
+  counts the gates that are met, so no other read finds them;
 - pods still there 10 min after the end of their grace period (stuck
   Terminating, a finalizer), one item per workload. These, the pods that do
   not start and the ones not ready have no item of their own when every
@@ -553,7 +556,11 @@ that work under way stays out:
   quarter of its life when that is shorter: once it has ended, Lookout and
   kubectl no longer connect. It is read from the connection every 2 min,
   and is the one of a proxy where one answers before the API server. A
-  kubeconfig that asks not to check the certificate has no such item.
+  kubeconfig that asks not to check the certificate has no such item;
+- the clocks of the device and of the API server, when they are 2 min apart
+  or more ("Clocks differ", and which of the two is ahead): the ages Lookout
+  shows are counted from one to the other. Read every 5 min from the date of
+  the server's answer to `/version`, or of a proxy's before it.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under
 it says why: a short title ("Connection timed out", "Credentials

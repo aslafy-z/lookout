@@ -6,6 +6,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -13,7 +14,7 @@ import kotlinx.serialization.json.JsonObject
 /**
  * What the pods of a workload tell of its rollout, which its status leaves out: the pod its controller waits
  * for before it changes any ([waitsFor]), whether one of the revision it brings is [failing], and what the
- * kubelet last said of one that is not ready yet ([unready]).
+ * kubelet last said of one that is not ready yet, or the readiness gate that keeps it out ([unready]).
  */
 data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Txt? = null) {
 
@@ -39,7 +40,7 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Tx
     fun of(kind: String, obj: JsonObject, revisions: List<JsonObject>, pods: List<KubePod>, now: Instant, events: Collection<KubeEvent> = emptyList()): RolloutPods {
       val (label, new) = newest(kind, obj, revisions)
       val brought = if (new == null) emptyList() else pods.filter { it.metadata.labels[label] == new }
-      return RolloutPods(if (kind == "StatefulSet") held(obj, pods, new, now) else null, brought.any { it.problem != null }, unready(brought, events))
+      return RolloutPods(if (kind == "StatefulSet") held(obj, pods, new, now) else null, brought.any { it.problem != null }, unready(brought, events) ?: heldOut(brought, now))
     }
 
     /**
@@ -55,6 +56,10 @@ data class RolloutPods(val waitsFor: Ref?, val failing: Boolean, val unready: Tx
           .maxByOrNull { it.lastSeen ?: Instant.MIN } ?: return null
       return raw(Causes.of(EventFold.words(last)).take(ObjectFacts.READABLE))
     }
+
+    /** The readiness gate one of [pods] waits for with its containers ready, until the problem of the page tells it ([ObjectStates.lasting]). */
+    private fun heldOut(pods: List<KubePod>, now: Instant): Txt? =
+      pods.filter { p -> p.notReadySince?.let { Duration.between(it, now) <= Attention.NOT_READY_GRACE } == true }.firstNotNullOfOrNull { it.closedGate }?.let(PodTrouble::gate)
 
     /** The label that tells the revision of a pod, and what it holds on those of the revision a rollout brings. */
     private fun newest(kind: String, obj: JsonObject, revisions: List<JsonObject>): Pair<String, String?> {

@@ -52,6 +52,9 @@ enum class Nowhere(@StringRes val words: Int) {
 
   /** The others that could run it take no pod now: cordoned, not Ready, or tainted against it. */
   CLOSED(R.string.drain_nowhere_closed),
+
+  /** The others that could run it, or their zones, each have a pod it shares none with: a copy of its own, most often. */
+  APART(R.string.drain_nowhere_apart),
 }
 
 /** What the eviction of a pod costs its Job, which counts it as a failed pod. [ends]: the whole Job fails. */
@@ -199,8 +202,8 @@ object Drain {
   /** Whether [pod] tolerates every taint of [node] that would keep it off. */
   private fun takes(node: JsonObject, pod: JsonObject): Boolean = hardTaints(node).all { NodeFit.tolerates(pod, it) }
 
-  /** Why none of the [others] takes [pod] once it left its node; null when one does. */
-  private fun nowhere(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): Nowhere? {
+  /** Why none of the [others], where the pods [elsewhere] run, takes [pod] once it left its node; null when one does. */
+  private fun nowhere(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>, elsewhere: List<PodSummary>): Nowhere? {
     val mounted = volumes.filter { mounts(pod, it) }
     val allowed = others.filter { NodeFit.allows(pod, it) }
     val reached = allowed.filter { n -> mounted.all { NodeFit.reaches(it, n) } }
@@ -209,14 +212,16 @@ object Drain {
       allowed.isEmpty() -> Nowhere.RULES
       reached.isEmpty() -> Nowhere.VOLUME
       reached.none { isOpen(it) && takes(it, pod) } -> Nowhere.CLOSED
+      takers(pod, others, volumes, elsewhere).isEmpty() -> Nowhere.APART
       else -> null
     }
   }
 
-  /** The names of the [others] that take [pod] now, their room aside. */
-  fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): List<String> {
+  /** The names of the [others] that take [pod] now, their room aside: none that a pod [elsewhere] closes to it. */
+  fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>, elsewhere: List<PodSummary> = emptyList()): List<String> {
     val mounted = volumes.filter { mounts(pod, it) }
-    return others.filter { n -> isOpen(n) && takes(n, pod) && NodeFit.allows(pod, n) && mounted.all { NodeFit.reaches(it, n) } }.mapNotNull { it.text("metadata", "name") }
+    val open = others.filter { n -> isOpen(n) && takes(n, pod) && NodeFit.allows(pod, n) && mounted.all { NodeFit.reaches(it, n) } }.mapNotNull { it.text("metadata", "name") }
+    return open - PodPlacement.closed(pod, elsewhere, others)
   }
 
   /** Whether one of the volumes of [pod] is a claim. */
@@ -232,13 +237,33 @@ object Drain {
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
 
-  /** The plan for the node [name], read as [node], from the pod objects [pods] bound to it, the cluster's [nodes] and its persistent [volumes]. */
-  fun plan(name: String, node: JsonObject, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan =
-    plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes, volumes).copy(silent = silent(node))
+  /**
+   * The plan for the node [name], read as [node], from the pod objects [pods] bound to it, the cluster's [nodes], its
+   * persistent [volumes] and the lines of its pods, [everywhere].
+   */
+  fun plan(
+    name: String,
+    node: JsonObject,
+    pods: List<JsonObject>,
+    budgets: List<DisruptionBudget>,
+    nodes: List<JsonObject>? = null,
+    volumes: List<JsonObject> = emptyList(),
+    everywhere: List<PodSummary> = emptyList(),
+  ): DrainPlan = plan(name, node.text("spec", "unschedulable") == "true", pods, budgets, nodes, volumes, everywhere).copy(silent = silent(node))
 
   /** The same for a node that answers, cordoned or not as [cordoned] says. */
-  fun plan(node: String, cordoned: Boolean, pods: List<JsonObject>, budgets: List<DisruptionBudget>, nodes: List<JsonObject>? = null, volumes: List<JsonObject> = emptyList()): DrainPlan {
+  fun plan(
+    node: String,
+    cordoned: Boolean,
+    pods: List<JsonObject>,
+    budgets: List<DisruptionBudget>,
+    nodes: List<JsonObject>? = null,
+    volumes: List<JsonObject> = emptyList(),
+    everywhere: List<PodSummary> = emptyList(),
+  ): DrainPlan {
     val others = nodes?.filter { it.text("metadata", "name") != node }
+    // Those of the node leave it with the pod.
+    val elsewhere = everywhere.filter { it.node != node }
     val planned =
       pods
         .mapNotNull { pod ->
@@ -271,7 +296,7 @@ object Drain {
             kept = if (selecting.size > 1) BudgetKeeps.SEVERAL else selecting.singleOrNull()?.keeps,
             grace = pod.text("spec", "terminationGracePeriodSeconds")?.toLongOrNull()?.let(Duration::ofSeconds),
             // One that has run to its end starts nowhere again.
-            nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,
+            nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes, elsewhere) } else null,
           )
         }
         .sortedWith(compareBy({ it.fate }, { it.namespace }, { it.name }))
@@ -279,7 +304,7 @@ object Drain {
     val moving = planned.filter { it.fate == DrainFate.EVICT }.map { it.uid }.toSet()
     val evicted = pods.filter { it.text("metadata", "uid") in moving }
     val placed =
-      evicted.filter { it.text("status", "phase") !in FINISHED }.map { pod -> ToPlace(NodeResources.requests(pod).of + (NodeResources.PODS to 1.0), takers(pod, others.orEmpty(), volumes)) }.filter { it.nodes.isNotEmpty() }
+      evicted.filter { it.text("status", "phase") !in FINISHED }.map { pod -> ToPlace(NodeResources.requests(pod).of + (NodeResources.PODS to 1.0), takers(pod, others.orEmpty(), volumes, elsewhere)) }.filter { it.nodes.isNotEmpty() }
     val open = placed.flatMap { it.nodes }.toSet()
     val rooms = others.orEmpty().filter { it.text("metadata", "name") in open }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
     return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) }, toPlace = placed, rooms = rooms)

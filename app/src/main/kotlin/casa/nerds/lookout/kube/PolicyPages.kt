@@ -265,7 +265,7 @@ internal fun podEntry(p: KubePod): Entry {
     when {
       p.problem != null -> false
       p.status.phase == "Succeeded" -> true
-      p.status.phase == "Running" && p.metadata.deletionTimestamp == null && statuses.isNotEmpty() && statuses.all { it.ready || it.completed } -> true
+      p.status.phase == "Running" && p.metadata.deletionTimestamp == null && statuses.isNotEmpty() && statuses.all { it.ready || it.completed } && !p.heldOut -> true
       else -> null
     }
   return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name), look = p.isUnschedulable)
@@ -400,7 +400,7 @@ object Namespaces {
       pods?.let {
         val live = it.filter { p -> p.status.phase != "Succeeded" && p.status.phase != "Failed" }
         // A pod that runs a crashing container is not ready: it counts among the failing, not here.
-        val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { c -> c.ready } }
+        val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && !p.unready }
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
           (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },

@@ -142,7 +142,9 @@ Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
 of, one of them not ready), `dev/demo/devices.py` the GPUs of its
 machines, one of them held by Jellyfin through a claim,
-`dev/demo/reports.py` what a policy engine would say of two of its apps, and
+`dev/demo/reports.py` what a policy engine would say of two of its apps,
+`dev/demo/rollouts.py` an app that Argo Rollouts updates, whose new version
+waits for a person with half of the work, and
 `dev/demo/acme.py` the Order and the Challenge of the certificate that is not
 renewed. `dev/demo/tls.py` makes with openssl the certificate of a Secret that a
 Certificate names, for its names and dates, and throws its key away.
@@ -317,8 +319,8 @@ sheet of a restart, its dry run answered), `restart-refused` (its dry run failed
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
 `now-quiet`. The last one is Now on a day when nothing needs a person: the
 app started with the `demo_quiet` extra (`--ez demo_quiet true`)
-answers as `demo/DemoQuiet.kt` says, the same data set without its failing
-workloads, its alerts and its failed Helm revision, with a certificate and a
+answers as `demo/DemoQuiet.kt` says, the same data set without the
+workloads that fail or wait for a person, its alerts and its failed Helm revision, with a certificate and a
 volume some way from their limit and a CronJob that runs every hour.
 Then it starts the app once more with the `demo_machines` extra, which makes
 it list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:

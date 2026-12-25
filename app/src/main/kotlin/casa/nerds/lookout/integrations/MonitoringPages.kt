@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -68,11 +69,11 @@ object MonitoringPages {
     when {
       Monitoring.SCRAPE_KINDS[group]?.contains(kind) == true -> scrape(obj, group, kind, ctx, now)
       group == Monitoring.PROMETHEUS && kind in SERVERS -> server(obj, kind, ctx)
-      group == Monitoring.PROMETHEUS && kind == "AlertmanagerConfig" -> alertmanagerConfig(obj, vm = false)
-      group == Monitoring.VM && kind == "VMAlertmanagerConfig" -> alertmanagerConfig(obj, vm = true)
+      group == Monitoring.PROMETHEUS && kind == "AlertmanagerConfig" -> alertmanagerConfig(obj, vm = false, now)
+      group == Monitoring.VM && kind == "VMAlertmanagerConfig" -> alertmanagerConfig(obj, vm = true, now)
       group == Monitoring.VM && kind == "VMAuth" -> vmAuth(obj, ctx)
       group == Monitoring.VM && kind == "VMAlertmanager" -> vmAlertmanager(obj, ctx)
-      group == Monitoring.VM && kind == "VMUser" -> vmUser(obj)
+      group == Monitoring.VM && kind == "VMUser" -> vmUser(obj, now)
       else -> null
     }
 
@@ -520,7 +521,7 @@ object MonitoringPages {
   // Alertmanager configurations
 
   /** An AlertmanagerConfig or VMAlertmanagerConfig: where its route sends alerts, and its receivers by name and type, never their settings. */
-  fun alertmanagerConfig(obj: JsonObject, vm: Boolean): KindPage {
+  fun alertmanagerConfig(obj: JsonObject, vm: Boolean, now: Instant = Instant.now()): KindPage {
     val spec = obj.at("spec")
     val route = spec?.at("route")
     fun key(camel: String, snake: String) = if (vm) snake else camel
@@ -562,7 +563,7 @@ object MonitoringPages {
       txt(R.string.mon_list_receivers),
       receivers,
       headline = route?.at("receiver")?.text()?.let { txt(R.string.mon_routes_to, it) } ?: vmState(obj).first,
-      problem = MonitoringRefusals.problem(obj, if (vm) "VMAlertmanagerConfig" else "AlertmanagerConfig"),
+      problem = MonitoringRefusals.problem(obj, if (vm) "VMAlertmanagerConfig" else "AlertmanagerConfig", now),
     )
   }
 
@@ -692,7 +693,7 @@ object MonitoringPages {
   }
 
   /** A VMUser: its name, whether a password or a token is set and where it comes from (never what it is), and what it may reach. */
-  fun vmUser(obj: JsonObject): KindPage {
+  fun vmUser(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val ns = obj.namespace()
     val name = obj.name()
     val spec = obj.at("spec")
@@ -721,7 +722,7 @@ object MonitoringPages {
           val target = crd.at("name")?.text().orEmpty()
           Entry("$kind/$target", detail, target = Ref(kind, crd.at("namespace")?.text() ?: ns, target, Monitoring.VM))
         } else {
-          Entry(t.at("static", "url")?.text() ?: t.list("static", "urls").mapNotNull { it.text() }.joinToString(", "), detail)
+          Entry(Logins.hidden(t.at("static", "url")?.text() ?: t.list("static", "urls").mapNotNull { it.text() }.joinToString(", ")), detail)
         }
       }
     return KindPage(
@@ -730,7 +731,7 @@ object MonitoringPages {
       txt(R.string.mon_list_reaches),
       targets,
       headline = vmState(obj).first,
-      problem = MonitoringRefusals.problem(obj, "VMUser"),
+      problem = MonitoringRefusals.problem(obj, "VMUser", now),
       links =
         listOfNotNull(
           passwordRef?.at("name")?.text()?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) },

@@ -19,6 +19,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 
 /** The pages of what the VictoriaMetrics and Prometheus operators run (VMSingle, VMCluster, VMAgent, VMAlert) and of their rules, each read from one object's JSON. */
@@ -103,7 +104,7 @@ object MetricsPages {
   }
 
   /** A VMRule or PrometheusRule: its groups, each unfolding to its alerting and recording rules. */
-  fun rules(obj: JsonObject): KindPage {
+  fun rules(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     var alerts = 0
     var records = 0
     val entries =
@@ -128,7 +129,7 @@ object MetricsPages {
       listTitle = txt(R.string.list_groups),
       entries = entries,
       headline = (count(alerts + records, R.plurals.intg_rules) ?: txt(R.string.intg_no_rule)).let { rules -> count(entries.size, R.plurals.intg_groups)?.let { txt(R.string.intg_rules_in_groups, rules, it) } ?: rules },
-      problem = MonitoringRefusals.problem(obj, "PrometheusRule"),
+      problem = MonitoringRefusals.problem(obj, "PrometheusRule", now),
     )
   }
 

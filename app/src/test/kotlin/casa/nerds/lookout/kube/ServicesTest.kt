@@ -75,6 +75,16 @@ class ServicesTest {
   }
 
   @Test
+  fun aLoadBalancerSaysWhichAddressesMayReachIt() {
+    fun from(spec: String) = ObjectFacts.service(service("{$spec}")).en().toMap()["Only from"]
+    assertEquals("10.0.0.0/8, 192.0.2.0/24", from(""""type":"LoadBalancer","loadBalancerSourceRanges":["10.0.0.0/8","192.0.2.0/24"]"""))
+    assertNull("every address", from(""""type":"LoadBalancer","loadBalancerSourceRanges":["0.0.0.0/0"]"""))
+    assertNull("every address of both families", from(""""type":"LoadBalancer","loadBalancerSourceRanges":["0.0.0.0/0","::/0"]"""))
+    assertEquals("IPv4 is limited", "10.0.0.0/8, ::/0", from(""""type":"LoadBalancer","loadBalancerSourceRanges":["10.0.0.0/8","::/0"]"""))
+    assertNull("a field left from when it had one", from(""""type":"ClusterIP","loadBalancerSourceRanges":["10.0.0.0/8"]"""))
+  }
+
+  @Test
   fun thePodsTrafficGoesToFirstAreSaidWhereItIsNotKeptToAMachine() {
     fun traffic(spec: String) = ObjectFacts.service(service("{$spec}")).en().toMap()["Traffic"]
     assertEquals("to pods of the same zone first", traffic(""""trafficDistribution":"PreferSameZone""""))

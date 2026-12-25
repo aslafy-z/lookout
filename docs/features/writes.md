@@ -80,7 +80,9 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. A line counts the
+  picks no other, others that are closed for now, or others that each have a pod
+  it stays away from by a required anti-affinity, as when it takes a node per
+  copy. A line counts the
   workloads that are down while their pods move, as no other node runs a
   ready copy of them, and the row of each says so; the pod of a Job is not
   one. The row of a pod of a Job says what its eviction costs, as the Job
@@ -584,13 +586,18 @@ own tool does:
   meanwhile offers to copy it. A creation that stopped on the way keeps its
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
-  credential in clear (a Secret, a VMUser) is kept in memory only. In the text
+  credential in clear (a Secret, a VMUser), or whose text or object holds the
+  login of an address, is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
   names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
   list in the first item of another), so an item moved or copied takes its own
   along, also in a text kept over a newer object. A word is refused where it
   stands for nothing: under another key, in a list without its item, in a new
-  object, or for a value that was changed meanwhile. A
+  object, or for a value that was changed meanwhile. The login of an address,
+  in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
+  with its number (`<hidden, login 2>`) in an object that holds several. The rest
+  of the address can be changed, and the login goes along; with another host or
+  scheme it is refused, and typed again. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text

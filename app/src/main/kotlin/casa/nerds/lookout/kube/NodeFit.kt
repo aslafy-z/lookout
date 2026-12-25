@@ -1,5 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -23,6 +28,25 @@ internal object NodeFit {
   /** Whether the required node affinity of [pod] picks the node [name], by its [label] of a key. */
   fun wanted(pod: JsonObject, name: String?, label: (String) -> String?): Boolean =
     picks(pod.at("spec", "affinity", "nodeAffinity", "requiredDuringSchedulingIgnoredDuringExecution"), name, label)
+
+  /** The nodes a [podSpec] may run on, by the labels its node selector asks for and what its required node affinity picks; null when it names none. */
+  fun asked(podSpec: JsonElement?): Txt? =
+    asked((podSpec?.at("nodeSelector") as? JsonObject).orEmpty().mapValues { (_, value) -> value.text().orEmpty() }, podSpec?.at("affinity"))
+
+  fun asked(nodeSelector: Map<String, String>, affinity: JsonElement?): Txt? {
+    val labels = nodeSelector.map { (key, value) -> "$key=$value" }.joinToString()
+    return joined(" · ", labels.takeIf { it.isNotEmpty() }?.let(::raw), picked(affinity?.at("nodeAffinity", "requiredDuringSchedulingIgnoredDuringExecution")))
+  }
+
+  /** The nodes one of the terms of [selector] picks, by their names or their labels; null when it picks every node. */
+  fun picked(selector: JsonElement?): Txt? =
+    selector.list("nodeSelectorTerms").mapNotNull { term -> (named(term) ?: LabelSelectors.text(term))?.let(::raw) }.reduceOrNull { one, other -> txt(R.string.one_or_other, one, other) }
+
+  /** The names of the nodes a [term] picks when it asks for nothing else. */
+  private fun named(term: JsonElement): String? {
+    val only = (term.list("matchExpressions") + term.list("matchFields")).singleOrNull() ?: return null
+    return if (only.text("key") in setOf(HOSTNAME, NAME) && only.text("operator") == "In") only.list("values").mapNotNull { it.text() }.joinToString() else null
+  }
 
   /** Whether a toleration of [pod] matches a taint, as the scheduler matches them. */
   fun tolerates(pod: JsonObject, taint: NodeTaint): Boolean =
@@ -66,4 +90,5 @@ internal object NodeFit {
   }
 
   private const val NAME = "metadata.name"
+  private const val HOSTNAME = "kubernetes.io/hostname"
 }
