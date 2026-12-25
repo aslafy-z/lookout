@@ -116,7 +116,9 @@ package `casa.nerds.lookout`).
   cluster refuses be read there (or, when they are not all told, while a review
   lets its pods be listed). One
   `SelfSubjectRulesReview` per namespace tells which lists it allows, so the
-  others are not sent; a namespace that still answers 403 is left out. A
+  others are not sent; a namespace that still answers 403 is left out. The one
+  the context names counts as no part missing when it lets nothing of this be
+  read and another does (`AccessView.aside`). A
   list without namespaces (nodes) is then empty. None of this is a failure:
   the `Resource` holds what could be read, and `ClusterData.access` tells
   the cluster page and Machines what is missing. The events feed lists and

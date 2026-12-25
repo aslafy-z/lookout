@@ -894,6 +894,7 @@
     <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads a few namespaces only.</string>
     <string name="access_namespaces_read">Namespaces read</string>
     <string name="access_namespace_context">From the kubeconfig</string>
+    <string name="access_namespace_closed">From the kubeconfig, pods refused</string>
     <string name="access_namespace_default">The kubeconfig names none</string>
     <string name="access_limited_lists">Some lists are refused across the cluster: Lookout shows only what it may read of them.</string>
     <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>

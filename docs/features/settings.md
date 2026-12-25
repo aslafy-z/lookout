@@ -180,7 +180,7 @@ reads shop only"; when nothing can be read before a namespace is named, or
 nothing in the one its context names ("may not list pods in default"), that
 line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
-kubeconfig says so, the added ones have Remove; a name where nothing may be
+kubeconfig says so, and when its pods are refused, the added ones have Remove; a name where nothing may be
 read, a typo most of the time, is not added and says so; the namespaces the
 other contexts of the same server and user name are offered, a tap each), and names, a line each,
 the lists refused across the cluster and the integrations Now cannot read.

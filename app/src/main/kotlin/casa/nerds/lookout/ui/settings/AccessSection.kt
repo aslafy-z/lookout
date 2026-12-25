@@ -90,7 +90,7 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Selectable(Modifier.weight(1f)) { Text(namespace, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
         if (namespace in added) TextButton(onClick = { keepNamespaces(app, cluster, added - namespace) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_remove)) }
-        else Text(stringResource(if (access.byDefault) R.string.access_namespace_default else R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else Text(stringResource(if (access.byDefault) R.string.access_namespace_default else if (namespace in access.closed) R.string.access_namespace_closed else R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
     AddNamespace(taken = access.namespaces, offered = cluster.namespacesBeside - access.namespaces.toSet(), mayRead = data::mayRead) { keepNamespaces(app, cluster, added + it) }

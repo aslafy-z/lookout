@@ -340,7 +340,7 @@ class AccessTest {
       }
   }
 
-  private fun unnamed(vararg added: String) = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient(), unnamed = true) { added.toList() }
+  private fun unnamed(vararg added: String) = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient(), home = "default", named = false) { added.toList() }
 
   private suspend fun KubeClient.podNames(): List<String> = access.list(Listed.PODS) { podSummaries(namespace = it) }.map { it.name }
 
@@ -379,12 +379,32 @@ class AccessTest {
   fun aNamespaceOfTheContextThatLetsNothingBeReadIsTold() = runTest {
     serveDefault("""{"incomplete":false,"resourceRules":[$reviewsItself]}""", listsDefault = false)
     assertEquals(setOf("default"), client("default", "shop").access.view().closed)
+    // A right given across the cluster, which the rules of any namespace hold, opens none.
+    serveDefault("""{"incomplete":false,"resourceRules":[{"verbs":["list"],"apiGroups":[""],"resources":["services"]}]}""", listsDefault = false)
+    assertEquals(setOf("default"), client("default").access.view().closed)
     // Rules that are not all told: its pods are asked about.
     val open = """{"incomplete":true,"resourceRules":[$reviewsItself]}"""
     serveDefault(open, listsDefault = false)
     assertEquals(setOf("default"), client("default").access.view().closed)
     serveDefault(open, listsDefault = true)
     assertEquals(emptySet<String>(), client("default").access.view().closed)
+  }
+
+  @Test
+  fun aNamespaceOfTheContextThatGivesNothingIsNoPartMissingOnceAnotherIsRead() = runTest {
+    serveDefault("""{"incomplete":false,"resourceRules":[$reviewsItself]}""", listsDefault = false)
+    fun home(vararg added: String) = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient(), home = "default") { added.toList() }
+    val kube = home("shop")
+    assertEquals(listOf("shop-b"), kube.podNames())
+    val view = kube.access.view()
+    assertEquals(listOf("default", "shop"), view.namespaces)
+    assertEquals("default", view.aside)
+    assertFalse(view.missing(Listed.PODS))
+    // One the person added and that gives nothing is told.
+    val added = client("shop", "default")
+    assertEquals(listOf("shop-b"), added.podNames())
+    assertTrue(added.access.view().missing(Listed.PODS))
+    assertNull("nothing else to read", home().access.view().aside)
   }
 
   @Test
