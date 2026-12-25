@@ -3746,8 +3746,6 @@
     <string name="lh_disk_closed">closed to new copies</string>
     <string name="lh_disk_full">too full for new copies</string>
     <string name="lh_store_none">No address: nothing can be backed up</string>
-    <string name="lh_store_out">Does not answer</string>
-    <string name="lh_store_answers">Answers</string>
     <string name="label_lh_read">Last read</string>
     <string name="lh_backup_done">Complete</string>
     <string name="lh_backup_failed">Failed</string>
@@ -4238,6 +4236,11 @@
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
+    <string name="list_also_requested">Its other requests that wait</string>
+    <string name="label_answered_by">Answered by</string>
+    <string name="api_of_server">the API server itself</string>
+    <string name="api_down_holds">No namespace can be deleted until it answers</string>
+    <string name="list_api_same_service">Other APIs of this Service</string>
     <string name="label_usages">Usages</string>
     <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
@@ -4332,6 +4335,8 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_answers">Answers</string>
+    <string name="state_no_answer">Does not answer</string>
     <string name="state_attached">Attached</string>
     <string name="volume_attached_to">Attached to %1$s</string>
     <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>

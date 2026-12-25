@@ -9,7 +9,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -23,7 +22,9 @@ class SigningRequestsTest {
       Json.parseToJsonElement(
           """{"metadata":{"name":"csr-1"},"spec":{"request":"$request","signerName":"kubernetes.io/kubelet-serving","username":"$user","expirationSeconds":86400,"usages":["digital signature","server auth"]},"status":$status}"""
         )
-        .jsonObject
+        .jsonObject,
+      emptyList(),
+      now,
     )
 
   private fun conditions(vararg types: String) = types.joinToString(prefix = """{"conditions":[""", postfix = "]") { """{"type":"$it","status":"True","reason":"Told","message":"$it by hand"}""" }
@@ -103,6 +104,32 @@ class SigningRequestsTest {
   }
 
   @Test
+  fun thePageOfOneThatWaitsLongSaysWhatIsMissedAndNamesTheOthers() {
+    val old = asked("csr-1", "system:node:worker-1", "2026-12-24T09:00:00Z")
+    val all =
+      listOf(
+        old,
+        asked("csr-2", "system:node:worker-1", "2026-12-24T11:58:00Z"),
+        asked("csr-3", "system:node:worker-1", "2026-12-24T09:15:00Z"),
+        asked("csr-4", "system:node:worker-1", "2026-12-24T09:15:00Z", signer = "kubernetes.io/kube-apiserver-client-kubelet"),
+        asked("csr-5", "system:node:worker-1", "2026-12-24T09:15:00Z", status = conditions("Approved") + "}"),
+        asked("csr-6", "system:node:worker-2", "2026-12-24T09:15:00Z"),
+      )
+    fun page(request: String, all: List<String>) = SigningRequests.page(Json.parseToJsonElement(request).jsonObject, all.map { Json.parseToJsonElement(it).jsonObject }, now)
+    val page = page(old, all)
+    assertEquals("Waiting for approval", page.headline?.en())
+    assertEquals("3 certificate requests not approved, the first for 3 h\nThe machine needs it to give its logs and metrics", page.problem?.en())
+    assertEquals(PageHealth.WARN, page.health)
+    fun other(name: String, age: String) = EntryEn(name, age, target = Ref("CertificateSigningRequest", null, name, "certificates.k8s.io"))
+    assertEquals(listOf("Its other requests that wait" to listOf(other("csr-2", "2 min ago"), other("csr-3", "2 h ago"))), page.en().lists)
+    val person = page(asked("maya", "maya", "2026-12-24T09:00:00Z", signer = "kubernetes.io/kube-apiserver-client"), emptyList())
+    assertEquals("Certificate request not approved for 3 h", person.problem?.en())
+    val young = page(asked("maya", "maya", "2026-12-24T11:55:00Z"), emptyList())
+    assertEquals(PageHealth.PENDING, young.health)
+    assertNull(young.problem)
+  }
+
+  @Test
   fun aRequestDecidedOnOrJustMadeDoesNotWait() {
     val old = "2026-12-24T09:00:00Z"
     val items =
@@ -129,8 +156,17 @@ class SigningRequestsTest {
   }
 
   @Test
-  fun theKindHasItsPage() {
-    val obj = Json.parseToJsonElement("""{"metadata":{"name":"csr-1"},"spec":{}}""").jsonObject
-    assertNotNull(ClusterPages.of(SigningRequests.GROUP, "CertificateSigningRequest", obj))
+  fun thePageReadsTheOthersWhileItWaitsOnly() = runTest {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    var reads = 0
+    server.dispatcher = {
+      reads++
+      MockResponse(code = 403, body = """{"kind":"Status","code":403,"reason":"Forbidden"}""")
+    }
+    suspend fun page(request: String) = SigningRequests.page(kube, Json.parseToJsonElement(request).jsonObject, now)
+    assertEquals(listOf(listOf("CertificateSigningRequest")), page(asked("csr-1", "maya", "2026-12-24T09:00:00Z")).lists.map { it.unread })
+    assertEquals(emptyList<EntryList>(), page(asked("csr-1", "maya", "2026-12-24T09:00:00Z", conditions("Approved") + "}")).lists)
+    assertEquals(1, reads)
   }
 }

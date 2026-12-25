@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterDns
 import casa.nerds.lookout.kube.ControlPlane
 import casa.nerds.lookout.kube.Leases
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
@@ -41,7 +42,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.NoControl -> line(Leases.KIND, ControlPlane.NAMESPACE)
     is AttentionItem.NoDns -> line("Service", ClusterDns.NAMESPACE)
     is AttentionItem.StuckNamespace -> raw("Namespace")
-    is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
+    is AttentionItem.WaitingRequest -> raw(SigningRequests.KIND)
     is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
     is AttentionItem.NoAddress -> line("Service", item.namespace)
     is AttentionItem.NotReadyObject -> line(item.kind, item.namespace)

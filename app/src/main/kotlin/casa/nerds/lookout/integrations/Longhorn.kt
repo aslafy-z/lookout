@@ -372,7 +372,7 @@ object Longhorn {
           address?.let { row(R.string.label_address, it) },
           time(obj.at("status", "lastSyncedAt"))?.let { row(R.string.label_lh_read, ObjectFacts.moment(it, now)) },
         ),
-      headline = txt(if (address == null) R.string.lh_store_none else if (unreached != null) R.string.lh_store_out else R.string.lh_store_answers),
+      headline = txt(if (address == null) R.string.lh_store_none else if (unreached != null) R.string.state_no_answer else R.string.state_answers),
       problem = unreached.text("message")?.ifEmpty { null }?.let(::raw),
       health = if (unreached != null) PageHealth.FAIL else null,
       links = listOfNotNull(obj.text("spec", "credentialSecret")?.ifEmpty { null }?.let { txt(R.string.link_secret) to Ref("Secret", obj.namespace(), it) }),

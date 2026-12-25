@@ -91,7 +91,7 @@ object LonghornModule : IntegrationModule<LonghornLists> {
     val unreached = Longhorn.unreached(obj) ?: return null
     val since = time(unreached.at("lastTransitionTime"))
     if (since != null && Duration.between(since, now) < SETUP_GRACE) return null
-    return item(TARGET, obj, unreached.text("message")?.ifEmpty { null }?.let(::raw) ?: txt(R.string.lh_store_out), Reason.STORE).copy(title = txt(R.string.now_lh_store, obj.text("metadata", "name").orEmpty()))
+    return item(TARGET, obj, unreached.text("message")?.ifEmpty { null }?.let(::raw) ?: txt(R.string.state_no_answer), Reason.STORE).copy(title = txt(R.string.now_lh_store, obj.text("metadata", "name").orEmpty()))
   }
 
   /** The volume of Longhorn under a claim it made, or under a PersistentVolume of its driver. */

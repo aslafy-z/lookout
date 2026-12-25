@@ -28,25 +28,31 @@ object Leases {
   /** Who holds [obj], without the id a client puts after its host name; null when nobody does, or for an object that is no Lease. */
   fun holder(obj: JsonObject): String? = obj.text("spec", "holderIdentity")?.replace(RUN, "")?.ifEmpty { null }
 
-  /** A lease past its time is one its holder lost: another may take it. One that says neither when it was renewed nor for how long is not judged. */
-  fun page(obj: JsonObject, now: Instant): KindPage {
+  /**
+   * A lease past its time is one its holder lost: another may take it. One that says neither when it was renewed nor for how long is not judged.
+   * [stopped] is the part of the control plane that renewed it, when it does not run any more.
+   */
+  fun page(obj: JsonObject, now: Instant, stopped: AttentionItem.NoControl? = null): KindPage {
     val holder = holder(obj)
     val renewed = time(obj, "renewTime")
     val lasts = duration(obj)
     val late = expired(obj, now)
     val hands = obj.text("spec", "leaseTransitions")?.toIntOrNull() ?: 0
+    val problem =
+      stopped?.let { ControlPlane.said(it, now) } ?: if (holder != null && renewed != null && late) txt(R.string.lease_late_since, ObjectFacts.age(Duration.between(renewed, now))) else null
     return KindPage(
       rows =
         listOfNotNull(
           holder?.let { row(R.string.label_lease_holder, it) },
           time(obj, "acquireTime")?.takeIf { holder != null }?.let { row(R.string.label_lease_since, ObjectFacts.ago(it, now)) },
-          renewed?.let { row(R.string.label_lease_renewed, ObjectFacts.ago(it, now)) },
+          // The problem says for how long it was not.
+          renewed?.takeIf { problem == null }?.let { row(R.string.label_lease_renewed, ObjectFacts.ago(it, now)) },
           lasts?.let { row(R.string.label_lease_lasts, txt(R.string.lease_lasts, ObjectFacts.age(it))) },
           hands.takeIf { it > 0 }?.let { row(R.string.label_lease_hands, plural(R.plurals.lease_hands, it, it)) },
         ),
       headline = txt(if (holder == null) R.string.lease_nobody else if (late) R.string.lease_late else R.string.lease_held),
-      problem = if (holder != null && renewed != null && late) txt(R.string.lease_late_since, ObjectFacts.age(Duration.between(renewed, now))) else null,
-      health = if (late) PageHealth.WARN else null,
+      problem = problem,
+      health = if (stopped != null) PageHealth.FAIL else if (late) PageHealth.WARN else null,
     )
   }
 
@@ -72,13 +78,25 @@ object Leases {
   /**
    * [page] with a link to the pod that holds [obj], when one of its namespace does: it goes by
    * the name of its host, which for a static pod is that of the node its own name ends with.
+   * The late lease of the scheduler or of the controllers says what it means for the cluster, when they did nothing since.
    */
   suspend fun read(client: KubeClient, obj: JsonObject, now: Instant): KindPage {
-    val page = page(obj, now)
+    val page = page(obj, now, if (expired(obj, now)) stopped(client, obj, now) else null)
     val namespace = obj.text("metadata", "namespace")?.takeIf { it != NODES } ?: return page
     val holder = holder(obj)?.takeIf(POD_NAME::matches) ?: return page
     val pod = listOf(holder, "${obj.text("metadata", "name")}-$holder").firstOrNull { exists(client, namespace, it) } ?: return page
     return page.copy(links = listOf(txt(R.string.link_pod) to Ref("Pod", namespace, pod)))
+  }
+
+  /** What Now tells of the part of the control plane that renews [obj]; null when it runs, or when that cannot be read. */
+  private suspend fun stopped(client: KubeClient, obj: JsonObject, now: Instant): AttentionItem.NoControl? {
+    val part = obj.text("metadata", "name")
+    if (obj.text("metadata", "namespace") != ControlPlane.NAMESPACE || part != ControlPlane.SCHEDULER && part != ControlPlane.CONTROLLERS) return null
+    return try {
+      ControlPlane.read(client, now).firstOrNull { it.part == part }
+    } catch (_: IOException) {
+      null
+    }
   }
 
   private suspend fun exists(client: KubeClient, namespace: String, pod: String): Boolean =
