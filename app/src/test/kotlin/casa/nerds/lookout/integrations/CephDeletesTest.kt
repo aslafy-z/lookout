@@ -46,8 +46,11 @@ class CephDeletesTest {
   }
 
   @Test
-  fun anObjectStoreWaitsForItsBuckets() = runTest {
-    keeps("Rook waits until the store holds no bucket and no user, then deletes its pools in Ceph.", read("CephObjectStore", """"zone":{"name":""}"""))
+  fun anObjectStoreMayTakeItsBuckets() = runTest {
+    loses(
+      "Rook waits until the store holds no bucket and no user, then deletes its pools in Ceph. It does not wait when it cannot get its own access to the store: all the store holds is then lost.",
+      read("CephObjectStore", """"zone":{"name":""}"""),
+    )
     keeps("Its pools stay in Ceph: its preservePoolsOnDelete is on.", read("CephObjectStore", """"preservePoolsOnDelete":true"""))
     keeps("Its pools stay in Ceph: they are those of the zone east.", read("CephObjectStore", """"zone":{"name":"east"}"""))
     keeps("It runs outside of this cluster: Rook leaves it as it is.", read("CephObjectStore", """"gateway":{"externalRgwEndpoints":[{"ip":"192.0.2.7"}]}"""))
@@ -59,6 +62,18 @@ class CephDeletesTest {
     keeps("Rook waits until no pool and no volume is left, then stops Ceph. What is on the disks stays there.", read("CephCluster", """"cleanupPolicy":{"confirmation":""}"""))
     loses("Rook waits until no pool and no volume is left, then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.", read("CephCluster", wipe))
     keeps("It runs outside of this cluster: Rook leaves it as it is.", read("CephCluster", """$wipe,"external":{"enable":true}"""))
+  }
+
+  @Test
+  fun aClusterMayNotWaitForItsVolumes() = runTest {
+    loses(
+      "Rook waits until no pool is left, but not for the volumes: its allowUninstallWithVolumes is on. It then stops Ceph. What is on the disks stays there.",
+      read("CephCluster", """"cleanupPolicy":{"allowUninstallWithVolumes":true}"""),
+    )
+    loses(
+      "Rook waits until no pool is left, but not for the volumes: its allowUninstallWithVolumes is on. It then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.",
+      read("CephCluster", """"cleanupPolicy":{"allowUninstallWithVolumes":true,"confirmation":"yes-really-destroy-data"}"""),
+    )
   }
 
   @Test

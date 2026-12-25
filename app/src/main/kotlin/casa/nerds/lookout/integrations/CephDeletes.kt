@@ -24,6 +24,9 @@ internal object CephDeletes {
   /** The confirmation of a `cleanupPolicy` with which Rook wipes the disks of a cluster. */
   private const val WIPE = "yes-really-destroy-data"
 
+  /** The field of a `cleanupPolicy` with which Rook does not look at the volumes that are left. */
+  private const val VOLUMES = "allowUninstallWithVolumes"
+
   /** What is said of the delete of [kind] of [group] until it is read. A null group is one not known. */
   fun unread(kind: String, group: String?): ModuleDelete? =
     ModuleDelete(typed = true).takeIf { (group == null || group == Ceph.GROUP) && (kind == CLUSTER || CephPoolKind.of(kind) != null) }
@@ -40,12 +43,15 @@ internal object CephDeletes {
     }
   }
 
-  private fun cluster(obj: JsonObject): ModuleDelete =
-    when {
+  private fun cluster(obj: JsonObject): ModuleDelete {
+    val wiped = obj.text("spec", "cleanupPolicy", "confirmation") == WIPE
+    return when {
       obj.on("external", "enable") -> kept(txt(R.string.delete_ceph_external))
-      obj.text("spec", "cleanupPolicy", "confirmation") == WIPE -> lost(txt(R.string.delete_ceph_cluster_wiped))
+      obj.on("cleanupPolicy", VOLUMES) -> lost(txt(if (wiped) R.string.delete_ceph_cluster_volumes_wiped else R.string.delete_ceph_cluster_volumes, VOLUMES))
+      wiped -> lost(txt(R.string.delete_ceph_cluster_wiped))
       else -> kept(txt(R.string.delete_ceph_cluster))
     }
+  }
 
   private fun pool(obj: JsonObject): ModuleDelete =
     if (obj.at("metadata", "annotations").text(FORCE).equals("true", ignoreCase = true)) lost(txt(R.string.delete_ceph_pool_forced, FORCE)) else kept(txt(R.string.delete_ceph_pool))
@@ -64,7 +70,8 @@ internal object CephDeletes {
       obj.list("spec", "gateway", "externalRgwEndpoints").isNotEmpty() -> kept(txt(R.string.delete_ceph_external))
       zone != null -> kept(txt(R.string.delete_ceph_store_zone, zone))
       obj.on("preservePoolsOnDelete") -> kept(txt(R.string.delete_ceph_pools_kept, "preservePoolsOnDelete"))
-      else -> kept(txt(R.string.delete_ceph_store))
+      // Rook goes on without its check when it cannot get its access to the store, as for one in trouble.
+      else -> lost(txt(R.string.delete_ceph_store))
     }
   }
 

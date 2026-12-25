@@ -281,15 +281,17 @@ own tool does:
   ObjectBucketClaim whether its bucket goes with all it holds, by the
   `reclaimPolicy` of its ObjectBucket.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
-  by the `deletionPolicy` of the VolumeSnapshotContent it is bound to, and so
-  does that content itself; one of a group snapshot says that it goes once the
-  group is deleted.
+  by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
+  group snapshot says that it goes once the group is deleted. A content deleted
+  by itself says that it stays, with its data, until its VolumeSnapshot is
+  deleted, or for good when that one is gone already.
   A CephBlockPool, a CephFilesystem, a CephObjectStore and a CephCluster say
   what Rook waits for, then deletes in Ceph, or that it stays, by the field of
   the spec that keeps it. In red: a filesystem, whose files outside of a
-  volume do not hold it back, a pool with the annotation
+  volume do not hold it back, an object store, whose buckets Rook does not look
+  at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
-  `cleanupPolicy` confirms that its disks are wiped.
+  `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of

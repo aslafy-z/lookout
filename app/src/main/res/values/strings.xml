@@ -2175,6 +2175,10 @@
     <string name="delete_ceph_external">It runs outside of this cluster: Rook leaves it as it is.</string>
     <string name="delete_ceph_cluster">Rook waits until no pool and no volume is left, then stops Ceph. What is on the disks stays there.</string>
     <string name="delete_ceph_cluster_wiped">Rook waits until no pool and no volume is left, then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.</string>
+    <!-- %1$s is a field of the cluster: allowUninstallWithVolumes. -->
+    <string name="delete_ceph_cluster_volumes">Rook waits until no pool is left, but not for the volumes: its %1$s is on. It then stops Ceph. What is on the disks stays there.</string>
+    <!-- %1$s is a field of the cluster: allowUninstallWithVolumes. -->
+    <string name="delete_ceph_cluster_volumes_wiped">Rook waits until no pool is left, but not for the volumes: its %1$s is on. It then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.</string>
     <string name="delete_ceph_pool">Rook waits until no image is left in the pool, then deletes it in Ceph.</string>
     <!-- %1$s is the name of an annotation. -->
     <string name="delete_ceph_pool_forced">Rook deletes every image in the pool with it, and their snapshots, those in use too: it has the annotation %1$s.</string>
@@ -2184,7 +2188,7 @@
     <string name="delete_ceph_filesystem_kept">The filesystem stays in Ceph with its files: its %1$s is on.</string>
     <!-- %1$s is the name of a field. -->
     <string name="delete_ceph_pools_kept">Its pools stay in Ceph: its %1$s is on.</string>
-    <string name="delete_ceph_store">Rook waits until the store holds no bucket and no user, then deletes its pools in Ceph.</string>
+    <string name="delete_ceph_store">Rook waits until the store holds no bucket and no user, then deletes its pools in Ceph. It does not wait when it cannot get its own access to the store: all the store holds is then lost.</string>
     <!-- %1$s is the name of a zone. -->
     <string name="delete_ceph_store_zone">Its pools stay in Ceph: they are those of the zone %1$s.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
@@ -5473,6 +5477,10 @@
     <string name="snapshot_delete_lost">The data of the snapshot is deleted with it: nothing can be restored from it after.</string>
     <string name="snapshot_delete_kept">Its data stays, by the deletion policy of its VolumeSnapshotContent.</string>
     <string name="snapshot_delete_content_kept">Its data stays on the storage, but nothing in the cluster leads to it once this is gone.</string>
+    <!-- %1$s is the name of a VolumeSnapshot. -->
+    <string name="snapshot_delete_content_waits">It stays, with its data, until its VolumeSnapshot %1$s is deleted.</string>
+    <!-- %1$s is the name of a VolumeSnapshot. -->
+    <string name="snapshot_delete_content_stuck">Its VolumeSnapshot %1$s is gone, so the snapshot controller does not finish the delete: it stays, with its data, until its finalizer is removed.</string>
     <string name="snapshot_delete_group">It is part of the group snapshot %1$s: it goes once that one is deleted.</string>
     <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
