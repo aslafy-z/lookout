@@ -604,7 +604,7 @@ own tool does:
   of the address can be changed, and the login goes along; with another host or
   scheme it is refused, and typed again. So are the credentials within a text of
   chart values: `password: <hidden, value 2>`, with the quotes and the comments
-  around it as they were. The rest of the text is edited in place, and such a word
+  around it as they were, in a file among the values too. The rest of the text is edited in place, and such a word
   goes with its field, under the name it had. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
