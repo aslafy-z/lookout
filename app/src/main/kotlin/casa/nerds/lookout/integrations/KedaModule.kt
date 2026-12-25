@@ -16,11 +16,16 @@ import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
 import java.time.Instant
@@ -75,14 +80,19 @@ object KedaModule : IntegrationModule<KedaLists> {
     val now = Instant.now()
     val title = txt(R.string.list_keda_jobs)
     return try {
-      val path = KubeClient.collection("/apis/batch/v1", "jobs", namespace) + "?labelSelector=" + URLEncoder.encode("${Keda.OF_JOB}=${of.name}", "UTF-8")
-      val jobs = IntegrationReads.items(kube.raw(path)).sortedByDescending { it.text("metadata", "creationTimestamp").orEmpty() }
-      Keda.scaledJob(of.json(), now, EntryList("jobs", title, jobs.map { KindPages.jobEntry(it, namespace, now) }, txt(R.string.keda_no_jobs)), jobs.count { (it.at("status").int("active") ?: 0) > 0 })
+      val jobs = jobs(kube, namespace, of.name).sortedByDescending { it.text("metadata", "creationTimestamp").orEmpty() }
+      Keda.scaledJob(of.json(), now, EntryList("jobs", title, jobs.map { KindPages.jobEntry(it, namespace, now) }, txt(R.string.keda_no_jobs)), jobs.count(::runs))
     } catch (e: Exception) {
       if (e is CancellationException) throw e
       Keda.scaledJob(of.json(), now, EntryList("jobs", title, emptyList(), unread = listOf("Job")))
     }
   }
+
+  /** The Jobs the ScaledJob [name] of [namespace] started. */
+  private suspend fun jobs(kube: KubeClient, namespace: String, name: String): List<JsonObject> =
+    IntegrationReads.items(kube.raw(KubeClient.collection("/apis/batch/v1", "jobs", namespace) + "?labelSelector=" + URLEncoder.encode("${Keda.OF_JOB}=$name", "UTF-8")))
+
+  private fun runs(job: JsonObject): Boolean = (job.at("status").int("active") ?: 0) > 0
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     if (group != GROUP) null
@@ -94,6 +104,42 @@ object KedaModule : IntegrationModule<KedaLists> {
         CLUSTER_AUTH -> Keda.authentication(obj)
         else -> null
       }
+
+  /** Behind a Secret, the TriggerAuthentications that read it. A ClusterTriggerAuthentication reads its own in the namespace of KEDA, which nothing here tells. */
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found {
+    val namespace = of.namespace ?: return NamedBy.Found()
+    return of.among(kind, GROUP, listOf(AUTH), versionOf) {
+      val read = IntegrationReads.within(kube, versionOf, GROUP, AUTH, Keda.AUTHS, namespace)
+      if (read == null) NamedBy.Found(unread = listOf(AUTH)) else NamedBy.Found(read.mapNotNull { Keda.reads(it, of.name) })
+    }
+  }
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == GROUP) KedaWrites.actions(kind, obj, path) else emptyList()
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? =
+    when {
+      group != null && group != GROUP -> null
+      kind == OBJECT -> ModuleDelete(note = txt(R.string.delete_keda_unknown))
+      kind == JOB -> ModuleDelete()
+      else -> null
+    }
+
+  /** The workload of a ScaledObject stays at the replicas it has; the Jobs of a ScaledJob go with it, those that run too. */
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? {
+    val obj = kube.raw(path)
+    if (obj.text("apiVersion")?.substringBefore('/') != GROUP) return null
+    if (kind == OBJECT) return Keda.deleted(obj, replicas(kube, obj))
+    val (namespace, name) = Attention.named(obj)
+    val running = runCatching { jobs(kube, namespace.orEmpty(), name).count(::runs) }.getOrNull()
+    return ModuleDelete(warning = running?.takeIf { it > 0 }?.let { plural(R.plurals.delete_keda_running, it, it) }, unread = if (running == null) listOf("Job") else emptyList())
+  }
+
+  /** How many replicas the workload [obj] scales asks for now; null when it could not be read, or is of a kind Kubernetes does not have. */
+  private suspend fun replicas(kube: KubeClient, obj: JsonObject): Int? {
+    val target = Keda.target(obj)?.takeIf { it.group == null } ?: return null
+    val type = ResourceTypes.forKind(target.kind) ?: return null
+    return runCatching { kube.raw(type.path(target.namespace, target.name)) }.getOrNull()?.at("spec").int("replicas")
+  }
 
   /** What scales a workload, told on its page also while it is paused or at no replica, when there is no autoscaler to say so. */
   override suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? {

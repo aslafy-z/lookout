@@ -3745,6 +3745,29 @@
     <string name="keda_variable">variable %1$s of the workload</string>
     <!-- %1$s is the name of a ServiceAccount -->
     <string name="keda_token_of">token of ServiceAccount %1$s</string>
+    <!-- What KEDA does once the spec of a ScaledJob is changed -->
+    <string name="label_keda_change">On a change</string>
+    <string name="keda_change_deletes">the Jobs it started are deleted, those that run too</string>
+    <string name="write_keda_pause">Pause</string>
+    <string name="write_keda_resume">Resume</string>
+    <string name="write_keda_pause_title">Pause this object?</string>
+    <string name="write_keda_resume_title">Resume this object?</string>
+    <string name="write_keda_pause_effect">KEDA removes its autoscaler, and the workload keeps the replicas it has until it is resumed.</string>
+    <string name="write_keda_pause_rest_effect">No trigger is active: the workload may have no replica, and none starts until it is resumed.</string>
+    <string name="write_keda_pause_job_effect">No new Job starts until it is resumed. Those that run go on.</string>
+    <string name="write_keda_resume_effect">KEDA follows its triggers again, starting now. With none active, the workload scales down.</string>
+    <string name="write_keda_resume_job_effect">Its triggers start Jobs again.</string>
+    <string name="write_keda_resume_job_risk">If it was changed while paused, KEDA deletes the Jobs started before that, those that run too.</string>
+    <!-- %1$s is a count of replicas -->
+    <string name="delete_keda_stays">Its workload stays at %1$s, and nothing scales it any more.</string>
+    <string name="delete_keda_none">Its workload has no replica now, and none starts by itself any more.</string>
+    <string name="delete_keda_unread">Its workload stays at the replicas it has, even none, and nothing scales it any more.</string>
+    <string name="delete_keda_unknown">Nothing scales its workload any more: it stays at the replicas it has, even none, or goes back to the count it had before.</string>
+    <string name="delete_keda_back">KEDA sets its workload back to %1$s, as it had before.</string>
+    <plurals name="delete_keda_running">
+        <item quantity="one">%1$d of its Jobs runs now and stops with it.</item>
+        <item quantity="other">%1$d of its Jobs run now and stop with it.</item>
+    </plurals>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>

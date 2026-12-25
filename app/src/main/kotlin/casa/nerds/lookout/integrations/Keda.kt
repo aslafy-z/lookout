@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
@@ -26,6 +27,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -42,13 +44,14 @@ object Keda {
   const val JOB = "ScaledJob"
   const val JOBS = "scaledjobs"
   const val AUTH = "TriggerAuthentication"
+  const val AUTHS = "triggerauthentications"
   const val CLUSTER_AUTH = "ClusterTriggerAuthentication"
 
   /** The label by which a Job names the ScaledJob that started it. */
   const val OF_JOB = "scaledjob.keda.sh/name"
 
-  private const val PAUSED = "autoscaling.keda.sh/paused"
-  private const val PAUSED_AT = "autoscaling.keda.sh/paused-replicas"
+  const val PAUSED = "autoscaling.keda.sh/paused"
+  const val PAUSED_AT = "autoscaling.keda.sh/paused-replicas"
   private const val NOT_DOWN = "autoscaling.keda.sh/paused-scale-in"
   private const val NOT_UP = "autoscaling.keda.sh/paused-scale-out"
   private const val FORCED = "autoscaling.keda.sh/force-activation"
@@ -215,9 +218,13 @@ object Keda {
       links = authentications(obj),
       lists = listOfNotNull(jobs),
       health = at.health,
+      details = listOfNotNull(row(R.string.label_keda_change, txt(R.string.keda_change_deletes)).takeUnless { gradual(spec) }),
       stopped = txt(R.string.rollout_paused).takeIf { at.paused },
     )
   }
+
+  /** Whether a change of [spec] leaves the Jobs that run: KEDA deletes those of the earlier version otherwise. */
+  fun gradual(spec: JsonElement?): Boolean = (spec.text("rolloutStrategy")?.ifEmpty { null } ?: spec.text("rollout", "strategy")) == "gradual"
 
   private fun polled(spec: JsonElement?): Pair<Txt, Txt> = row(R.string.label_keda_polled, txt(R.string.intg_every, lasting(spec.int("pollingInterval") ?: POLLED)))
 
@@ -370,6 +377,32 @@ object Keda {
       entries = parameters,
       lists = listOfNotNull(users(obj, ns)),
     )
+  }
+
+  /** The line of [obj], a TriggerAuthentication, among what needs the [secret] of its namespace: the parameters it reads there; null when it reads none. */
+  fun reads(obj: JsonObject, secret: String): Entry? {
+    val parameters = (obj.list("spec", "secretTargetRef").filter { it.text("name") == secret }.mapNotNull { it.text("parameter") } + filled(obj.at("spec"), secret)).ifEmpty { return null }
+    val name = obj.text("metadata", "name").orEmpty()
+    return Entry(name, raw("$AUTH · ${parameters.distinct().joinToString()}"), target = Ref(AUTH, obj.namespace(), name, GROUP))
+  }
+
+  /** The fields under [value] filled from a key of [secret]: what KEDA signs in to a vault or an identity provider with. */
+  private fun filled(value: JsonElement?, secret: String): List<String> =
+    when (value) {
+      is JsonObject -> value.flatMap { (key, inner) -> if (inner.text("valueFrom", "secretKeyRef", "name") == secret) listOf(key) else filled(inner, secret) }
+      is JsonArray -> value.flatMap { filled(it, secret) }
+      else -> emptyList()
+    }
+
+  /** What is said of the delete of [obj], a ScaledObject whose workload has [now] replicas, null when that could not be read. */
+  fun deleted(obj: JsonObject, now: Int?): ModuleDelete {
+    val back = obj.at("status").int("originalReplicaCount").takeIf { obj.text("spec", "advanced", "restoreToOriginalReplicaCount") == "true" && obj.at("status", "scaleTargetGVKR") is JsonObject }
+    return when {
+      back != null -> txt(R.string.delete_keda_back, replicas(back)).let { if (back == 0) ModuleDelete(warning = it) else ModuleDelete(note = it) }
+      now == null -> ModuleDelete(note = txt(R.string.delete_keda_unread))
+      now == 0 -> ModuleDelete(warning = txt(R.string.delete_keda_none))
+      else -> ModuleDelete(note = txt(R.string.delete_keda_stays, replicas(now)))
+    }
   }
 
   /** The objects KEDA says read [obj]; null when it names none. Those of a ClusterTriggerAuthentication come without their namespace. */
