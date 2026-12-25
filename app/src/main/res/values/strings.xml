@@ -5062,12 +5062,9 @@
         <item quantity="other">%1$d replicas, metrics not read</item>
     </plurals>
     <string name="hpa_at_max_over">At max %1$d of %2$d, %3$s %4$s of %5$s</string>
+    <string name="hpa_at_its_max">At its maximum</string>
     <string name="hpa_at_max">At max %1$d of %2$d</string>
     <string name="hpa_scaling">Scaling %1$d → %2$d</string>
-    <plurals name="hpa_steady_metric">
-        <item quantity="one">%1$d replica, %2$s %3$s of %4$s</item>
-        <item quantity="other">%1$d replicas, %2$s %3$s of %4$s</item>
-    </plurals>
     <plurals name="hpa_steady">
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
@@ -5089,7 +5086,6 @@
     <string name="hpa_policy_most">the most of %1$s</string>
     <string name="hpa_policy_least">the least of %1$s</string>
     <string name="list_metrics">Metrics</string>
-    <string name="stat_desired">desired</string>
     <string name="stat_min">min</string>
     <string name="stat_max">max</string>
     <string name="label_metrics">Metrics</string>
