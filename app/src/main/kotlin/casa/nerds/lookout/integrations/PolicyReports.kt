@@ -125,8 +125,8 @@ object PolicyReports {
     val result = of.json
     val (name, opens) = policy(result)
     val message = result.text("message")?.trim().orEmpty()
-    // The message of Kyverno mostly names the rule already.
-    val rule = result.text("rule").orEmpty().takeIf { it != name && it !in message }.orEmpty()
+    // The message of Kyverno mostly names the rule already: "rule check-team failed at path /metadata".
+    val rule = result.text("rule").orEmpty().takeIf { it != name && "rule $it " !in message }.orEmpty()
     val said = listOf(rule, message).filter { it.isNotEmpty() }.joinToString(": ")
     val state = result.text("result")
     val detail: List<Txt> =
