@@ -13,13 +13,17 @@ import casa.nerds.lookout.text.txt
  */
 data class PodUse(val memory: Double?, val cores: Double?, val disk: Double?, val waits: Waits? = null)
 
-/** What orders the pods of a machine: their state, or the one that uses, or waits, the most first. Each is shown with what it uses [of] a resource: their memory where the state orders them. */
+/**
+ * What orders the pods of a machine: their state, the one that uses, or waits, the most first, or the one that keeps the
+ * most without using it ([PodUses.unused]). Each is shown with what it uses [of] a resource: their memory where the state orders them.
+ */
 enum class PodSort(private val resource: String, private val asked: String?, private val pressure: String?, val of: (PodUse) -> Double?) {
   STATE("memory", null, null, { it.memory }),
   MEMORY("memory", "memory", "MemoryPressure", { it.memory }),
   CPU("cpu", "cpu", null, { it.cores }),
   DISK("memory", "ephemeral-storage", "DiskPressure", { it.disk }),
-  WAITS("", null, null, { it.waits?.most });
+  WAITS("", null, null, { it.waits?.most }),
+  UNUSED("memory", null, null, { null });
 
   /** What [use] has of it, in a few characters. */
   fun said(use: PodUse): Txt? = if (this == WAITS) use.waits?.takeIf { it.most >= 1 }?.said else of(use)?.let { raw(ContainerResources.showUse(resource, it)) }
@@ -51,6 +55,22 @@ enum class PodSort(private val resource: String, private val asked: String?, pri
 /** What a pod asks for, in a few characters ([said]), and whether it uses more ([over]). */
 data class AskedFor(val said: Txt, val over: Boolean)
 
+/**
+ * What the pods of a machine ask for of its [resource] and do not use now: [byPod], by `namespace/name`, the most first,
+ * and all of it ([total]) of the [asked] they ask for.
+ */
+data class UnusedRoom(val resource: String, val byPod: Map<String, Double>, val asked: Double) {
+  val total: Double
+    get() = byPod.values.sum()
+
+  /** What the pod [name] keeps, in a few characters; null for one that uses all it asks for. */
+  fun said(name: String): String? = byPod[name]?.let { ContainerResources.showUse(resource, it) }
+
+  /** What a pod asks for of the same resource, by its [requests]. */
+  fun beside(requests: PodRequests): AskedFor =
+    AskedFor(requests.of[resource]?.let { txt(R.string.machine_pods_asks, ContainerResources.showUse(resource, it)) } ?: txt(R.string.machine_pods_asks_none), over = false)
+}
+
 /** What one answer of a kubelet tells of its [pods], by `namespace/name`, of how full its [disks] are and what fills the main one ([disk]), and of what its machine [waits] for. */
 data class MachineUse(val pods: Map<String, PodUse>, val disk: DiskParts?, val disks: NodeDisks?, val waits: Waits?)
 
@@ -65,6 +85,22 @@ object PodUses {
   /** [pods], in the order of their state, by [sort]: the largest use first, those with none known last. */
   fun sorted(pods: List<PodSummary>, uses: Map<String, PodUse>, sort: PodSort): List<PodSummary> =
     if (sort == PodSort.STATE) pods else pods.sortedByDescending { p -> uses["${p.namespace}/${p.name}"]?.let(sort.of) ?: -1.0 }
+
+  /**
+   * What the pods of a machine keep from the others without using it, by what they ask for ([asks]) and their [uses]:
+   * of its CPU or its memory, the one they ask for the larger share of the [room] of. Null when they ask for neither.
+   */
+  fun unused(asks: NodeAsks, uses: Map<String, PodUse>, room: NodeRoom): UnusedRoom? {
+    val (resource, of) =
+      listOf(ContainerResources.MEMORY to PodUse::memory, ContainerResources.CPU to PodUse::cores)
+        .filter { (resource, _) -> room.given(resource) > 0 && (asks.total[resource] ?: 0.0) > 0 }
+        .maxByOrNull { (resource, _) -> asks.total.getValue(resource) / room.given(resource) } ?: return null
+    val kept = asks.byPod.mapNotNull { (name, requests) -> uses[name]?.let(of)?.let { used -> name to (requests.of[resource] ?: 0.0) - used }?.takeIf { it.second > 0 } }
+    return UnusedRoom(resource, kept.sortedByDescending { it.second }.toMap(), asks.total.getValue(resource))
+  }
+
+  /** [pods] with those that keep the most of [unused] first; those that use all they ask for, or whose use is not known, last. */
+  fun byUnused(pods: List<PodSummary>, unused: UnusedRoom): List<PodSummary> = pods.sortedByDescending { unused.byPod["${it.namespace}/${it.name}"] ?: 0.0 }
 
   /**
    * [pods] as the kubelet picks the ones to evict when the machine is short of what [sort] orders by: those
