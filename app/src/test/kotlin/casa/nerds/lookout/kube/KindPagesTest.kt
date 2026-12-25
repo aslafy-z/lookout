@@ -116,12 +116,12 @@ class KindPagesTest {
   private val today = Instant.now().truncatedTo(ChronoUnit.SECONDS)
 
   /** The page of a TLS Secret whose certificate lasts [days] and has [left], for [names]. */
-  private fun tls(days: Long, left: Duration, vararg names: String): KindPage {
+  private fun tls(days: Long, left: Duration, vararg names: String, annotations: String = ""): KindPage {
     val end = today.plus(left)
     val certificate = HeldCertificate.Builder().commonName("tv").validityInterval(end.minus(Duration.ofDays(days)).toEpochMilli(), end.toEpochMilli())
     names.forEach(certificate::addSubjectAlternativeName)
     fun b64(pem: String) = Base64.getEncoder().encodeToString(pem.toByteArray())
-    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
+    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","metadata":{"annotations":{$annotations}},"data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
   }
 
   @Test
@@ -148,6 +148,14 @@ class KindPagesTest {
     // One made for a week is renewed in its last days: it is late only past three quarters of its life.
     assertNull(tls(8, Duration.ofHours(3 * 24 + 12), "tv.lab").health)
     assertEquals(PageHealth.WARN, tls(8, Duration.ofHours(24 + 12), "tv.lab").health)
+  }
+
+  @Test
+  fun aCertificateThatAnObjectRenewsIsLeftToThatObjectUntilItsLastDays() {
+    val renewed = """"cert-manager.io/certificate-name":"tv-tls""""
+    fun health(days: Long) = tls(90, Duration.ofHours(days * 24 + 12), "tv.lab", annotations = renewed).health
+    assertNull("one with renewBefore: 240h is not due yet", health(12))
+    assertEquals("its Certificate may be gone", PageHealth.WARN, health(6))
   }
 
   @Test
