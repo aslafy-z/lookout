@@ -27,10 +27,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** The lists of Flux Now reads, as JSON: what it deploys, and by kind the [sources] it deploys from. */
-data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<JsonObject>, val sources: List<Pair<String, List<JsonObject>>>)
+/** The lists of Flux Now reads, as JSON: what it deploys, and by kind the [sources] it deploys from and what brings new [images] to Git. */
+data class FluxLists(val kustomizations: List<JsonObject>, val releases: List<JsonObject>, val sources: List<Pair<String, List<JsonObject>>>, val images: List<Pair<String, List<JsonObject>>> = emptyList())
 
-/** The Kustomizations, HelmReleases and sources whose reconciliation failed, or that have stayed suspended. */
+/** The Kustomizations, HelmReleases, sources and image objects whose reconciliation failed, or that have stayed suspended. */
 object FluxModule : IntegrationModule<FluxLists> {
   private const val KUSTOMIZATION = "Kustomization"
   private const val RELEASE = "HelmRelease"
@@ -48,7 +48,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   override val known =
     listOf(Known(FluxPages.KUSTOMIZE, KUSTOMIZATION, listOf("v1")), Known(FluxPages.HELM, RELEASE, listOf("v2", "v2beta2", "v2beta1"))) +
       Known.each(FluxPages.SOURCE, listOf("v1", "v1beta2"), *SOURCES.keys.toTypedArray()) +
-      Known.each(FluxImages.GROUP, listOf("v1", "v1beta2"), FluxImages.REPOSITORY, FluxImages.POLICY, FluxImages.AUTOMATION)
+      Known.each(FluxImages.GROUP, listOf("v1", "v1beta2"), *FluxImages.KINDS.keys.toTypedArray())
 
   override val searched =
     listOf(
@@ -58,11 +58,11 @@ object FluxModule : IntegrationModule<FluxLists> {
       ResourceType("OCIRepository", FluxPages.SOURCE, "v1", "ocirepositories", namespaced = true),
       ResourceType("Bucket", FluxPages.SOURCE, "v1", "buckets", namespaced = true),
       ResourceType("HelmRepository", FluxPages.SOURCE, "v1", "helmrepositories", namespaced = true),
-    )
+    ) + FluxImages.KINDS.map { (kind, plural) -> ResourceType(kind, FluxImages.GROUP, "v1", plural, namespaced = true) }
 
-  override val lists = setOf(Listed(FluxPages.KUSTOMIZE, "kustomizations"), Listed(FluxPages.HELM, "helmreleases")) + SOURCES.values.map { Listed(FluxPages.SOURCE, it) }
+  override val lists = setOf(Listed(FluxPages.KUSTOMIZE, "kustomizations"), Listed(FluxPages.HELM, "helmreleases")) + SOURCES.values.map { Listed(FluxPages.SOURCE, it) } + FluxImages.KINDS.values.map { Listed(FluxImages.GROUP, it) }
 
-  override val watched = mapOf(FluxPages.KUSTOMIZE to setOf(KUSTOMIZATION), FluxPages.HELM to setOf(RELEASE), FluxPages.SOURCE to SOURCES.keys)
+  override val watched = mapOf(FluxPages.KUSTOMIZE to setOf(KUSTOMIZATION), FluxPages.HELM to setOf(RELEASE), FluxPages.SOURCE to SOURCES.keys, FluxImages.GROUP to FluxImages.KINDS.keys)
 
   /** A deployment is followed as it goes. */
   override val pace = ReadPace.PODS
@@ -78,7 +78,8 @@ object FluxModule : IntegrationModule<FluxLists> {
     val kustomizations = async { kept(kinds, kube, versionOf, FluxPages.KUSTOMIZE, KUSTOMIZATION, "kustomizations") }
     val releases = async { kept(kinds, kube, versionOf, FluxPages.HELM, RELEASE, "helmreleases") }
     val sources = SOURCES.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, FluxPages.SOURCE, kind, plural) } }
-    FluxLists(kustomizations.await(), releases.await(), sources.awaitAll()).also { kinds.check() }
+    val images = FluxImages.KINDS.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, FluxImages.GROUP, kind, plural) } }
+    FluxLists(kustomizations.await(), releases.await(), sources.awaitAll(), images.awaitAll()).also { kinds.check() }
   }
 
   override fun problems(read: FluxLists, now: Instant): List<AttentionItem.OfModule> = problems(read, now, emptyList())
@@ -89,7 +90,8 @@ object FluxModule : IntegrationModule<FluxLists> {
    */
   override fun problems(read: FluxLists, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> {
     val deployed = of(KUSTOMIZATION, read.kustomizations, now, before) + of(RELEASE, read.releases, now, before)
-    return byCause(ofSources(read.sources, deployed, now, before) + deployed, read).sortedBy { it.severity }
+    val images = read.images.flatMap { (kind, items) -> of(kind, items, now, before) }
+    return byCause(ofSources(read.sources, deployed, now, before) + deployed + images, read).sortedBy { it.severity }
   }
 
   private fun AttentionItem.OfModule.subject() = Subject(kind, namespace, name)
@@ -97,26 +99,28 @@ object FluxModule : IntegrationModule<FluxLists> {
   /**
    * [items] without those that stopped at a source which is itself listed as failing, each of
    * the rest with the count of what waits for it: through `dependsOn`, and for a source what is
-   * made from it, which gets no change. What is suspended waits for nothing, and what has an
-   * item of its own is not counted. The source stands for those left out.
+   * made from it, which gets no change. An image policy or automation stops at what it reads
+   * whatever it says of it. What is suspended waits for nothing, and what has an item of its own
+   * is not counted. The source stands for those left out.
    */
   private fun byCause(items: List<AttentionItem.OfModule>, read: FluxLists): List<AttentionItem.OfModule> {
     if (items.isEmpty()) return items
     fun byName(kind: String, objects: List<JsonObject>) = objects.associateBy { o -> Attention.named(o).let { (namespace, name) -> Subject(kind, namespace, name) } }
     val charts = byName(FluxSources.HELM_CHART, read.sources.filter { it.first == FluxSources.HELM_CHART }.flatMap { it.second })
     val deployed = byName(KUSTOMIZATION, read.kustomizations) + byName(RELEASE, read.releases)
+    val images = read.images.map { (kind, objects) -> byName(kind, objects) }.fold(emptyMap<Subject, JsonObject>()) { all, some -> all + some }
     // The chart a release names, and the source of that chart.
     val sources =
       deployed.mapValues { (_, o) ->
         val from = FluxPages.fluxReads(o)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) } ?: return@mapValues emptyList<Subject>()
         listOf(from) + listOfNotNull(charts[from]?.let(FluxPages::chartSource)?.let { (kind, name) -> Subject(kind, from.namespace, name) })
-      }
+      } + images.mapValues { (_, o) -> listOfNotNull(FluxImages.reads(o)?.let { Subject(it.kind, it.namespace.orEmpty(), it.name) }) }
     val failing = items.filter { it.failing && it.kind != KUSTOMIZATION && it.kind != RELEASE }.mapTo(HashSet()) { it.subject() }
-    val stopped = items.map { it.subject() }.filterTo(HashSet()) { s -> deployed[s]?.let(FluxPages::fluxLacksSource) == true && sources[s].orEmpty().any { it in failing } }
+    val stopped = items.map { it.subject() }.filterTo(HashSet()) { s -> (images[s]?.let(FluxPages::fluxSuspended) == false || deployed[s]?.let(FluxPages::fluxLacksSource) == true) && sources[s].orEmpty().any { it in failing } }
     val kept = items.filter { it.subject() !in stopped }
     val own = kept.mapTo(HashSet()) { it.subject() }
     val waiting = HashMap<Subject, MutableList<Subject>>()
-    for ((s, o) in deployed) {
+    for ((s, o) in deployed + images) {
       if (s in own || FluxPages.fluxSuspended(o)) continue
       val on = if (FluxPages.fluxWaits(o)) FluxPages.fluxDependsOn(o).map { (namespace, name) -> Subject(s.kind, namespace, name) } else emptyList()
       (on + sources[s].orEmpty()).forEach { waiting.getOrPut(it) { mutableListOf() } += s }
@@ -129,14 +133,14 @@ object FluxModule : IntegrationModule<FluxLists> {
     }
   }
 
-  internal fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean) =
-    AttentionItem.OfModule(this.kind, kind, FluxPages.fluxGroup(kind), namespace, name, message, failing, if (failing) Reason.FAILING else Reason.SUSPENDED)
+  internal fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean, waiting: Boolean = false) =
+    AttentionItem.OfModule(this.kind, kind, FluxPages.fluxGroup(kind), namespace, name, message, failing, if (failing) Reason.FAILING else if (waiting) Reason.PENDING else Reason.SUSPENDED)
 
   /**
-   * The Flux objects of [kind] (Kustomization, HelmRelease, a source) of a list answer (its
-   * `items`) that need a person, failing first. One that [before], the last read, listed as
-   * failing stays as it was while it tries again: it neither healed nor failed since. One that
-   * waits for another that is listed, or that waits itself, is left out: that one says why.
+   * The Flux objects of [kind] (Kustomization, HelmRelease, a source, an image kind) of a list
+   * answer (its `items`) that need a person, failing first. One that [before], the last read,
+   * listed as failing stays as it was while it tries again: it neither healed nor failed since.
+   * One that waits for another that is listed, or that waits itself, is left out: that one says why.
    * Those that wait for each other in a loop have none that does, and are listed as they are.
    */
   internal fun of(kind: String, items: List<JsonObject>, now: Instant, before: List<AttentionItem.OfModule> = emptyList()): List<AttentionItem.OfModule> {
@@ -154,7 +158,8 @@ object FluxModule : IntegrationModule<FluxLists> {
         while (next.isNotEmpty()) waits[next.removeFirst()].orEmpty().forEach { if (chain.add(it)) next += it }
         waitsForTrouble(name) && (name !in chain || chain.any { it in held || (it in troubles && !waitsForTrouble(it)) })
       }
-    val found = Attention.troubled(items.filter { Attention.named(it) !in held && Attention.named(it) !in told }) { FluxPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing) }
+    val waiting = items.filter { FluxPages.fluxWaits(it) && !FluxPages.fluxSuspended(it) }.mapTo(HashSet(), Attention::named)
+    val found = Attention.troubled(items.filter { Attention.named(it) !in held && Attention.named(it) !in told }) { FluxPages.fluxTrouble(it, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing, waiting = namespace to name in waiting) }
     return (trying + found).sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
   }
 
@@ -187,6 +192,9 @@ object FluxModule : IntegrationModule<FluxLists> {
     when (group to kind) {
       FluxPages.KUSTOMIZE to "Kustomization" -> FluxWrites.actions(obj, path, FluxWrites.Of.KUSTOMIZATION)
       FluxPages.HELM to "HelmRelease" -> FluxWrites.actions(obj, path, FluxWrites.Of.RELEASE)
+      // A policy picks again at each scan of its repository, and cannot be suspended at v1beta2.
+      FluxImages.GROUP to FluxImages.REPOSITORY -> FluxWrites.actions(obj, path, FluxWrites.Of.IMAGE_REPOSITORY)
+      FluxImages.GROUP to FluxImages.AUTOMATION -> FluxWrites.actions(obj, path, FluxWrites.Of.IMAGE_AUTOMATION)
       else -> if (group == FluxPages.SOURCE && kind in SOURCES) FluxWrites.actions(obj, path, FluxWrites.Of.SOURCE) else emptyList()
     }
 
@@ -243,5 +251,10 @@ object FluxModule : IntegrationModule<FluxLists> {
         }
     }
 
-  override fun groupTitle(trouble: String): Int = if (trouble == Reason.FAILING) R.string.now_group_flux_failing else R.string.now_group_flux_suspended
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      Reason.FAILING -> R.string.now_group_flux_failing
+      Reason.PENDING -> R.string.now_group_flux_waiting
+      else -> R.string.now_group_flux_suspended
+    }
 }

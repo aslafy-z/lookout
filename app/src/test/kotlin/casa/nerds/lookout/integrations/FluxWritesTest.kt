@@ -80,6 +80,18 @@ class FluxWritesTest {
   }
 
   @Test
+  fun theScanOfARegistryAndTheCommitOfItsImagesAreAskedAlone() {
+    fun asked(kind: String, spec: String) = actions(kind, FluxImages.GROUP, """{"metadata":{"namespace":"flux-system","name":"web"},"spec":$spec}""")
+    val scan = asked("ImageRepository", """{"image":"ghcr.io/acme/web"}""")
+    assertEquals(listOf(R.string.write_flux_reconcile_effect_tags, R.string.write_flux_suspend_effect_tags), scan.map { it.effect })
+    val commit = asked("ImageUpdateAutomation", """{"sourceRef":{"kind":"GitRepository","name":"home"}}""")
+    assertEquals(listOf(R.string.write_flux_reconcile_effect_images, R.string.write_flux_suspend_effect_images), commit.map { it.effect })
+    assertNull("it clones its repository itself", (commit.first() as FluxWrites.Reconcile).source)
+    assertEquals(listOf(R.string.write_flux_resume_effect_tags), asked("ImageRepository", """{"suspend":true}""").map { it.effect })
+    assertTrue(asked("ImagePolicy", "{}").isEmpty())
+  }
+
+  @Test
   fun aReleaseHasItsRepositoryThenItsChartFetched() = runTest {
     val release = """{"metadata":{"namespace":"media","name":"web"},"spec":{"chart":{"spec":{"sourceRef":{"kind":"HelmRepository","name":"charts","namespace":"flux-system"}}}},"status":{"helmChart":"flux-system/media-web"}}"""
     val web = actions("HelmRelease", FluxPages.HELM, release).first() as FluxWrites.Reconcile
@@ -139,8 +151,11 @@ class FluxWritesTest {
 
   @Test
   fun aResumeSaysWhatItDoesToEachKind() {
-    val said = FluxWrites.Of.entries.map { FluxWrites.Suspend("/x", "a", "b", it, suspend = false).effect }
-    assertEquals(listOf(R.string.write_flux_resume_effect, R.string.write_flux_resume_effect_release, R.string.write_flux_resume_effect_source), said)
+    fun said(of: FluxWrites.Of) = FluxWrites.Suspend("/x", "a", "b", of, suspend = false).effect
+    assertEquals(R.string.write_flux_resume_effect, said(FluxWrites.Of.KUSTOMIZATION))
+    assertEquals(R.string.write_flux_resume_effect_release, said(FluxWrites.Of.RELEASE))
+    assertEquals(R.string.write_flux_resume_effect_source, said(FluxWrites.Of.SOURCE))
+    assertEquals(R.string.write_flux_resume_effect_images, said(FluxWrites.Of.IMAGE_AUTOMATION))
   }
 
   @Test

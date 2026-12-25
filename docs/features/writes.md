@@ -744,10 +744,12 @@ own tool does:
   Application may undo either, which the sheet says as for any such change. An
   ApplicationSet that made the app may too, which the sheet says; it also owns
   the annotations, so the change is refused where the block would have to move.
-- Flux Kustomizations, HelmReleases and sources: Reconcile (the
+- Flux Kustomizations, HelmReleases, sources, ImageRepositories and
+  ImageUpdateAutomations: Reconcile (the
   `reconcile.fluxcd.io/requestedAt` annotation, with `forceAt` for a forced
-  HelmRelease upgrade), Suspend and Resume, whose sheet says that what was
-  changed by hand meanwhile is undone. "Fetch the source first", on
+  HelmRelease upgrade), Suspend and Resume, whose sheet says what starts again:
+  what was changed by hand meanwhile is undone, or a newer tag may be deployed.
+  "Fetch the source first", on
   unless the person turns it off, asks the same of the source before (of
   the repository, then of the chart for a HelmRelease) and waits for each
   30 s at most, looking every second, again after a look that got no answer:
