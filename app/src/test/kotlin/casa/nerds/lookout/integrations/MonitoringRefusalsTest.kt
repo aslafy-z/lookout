@@ -32,7 +32,7 @@ class MonitoringRefusalsTest {
   fun aRuleNoServerTookSaysThatItDoesNotRunAndWhy() {
     val vm = obj("VMRule", """{"updateStatus":"operational","reason":"$error","conditions":[${applied("main.mon.vmalert", ok = false)}]}""")
     assertEquals("None of its rules runs. vmalert main refused it: $error", said(vm, "VMRule"))
-    assertEquals(said(vm, "VMRule"), MetricsPages.rules(vm).en().problem)
+    assertEquals(said(vm, "VMRule"), MetricsPages.rules(vm, now).en().problem)
     val prometheus = obj("PrometheusRule", """{"bindings":[${bound("prometheuses", "k8s", ok = false)}]}""")
     assertEquals("None of its rules runs. Prometheus k8s refused it: $error", said(prometheus, "PrometheusRule"))
     assertEquals("None of its routes is used. Alertmanager main refused it: $error", said(obj("AlertmanagerConfig", """{"bindings":[${bound("alertmanagers", "main", ok = false)}]}"""), "AlertmanagerConfig"))
