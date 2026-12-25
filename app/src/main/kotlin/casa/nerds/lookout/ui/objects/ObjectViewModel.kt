@@ -61,6 +61,7 @@ import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.integrations.LogQueries
 import casa.nerds.lookout.integrations.MarkedObject
 import casa.nerds.lookout.integrations.OwnerReads
 import casa.nerds.lookout.kube.Admission
@@ -134,6 +135,9 @@ import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.SetClaims
 import casa.nerds.lookout.kube.PodDeletion
+import casa.nerds.lookout.kube.PodEnd
+import casa.nerds.lookout.kube.PodEnds
+import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.DeviceGroup
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
@@ -373,6 +377,7 @@ sealed interface ObjectUiState {
    * in the store named [store], both null without one. [ways] lead to what is there: the one that
    * took its place, what made it, the others of its kind. [typed] is an edit of its YAML that was
    * typed and not sent, still kept. [covers] lists the backups that cover it, the newest first.
+   * [end] is why the cluster put a pod out, when it did.
    */
   data class Gone(
     val logs: LogsKey?,
@@ -382,6 +387,7 @@ sealed interface ObjectUiState {
     val ways: List<Link> = emptyList(),
     val typed: DraftId? = null,
     val covers: EntryList? = null,
+    val end: PodEnd? = null,
   ) : ObjectUiState {
     /** The newest of [covers], as a chip of a page that keeps the last state of its object. */
     val cover: Link?
@@ -885,8 +891,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val store = if (logged) runCatching { data?.logStore() }.getOrNull()?.kind?.title else null
     val shown = (_state.value as? ObjectUiState.Ready)?.detail
     val covers = data?.takeIf { servedKind?.type?.let(Covers::tells) == true }?.let { covers(it, shown?.labels, shown?.created) }
-    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, goneWays(), covers = covers)
+    val ways = goneWays()
+    val end = if (ns != null && key.builtIn == "Pod" && !deleted) podEnd(ns, shown?.uid) else null
+    val room = end?.by?.let { Link(txt(R.string.link_made_room), it.name, ObjectKey("Pod", it.namespace, it.name)) }
+    return ObjectUiState.Gone(if (store != null && ns != null) LogsKey(ns, key.name, kind = key.kind, history = true) else null, store, logged, deleted, listOfNotNull(room) + ways, covers = covers, end = end)
   }
+
+  /** Why the cluster put out the pod of [ns] this page is about, with [uid] when the page showed it; null when it did not, or when the events cannot be read. */
+  private suspend fun podEnd(ns: String, uid: String?): PodEnd? {
+    val data = data ?: return null
+    val events = kept { data.call(priority) { it.eventsAbout(ns, "Pod", key.name).items } }.getOrNull() ?: return null
+    return PodEnds.of(events, uid, heldPods())
+  }
+
+  /** The pods of the cluster as they were last read, without asking for them. */
+  private fun heldPods(): List<PodMeta> = data?.pods?.last?.value?.value.orEmpty().map { it.meta }
 
   /**
    * The backups that cover the object, with its [labels] when they are known, among what the
@@ -1621,25 +1640,30 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   /**
    * The events about the object ([own]) and, for a workload, about its [pods] and the ReplicaSets
-   * of a Deployment ([sets]): what happens to a workload is told on them.
+   * of a Deployment ([sets]): what happens to a workload is told on them. Those that say why the
+   * cluster put out a pod that is gone are found by the name its controller gave it.
    */
   private suspend fun tabEvents(client: KubeClient, read: Deferred<JsonObject>, own: Deferred<Result<List<KubeEvent>>>, pods: Deferred<WorkloadPods?>, sets: Deferred<JsonObject?>): TabEvents {
     val ns = key.namespace
     val made = if (ns != null && key.builtIn in MAKES_PODS) pods.await()?.pods.orEmpty() else emptyList()
     val ofMade = runCatching { if (ns != null && key.builtIn in MAKES_PODS) eventsOf(client, ns, made) else emptyList() }
-    val events = own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())
+    val events = (own.await().getOrDefault(emptyList()) + ofMade.getOrDefault(emptyList())).distinctBy { it.metadata.uid.ifEmpty { it.metadata.name } }
     val failure = (own.await().exceptionOrNull() ?: ofMade.exceptionOrNull())?.let { if (it is CancellationException) throw it else ReadFailure.of(it) }
     val uids = madeUids(read.await().path("metadata", "uid")?.str().orEmpty(), made, items(sets.await()))
-    val about = EventFold.about(events, uids)
+    val ends = if (ns != null && key.builtIn in MAKES_PODS) PodEnds.among(events, Regex(LogQueries.podPattern(key.kind, key.name)), uids) else emptyList()
+    val held = heldPods()
+    val about = (EventFold.about(events, uids) + ends).map { PodEnds.named(it, held) }
     return TabEvents(about, EventFold.rows(about, warningsOnly = false, foldRepeats = true), failure)
   }
 
-  /** The events about [pods], among others when they are many, and for a Deployment about the ReplicaSets of [ns]. */
+  /** The events about [pods], among others when they are many, those that say why others of [ns] are gone, and for a Deployment those about its ReplicaSets. */
   private suspend fun eventsOf(client: KubeClient, ns: String, pods: List<KubePod>): List<KubeEvent> = coroutineScope {
     val ofSets = async { if (key.kind == "Deployment") client.listEvents(ns, "ReplicaSet").items else emptyList() }
     // A few pods are asked for by name: a busy namespace holds thousands of events of other pods.
-    val ofPods = if (pods.size > PODS_BY_NAME) client.listEvents(ns, "Pod").items else pods.map { async { client.eventsAbout(ns, "Pod", it.metadata.name).items } }.awaitAll().flatten()
-    ofSets.await() + ofPods
+    val many = pods.size > PODS_BY_NAME
+    val ofEnds = if (many || !PodEnds.recent(pods, Instant.now())) emptyList() else PodEnds.ASKED.map { async { client.podEvents(ns, it) } }
+    val ofPods = if (many) client.listEvents(ns, "Pod").items else pods.map { async { client.eventsAbout(ns, "Pod", it.metadata.name).items } }.awaitAll().flatten()
+    ofSets.await() + ofPods + ofEnds.awaitAll().flatten()
   }
 
   /**

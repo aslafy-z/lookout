@@ -26,6 +26,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageSection
+import casa.nerds.lookout.kube.PodEnd
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -203,6 +205,16 @@ class ObjectPageModelTest {
     // A read that fails later does not bring the doubt back.
     assertSame(kept, kept.failedWith(ReadFailure(FailureKind.OFFLINE, raw("offline"), raw("offline"))))
     assertEquals("a page that never showed it says so alone", gone, ObjectUiState.Loading.goneWith(gone))
+  }
+
+  @Test
+  fun aPodThatIsGoneSaysWhyWhenTheClusterDoes() {
+    val now = Instant.parse("2026-12-22T10:12:00Z")
+    val seen = clockOf(now, now).en()
+    val gone = ObjectUiState.Gone(null, null, logged = true)
+    assertEquals("Last read at $seen, then deleted or replaced by another.", leftNotice(gone, now, now).body?.en())
+    val end = PodEnd(raw("The machine was short of memory"), Instant.parse("2026-12-22T10:00:00Z"))
+    assertEquals("The machine was short of memory · 12 min ago\nLast read at $seen.", leftNotice(gone.copy(end = end), now, now).body?.en())
   }
 
   @Test

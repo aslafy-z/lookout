@@ -819,6 +819,15 @@ The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
 ReplicaSets: each names its object (`pod/web-7c9f`). The pods are asked for
 by name up to 5, else found among the pod events of the namespace.
+They also have why a pod that is gone was put out (`kube/PodEnds.kt`): it
+made room for one of a higher priority, whose name replaces the UID the
+scheduler writes, its machine got a taint, or lacked memory or disk. Nothing
+else tells it, as the events of a pod are otherwise found by the pods that are
+there. They are asked for by their reason when a pod of the workload is less
+than an hour old, as long as the API server keeps events. The page of a pod
+that is gone says the same in words, with how long ago and a chip to the pod
+it made room for. The cluster writes nothing of the kind about a pod that a
+person, a drain or its own workload deleted.
 The page reads the object again every 30 s while it is shown, and at once
 on a pull.
 The YAML tab shows the object as `kubectl get -o yaml` does, line by
