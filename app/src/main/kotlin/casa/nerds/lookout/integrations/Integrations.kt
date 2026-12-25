@@ -42,6 +42,8 @@ private data class Seen(
   val argoApps: Boolean? = null,
   /** The clusters the metrics store holds; null when not read. */
   val storeClusters: StoreClusters? = null,
+  /** Whether that group serves the Rollout of Argo Rollouts; null when not read. */
+  val argoRollouts: Boolean? = null,
 )
 
 /**
@@ -320,13 +322,13 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
     val g = groups.await()
     val versions = g.getOrNull()?.associate { it.name to it.ordered() }
     val operated = async { versions?.let { runCatching { Operated.read(client, it) }.getOrNull() } }
-    val argoApps = async { versions?.get(Argo.GROUP)?.let { runCatching { servesApplication(client, it) }.getOrNull() } }
+    val argoServed = async { versions?.get(Argo.GROUP)?.let { runCatching { argoKinds(client, it) }.getOrNull() } }
     val s = services.await()
     val nodes = nodeList.await()
     val n = nodes.map { list -> list.map { it.status.nodeInfo.osImage } }
     val h = helm.await()
     val run = operated.await()
-    val apps = argoApps.await()
+    val argo = argoServed.await()
     // Another cluster was selected meanwhile: what was read is not about it.
     checkTxt(cluster == target) { txt(R.string.integrations_cluster_changed) }
     val failure = g.exceptionOrNull() ?: s.exceptionOrNull() ?: n.exceptionOrNull() ?: h.exceptionOrNull()
@@ -341,8 +343,9 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
         versions ?: seen.versions,
         autoscaler.await().getOrNull() ?: seen.autoscalerStatus,
         run ?: seen.operated,
-        apps ?: seen.argoApps,
+        argo?.contains("Application") ?: seen.argoApps,
         seen.storeClusters,
+        argo?.contains(ArgoRollouts.ROLLOUT) ?: seen.argoRollouts,
       )
     if (seen.groups == null && seen.services == null && seen.nodeOs == null) throw failure!!
     seenPrefs.edit().putString(target, Json.encodeToString(Seen.serializer(), seen)).apply()
@@ -370,13 +373,13 @@ class Integrations internal constructor(private val prefs: SharedPreferences, pr
   /** Whether a store that ended the question with [e] still draws charts, of clusters nobody knows: one that refuses the credentials draws none. */
   private fun leavesDoubt(e: Throwable): Boolean = e !is CancellationException && !(e is KubeApiException && (e.code == 401 || e.code == 403))
 
-  /** Whether one of the [versions] of Argo CD's group serves its Application. */
-  private suspend fun servesApplication(client: KubeClient, versions: List<String>): Boolean =
-    versions.any { v -> ApiCatalog.fromResourceList(Argo.GROUP, v, client.raw("/apis/${Argo.GROUP}/$v")).any { it.kind == "Application" } }
+  /** The kinds the group the projects of Argo share serves in its [versions]. */
+  private suspend fun argoKinds(client: KubeClient, versions: List<String>): Set<String> =
+    versions.flatMapTo(HashSet()) { v -> ApiCatalog.fromResourceList(Argo.GROUP, v, client.raw("/apis/${Argo.GROUP}/$v")).map { it.kind } }
 
   private fun integrationsOf(seen: Seen, given: List<GivenService>, mimirTenant: String = _mimirTenant.value, lokiTenant: String = _lokiTenant.value, choice: String? = _storeChoice.value) =
     GivenService.into(
-        Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps) + Discovery.fromHelm(seen.helm) +
+        Discovery.fromNodes(seen.nodeOs.orEmpty()) + Discovery.fromServices(seen.services.orEmpty(), seen.operated.orEmpty()) + Discovery.fromGroups(seen.groups.orEmpty(), seen.versions, seen.argoApps, seen.argoRollouts) + Discovery.fromHelm(seen.helm) +
         Discovery.fromAutoscaler(seen.autoscalerStatus, seen.services.orEmpty()),
         given,
       )

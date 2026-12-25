@@ -42,8 +42,7 @@ class CloudMinter(private val plugin: CloudPlugin, private val clients: CloudCli
   override fun mint(credentials: CloudCredentials, now: Long): Mint =
     when (credentials) {
       is CloudCredentials.AwsKeys -> {
-        val keys = AwsCredentials(credentials.accessKeyId, credentials.secretAccessKey, credentials.sessionToken)
-        val signer = credentials.roleArn?.let { arn -> role(credentials, now) { clients.sts.assumeRole(keys, arn, credentials.region, Instant.ofEpochSecond(now)) } } ?: keys
+        val signer = credentials.roleArn?.let { arn -> role(credentials, now) { clients.sts.assumeRole(keys(credentials, now), arn, credentials.region, Instant.ofEpochSecond(now), credentials.externalId) } } ?: keys(credentials, now)
         Mint(eks(signer, credentials.region, now))
       }
       is CloudCredentials.AwsSso -> sso(credentials, now)
@@ -74,6 +73,12 @@ class CloudMinter(private val plugin: CloudPlugin, private val clients: CloudCli
     renewed = null
   }
 
+  /** The key [credentials] hold, unless it was the session of an MFA code and that ended. */
+  private fun keys(credentials: CloudCredentials.AwsKeys, now: Long): AwsCredentials {
+    if (credentials.expiresAt?.let { it <= now } == true) throw CredentialsRefused(txt(R.string.oidc_lapsed), ended = true)
+    return AwsCredentials(credentials.accessKeyId, credentials.secretAccessKey, credentials.sessionToken)
+  }
+
   /** The EKS token of the cluster, signed with [signer]. */
   fun eks(signer: AwsCredentials, region: String, now: Long): MintedToken {
     val eks = plugin as CloudPlugin.Eks
@@ -90,13 +95,13 @@ class CloudMinter(private val plugin: CloudPlugin, private val clients: CloudCli
     val signer =
       role(credentials, now) {
         if (current.accessTokenExpiresAt - now <= CloudSession.MARGIN_SECONDS) {
-          val refresh = current.refreshToken?.takeIf { current.clientExpiresAt > now } ?: throw CredentialsRefused(txt(R.string.cloud_sso_ended))
+          val refresh = current.refreshToken?.takeIf { current.clientExpiresAt > now } ?: throw CredentialsRefused(txt(R.string.cloud_sso_ended), ended = true)
           val token = clients.sso.refresh(current.ssoRegion, SsoClient(current.clientId, current.clientSecret, current.clientExpiresAt), refresh, now)
           current = current.copy(accessToken = token.accessToken, accessTokenExpiresAt = token.expiresAt, refreshToken = token.refreshToken)
           renewed = current
         }
         val permissionSet = clients.sso.roleCredentials(current.ssoRegion, current.accessToken, current.accountId, current.roleName)
-        current.roleArn?.let { arn -> clients.sts.assumeRole(permissionSet.credentials, arn, current.region, Instant.ofEpochSecond(now)) } ?: permissionSet
+        current.roleArn?.let { arn -> clients.sts.assumeRole(permissionSet.credentials, arn, current.region, Instant.ofEpochSecond(now), current.externalId) } ?: permissionSet
       }
     return Mint(eks(signer, credentials.region, now), current.takeIf { it != credentials })
   }

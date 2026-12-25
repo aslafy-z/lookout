@@ -317,8 +317,8 @@ class SparsePagesTest {
   private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 
   private companion object {
-    /** What Lookout asks Velero through, gone once answered, and what tells who announces an address, read for the page of its Service: their own page is that of any kind. */
-    val PLAIN = setOf("Replica", "Engine", "BackupVolume", "DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP")
+    /** What Lookout asks Velero through, gone once answered, and what tells who announces an address, read for the page of its Service: their own page is that of any kind. So is that of an Experiment of Argo Rollouts. */
+    val PLAIN = setOf("Replica", "Engine", "BackupVolume", "DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP", "Experiment")
 
     /** Past this an object is mostly data: a CRD, a dashboard. */
     const val LARGEST = 20_000

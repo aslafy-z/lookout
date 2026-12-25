@@ -865,7 +865,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }

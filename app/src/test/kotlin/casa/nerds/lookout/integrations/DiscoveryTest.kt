@@ -129,6 +129,16 @@ class DiscoveryTest {
     for (known in listOf(true, null)) assertEquals(IntegrationKind.ARGO_CD, Discovery.fromGroups(setOf("argoproj.io"), mapOf("argoproj.io" to listOf("v1alpha1")), argoApps = known).single().kind)
   }
 
+  /** Where the kinds of the group are not known, it is taken as Argo CD's alone. */
+  @Test
+  fun argoRolloutsIsFoundWhereItsKindIsServed() {
+    fun found(apps: Boolean?, rollouts: Boolean?) = Discovery.fromGroups(setOf("argoproj.io"), mapOf("argoproj.io" to listOf("v1alpha1")), apps, rollouts).map { it.kind }
+    assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ARGO_ROLLOUTS), found(apps = true, rollouts = true))
+    assertEquals(listOf(IntegrationKind.ARGO_ROLLOUTS), found(apps = false, rollouts = true))
+    assertEquals(emptyList<IntegrationKind>(), found(apps = false, rollouts = false))
+    assertEquals(listOf(IntegrationKind.ARGO_CD), found(apps = null, rollouts = null))
+  }
+
   @Test
   fun findsOperatorsByApiGroup() {
     val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io", "external-secrets.io", "traefik.io", "autoscaling", "autoscaling.k8s.io"))

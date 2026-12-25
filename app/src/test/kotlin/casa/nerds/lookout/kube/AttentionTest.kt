@@ -374,7 +374,7 @@ class AttentionTest {
     """{"cells":["$name","${if (deleted == null) "0/1" else "1/1"}","$status",0,"<none>","$node"],"object":{"metadata":{"name":"$name","namespace":"media","creationTimestamp":"2026-12-04T10:00:00Z",${deleted?.let { """"deletionTimestamp":"$it",""" }.orEmpty()}"ownerReferences":[{"kind":"StatefulSet","name":"$set","controller":true}]}}}"""
 
   @Test
-  fun podsHeldByMachinesThatAreNotReadySayWhichOnes() {
+  fun whatMachinesDownHoldIsToldOnThem() {
     val deleted = "2026-12-04T13:00:00Z"
     val lines =
       listOf(
@@ -388,8 +388,39 @@ class AttentionTest {
       )
     val table = """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${lines.joinToString(",")}]}"""
     val items = Attention.items(PodTable.parse(table).map { it.asPod() }, listOf(node("fine"), node("dead", ready = false), node("gone", ready = false)), now)
-    assertEquals(mapOf("db" to listOf("dead", "gone"), "queue" to emptyList()), items.filterIsInstance<AttentionItem.StuckDeletion>().associate { it.workload.name to it.lost })
-    assertEquals(mapOf("agent" to listOf("dead"), "cache" to emptyList()), items.filterIsInstance<AttentionItem.StuckStarting>().associate { it.workload.name to it.lost })
+    val db = HeldPods(WorkloadRef("StatefulSet", "media", "db"), listOf("db-0", "db-1"), blocked = true)
+    val agent = HeldPods(WorkloadRef("StatefulSet", "media", "agent"), listOf("agent-0"))
+    val machines = items.filterIsInstance<AttentionItem.NodeNotReady>()
+    assertEquals(mapOf("dead" to listOf(agent, db), "gone" to listOf(db)), machines.associate { it.node.metadata.name to it.held })
+    assertEquals(listOf("cache", "queue"), items.filterIsInstance<AttentionItem.OfPods>().map { it.workload.name })
+    // An alert about one of these pods goes with the machine too.
+    val alert = AttentionItem.Alert("KubePodNotReady", listOf(AlertInstance("f1", target = Subject("Pod", "media", "db-0"))))
+    val folded = Attention.foldAlerts(items + alert)
+    assertEquals(items, folded.items)
+    assertEquals(mapOf(machines.first().id.key to listOf("KubePodNotReady")), folded.alerts)
+  }
+
+  @Test
+  fun aPodNotReadyOnAMachineDownIsToldOnIt() {
+    fun web(name: String, node: String) = unready(name, "2026-12-04T12:00:00Z").copy(spec = PodSpec(nodeName = node))
+    val nodes = listOf(node("fine"), node("dead", ready = false))
+    val items = Attention.items(listOf(web("web-a", "dead")), nodes, now)
+    assertEquals(listOf(listOf("web-a")), (items.single() as AttentionItem.NodeNotReady).held.map { it.pods })
+    // One elsewhere is not ready either: the machine is not the whole reason.
+    val both = Attention.items(listOf(web("web-a", "dead"), web("web-b", "fine")), nodes, now)
+    assertEquals(listOf("web-a", "web-b"), both.filterIsInstance<AttentionItem.NotReadyWorkload>().single().pods.sorted())
+    assertEquals(emptyList<HeldPods>(), both.filterIsInstance<AttentionItem.NodeNotReady>().single().held)
+  }
+
+  @Test
+  fun aKubeletThatStillAnswersKeepsOnlyPodsFromStarting() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${line("db-0", "db", "Terminating", "sick", "2026-12-04T13:00:00Z")},${line("cache-0", "cache", "ContainerCreating", "sick")}]}"""
+    val sick = node("sick").let { it.copy(status = it.status.copy(conditions = listOf(NodeCondition("Ready", "False")))) }
+    val web = unready("web-a", "2026-12-04T12:00:00Z").copy(spec = PodSpec(nodeName = "sick"))
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() } + web, listOf(node("fine"), sick), now)
+    assertEquals(listOf("cache"), items.filterIsInstance<AttentionItem.NodeNotReady>().single().held.map { it.workload.name })
+    assertEquals(mapOf("web" to listOf("sick"), "db" to listOf("sick")), items.filterIsInstance<AttentionItem.OfPods>().associate { it.workload.name to it.lost })
   }
 
   @Test

@@ -53,6 +53,17 @@ class ConditionReadingTest {
     assertEquals(Verdict.FINE to "Rolled out", read("Progressing", "True", "NewReplicaSetAvailable").said())
   }
 
+  /** What Argo Rollouts writes on a Rollout all along an update. */
+  @Test
+  fun anUpdateUnderWayIsNoTrouble() {
+    assertEquals(Verdict.WAITING, read("Healthy", "False", "RolloutHealthy").verdict)
+    assertEquals(Verdict.WAITING, read("Completed", "False", "RolloutCompleted").verdict)
+    assertEquals(Verdict.FINE, read("Healthy", "True", "RolloutHealthy").verdict)
+    assertEquals("of another kind", Verdict.BROKEN, read("Healthy", "False").verdict)
+    assertEquals(Verdict.LOOK, read("Progressing", "False", "RolloutAborted").verdict)
+    assertEquals(Verdict.LOOK, read("InvalidSpec", "True", "InvalidSpec").verdict)
+  }
+
   @Test
   fun anUnknownTypeOrStatusIsWrittenAsTheClusterDoes() {
     val other = read("PolicyApproved", "False", "NotEvaluated")
