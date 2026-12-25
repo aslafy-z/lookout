@@ -498,6 +498,27 @@ class AttentionTest {
   }
 
   @Test
+  fun podsAReadinessGateKeepsOutAreListedWithWhatItSays() {
+    val target = "target-health.example.com/web"
+    val whole =
+      unready("web-a", "2026-12-04T13:00:00Z").let { pod ->
+        val conditions = pod.status.conditions + PodCondition(target, "False", "Target.ResponseCodeMismatch", "Health checks failed with these codes: [503]")
+        pod.copy(
+          metadata = pod.metadata.copy(uid = "a"),
+          spec = PodSpec(readinessGates = listOf(ReadinessGate(target))),
+          status = pod.status.copy(conditions = conditions, containerStatuses = listOf(ContainerStatus(name = "app", ready = true, state = ContainerState(running = StateRunning())))),
+        )
+      }
+    fun gate(pod: KubePod) = (Attention.items(listOf(pod), emptyList(), now).singleOrNull() as? AttentionItem.NotReadyWorkload)?.gate
+    assertEquals(ClosedGate(target, "Health checks failed with these codes: [503]"), gate(whole))
+    assertEquals("nothing said of it yet", ClosedGate(target), gate(whole.copy(status = whole.status.copy(conditions = whole.status.conditions.take(1)))))
+    val line = PodSummary("media", "web-a", "wasabi", "Running", 1, 1, 0, meta = whole.metadata, gateClosed = true)
+    assertEquals("its line alone does not say since when", null, gate(line.asPod()))
+    assertEquals("the next line keeps what was read", gate(whole), gate(Attention.withTimesOf(listOf(line.asPod()), listOf(whole), now).single()))
+    assertEquals("let in since", null, gate(Attention.withTimesOf(listOf(line.copy(gateClosed = false).asPod()), listOf(whole), now).single()))
+  }
+
+  @Test
   fun aPodAskedToGoIsNotFailingThoughItsContainerWasKilled() {
     val killed =
       KubePod(
