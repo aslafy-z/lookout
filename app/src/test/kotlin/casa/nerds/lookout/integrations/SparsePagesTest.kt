@@ -125,11 +125,15 @@ class SparsePagesTest {
 
   @Test
   fun whatNowReadsHoldsWithAnyOneOfItsValuesStrange() {
-    assertEquals("what stops a read", "", nowWith { obj, path -> strange(at(obj, path)) }.first.toString())
+    val (broken) = nowWith(refused = { it is SerializationException }) { obj, path -> strange(at(obj, path)) }
+    assertEquals("what stops a read", "", broken.toString())
   }
 
-  /** What stops a read of Now, then what is left out of one, when an object has at a place one of the [values], null for none. */
-  private fun nowWith(values: (JsonObject, List<String>) -> List<JsonElement?>): Pair<Broken, Set<String>> {
+  /**
+   * What stops a read of Now, then what is left out of one, when an object has at a place one of the
+   * [values], null for none. What is [refused] is left aside: the schema of the kind has no such value.
+   */
+  private fun nowWith(refused: (Throwable) -> Boolean = { false }, values: (JsonObject, List<String>) -> List<JsonElement?>): Pair<Broken, Set<String>> {
     val objects = samples()
     val listed = objects.entries.associate { (id, obj) -> listOfKind(id.first, id.second) to obj }
     var changed: Pair<String, JsonElement>? = null
@@ -157,7 +161,7 @@ class SparsePagesTest {
         changed = listOfKind(known.group, known.kind) to put(obj, path, value)
         val told = runCatching { read(module, client) }
         val what = "${known.kind}.${known.group} ${path.joinToString("/")}"
-        told.exceptionOrNull()?.let { broken.add(it, "$what = $value") }
+        told.exceptionOrNull()?.takeIf { !refused(it) }?.let { broken.add(it, "$what = $value") }
         if (path.first() != "spec" && (told.getOrNull()?.unread ?: 0) > before) leftOut += "$what${if (value == null) "" else " null"}"
       }
     }

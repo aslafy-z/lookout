@@ -71,6 +71,7 @@ class OperatedTest {
       listOf("/api/v1/namespaces/monitoring/pods/https:prometheus-k8s-0:9090/proxy/prom", "/api/v1/namespaces/monitoring/pods/https:prometheus-k8s-shard-1-0:9090/proxy/prom"),
       MonitoringReads.shards(obj("k8s", """{"shards":2,"routePrefix":"/prom","web":{"tlsConfig":{}}}"""), "prometheus", "Prometheus").map { it.base },
     )
+    assertEquals("a number no one means", 100, MonitoringReads.shards(obj("k8s", """{"shards":2147483647}"""), "prometheus", "Prometheus").size)
   }
 
   @Test
