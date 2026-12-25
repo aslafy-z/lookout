@@ -16,12 +16,13 @@ data class Lack(val resource: String, val asks: Double, val has: Double) {
 /** A [machine] a waiting pod may run on, but for what it [lacks]. */
 data class TightMachine(val machine: String, val lacks: List<Lack>)
 
-/** The machines the closest to have room for a waiting pod; with [tooSmall] none has it even when empty. */
+/** The [machines] a waiting pod may run on, the closest to have room for it first; with [tooSmall] none has it even when empty. */
 data class PodRoom(val tooSmall: Boolean, val machines: List<TightMachine>) {
+  /** The closest machines, those short of the same on one row: it opens the machine when it names one. */
   val rows: List<Entry>
     get() =
-      machines.map { m ->
-        Entry(m.machine, m.lacks.map(::said).joined(" \u00b7 "), target = Ref("Node", null, m.machine))
+      machines.groupBy({ m -> m.lacks.map(::said) }, { it.machine }).entries.take(SHOWN).map { (lacks, names) ->
+        Entry(names.take(SHOWN).joinToString(", ") + if (names.size > SHOWN) " +${names.size - SHOWN}" else "", lacks.joined(" \u00b7 "), target = names.singleOrNull()?.let { Ref("Node", null, it) })
       }
 
   private fun said(l: Lack): Txt {
@@ -31,13 +32,15 @@ data class PodRoom(val tooSmall: Boolean, val machines: List<TightMachine>) {
     val has = ContainerResources.showUse(l.resource, l.has).takeIf { l.has > 0 && it != asks } ?: ContainerResources.show(l.resource, l.has)
     return txt(if (tooSmall) R.string.pod_room_in_all else R.string.pod_room_left, l.resource, asks, has)
   }
+
+  private companion object {
+    /** How many rows are shown, and how many machines a row names. */
+    const val SHOWN = 3
+  }
 }
 
 /** Which machines are the closest to take a pod the scheduler finds no room for, and what they are short of. */
 object PodRooms {
-  /** How many machines are named. */
-  const val SHOWN = 3
-
   /** Whether room is what [pod] waits for, and none is being made for it. */
   fun lacksRoom(pod: KubePod): Boolean {
     val said = pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message.orEmpty()
@@ -75,7 +78,7 @@ object PodRooms {
   private fun lacks(asks: Map<String, Double>, has: Map<String, Double>): List<Lack> = asks.map { (r, ask) -> Lack(r, ask, has[r] ?: 0.0) }.filter { it.asks > it.has + EPS }
 
   /** The machines of [tight] that lack the least of what they lack the most, first. */
-  private fun closest(tight: List<TightMachine>): List<TightMachine> = tight.sortedWith(compareBy({ m -> m.lacks.maxOf { it.share } }, { it.machine })).take(SHOWN)
+  private fun closest(tight: List<TightMachine>): List<TightMachine> = tight.sortedWith(compareBy({ m -> m.lacks.maxOf { it.share } }, { it.machine }))
 
   /** What rounding may add to a sum of requests. */
   private const val EPS = 1e-6
