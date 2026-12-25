@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.integrations.IntegrationModules
 import java.net.InetAddress
 import java.time.Duration
+import java.util.Base64
+import kotlinx.serialization.json.JsonObject
 import org.bouncycastle.asn1.ASN1OctetString
 import org.bouncycastle.asn1.x500.style.BCStyle
 import org.bouncycastle.asn1.x500.style.IETFUtils
@@ -25,16 +28,29 @@ data class ServedCertificate(val names: List<String>, val end: CertificateEnd) {
     private val SOON: Duration = Duration.ofDays(14)
 
     /**
+     * The same for one that an object of the cluster renews ([IntegrationModules.renews]), maybe
+     * later than most: that object says when it is late, and is not always there any more.
+     */
+    private val RENEWED_SOON: Duration = Duration.ofDays(7)
+
+    /**
      * The first certificate of [pem], the server's own before its chain; null when none reads. A
      * certificate renewed on its own is renewed with a third of its life left, so one in its last
      * quarter is late.
      */
-    fun of(pem: String): ServedCertificate? = CertificateEnd.holder(pem)?.let(::of)
+    fun of(pem: String): ServedCertificate? = CertificateEnd.holder(pem)?.let { of(it) }
 
-    /** What [holder] says, as the first certificate of a PEM does. */
-    fun of(holder: X509CertificateHolder): ServedCertificate {
+    /** The first certificate in the `tls.crt` of [secret], as [of] reads one; null when none reads. */
+    fun ofSecret(secret: JsonObject): ServedCertificate? {
+      val pem = runCatching { Base64.getDecoder().decode(secret.text("data", "tls.crt").orEmpty()).decodeToString() }.getOrNull() ?: return null
+      val renewed = IntegrationModules.renews((secret.at("metadata", "annotations") as? JsonObject)?.keys.orEmpty())
+      return CertificateEnd.holder(pem)?.let { of(it, if (renewed) RENEWED_SOON else SOON) }
+    }
+
+    /** What [holder] says, as the first certificate of a PEM does, flagged at [most] that long before its end. */
+    fun of(holder: X509CertificateHolder, most: Duration = SOON): ServedCertificate {
       val end = holder.notAfter.time / 1000
-      return ServedCertificate(names(holder), CertificateEnd(end, CertificateEnd.quarter(holder.notBefore.time / 1000, end, SOON)))
+      return ServedCertificate(names(holder), CertificateEnd(end, CertificateEnd.quarter(holder.notBefore.time / 1000, end, most)))
     }
 
     /** The DNS names and addresses of [holder]; its common name when it has none, as older clients read it. */

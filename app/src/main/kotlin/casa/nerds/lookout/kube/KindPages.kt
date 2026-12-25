@@ -324,7 +324,7 @@ object KindPages {
   fun secret(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
-    val certificate = data["tls.crt"]?.let { ServedCertificate.of(it.decodeToString()) }
+    val certificate = ServedCertificate.ofSecret(obj)
     val end = certificate?.let { Instant.ofEpochSecond(it.end.expires) }
     val left = certificate?.end?.left(now.epochSecond)
     val over = left == CertificateEnd.Left.Over

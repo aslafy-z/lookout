@@ -332,7 +332,8 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one that keeps a kubeconfig has
 **Add to Lookout** under its key, which opens the import without showing the
 value; one with a `tls.crt` says the names
-that certificate holds for and when it ends, amber in its last 14 days, or
+that certificate holds for and when it ends, amber in its last 14 days (7 for one that cert-manager renews, whose
+Certificate says when it is late), or
 the last quarter of a shorter life, and red once over), Ingresses (each
 route to its Service, the default backend last; a line per TLS host, which
 opens its Secret and says when its certificate ends, or in red that it is

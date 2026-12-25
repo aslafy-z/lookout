@@ -8,7 +8,6 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
-import java.util.Base64
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -43,7 +42,7 @@ object HostTls {
   private suspend fun one(client: KubeClient, secret: Ref): Held? =
     runCatching { client.raw(KubeClient.collection("/api/v1", "secrets", secret.namespace) + "/" + secret.name) }
       .fold(
-        { it.at("data", "tls.crt")?.text()?.let(::certificate)?.let(Held::Certificate) ?: Held.Empty },
+        { ServedCertificate.ofSecret(it)?.let(Held::Certificate) ?: Held.Empty },
         { e ->
           when ((e as? KubeApiException)?.code) {
             404 -> Held.Missing
@@ -52,8 +51,6 @@ object HostTls {
           }
         },
       )
-
-  private fun certificate(base64: String): ServedCertificate? = runCatching { Base64.getDecoder().decode(base64).decodeToString() }.getOrNull()?.let(ServedCertificate::of)
 
   /**
    * A line per certificate of each of [served], which opens its Secret: when it ends, or why a client
