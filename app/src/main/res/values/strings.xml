@@ -5450,6 +5450,12 @@
     <string name="label_deletion_policy">Deletion policy</string>
     <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
     <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <!-- On the sheet that deletes a VolumeSnapshot or its VolumeSnapshotContent -->
+    <string name="snapshot_delete_lost">The data of the snapshot is deleted with it: nothing can be restored from it after.</string>
+    <string name="snapshot_delete_kept">Its data stays, by the deletion policy of its VolumeSnapshotContent.</string>
+    <string name="snapshot_delete_content_kept">Its data stays on the storage, but nothing in the cluster leads to it once this is gone.</string>
+    <string name="snapshot_delete_group">It is part of the group snapshot %1$s: it goes once that one is deleted.</string>
+    <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>

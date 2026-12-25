@@ -13,6 +13,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.SetClaims
+import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.kube.VolumesGone
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -72,6 +73,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   // Read as it is now. A read that fails leaves what the integration says of an object not read: its name stays to be typed.
   val module =
     async {
+      if (VolumeSnapshots.deletes(kind, group)) return@async runCatching { call(Priority.USER) { kube -> VolumeSnapshots.deleted(kube, kind, path) } }.getOrNull()
       val known = IntegrationModules.deletes(kind, group)
       val unread = known ?: told ?: return@async null
       runCatching { call(Priority.USER) { kube -> if (known != null) IntegrationModules.deleted(kube, kind, group, uid, path) else IntegrationModules.deletes(kube.raw(path)) } }.getOrDefault(unread)

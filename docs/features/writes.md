@@ -277,6 +277,10 @@ own tool does:
   DatabaseRole whether what signs in with it no longer can, and an
   ObjectBucketClaim whether its bucket goes with all it holds, by the
   `reclaimPolicy` of its ObjectBucket.
+  A VolumeSnapshot says in red that its data goes with it, or that it stays,
+  by the `deletionPolicy` of the VolumeSnapshotContent it is bound to, and so
+  does that content itself; one of a group snapshot says that it goes once the
+  group is deleted.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim or an object of

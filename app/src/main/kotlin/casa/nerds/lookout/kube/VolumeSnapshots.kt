@@ -5,6 +5,7 @@ import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.io.IOException
 import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.putJsonObject
 /** The pages of a VolumeSnapshot and of the VolumeSnapshotContent that holds it. */
 object VolumeSnapshots {
   const val GROUP = "snapshot.storage.k8s.io"
+
+  private const val CONTENT = "VolumeSnapshotContent"
 
   /**
    * Whether [obj] can be used, as the kinds of the snapshot controller tell it: `readyToUse`, and
@@ -107,6 +110,47 @@ object VolumeSnapshots {
       links = listOfNotNull(name?.let { txt(R.string.link_snapshot) to Ref("VolumeSnapshot", obj.text("spec", "volumeSnapshotRef", "namespace"), it, GROUP) }),
     )
   }
+
+  /** Whether a delete of [kind] of [group] decides of the data of a snapshot. */
+  fun deletes(kind: String, group: String?): Boolean = group == GROUP && (kind == "VolumeSnapshot" || kind == CONTENT)
+
+  /** What a delete of the object of [kind] at [path] does to the data it stands for, both read as they are now; null when it leaves it alone. */
+  suspend fun deleted(client: KubeClient, kind: String, path: String): ModuleDelete? =
+    try {
+      val obj = client.raw(path)
+      if (kind == CONTENT) goes(obj) else contentOf(client, obj, path)?.let { goes(obj, it) }
+    } catch (_: IOException) {
+      ModuleDelete(note = txt(R.string.snapshot_delete_unread))
+    }
+
+  /** The content the snapshot [obj] at [path] is bound to; null when it is bound to none, or to one that is gone. */
+  private suspend fun contentOf(client: KubeClient, obj: JsonObject, path: String): JsonObject? {
+    val name = obj.text("status", "boundVolumeSnapshotContentName")?.ifEmpty { null } ?: return null
+    return try {
+      client.raw("${path.substringBefore("/namespaces/")}/volumesnapshotcontents/${ApiPath.segment(name)}")
+    } catch (e: KubeApiException) {
+      if (e.code == 404) null else throw e
+    }
+  }
+
+  /**
+   * What a delete of [snapshot] does to its data, by the deletion policy of [content]; null when
+   * the two do not name each other: the snapshot controller then leaves the content as it is. It
+   * holds back a member of a group snapshot until the group is deleted.
+   */
+  fun goes(snapshot: JsonObject, content: JsonObject): ModuleDelete? {
+    val ref = content.at("spec", "volumeSnapshotRef")
+    if (listOf("name", "namespace", "uid").any { ref.text(it) != snapshot.text("metadata", it) }) return null
+    snapshot.text("status", "volumeGroupSnapshotName")?.let { return ModuleDelete(note = txt(R.string.snapshot_delete_group, it)) }
+    val one = listOf(KindCount(CONTENT, 1))
+    return if (deletesData(content)) ModuleDelete(goes = one, warning = txt(R.string.snapshot_delete_lost)) else ModuleDelete(stays = one, note = txt(R.string.snapshot_delete_kept))
+  }
+
+  /** What a delete of the VolumeSnapshotContent [content] does to the data it leads to. */
+  fun goes(content: JsonObject): ModuleDelete =
+    if (deletesData(content)) ModuleDelete(warning = txt(R.string.snapshot_delete_lost)) else ModuleDelete(note = txt(R.string.snapshot_delete_content_kept))
+
+  private fun deletesData(content: JsonObject): Boolean = content.text("spec", "deletionPolicy") == "Delete"
 
   private fun page(obj: JsonObject, size: String?, rows: List<Pair<Txt, Txt>>, links: List<Pair<Txt, Ref>>): KindPage {
     val state = state(obj)
