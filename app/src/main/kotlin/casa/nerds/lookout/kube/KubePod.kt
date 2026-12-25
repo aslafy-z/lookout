@@ -264,6 +264,8 @@ data class ContainerStatus(
   val imageID: String = "",
   val state: ContainerState = ContainerState(),
   val lastState: ContainerState = ContainerState(),
+  /** The devices it was given (a GPU), by the resource or the claim that asked for them, from Kubernetes 1.36 on. */
+  val allocatedResourcesStatus: List<DeviceStatus> = emptyList(),
 ) {
   /** Runs, or did once: one that waits for its machine, a volume or its image has not. */
   val ran: Boolean
@@ -276,6 +278,19 @@ data class ContainerStatus(
   /** Cannot start, or ended in failure. */
   val failing: Boolean
     get() = state.waiting?.reason in KubePod.FAILING_WAIT_REASONS || state.terminated?.failed == true
+}
+
+/** The devices a container has for one resource of its spec: [name] is "nvidia.com/gpu", or "claim:gpu/request" for one of a ResourceClaim. */
+@Serializable data class DeviceStatus(val name: String = "", val resources: List<DeviceHealth> = emptyList())
+
+/**
+ * How one device does: Healthy, Unhealthy, or Unknown, which is also what a driver that tells nothing gets. [resourceID] is
+ * the id its device plugin gives it, or `driver/pool/device` for one of a claim; [message] is the driver's.
+ */
+@Serializable
+data class DeviceHealth(val resourceID: String = "", val health: String = "", val message: String? = null) {
+  val unhealthy: Boolean
+    get() = health == "Unhealthy"
 }
 
 @Serializable

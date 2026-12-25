@@ -495,6 +495,18 @@ data class PodContainer(val spec: Entry, val status: ContainerStatus?, val stopp
   val failing: Boolean
     get() = status?.failing == true && !stopped
 
+  /** Its devices that are unhealthy, one line each: the device, its driver or its resource, and what the driver says. None once it ended its work. */
+  val unhealthyDevices: List<Txt>
+    get() {
+      if (status == null || stopped || status.completed) return emptyList()
+      return status.allocatedResourcesStatus.flatMap { of ->
+        of.resources.filter { it.unhealthy }.mapNotNull { d ->
+          val (device, from) = if (of.name.startsWith(CLAIMED)) d.resourceID.substringAfterLast('/') to d.resourceID.substringBefore('/') else d.resourceID to of.name
+          joined(" · ", txt(R.string.container_device_unhealthy, device, from), d.message?.takeIf { it.isNotBlank() }?.let(::raw))
+        }
+      }
+    }
+
   /** What it does now in a word: the reason the kubelet gives, else Running or Waiting; Stopped when the pod's deletion ended it. */
   val state: Txt
     get() {
@@ -506,4 +518,9 @@ data class PodContainer(val spec: Entry, val status: ContainerStatus?, val stopp
 
   /** Its [state], unless the page gives it as its [problem], and its restarts, unless it never ran; null when that leaves nothing. */
   fun line(problem: Txt?): Txt? = joined(" · ", state.takeIf { it != problem }, status?.takeIf { it.ran }?.restartCount?.let { plural(R.plurals.container_restarts, it, it) })
+
+  private companion object {
+    /** How the kubelet names the devices of a ResourceClaim among those of a container. */
+    const val CLAIMED = "claim:"
+  }
 }
