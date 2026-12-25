@@ -8,6 +8,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Subject
+import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import java.time.Instant

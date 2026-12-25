@@ -131,30 +131,80 @@ pid = adb("shell", "pidof", PACKAGE, check=False).strip()
 if not pid:
     fail("the app did not start")
 tap("Explore a demo cluster", "need you", "Keeps crashing")
-tap("Events", "events")
-tap("Machines", "Talos v")
-tap("Browse", "Workloads")
-link("object/deployment/monitoring/grafana", "Deployment", "Containers")
-link("object/service/monitoring/grafana", "Service · monitoring")
-down("grafana, the Service")
-link("logs/home/home-assistant-0", "home-assistant")
-link("object/Application.argoproj.io/argocd/home", "Application · argocd")
-link("machine/worker-1", "worker-1", "System")
-link("alert/a1c0de0000000001", "KubePersistentVolumeFillingUp", "What the rule measures", "fires when < 0.05")
-# What the demo has in trouble: a card, its pods, its events.
-for kind, namespace, name in [
-    ("deployment", "media", "immich-machine-learning"),
-    ("pod", "media", "immich-machine-learning-7d669cd878-gfmz7"),
-    ("pod", "home", "frigate-7fc59d8d5b-8x7cg"),
-    ("deployment", "home", "frigate"),
-    ("job", "media", "library-backup-29944351"),
-    ("cronjob", "media", "library-backup"),
-    ("pod", "databases", "pg-main-1"),
-    ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
-    ("Application.argoproj.io", "argocd", "media"),
-]:
-    link(f"object/{kind}/{namespace}/{name}", name)
-    down(name)
+
+
+def read(target, name, screens=4):
+    """Opens the page of [target] and prints its words, then what is below; says so when it does not come."""
+    adb("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", f"lookout://object/{target}", PACKAGE)
+    end = time.time() + 25
+    while time.time() < end and not any(name in text for text, _, _ in texts()):
+        time.sleep(1)
+    time.sleep(2)
+    screen = texts()
+    if not any(name in text for text, _, _ in screen):
+        print(f"NOT SEEN {target}", flush=True)
+    picture(target)
+    words(target, screen)
+    down(target, screens)
+
+
+for target in """
+service/monitoring/grafana
+service/home/mosquitto
+statefulset/home/home-assistant
+daemonset/kube-system/kube-proxy
+daemonset/rook-ceph/csi-rbdplugin
+replicaset/media/immich-machine-learning-7d669cd878
+cronjob/home/home-assistant-backup
+job/home/home-assistant-backup-29944351
+horizontalpodautoscaler/media/immich-server
+poddisruptionbudget/media/immich-server
+persistentvolumeclaim/databases/pg-main-1
+persistentvolumeclaim/home/esphome-config
+persistentvolume/pvc-1f3e69a6-c2cb-417f-adfc-a9510a3a0afd
+storageclass/ceph-block
+configmap/home/frigate-config
+configmap/argocd/argocd-cm
+secret/home/home-assistant-secrets
+secret/gateway/lab-wildcard-tls
+namespace/media
+namespace/home
+serviceaccount/home/default
+clusterrole/edit
+clusterrole/lookout-dev-vmsingle
+networkpolicy/media/from-gateway
+networkpolicy/media/default-deny-ingress
+resourcequota/media/media
+limitrange/media/media
+priorityclass/system-node-critical
+customresourcedefinition/applications.argoproj.io
+apiservice/v1.apps
+HTTPRoute.gateway.networking.k8s.io/media/photos
+Gateway.gateway.networking.k8s.io/gateway/main
+GatewayClass.gateway.networking.k8s.io/envoy
+TCPRoute.gateway.networking.k8s.io/home/mqtt
+CiliumNetworkPolicy.cilium.io/home/mosquitto
+Certificate.cert-manager.io/home/mqtt
+Certificate.cert-manager.io/gateway/lab-wildcard
+ClusterIssuer.cert-manager.io/letsencrypt
+Challenge.acme.cert-manager.io/home/mqtt-3-1041887230-2210944817
+Cluster.postgresql.cnpg.io/databases/pg-main
+Backup.postgresql.cnpg.io/databases/pg-main-daily-1
+Schedule.velero.io/velero/nightly
+Backup.velero.io/velero/nightly-20261207020001
+CephCluster.ceph.rook.io/rook-ceph/rook-ceph
+CephBlockPool.ceph.rook.io/rook-ceph/replicapool
+AppProject.argoproj.io/argocd/homelab
+ApplicationSet.argoproj.io/argocd/homelab
+VMRule.operator.victoriametrics.com/monitoring/kubernetes-apps
+VMSingle.operator.victoriametrics.com/monitoring/lookout
+VerticalPodAutoscaler.autoscaling.k8s.io/media/immich-server
+PublishedApp.platform.example.com/media/radarr
+Client.openidclient.keycloak.m.crossplane.io/media/radarr-24794074ab99
+Provider.pkg.crossplane.io/provider-kubernetes
+ResourceClaim.resource.k8s.io/media/jellyfin-57d65cfcc4-twcjx-gpu-8h4wz
+""".split():
+    read(target, target.split("/")[-1])
 # The system's own tools write there too: uiautomator crashes at times as it ends.
 if f"Process: {PACKAGE}," in adb("logcat", "-d", "-b", "crash"):
     fail("the app crashed")
