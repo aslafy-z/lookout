@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -23,8 +24,15 @@ object InlineCredentials {
     return IntegrationModules.credentials(group, obj.text("kind").orEmpty(), obj)
   }
 
-  /** Whether [obj] is of a kind whose fields may hold a credential in clear. */
-  fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty()
+  /** Whether a field of [obj] may hold a credential in clear, or one of the copy of it `kubectl apply` keeps, which may be of an earlier time. */
+  fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty() || (obj.text("kind") in IntegrationModules.sensitive && copyHolds(obj))
+
+  /** A copy that cannot be read counts as one that does. */
+  private fun copyHolds(obj: JsonObject): Boolean {
+    val copy = (at(obj, APPLIED) as? JsonPrimitive)?.contentOrNull ?: return false
+    val read = runCatching { Json.parseToJsonElement(copy) as? JsonObject }.getOrNull() ?: return true
+    return paths(read).isNotEmpty()
+  }
 
   /** Whether [text], a YAML being typed that may not parse yet, names a kind that may hold a credential, a Secret included, at any depth. */
   fun named(text: String): Boolean = NAMED.containsMatchIn(text)

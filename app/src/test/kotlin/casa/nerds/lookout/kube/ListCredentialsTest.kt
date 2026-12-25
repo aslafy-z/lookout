@@ -125,6 +125,20 @@ class ListCredentialsTest {
   }
 
   @Test
+  fun theCopyKubectlKeepsIsHiddenWhileItHoldsOne() {
+    fun applied(then: JsonObject): JsonObject {
+      val now = scaler(queue("orders", """"hostFromEnv":"BROKER""""))
+      val annotations = JsonObject(mapOf(YamlView.LAST_APPLIED to JsonPrimitive(then.toString())))
+      return JsonObject(now + ("metadata" to JsonObject(now.getValue("metadata").jsonObject + ("annotations" to annotations))))
+    }
+    val earlier = applied(two)
+    assertTrue(InlineCredentials.holds(earlier))
+    assertFalse(YamlView.render(earlier).contains("not-a-real"))
+    assertFalse(YamlEdit.write(YamlEdit.clean(earlier)).contains("not-a-real"))
+    assertFalse(InlineCredentials.holds(applied(scaler(queue("orders", """"hostFromEnv":"BROKER"""")))))
+  }
+
+  @Test
   fun aCopyLeavesThemOutOfEachItem() {
     val copy = YamlCreate.duplicate(two)
     assertNull(InlineCredentials.at(copy, host(0)))
