@@ -80,7 +80,9 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. A line counts the
+  picks no other, others that are closed for now, or others that each have a pod
+  it stays away from by a required anti-affinity, as when it takes a node per
+  copy. A line counts the
   workloads that are down while their pods move, as no other node runs a
   ready copy of them, and the row of each says so; the pod of a Job is not
   one. The row of a pod of a Job says what its eviction costs, as the Job
