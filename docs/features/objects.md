@@ -259,8 +259,9 @@ container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; an init container that runs for
 over 10 min without ending is named on the page of the pod and of its workload,
 with for how long, as nothing after it starts (`PodTrouble.atInit`); its containers, init containers and sidecars
-first, one row each with its state, its restarts once it ran, and how its last
-run ended (a container that ended in error because its pod was asked to go reads
+first, one row each with its state, its restarts once it ran, and how and when its last
+run ended ("cut off" when its machine or its container runtime went down with it, which the
+runtime tells as `Unknown`, exit code 255; a container that ended in error because its pod was asked to go reads
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
 a minute of the deletion; a device of it that is unhealthy, a GPU say, has a line with the
