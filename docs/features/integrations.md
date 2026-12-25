@@ -22,7 +22,8 @@ else the single binary; its row has the tenant sent as `X-Scope-OrgID`,
 none until one is named, kept per cluster),
 Alertmanager (alerts, their silences), Argo CD (apps, resources, history;
 only where its group serves Applications, as Argo Rollouts, Workflows and
-Events share it),
+Events share it), Argo Rollouts (where that group serves Rollouts, read at
+v1alpha1: updates that go step by step, and what measures them),
 Rook Ceph
 (every CephCluster: health, capacity, placement groups, OSDs, and a page
 per pool, filesystem and object store),

@@ -423,7 +423,7 @@ object KindPages {
    * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
    * each with its name and its image as people say it. The full image and the ports fold under it.
    */
-  private fun containers(podSpec: JsonElement?): List<Entry> =
+  fun containers(podSpec: JsonElement?): List<Entry> =
     ((podSpec?.at("initContainers") as? JsonArray).orEmpty().map { it to true } + (podSpec?.at("containers") as? JsonArray).orEmpty().map { it to false }).map { (c, init) ->
       // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
       val ports =
