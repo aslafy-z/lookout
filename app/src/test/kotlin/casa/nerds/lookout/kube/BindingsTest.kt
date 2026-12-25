@@ -11,8 +11,10 @@ import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -143,6 +145,21 @@ class BindingsTest {
     assertEquals("a pod that names none runs as the default one", listOf("old-1"), of("default")?.entries?.map { it.title })
     assertEquals("No pod runs as it", of("idle")?.empty)
     assertNull("the pods were not read", Bindings.account(json("""{"metadata":{"namespace":"media","name":"web"}}"""), Bindings.Read(emptyList()), null).en().sections.singleOrNull())
+  }
+
+  @Test
+  fun aPodOfAListIsGreenOnceItEndedWellAndAmberWhenNoNodeTakesIt() {
+    fun entry(status: PodStatus, gone: String? = null) = podEntry(KubePod(PodMeta(name = "web-1", namespace = "media", deletionTimestamp = gone), PodSpec(), status))
+    val ready = listOf(ContainerStatus("main", ready = true))
+    val ended = ContainerStatus("main", state = ContainerState(terminated = StateTerminated(exitCode = 0, reason = "Completed")))
+    assertEquals(true, entry(PodStatus(phase = "Running", containerStatuses = ready)).ok)
+    assertEquals("a Job's pod that is done", true, entry(PodStatus(phase = "Succeeded", containerStatuses = listOf(ended))).ok)
+    assertEquals("one container done beside one that runs", true, entry(PodStatus(phase = "Running", containerStatuses = ready + ended)).ok)
+    assertNull("asked to go", entry(PodStatus(phase = "Running", containerStatuses = ready), gone = "2026-12-01T10:00:00Z").ok)
+    val held = entry(PodStatus(phase = "Pending", conditions = listOf(PodCondition(type = "PodScheduled", status = "False", reason = "Unschedulable"))))
+    assertNull(held.ok)
+    assertTrue(held.look)
+    assertFalse(entry(PodStatus(phase = "Pending")).look)
   }
 
   @Test

@@ -251,10 +251,20 @@ object Autoscalers {
   private val FIELDS = mapOf("Resource" to "resource", "ContainerResource" to "containerResource", "Pods" to "pods", "Object" to "object", "External" to "external")
 }
 
-/** The pod [p] in a list of a page: its phase or its problem, green once all its containers are ready. */
+/**
+ * The pod [p] in a list of a page: its phase or its problem, green once all its containers are
+ * ready or it ended well, amber when no node takes it, and with no verdict while it starts or stops.
+ */
 internal fun podEntry(p: KubePod): Entry {
-  val ok = if (p.problem != null) false else if (p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { it.ready }) true else null
-  return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name))
+  val statuses = p.status.containerStatuses
+  val ok =
+    when {
+      p.problem != null -> false
+      p.status.phase == "Succeeded" -> true
+      p.status.phase == "Running" && p.metadata.deletionTimestamp == null && statuses.isNotEmpty() && statuses.all { it.ready || it.completed } -> true
+      else -> null
+    }
+  return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name), look = p.isUnschedulable)
 }
 
 /** PodDisruptionBudgets: their page, and which ones cover the pods of a workload. */
