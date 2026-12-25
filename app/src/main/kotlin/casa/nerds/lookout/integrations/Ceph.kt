@@ -114,13 +114,23 @@ object Ceph {
   private val STALE = Duration.ofMinutes(10)
   private const val MISSED = 5L
 
-  /** [clusters] with the one to look at first: errors, warnings, the ones that report no health or whose health is old, then the healthy, each by namespace and name. */
-  fun byTrouble(clusters: List<CephCluster>, now: Instant = Instant.now()): List<CephCluster> =
-    clusters.sortedWith(compareBy({ c -> healthRank(c.status.ceph.health).let { if (uncheckedSince(c, now) != null) minOf(it, 2) else it } }, { it.metadata.namespace }, { it.metadata.name }))
+  /**
+   * Why the operator could not configure the cluster of [status] when it last tried, in its words; null when it could or is at it.
+   * What was asked of the cluster is then not applied, whatever Ceph says of its health. Rook up to 1.17 also writes `Error`, with
+   * the phase `Ready`, for a health it could not read: the health tells that one.
+   */
+  fun failure(status: CephClusterStatus): String? = if (status.state == "Error" && status.phase == PROGRESSING) status.message?.ifBlank { null } ?: PROGRESSING else null
 
-  /** What a CephCluster says of itself besides its health: its phase and message while it is not settled, else nothing. */
+  /** The phase of a CephCluster its operator is configuring, or failed to. */
+  private const val PROGRESSING = "Progressing"
+
+  /** [clusters] with the one to look at first: errors, warnings, the ones that report no health, whose health is old or whose operator fails, then the healthy, each by namespace and name. */
+  fun byTrouble(clusters: List<CephCluster>, now: Instant = Instant.now()): List<CephCluster> =
+    clusters.sortedWith(compareBy({ c -> healthRank(c.status.ceph.health).let { if (uncheckedSince(c, now) != null || failure(c.status) != null) minOf(it, 2) else it } }, { it.metadata.namespace }, { it.metadata.name }))
+
+  /** What a CephCluster says of itself besides its health and its [failure]: its phase and message while it is not settled, else nothing. */
   fun state(status: CephClusterStatus): String? {
-    if (status.phase == null || status.phase in SETTLED) return null
+    if (status.phase == null || status.phase in SETTLED || failure(status) != null) return null
     return listOfNotNull(status.phase, status.message?.takeIf { it.isNotBlank() }).joinToString(": ")
   }
 

@@ -82,6 +82,9 @@
     <string name="now_tile_ceph">Ceph</string>
     <string name="now_ceph_title">Ceph %1$s</string>
     <string name="now_ceph_unchecked_title">Ceph not checked</string>
+    <string name="now_ceph_not_configured_title">Rook cannot configure Ceph</string>
+    <!-- %1$s is the error, in the words of the operator. -->
+    <string name="ceph_not_configured">Rook cannot configure it: %1$s</string>
     <string name="now_ceph_last_checked">Last checked</string>
     <string name="now_ceph_operator">The Rook operator may not run</string>
     <!-- %1$s: "3d ago" -->

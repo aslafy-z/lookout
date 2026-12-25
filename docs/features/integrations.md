@@ -330,7 +330,9 @@ header (its namespace, a glyph when it is not healthy) chooses, and the
 one that needs a look first shows: errors, warnings, then the healthy.
 A health the operator has not checked for 10 minutes (and five of its own
 intervals) is not taken for the health of now: Now says "Ceph not checked"
-with when it last was, and so does the page.
+with when it last was, and so does the page. Both also tell the error of
+Rook when it could not configure the cluster (`state: Error`), which Ceph's
+own health does not show.
 Now's tile reads that same cluster. A cluster shows its namespace and
 version, its health only when that is not `HEALTH_OK`, its phase and
 message while Rook is not done with it, and its health checks by what

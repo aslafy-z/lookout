@@ -85,7 +85,8 @@ health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
 their apps run on but no longer follow them; one listed stays while they
 cannot be read), Ceph health (an item per CephCluster, named when the cluster
-has several),
+has several) and a CephCluster that Rook cannot configure, in its words,
+amber even while Ceph is healthy: what was asked of it is not applied,
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
 count of the certificates that wait for it and have no item of their own,
 Certificates that are not Ready, expired, or not renewed (two failures in

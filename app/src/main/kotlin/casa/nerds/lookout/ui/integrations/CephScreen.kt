@@ -227,6 +227,7 @@ private fun cephClusterOverview(c: CephCluster, noTools: Boolean, navigate: (Nav
           }
           // The operator's phase and message, never amber text: the first text color when it explains a pill that is not OK, else the second, as an under-way line.
           val stateColor = if (status.ceph.health?.let { it != HEALTH_OK } == true) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+          Ceph.failure(status)?.let { Selectable { Text(stringResource(R.string.ceph_not_configured, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) } }
           Ceph.state(status)?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = stateColor) } }
           unchecked?.let { Text(stringResource(R.string.now_ceph_unchecked, agoPhrase(Instant.parse(it), now)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface) }
         }

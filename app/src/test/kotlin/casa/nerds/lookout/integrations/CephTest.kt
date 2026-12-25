@@ -93,6 +93,30 @@ class CephTest {
   }
 
   @Test
+  fun aClusterItsOperatorCannotConfigureIsToldWhateverItsHealth() {
+    val now = Instant.parse("2026-12-23T12:00:00Z")
+    val error = "failed to configure local ceph cluster: failed the ceph version check"
+    fun failed(health: String?, checked: String = "2026-12-23T11:59:00Z", details: Map<String, CephCheck> = emptyMap()) =
+      CephCluster(ArgoMeta("main", "rook"), CephClusterStatus("Progressing", error, CephHealth(health, details, lastChecked = checked), state = "Error"))
+    fun item(c: CephCluster) = RookCephModule.problems(listOf(c), now).single()
+    for (health in listOf("HEALTH_OK", null)) {
+      val item = item(failed(health))
+      assertEquals("Rook cannot configure Ceph", item.title?.en())
+      assertEquals(error, item.message.en())
+      assertEquals(Severity.WARN, item.severity)
+    }
+    val warned = item(failed("HEALTH_WARN", details = mapOf("OSD_DOWN" to warn("5 osds down"))))
+    assertEquals("Ceph HEALTH_WARN", warned.title?.en())
+    assertEquals("5 osds down\nRook cannot configure it: $error", warned.message.en())
+    assertEquals("an error of an operator that stopped is old", "The Rook operator may not run", item(failed("HEALTH_OK", checked = "2026-12-20T12:00:00Z")).message.en())
+    val working = CephCluster(ArgoMeta("main", "rook"), CephClusterStatus("Progressing", "Configuring Ceph OSDs", CephHealth("HEALTH_OK"), state = "Creating"))
+    assertEquals(emptyList<Any>(), RookCephModule.problems(listOf(working), now))
+    assertNull("its page tells the error in words", Ceph.state(failed("HEALTH_OK").status))
+    assertNull("a health that Rook 1.17 could not read", Ceph.failure(CephClusterStatus("Ready", "Failed to configure ceph cluster", CephHealth("HEALTH_ERR"), state = "Error")))
+    assertEquals(listOf("rook", "a-fine"), Ceph.byTrouble(listOf(cluster("a-fine", "HEALTH_OK"), failed("HEALTH_OK")), now).map { it.metadata.namespace })
+  }
+
+  @Test
   fun aCheckLookoutDoesNotKnowComesBeforeSettings() {
     val checks = Ceph.checks(mapOf("POOL_APP_NOT_ENABLED" to warn("1 pool(s) do not have an application enabled"), "RECENT_CRASH" to warn("2 daemons have recently crashed")))
     assertEquals(listOf("RECENT_CRASH", "POOL_APP_NOT_ENABLED"), checks.map { it.first })

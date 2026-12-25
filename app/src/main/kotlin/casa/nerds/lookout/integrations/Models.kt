@@ -347,7 +347,14 @@ data class ArgoSyncResource(
 @Serializable data class CephStatusCheck(val disabled: Boolean = false, val interval: String? = null)
 
 @Serializable
-data class CephClusterStatus(val phase: String? = null, val message: String? = null, val ceph: CephHealth = CephHealth(), val version: CephVersion? = null)
+data class CephClusterStatus(
+  val phase: String? = null,
+  val message: String? = null,
+  val ceph: CephHealth = CephHealth(),
+  val version: CephVersion? = null,
+  /** `Error` once the operator failed on the cluster: the phase stays `Progressing`, [message] is the error. */
+  val state: String? = null,
+)
 
 @Serializable
 data class CephHealth(
