@@ -22,6 +22,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.integrations.Integration
+import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
@@ -53,6 +54,15 @@ internal fun rememberMetricsStore(): Integration? {
   val found by app.integrations.found.collectAsStateWithLifecycle()
   val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
   return remember(found, disabled) { app.integrations.metricsStore() }
+}
+
+/** Whether a log store is in use, followed as integrations are found and switched. */
+@Composable
+fun hasLogStore(): Boolean {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val found by app.integrations.found.collectAsStateWithLifecycle()
+  val disabled by app.integrations.disabled.collectAsStateWithLifecycle()
+  return remember(found, disabled) { app.integrations.active(IntegrationKind.VICTORIA_LOGS, IntegrationKind.LOKI) } != null
 }
 
 /** A metrics store when one is found and on, else metrics-server when the cluster serves it. */
