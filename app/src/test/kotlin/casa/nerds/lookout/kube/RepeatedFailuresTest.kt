@@ -112,4 +112,15 @@ class RepeatedFailuresTest {
     assertEquals("Restarted 11 times · last 12 min ago\nKilled for memory · limit 512Mi · Ran 40 min", said.problem!!.en())
     assertNull(ObjectStates.pod(pod(ago = Duration.ofHours(2)), emptyList(), now).problem)
   }
+
+  @Test
+  fun theRunThatCrashedIsTheOneToRead() {
+    val old = pod("web-7d9f-b", reason = "Error", code = 1, ago = Duration.ofMinutes(30))
+    val last = pod(reason = "Error", code = 1)
+    assertEquals(CrashedRun(last, "app"), RepeatedFailures.crashed(listOf(old, last), now))
+    assertEquals(CrashedRun(last, "app"), ObjectStates.lasting(listOf(old, last), null, emptyList(), now)?.crashed)
+    assertEquals(CrashedRun(last, "app"), ObjectStates.pod(last, emptyList(), now).crashed)
+    assertNull("no log says that memory ran out", RepeatedFailures.crashed(listOf(old, pod()), now))
+    assertNull("mended since", ObjectStates.pod(pod(reason = "Error", code = 1, ago = Duration.ofHours(2)), emptyList(), now).crashed)
+  }
 }

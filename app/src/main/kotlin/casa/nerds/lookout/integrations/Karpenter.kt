@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.integrations.Conditions.why
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
@@ -443,9 +445,4 @@ object Karpenter {
   // Reading JSON
 
   private fun condition(obj: JsonObject, type: String): String? = obj.list("status", "conditions").firstOrNull { it.at("type")?.text() == type }?.at("status")?.text()
-
-  private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
-  /** A condition's reason and message, as one line. */
-  private fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
 }

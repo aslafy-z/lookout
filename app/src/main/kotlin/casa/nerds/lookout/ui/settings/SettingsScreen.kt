@@ -265,7 +265,8 @@ internal fun ClusterPickRow(cluster: StoredCluster, isSelected: Boolean, radio: 
 sealed interface ClusterAnswer {
   data object Trying : ClusterAnswer
 
-  data class Answers(val words: String) : ClusterAnswer
+  /** [health] is a warning while the person has something to say before anything can be read. */
+  data class Answers(val words: String, val health: Health = Health.OK) : ClusterAnswer
 }
 
 @Composable
@@ -275,7 +276,7 @@ private fun AnswerLine(answer: ClusterAnswer) {
     ClusterAnswer.Trying -> Text(stringResource(R.string.first_run_trying), style = MaterialTheme.typography.bodySmall, color = secondary)
     is ClusterAnswer.Answers ->
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        HealthGlyph(Health.OK, describe = false)
+        HealthGlyph(answer.health, describe = false)
         Text(answer.words, style = MaterialTheme.typography.bodySmall, color = secondary)
       }
   }

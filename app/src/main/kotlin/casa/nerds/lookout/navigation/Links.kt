@@ -13,6 +13,13 @@ sealed interface LinkTarget {
 
   data object Alerts : LinkTarget
 
+  data object Machines : LinkTarget
+
+  data object Events : LinkTarget
+
+  /** The search on [query], as typed in its field; ready to type when it is empty. */
+  data class Search(val query: String = "") : LinkTarget
+
   /** [name] and [about], the object it was on, are what is told of an alert that is over by the time of the tap. */
   data class Alert(val fingerprint: String, val name: String? = null, val about: Object? = null) : LinkTarget
 
@@ -33,8 +40,8 @@ sealed interface LinkTarget {
 /** A parsed link: its page, and the cluster it asks for (a context name or a server address) when it names one, with the address of its [server] when it tells it apart. */
 data class DeepLink(val target: LinkTarget, val cluster: String? = null, val server: String? = null)
 
-/** The tab a linked page belongs to, and the screens to put over it, the linked page last. */
-data class LinkRoute(val tab: TopLevel, val stack: List<NavKey>)
+/** The tab a linked page belongs to, and the screens to put over it, the linked page last; [typing] opens the keyboard on the search of Browse. */
+data class LinkRoute(val tab: TopLevel, val stack: List<NavKey>, val typing: Boolean = false)
 
 /** What to do with a link that came in. */
 sealed interface LinkPlan {
@@ -65,6 +72,9 @@ object Links {
   /** The parameters that only tell more of an alert: one that does not read is left out. */
   private val TOLD = setOf("name", "object")
 
+  /** The parameters a search takes. */
+  private val SEARCH = setOf("q", "cluster", "server")
+
   /** The link [text] holds, or null when it is not one Lookout reads. */
   fun parse(text: String): DeepLink? {
     val trimmed = text.trim()
@@ -88,6 +98,10 @@ object Links {
       when (page) {
         "now" -> if (names.isEmpty()) LinkTarget.Now else null
         "alerts" -> if (names.isEmpty()) LinkTarget.Alerts else null
+        "machines" -> if (names.isEmpty()) LinkTarget.Machines else null
+        "events" -> if (names.isEmpty()) LinkTarget.Events else null
+        // A bare "&" of the words ends them: a search cut short would list more than was asked.
+        "search" -> if (names.isEmpty() && query.keys.all { it in SEARCH }) LinkTarget.Search(query["q"].orEmpty().trim()) else null
         "alert" -> if (names.size == 1) LinkTarget.Alert(names[0], query["name"]?.takeIf { it.isNotBlank() }?.let(::shown), query["object"]?.let { objectAt(it.split('/').map { part -> name(part) ?: return@let null }) }) else null
         "object" -> objectAt(names)
         "logs" -> if (names.size == 2) LinkTarget.Logs(names[0], names[1]) else null
@@ -106,6 +120,9 @@ object Links {
       when (target) {
         LinkTarget.Now -> "now"
         LinkTarget.Alerts -> "alerts"
+        LinkTarget.Machines -> "machines"
+        LinkTarget.Events -> "events"
+        is LinkTarget.Search -> "search"
         is LinkTarget.Alert -> "alert/" + encode(target.fingerprint)
         // The group goes after the kind, as kubectl writes it: CephBlockPool.ceph.rook.io.
         is LinkTarget.Object -> "object/" + path(target)
@@ -115,7 +132,8 @@ object Links {
         is LinkTarget.Explain -> listOfNotNull("explain", target.kind + (target.group?.takeIf { it.isNotEmpty() }?.let { ".$it" } ?: ""), target.version).joinToString("/") { encode(it) }
       }
     val alert = target as? LinkTarget.Alert
-    val query = listOfNotNull((target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, alert?.name?.let { "name=" + encode(it) }, alert?.about?.let { "object=" + path(it) }, cluster?.let { "cluster=" + encode(it) }, server?.let { "server=" + encode(it) })
+    val words = (target as? LinkTarget.Search)?.query?.ifEmpty { null }
+    val query = listOfNotNull(words?.let { "q=" + encode(it) }, (target as? LinkTarget.Explain)?.field?.let { "field=" + encode(it) }, alert?.name?.let { "name=" + encode(it) }, alert?.about?.let { "object=" + path(it) }, cluster?.let { "cluster=" + encode(it) }, server?.let { "server=" + encode(it) })
     return "$SCHEME://$path" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
   }
 
@@ -133,6 +151,10 @@ object Links {
     when (target) {
       LinkTarget.Now -> LinkRoute(TopLevel.NOW, emptyList())
       LinkTarget.Alerts -> LinkRoute(TopLevel.NOW, listOf(AlertsKey))
+      LinkTarget.Machines -> LinkRoute(TopLevel.ORBIT, emptyList())
+      LinkTarget.Events -> LinkRoute(TopLevel.EVENTS, emptyList())
+      // The last word is whole: the space after it says so, and offers nothing to complete it.
+      is LinkTarget.Search -> if (target.query.isEmpty()) LinkRoute(TopLevel.SEARCH, emptyList(), typing = true) else LinkRoute(TopLevel.SEARCH, listOf(SearchKey(target.query + " ")))
       is LinkTarget.Alert -> LinkRoute(TopLevel.NOW, listOf(AlertLinkKey(target.fingerprint, target.name, target.about?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) })))
       is LinkTarget.Object -> {
         val key = ObjectKey(target.kind, target.namespace, target.name, target.group)
@@ -204,11 +226,11 @@ object Links {
     return if (builtIn != null) builtIn.kind to null else kind to wanted
   }
 
-  /** The parameters of [raw] as written, the first of each name; the `+` a template encodes a space of `name` as is one. */
+  /** The parameters of [raw] as written, the first of each name; the `+` a template encodes a space of `name` or `q` as is one. */
   private fun query(raw: String): Map<String, String> =
     raw.split('&').filter { it.isNotEmpty() }.reversed().associate { pair ->
       val key = pair.substringBefore('=').lowercase()
-      key to pair.substringAfter('=', "").let { if (key == "name") it.replace('+', ' ') else it }
+      key to pair.substringAfter('=', "").let { if (key == "name" || key == "q") it.replace('+', ' ') else it }
     }
 
   /**

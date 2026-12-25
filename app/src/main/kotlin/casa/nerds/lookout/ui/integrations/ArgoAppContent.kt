@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import androidx.annotation.PluralsRes
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
@@ -87,8 +88,6 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
-
-private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /**
  * The Overview of an Argo CD app's page, above the sections every object has, in the order a

@@ -19,12 +19,10 @@ object VolumesLeft {
    */
   fun since(volume: JsonObject, now: Instant): Instant? {
     if (!isLeft(volume.text("status", "phase"), volume.text("spec", "persistentVolumeReclaimPolicy"))) return null
-    val at = time(volume.text("status", "lastPhaseTransitionTime")) ?: return null
-    val policy = time(ManagedFields.since(volume.at("metadata", "managedFields"), "spec", "persistentVolumeReclaimPolicy")) ?: at
+    val at = instant(volume.text("status", "lastPhaseTransitionTime")) ?: return null
+    val policy = instant(ManagedFields.since(volume.at("metadata", "managedFields"), "spec", "persistentVolumeReclaimPolicy")) ?: at
     return at.takeIf { Duration.between(maxOf(at, policy), now) >= Attention.DELETION_GRACE }
   }
-
-  private fun time(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   private fun isLeft(phase: String?, policy: String?): Boolean = policy == "Delete" && (phase == "Released" || phase == "Failed")
 

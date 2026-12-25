@@ -53,10 +53,6 @@ data class StoredCluster(
   /** The namespaces its kubeconfig names for the same server and user ([Kubeconfig.namespacesBeside]). */
   val namespacesBeside: List<String> = emptyList(),
 ) {
-  /** True when [problem] is an exec plugin Lookout does not know. */
-  val execPlugin: Boolean
-    get() = execProgram != null
-
   /** True when it takes a sign-in, at a cloud or an issuer, before it opens. */
   val signsIn: Boolean
     get() = cloud != null || oidcIssuer != null

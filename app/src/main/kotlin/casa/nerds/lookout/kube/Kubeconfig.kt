@@ -86,7 +86,7 @@ data class Kubeconfig(
       insecureSkipTlsVerify = cluster.insecureSkipTlsVerify,
       tlsServerName = cluster.tlsServerName?.trim()?.takeIf { it.isNotEmpty() },
       proxy = proxy,
-      namespace = context.namespace,
+      namespace = context.namespace?.trim()?.ifEmpty { null },
       auth = auth,
       rancher = rancherRoute(context, server, auth),
       impersonation = user.impersonation,

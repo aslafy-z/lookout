@@ -1,10 +1,13 @@
 package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Tone
+import casa.nerds.lookout.data.saidFailure
 import casa.nerds.lookout.integrations.DesignedObject
 import casa.nerds.lookout.integrations.DesignedObjects
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.CrashedRun
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -284,6 +287,35 @@ class ObjectPageModelTest {
     assertEquals(Instant.parse(since), page.failure.since)
     assertNull("the card says it", page.problem)
     assertEquals("before the log is read", "0 of 1 containers ready", detail.model(null).failure!!.body!!.en())
+  }
+
+  @Test
+  fun anAppThatCrashesNowAndThenSaysWhyItsLastRunDid() {
+    val pod = pod("web-1", """{"name":"web","ready":true,"restartCount":4,"state":{"running":{}},"lastState":{"terminated":{"exitCode":1,"reason":"Error","message":"lost the queue"}}}""")
+    val again = raw("Restarted 4 times")
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}").copy(pods = listOf(pod), headline = raw("1 of 1 ready"), problem = again, health = PageHealth.WARN, crashed = CrashedRun(pod, "web"))
+    fun body(of: ObjectDetail, log: String?) = of.model(null, log).failure!!.body!!.en()
+    val card = detail.model(null, "redis: connection reset").failure!!
+    assertEquals("1 of 1 ready", card.title.en())
+    assertEquals("Restarted 4 times\nredis: connection reset", card.body!!.en())
+    assertEquals(Tone.CAUTION, card.tone)
+    assertTrue(Fix.CRASH_LOG in card.fixes)
+    assertEquals("without a line, what it wrote as it ended", "Restarted 4 times\nlost the queue", body(detail, null))
+    val stopped = detail.copy(probeStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
+    assertEquals("Restarted 4 times\nStopped by its liveness probe", body(stopped, "GET /healthz 200"))
+    assertEquals("the probe of another container", "Restarted 4 times\nGET /healthz 200", body(stopped.copy(crashed = CrashedRun(pod, "proxy")), "GET /healthz 200"))
+    val long = "Traceback: ".padEnd(200, 'x')
+    assertEquals(long, detail.model(null, long).failure!!.detail!!.en())
+  }
+
+  @Test
+  fun whatIsWrongIsReadInTheBlockOfARolloutPastItsDeadline() {
+    val refused = "FailedCreate: admission webhook \"guard.lookout.dev\" denied the request: no memory limit"
+    val rollout = Rollout(RolloutPhase.FAILED, raw(""), 0, 1, failure = saidFailure(raw("No progress"), raw("ProgressDeadlineExceeded\n$refused"), body = raw(refused)))
+    val detail = detail(ObjectKey("Deployment", "shop", "web", "apps"), "{}")
+    assertEquals(refused, detail.copy(rollout = rollout).saidWrong)
+    assertEquals("a pod that fails says it first", "CrashLoopBackOff", detail.copy(rollout = rollout, problem = raw("CrashLoopBackOff")).saidWrong)
+    assertNull(detail.saidWrong)
   }
 
   @Test

@@ -42,6 +42,4 @@ object ReadyAgain {
     val failed = about.filter { it.reason == "Unhealthy" && it.said.startsWith("Readiness probe") && it.lastSeen?.isBefore(ready - STARTS) == false }.maxByOrNull { it.lastSeen ?: Instant.MIN } ?: return null
     return Return(pod.metadata.name, ready, failed.said.lineSequence().first().trim())
   }
-
-  private fun instant(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 }

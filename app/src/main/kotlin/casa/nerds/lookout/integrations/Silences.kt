@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.text.Expressions
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
@@ -226,9 +227,6 @@ object Silences {
           .sortedWith(compareByDescending<AmSilence> { instant(it.endsAt) ?: Instant.MIN }.thenBy { it.id })
     }
   }
-
-  /** A time as Alertmanager writes it, null when it is absent or not one. */
-  fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** How long an expired silence stays listed before it goes behind "show older". */
   val RECENT: Duration = Duration.ofHours(24)

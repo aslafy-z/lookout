@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.PodFailure
+import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RepeatedFailures
 import casa.nerds.lookout.kube.RolloutPhase
@@ -115,6 +116,10 @@ private val ObjectDetail.named: Txt?
 val ObjectDetail.failingPod: KubePod?
   get() = blamed ?: (pod?.let(::listOf) ?: pods).firstOrNull { it.problem != null && problem == raw(it.problem!!) }
 
+/** What the cluster says is wrong with the object, in its own words: its problem, else why its rollout stopped, which the block of the rollout tells. */
+val ObjectDetail.saidWrong: String?
+  get() = ((problem ?: rollout?.failure?.body) as? Txt.Raw)?.value
+
 /**
  * The container that keeps being killed for memory at [now], else the one whose memory is [full], when this object is where
  * its limit is set: it names the limit itself, and nothing that made the object sets it back.
@@ -145,7 +150,7 @@ private val ObjectDetail.trouble: Txt?
 /**
  * The card of an object in trouble ([PageProblem.card]). One whose pod fails says what happens
  * and what to read first, the [log] line that says why it crashed or what the kubelet said, with
- * what the pod gave ([logins]) a registry that refuses its image. One that is not ready with its memory [full] says that
+ * what the pod gave ([logins]) a registry that refuses its image; so does one that crashed again and runs. One that is not ready with its memory [full] says that
  * first. The state of one whose designed Overview tells each cause ([DesignedObject.tellsCauses]) stays a headline.
  */
 fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null, full: MemoryFull? = null): Notice? {
@@ -156,6 +161,12 @@ fun ObjectDetail.card(log: String? = null, logins: PullLogins? = null, full: Mem
   val failing = failingPod
   if (failing == null) {
     // Without a pod to tell why, the run of a CronJob is told by its Job; only its controller's own words are the cluster's.
+    if (crashed != null) {
+      // The probe is that of the container the log of the pod opens on.
+      val probe = probeStops[crashed.pod.metadata.name]?.takeIf { PodLogs.target(crashed.pod, preferPrevious = true).container == crashed.container }
+      val cause = PodTrouble.cause(crashed, log, probe)
+      return PageProblem.card(named, joined("\n", problem, cause), health, since, joined("\n", full?.said, found), said = cause)
+    }
     val why = runFailure.takeIf { problem != null && health == PageHealth.FAIL }
     return trouble?.let { PageProblem.card(it, joined("\n", named, why), health, told.firstOrNull()?.since, said = if (why == null) named else why as? Txt.Raw) } ?: PageProblem.card(named, problem, health, since, joined("\n", full?.said, found))
   }
