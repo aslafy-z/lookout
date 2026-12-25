@@ -407,6 +407,14 @@
         <item quantity="other">%1$d workloads have no copy on another node: they are down while their pods move.</item>
     </plurals>
     <string name="drain_pod_only">No copy on another node</string>
+    <plurals name="drain_fails_jobs">
+        <item quantity="one">%1$d Job fails once its pod is evicted.</item>
+        <item quantity="other">%1$d Jobs fail once their pods are evicted.</item>
+    </plurals>
+    <string name="drain_job_try">Costs its Job a try</string>
+    <string name="drain_job_index">Its index of the Job fails</string>
+    <string name="drain_job_last">Its Job has no try left: it fails</string>
+    <string name="drain_job_policy">Its Job fails, by its podFailurePolicy</string>
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
     <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>

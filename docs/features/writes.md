@@ -80,7 +80,10 @@ own tool does:
   picks no other, or others that are closed for now. A line counts the
   workloads that are down while their pods move, as no other node runs a
   ready copy of them, and the row of each says so; the pod of a Job is not
-  one. Once the dry runs are
+  one. The row of a pod of a Job says what its eviction costs, as the Job
+  counts it as a failed pod: a try, its index, or the whole Job when it has
+  no try left or its `podFailurePolicy` says so; an amber line counts the Jobs
+  that fail. A rule that ignores `DisruptionTarget` costs nothing. Once the dry runs are
   back, what the pods on the nodes open to them ask for is read, ten nodes at
   most, and an amber sentence counts the pods that may not fit there and what
   is short (`cpu`, `memory`, pod slots, a GPU): it says may, as the scheduler

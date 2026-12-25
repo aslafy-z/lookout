@@ -349,7 +349,8 @@ class ClusterData(
    * [write]. A cluster that does not let the budgets be listed gets a plan without them: the
    * dry run of each eviction still tells which one is held. The nodes and the volumes, which tell
    * where the pods can go, are left out the same way, and so are the pods of the other nodes,
-   * which tell the workloads that have no copy there.
+   * which tell the workloads that have no copy there, and the Jobs of the pods, which tell what
+   * each loses.
    */
   fun drain(node: String): NodeDrain =
     NodeDrain(
@@ -367,7 +368,9 @@ class ClusterData(
             }
           val nodes = runCatching { items(kube.raw("/api/v1/nodes")) }.getOrNull()
           val volumes = if (pods.any(Drain::claims)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else null
-          withContext(Dispatchers.Default) { Drain.withOnlyCopies(Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()), everywhere) }
+          val job = ResourceTypes.forKind("Job")!!
+          val jobs = coroutineScope { Drain.jobs(pods).map { (namespace, name) -> async { runCatching { kube.raw(job.path(namespace, name)) }.getOrNull() } }.awaitAll() }.filterNotNull()
+          withContext(Dispatchers.Default) { Drain.withJobs(Drain.withOnlyCopies(Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()), everywhere), pods, jobs) }
         }
       },
       readRoom = { plan ->
