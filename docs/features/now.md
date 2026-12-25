@@ -768,8 +768,9 @@ Without it the cluster in use is used. `&server=<address>` beside it tells
 two clusters of the same context name apart, as the widget does.
 
 A link only navigates: none writes or opens a shell. One Lookout does not
-read opens Now with a line that shows it. The app lock, when on, asks before
-the page opens. Back from a linked page goes to the tab it belongs to. Only
+read opens Now with a line that shows it. A link closes the pages open; a
+shell that can still run among them is asked about first, and Cancel leaves
+the link. The app lock, when on, asks before the page opens. Back from a linked page goes to the tab it belongs to. Only
 the custom scheme is taken, no `https://` link: Lookout has no domain to
 verify.
 

@@ -144,7 +144,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       val problems = ArgoConditions.problems(a)
       if (problems.isNotEmpty()) item(key = "argo-problems") { ArgoProblems(problems, now, ways) }
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
-      managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
+      managed?.takeIf { it.told }?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       // While a sync runs, the block above tells it.
       a.status.operationState?.takeIf { told?.sync == null }?.let { op ->
         item(key = "argo-op-title") { SectionTitle(stringResource(R.string.argo_last_sync)) { Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } } } }
@@ -157,7 +157,6 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
         rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
       }
-      if (a.autoSync) item(key = "argo-hint") { Text(stringResource(R.string.argo_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     },
     sheets = {
       v.history.firstOrNull { it.id == opened }?.let { entry ->

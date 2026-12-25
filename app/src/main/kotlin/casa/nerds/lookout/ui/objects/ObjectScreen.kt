@@ -558,7 +558,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             part.overview?.items?.invoke(this)
-            madeOf?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
+            madeOf?.takeIf { it.told }?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),

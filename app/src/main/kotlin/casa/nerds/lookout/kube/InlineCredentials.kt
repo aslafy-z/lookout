@@ -14,7 +14,8 @@ import kotlinx.serialization.json.contentOrNull
  * The fields of the kinds Lookout knows that may hold a credential in clear, typed into the
  * object rather than kept in a Secret it names, as the module of each integration tells them
  * ([IntegrationModules.credentials]), whether it is found or turned off or not. The status of
- * those kinds may repeat one, in the address of a request that failed. The copy of the object
+ * those kinds may repeat one, in the address of a request that failed. In any kind, the values
+ * whose name says that they are one ([NamedCredentials]). The copy of the object
  * `kubectl apply` keeps in an annotation holds them too.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
  */
@@ -25,30 +26,30 @@ object InlineCredentials {
     val group = obj.text("apiVersion").orEmpty().substringBefore('/', "")
     val kind = obj.text("kind").orEmpty()
     val told = if (kind in IntegrationModules.sensitive) SaidAddresses.paths(obj.at("status"), listOf("status")) else emptyList()
-    return IntegrationModules.credentials(group, kind, obj) + told
+    return (IntegrationModules.credentials(group, kind, obj) + told + NamedCredentials.paths(obj)).distinct()
   }
 
   /** Whether a field of [obj] may hold a credential in clear, or one of the copy of it `kubectl apply` keeps, which may be of an earlier time. */
-  fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty() || (obj.text("kind") in IntegrationModules.sensitive && copyHolds(obj))
+  fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty() || copyHolds(obj)
 
-  /** A copy that cannot be read counts as one that does. */
+  /** A copy that cannot be read counts as one that does, for a kind known to hold some. */
   private fun copyHolds(obj: JsonObject): Boolean {
     val copy = (at(obj, APPLIED) as? JsonPrimitive)?.contentOrNull ?: return false
-    val read = runCatching { Json.parseToJsonElement(copy) as? JsonObject }.getOrNull() ?: return true
+    val read = runCatching { Json.parseToJsonElement(copy) as? JsonObject }.getOrNull() ?: return obj.text("kind") in IntegrationModules.sensitive
     return paths(read).isNotEmpty()
   }
 
   /** Whether [text], a YAML being typed that may not parse yet, names a kind that may hold a credential, a Secret included, at any depth. */
   fun named(text: String): Boolean = NAMED.containsMatchIn(text)
 
-  /** Whether [text], a YAML being typed, may show a credential: by the kind it names, or in the login of an address. */
-  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text)
+  /** Whether [text], a YAML being typed, may show a credential: by the kind it names, by the name of a value, or in the login of an address. */
+  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text) || NamedCredentials.isIn(text)
 
   /** The paths of the credentials [obj] sets. */
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
 
-  /** [obj] without the credentials it sets ([held]). */
-  fun without(obj: JsonObject): JsonObject = held(obj).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
+  /** [obj] without the credentials it sets ([held]), but those of a name ([NamedCredentials]): the API server takes a variable without its value as an empty one. */
+  fun without(obj: JsonObject): JsonObject = (held(obj) - NamedCredentials.paths(obj).toSet()).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
 
   /** Whether the field `spec.<field>` of [obj] may hold a credential, or holds an address with a login. */
   fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj) || obj.text("spec", field)?.let(Logins::isIn) == true
@@ -99,24 +100,21 @@ object InlineCredentials {
   }
 
   /** Whether [text] is a word a text shown here has in place of a credential, or the start of one: YAML ends a value at its comma within braces. */
-  fun isWord(text: String): Boolean = text.startsWith("<hidden")
+  fun isWord(text: String): Boolean = ANY_WORD.matches(text.trim())
 
   /**
-   * The path of the first field of [obj] left with the word for a credential, when its kind may
-   * hold one: copied from another text, or put under another key; or of any kind, with the word for
-   * a login in an address ([LoginWords]). Not where [before] holds that word itself.
+   * The path of the first field of [obj] left with the word for a credential, or with an address
+   * that has the one for a login ([LoginWords]): copied from another text, or put under another
+   * key or name. Not where [before] holds that word itself.
    */
-  fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? {
-    val whole = obj.text("kind") in IntegrationModules.sensitive || holds(obj)
-    return words(obj, emptyList(), whole).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
-  }
+  fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? =
+    words(obj, emptyList()).firstOrNull { it != APPLIED && (before == null || at(before, it) != at(obj, it)) }
 
-  /** The paths under [path] whose value is the word for a credential, when [whole] ones count, or an address with one. */
-  private fun words(value: JsonElement, path: List<String>, whole: Boolean): List<List<String>> =
+  private fun words(value: JsonElement, path: List<String>): List<List<String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key, whole) }
-      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i", whole) }
-      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if ((whole && isWord(it)) || LoginWords.isIn(it)) listOf(path) else emptyList() }
+      is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key) }
+      is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i") }
+      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if (isWord(it) || LoginWords.isIn(it)) listOf(path) else emptyList() }
     }
 
   /** The place, from 1, of [path] in each list of [obj] it goes through, `1.2`; empty when it goes through none. */
@@ -135,7 +133,7 @@ object InlineCredentials {
     }
 
   /** [value] with [to] in the field at [path], or without that field when it is null; unchanged where the path does not lead. */
-  private fun changed(value: JsonElement, path: List<String>, to: JsonElement?): JsonElement {
+  fun changed(value: JsonElement, path: List<String>, to: JsonElement?): JsonElement {
     val key = path.first()
     val new = if (path.size == 1) to else changed(inside(value, key) ?: return value, path.drop(1), to)
     return when (value) {
@@ -149,6 +147,7 @@ object InlineCredentials {
 
   /** The word an editor writes for a credential, and the place of the item that holds it. */
   private val WORD = Regex("<hidden(?:, item ([\\d.]+))?>")
+  private val ANY_WORD = Regex("<hidden(?:, [\\w. ]*)?>?")
 
   /** The index of an item within a path. */
   private val INDEX = Regex("\\.(\\d+)(?=\\.|$)")

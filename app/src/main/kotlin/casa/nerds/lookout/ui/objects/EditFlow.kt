@@ -39,7 +39,6 @@ import casa.nerds.lookout.kube.EditForm
 import casa.nerds.lookout.kube.FormNames
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.KindSchema
-import casa.nerds.lookout.kube.LoginWords
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
@@ -48,6 +47,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.TemplateReach
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.store.DraftId
@@ -91,7 +91,7 @@ object YamlDrafts {
   /** Has [store] hold [kept], what [draft] is now; or nothing, when it is null or may hold a credential. Not once the draft was dropped. Blocks. */
   fun keep(id: DraftId, draft: YamlDraft, kept: KeptDraft?) {
     val store = store ?: return
-    val sealed = kept?.takeUnless { InlineCredentials.mayShow(it.text) || InlineCredentials.mayShow(it.opened) || LoginWords.paths(it.base).isNotEmpty() }?.let { runCatching { store.seal(it) }.getOrNull() }
+    val sealed = kept?.takeUnless { InlineCredentials.mayShow(it.text) || InlineCredentials.mayShow(it.opened) || YamlView.hides(it.base) }?.let { runCatching { store.seal(it) }.getOrNull() }
     synchronized(this) {
       if (drafts[id] !== draft) return
       // A text that cannot be written stays in memory.

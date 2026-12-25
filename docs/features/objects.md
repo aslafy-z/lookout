@@ -160,7 +160,9 @@ it holds, and one named as a credential (`password`, `apiToken`) is hidden
 until Show. In a sentence, a condition or an event of any object, the login of an
 address reads `<hidden>`: `https://<hidden>@git.example.com/web`. It does in the
 YAML too until Show, and a value that holds one (of a ConfigMap, a label, an
-annotation) is hidden until Show. The rest of its status is in the YAML. When its status tells an
+annotation) is hidden until Show. So is, in the YAML of an object of any kind, the
+value of an item whose name says a credential: a variable of a container, a parameter of
+a chart, a header of a route or a probe. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is
@@ -514,7 +516,13 @@ A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the
 request itself holds: its common name, its groups, its names and addresses;
 then its signer, its usages and its duration, with a chip to the node when a
-kubelet asks.
+kubelet asks. One nobody approved nor denied for 10 minutes is amber, in the
+words of Now, and lists the other requests of the same user that wait.
+
+An APIService (`ApiServices`) says whether it answers, with a chip to the Service
+behind it and the other APIs of that Service. One that does not answer has the
+words of the API server, is amber then red after 5 minutes, and says that no
+namespace can be deleted until it does. An API of the server itself says so.
 
 A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
 or Not detached, the last two with the error of the driver, on its page and
@@ -551,7 +559,8 @@ A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
 once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The list of leases names the holder of each. On the page
+the device may differ. The late lease of the scheduler or of the controllers says
+what it means for the cluster, as Now does, in red. The list of leases names the holder of each. On the page
 of a workload with several pods, the row of the one that holds a lease of the
 namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
 the one to read. Nothing is said when several hold one, as they share the work.
@@ -567,7 +576,7 @@ and Secrets), one row each, a pod with the state its own page gives and
 what it is at (red when it fails, a ring while it starts, terminates or
 is not ready, amber once Now lists it), a claim 85 % full or more with
 its fill (the kubelets' read Now shares), and a row on the Overview
-counting them and those that need a look. Each of them names its owner
+when some need a look. Each of them names its owner
 in a chip. The pods come from the pod list Now shows, read as often, one
 that is not ready also read whole, once, for since when. The names and
 owners of the Services, claims, Secrets, ConfigMaps, ServiceAccounts,
@@ -691,9 +700,9 @@ line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
 groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
-sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look; one that failed lists the objects its message
-names, each opening its page, and a revision opens its commit in the
+sees on it, or "Missing", and a row on the Overview when some need a
+look; the applied revision whole when the changes below do not have it; one
+that failed lists the objects its message names, each opening its page, and a revision opens its commit in the
 browser where the forge is one Lookout knows; with Flux 2.7 or later, "Last
 changes" lists the last sets of manifests it applied, up to 5, each with
 its revision, when it came and how it ended when not well, and opens what
@@ -795,8 +804,10 @@ what the new version gets of the traffic. A row per version that runs: whether i
 is the new, the stable or an old one, its revision, its ready pods and its images,
 opening its ReplicaSet. Then its steps as the spec names them, the analyses its
 status tells of, its containers and its pods, with links to its Services and to the
-workload it takes its pods from. It gives the command that promotes it, retries it
-or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics with how many measures
+workload it takes its pods from. A restart it is asked for (`spec.restartAt`) has a
+row until it is over or while it is planned, and the last one is in its details. It
+can be promoted, aborted, retried, restarted, paused and resumed from its page
+([writes.md](writes.md)). An AnalysisRun lists its metrics with how many measures
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a

@@ -1870,10 +1870,6 @@
     <string name="flux_resources_none">Its inventory names no object.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
-    <plurals name="managed_count">
-        <item quantity="one">%1$d resource</item>
-        <item quantity="other">%1$d resources</item>
-    </plurals>
     <plurals name="managed_look">
         <item quantity="one">%1$d needs a look</item>
         <item quantity="other">%1$d need a look</item>
@@ -1964,8 +1960,9 @@
     <string name="stat_rollouts_step">step</string>
     <string name="stat_rollouts_weight">to the new version</string>
     <string name="label_rollouts_until">Goes on</string>
-    <string name="label_rollouts_promote">To go on</string>
-    <string name="label_rollouts_retry">To try again</string>
+    <string name="label_rollouts_restart">Restart</string>
+    <string name="label_rollouts_restarted">Last restart</string>
+    <string name="rollouts_restart_on">Asked %1$s, under way</string>
     <string name="list_rollouts_versions">Versions</string>
     <string name="list_rollouts_analyses">Analyses</string>
     <string name="rollouts_no_version">It has no ReplicaSet now.</string>
@@ -2009,6 +2006,32 @@
     <string name="label_rollouts_success">Good when</string>
     <string name="label_rollouts_failure">Failed when</string>
     <string name="label_rollouts_interval">Measured every</string>
+    <string name="write_rollouts_promote">Promote</string>
+    <string name="write_rollouts_promote_title">Promote this update?</string>
+    <string name="write_rollouts_promote_effect">The update goes on from where it waits.</string>
+    <string name="write_rollouts_promote_last_effect">No step is left: the new version takes all the traffic.</string>
+    <string name="write_rollouts_promote_switch_effect">The traffic switches to the new version.</string>
+    <string name="write_rollouts_promote_full_effect">The new version takes all the traffic as soon as its pods are ready, whatever steps, pauses and analyses are left.</string>
+    <!-- %1$s is a step as the spec names it: setWeight 50% -->
+    <string name="write_rollouts_next">Next step: %1$s</string>
+    <string name="write_rollouts_full">Skip the steps left</string>
+    <string name="write_rollouts_abort">Abort</string>
+    <string name="write_rollouts_abort_title">Abort this update?</string>
+    <string name="write_rollouts_abort_effect">The stable version serves all the traffic. The spec still asks for the new one: Retry starts its update over.</string>
+    <string name="write_rollouts_retry">Retry</string>
+    <string name="write_rollouts_retry_title">Try this update again?</string>
+    <string name="write_rollouts_retry_effect">Its update starts over from the beginning.</string>
+    <string name="write_rollouts_moved_on">The update moved on since this page was read: nothing was sent.</string>
+    <string name="write_rollouts_pause_effect">Holds the rollout where it is until it is resumed. A new version waits, and so does a scale, by hand or by its autoscaler.</string>
+    <string name="write_rollouts_pause_green_effect">The traffic stays on the version it goes to until it is resumed. The pods of a new version still start.</string>
+    <string name="write_rollouts_restart_effect">Stops its pods in turns, the stable version first, and new ones take their place.</string>
+    <string name="write_rollouts_restart_all_effect">May stop all its pods at once: nothing answers until a new one is ready.</string>
+    <string name="write_rollouts_restart_none_effect">Too few of its pods are ready: it replaces none until more are.</string>
+    <string name="write_rollouts_restart_detail">It goes on only while enough of its pods are ready, and a PodDisruptionBudget can hold it.</string>
+    <plurals name="write_rollouts_restart_at_once">
+        <item quantity="one">At most %1$d pod at a time</item>
+        <item quantity="other">At most %1$d pods at a time</item>
+    </plurals>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
@@ -3379,8 +3402,8 @@
     <string name="link_switch">Switch</string>
     <string name="shell_switch_text">The open shell closes: it runs in the cluster in use.</string>
     <string name="shell_close_title">Close the shell?</string>
-    <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
-    <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
+    <string name="shell_close_text">The open shell closes, and what runs in it ends.</string>
+    <string name="shell_close_node_text">The open node shell closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
     <string name="alerts_link_over">%1$s is not listed any more: it resolved, or its labels changed.</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
@@ -3729,8 +3752,6 @@
     <string name="lh_disk_closed">closed to new copies</string>
     <string name="lh_disk_full">too full for new copies</string>
     <string name="lh_store_none">No address: nothing can be backed up</string>
-    <string name="lh_store_out">Does not answer</string>
-    <string name="lh_store_answers">Answers</string>
     <string name="label_lh_read">Last read</string>
     <string name="lh_backup_done">Complete</string>
     <string name="lh_backup_failed">Failed</string>
@@ -4221,6 +4242,11 @@
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
+    <string name="list_also_requested">Its other requests that wait</string>
+    <string name="label_answered_by">Answered by</string>
+    <string name="api_of_server">the API server itself</string>
+    <string name="api_down_holds">No namespace can be deleted until it answers</string>
+    <string name="list_api_same_service">Other APIs of this Service</string>
     <string name="label_usages">Usages</string>
     <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
@@ -4315,6 +4341,8 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_answers">Answers</string>
+    <string name="state_no_answer">Does not answer</string>
     <string name="state_attached">Attached</string>
     <string name="volume_attached_to">Attached to %1$s</string>
     <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>

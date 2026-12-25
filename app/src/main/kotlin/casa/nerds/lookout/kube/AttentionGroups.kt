@@ -143,7 +143,7 @@ val AttentionItem.id: ItemId
       is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
       is AttentionItem.ClocksApart -> ItemId("Server", "", "clock", ReasonClass.CLOCK)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
-      is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
+      is AttentionItem.WaitingRequest -> ItemId(SigningRequests.KIND, "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
       is AttentionItem.NotReadyObject -> ItemId(kind, namespace, name, ReasonClass.OBJECT, group)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)

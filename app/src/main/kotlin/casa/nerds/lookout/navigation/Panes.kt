@@ -162,6 +162,9 @@ fun List<NavKey>.shellClosedBy(change: MutableList<NavKey>.() -> Unit): ShellKey
   return shells.firstOrNull { it !in after }
 }
 
+/** The shell open in this stack that a link, or another cluster, closes only once the person agrees ([asksBeforeClosing]). */
+fun List<NavKey>.shellToLeave(open: ShellPlace?, cluster: String?): ShellKey? = filterIsInstance<ShellKey>().firstOrNull { it.asksBeforeClosing(open, cluster) }
+
 /**
  * Whether closing this shell asks first. A node shell always does: its pod outlives it. A Talos
  * debug shell too, which no shell window covers. Any other only while its session can still run:

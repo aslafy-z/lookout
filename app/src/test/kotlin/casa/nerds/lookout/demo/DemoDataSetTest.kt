@@ -225,6 +225,7 @@ class DemoDataSetTest {
       val managed = Crossplane.managed(parts, { null }, now)
       assertEquals(setOf("Client", "HTTPRoute"), managed.owned.map { it.kind }.toSet())
       assertEquals(if (app === apps.last()) 1 else 0, managed.look)
+      assertEquals(app === apps.last(), managed.told)
       val held = Crossplane.held(parts.first { it.ref.kind == Crossplane.OBJECT }.obj!!)!!
       val route = kube.raw("/apis/gateway.networking.k8s.io/v1/namespaces/$namespace/httproutes/${held.name}")
       assertEquals(parts.first { it.ref.kind == Crossplane.OBJECT }.ref.name, Crossplane.objectOf(route))

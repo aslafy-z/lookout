@@ -218,9 +218,8 @@ fun ManagedRowView(r: ManagedRow, owner: String?, onClick: () -> Unit) {
 }
 
 /**
- * The Overview's way to the Resources tab: the count of resources, how many need a look when
- * some do, a tap that opens the tab, on those when there are some; the note [none] when the
- * owner manages nothing.
+ * What an Overview says of the resources its owner manages, where it does ([Managed.told]): how many
+ * need a look, a tap that opens the tab on them; the note [none] when the owner manages nothing.
  */
 @Composable
 fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit) {
@@ -232,13 +231,11 @@ fun ResourcesRow(managed: Managed, none: String, onOpen: (ManagedFilter) -> Unit
       return@Column
     }
     ListRow(
-      onClick = { onOpen(if (look > 0) ManagedFilter.LOOK else ManagedFilter.ALL) },
-      leading = { HealthGlyph(managed.owned.firstOrNull()?.health?.glyph() ?: Health.OK) },
+      onClick = { onOpen(ManagedFilter.LOOK) },
+      leading = { HealthGlyph(managed.shown(ManagedFilter.LOOK).firstOrNull()?.health?.glyph() ?: Health.WARN) },
       trailing = { Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp).size(20.dp)) },
     ) {
-      Text(pluralStringResource(R.plurals.managed_count, managed.owned.size, managed.owned.size), style = MaterialTheme.typography.bodyMedium)
-      // A list that is as expected says nothing more than its count.
-      if (look > 0) Text(pluralStringResource(R.plurals.managed_look, look, look), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(pluralStringResource(R.plurals.managed_look, look, look), style = MaterialTheme.typography.bodyMedium)
     }
   }
 }

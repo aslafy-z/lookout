@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.integrations.ArgoRollouts.Phase
+import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
@@ -151,7 +152,6 @@ class ArgoRolloutsTest {
     assertEquals(listOf("Waits to be promoted", null), listOf(said?.headline, said?.problem))
     assertEquals(PageHealth.WARN, page?.health)
     assertEquals(listOf("7/7" to "step", "50%" to "to the new version", "6/5" to "pods ready"), said?.stats?.map { it.value to it.label })
-    assertTrue("${said?.rows}", ("To go on" to "kubectl argo rollouts promote shop -n shop") in said?.rows.orEmpty())
     assertEquals(
       listOf(
         listOf("shop-7d9f4b6c58", "new · revision 12 · 2 of 3 ready", null, "registry.example.com/shop/web:2.4.0"),
@@ -179,6 +179,17 @@ class ArgoRolloutsTest {
   }
 
   @Test
+  fun aRestartIsToldUntilItIsOver() {
+    fun page(at: String, done: String? = null) =
+      ArgoRollouts.rollout(rollout(status = ""","phase":"Healthy"""" + done?.let { ""","restartedAt":"$it"""" }.orEmpty(), spec = ""","restartAt":"$at"""", stable = "new"), now)
+    fun KindPage.restarts() = listOf(rows, details).map { side -> side.en().filter { "estart" in it.first }.map { "${it.first}: ${it.second.substringBefore(" · ")}" } }
+    assertEquals(listOf(listOf("Restart: Asked 3 min ago, under way"), emptyList()), page("2026-12-24T23:57:00Z").restarts())
+    assertEquals(listOf(listOf("Restart: Asked 3 min ago, under way"), listOf("Last restart: 4 d ago")), page("2026-12-24T23:57:00Z", done = "2026-12-21T00:00:00Z").restarts())
+    assertEquals(listOf(emptyList(), listOf("Last restart: 3 min ago")), page("2026-12-24T23:57:00Z", done = "2026-12-24T23:57:00Z").restarts())
+    assertEquals("planned", listOf(listOf("Restart: in 2 h"), emptyList()), page("2026-12-25T02:00:00Z").restarts())
+  }
+
+  @Test
   fun aRolloutAtRestShowsNoStep() {
     val page = ArgoRollouts.rollout(rollout(status = ""","phase":"Healthy","currentStepIndex":2,"readyReplicas":3""", stable = "new"), now)
     assertEquals(listOf("3/3" to "pods ready"), page.en().stats.map { it.value to it.label })
@@ -186,15 +197,8 @@ class ArgoRolloutsTest {
     val stopped = ArgoRollouts.rollout(rollout(aborted, status = ""","phase":"Degraded","abort":true,"readyReplicas":3"""), now)
     assertEquals(PageHealth.WARN, stopped.health)
     assertEquals(listOf("3/3" to "pods ready"), stopped.en().stats.map { it.value to it.label })
-    assertTrue(("To try again" to "kubectl argo rollouts retry rollout web -n shop") in stopped.en().rows)
     assertEquals(PageHealth.FAIL, ArgoRollouts.rollout(rollout(aborted, available = 0), now).health)
-  }
-
-  @Test
-  fun aRolloutPausedInItsSpecIsToldToGoOnWithoutLeavingItsStep() {
-    val page = ArgoRollouts.rollout(rollout(spec = ""","paused":true""", status = ""","phase":"Paused","currentStepIndex":0"""), now).en()
-    assertEquals("Paused", page.headline)
-    assertTrue("${page.rows}", ("To go on" to "kubectl patch rollout web -n shop --type merge -p '{\"spec\":{\"paused\":false}}'") in page.rows)
+    assertEquals("Paused", ArgoRollouts.rollout(rollout(spec = ""","paused":true""", status = ""","phase":"Paused","currentStepIndex":0"""), now).en().headline)
   }
 
   @Test

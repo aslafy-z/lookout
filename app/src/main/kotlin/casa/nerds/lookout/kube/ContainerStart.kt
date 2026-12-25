@@ -19,10 +19,13 @@ object ContainerStart {
   private const val VALUE = 120
   private const val COMMAND = 400
 
-  /** A name whose value is a credential, unless it says where that one is. */
+  /** A name whose value is a credential, unless it says where that one is or how long it lasts. */
   private const val SECRET_WORD = """(?:PASS(?:WORD|WD|PHRASE)?|PWD|SECRET|TOKEN|CREDENTIALS?)(?![A-Z])"""
   private val CREDENTIAL = Regex("""$SECRET_WORD|KEY$""", RegexOption.IGNORE_CASE)
-  private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME)$""", RegexOption.IGNORE_CASE)
+  private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME|REF|TTL|SECONDS|MINUTES|HOURS|DAYS|EXPIRY|EXPIRATION|LENGTH)$|EXISTING[_.-]?SECRET""", RegexOption.IGNORE_CASE)
+
+  /** The value of another variable, `$(DB_PASSWORD)`. */
+  private val REFERENCE = Regex("""\$\([\w.-]+\)""")
 
   /** Such a name and its value inside a text: `password=x`, `"token": "x"`. */
   private val ASSIGNED = Regex("""([\w.-]*(?:$SECRET_WORD[\w.-]*|KEY))(["']?\s*[=:]\s*)("[^"]*"?|'[^']*'?|[^\s,;]+)""", RegexOption.IGNORE_CASE)
@@ -76,7 +79,7 @@ object ContainerStart {
     val from = variable.at("valueFrom") as? JsonObject
     if (from == null) {
       val value = variable.text("value").orEmpty()
-      return raw("$name=" + if (value.isNotEmpty() && secret(name)) HIDDEN else shown(value, VALUE))
+      return raw("$name=" + if (hides(name, value)) HIDDEN else shown(value, VALUE))
     }
     fun key(kind: String, ref: String) = from.text(ref, "name")?.let { listOf(raw(KindName(kind, it).text), raw(from.text(ref, "key").orEmpty())).joined(" · ") }
     val source =
@@ -85,6 +88,9 @@ object ContainerStart {
         ?: raw(from.text("fieldRef", "fieldPath") ?: from.text("resourceFieldRef", "resource") ?: from.keys.firstOrNull().orEmpty())
     return raw("$name: ") + source
   }
+
+  /** Whether the [value] set under [name] is a credential: by its name, unless it is a switch or only names another variable. */
+  fun hides(name: String, value: String): Boolean = value.isNotEmpty() && secret(name) && value.toBooleanStrictOrNull() == null && !REFERENCE.matches(value)
 
   private fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !PLACE.containsMatchIn(name)
 
