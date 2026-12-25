@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -48,6 +49,21 @@ class LogReaderTest {
     val errors = reader.view(lines, filter = "leader", raw = false, errorsOnly = true)
     assertEquals(listOf("lost leader"), errors.shown.map { it.text })
     assertEquals(1, errors.errors)
+  }
+
+  @Test
+  fun aLineIsFoundAgainUnderOtherFiltersOrTheNearestBeforeIt() {
+    val lines = listOf(json("info", "one"), json("error", "two"), json("info", "three"), json("error", "four"), LogLine(null, "five"))
+    val reader = LogReader()
+    val errors = reader.view(lines, filter = "", raw = false, errorsOnly = true)
+    assertEquals(listOf("two", "four"), errors.shown.map { it.text })
+    assertEquals(1, rowOf(lines[3].seq, errors.source, errors.shown))
+    assertEquals("the filters hide it", 0, rowOf(lines[2].seq, errors.source, errors.shown))
+    assertEquals("none shows before it", 0, rowOf(lines[0].seq, errors.source, errors.shown))
+    val all = reader.view(lines, filter = "", raw = false, errorsOnly = false)
+    assertEquals(3, rowOf(errors.shown[1].seq, all.source, all.shown))
+    assertNull("the log no longer has it", rowOf(-1, all.source, all.shown))
+    assertNull(rowOf(lines[0].seq, lines, emptyList()))
   }
 
   @Test

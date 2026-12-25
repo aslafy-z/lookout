@@ -33,6 +33,18 @@ class LogView(
   }
 }
 
+/** The index in [shown] of the line [seq] of [source], else of the nearest one shown before it, else of the first; null when the log no longer has it, or shows none. */
+internal fun rowOf(seq: Long, source: List<LogLine>, shown: List<LogLine>): Int? {
+  val at = source.indexOfFirst { it.seq == seq }
+  if (at < 0 || shown.isEmpty()) return null
+  val rows = HashMap<Long, Int>(shown.size * 2)
+  shown.forEachIndexed { i, line -> rows.putIfAbsent(line.seq, i) }
+  return (at downTo 0).firstNotNullOfOrNull { rows[source[it].seq] } ?: 0
+}
+
+/** Filters put aside to show the lines written around the line [seq], one of those they left. */
+internal data class PutAside(val filter: String, val errorsOnly: Boolean, val seq: Long)
+
 /**
  * Works out the [LogView] of a log off the main thread. A line is read apart once and kept while
  * it stays in the log, so a followed log costs its new lines only, however long it is. One

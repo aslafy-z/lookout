@@ -50,7 +50,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.AnnotatedString
@@ -68,6 +70,7 @@ import android.content.ClipData
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.NotSelectable
+import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.drawFailGlyph
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
@@ -128,7 +131,9 @@ private val DASH_GAP = 4.dp
  * it and lines show their second (with its day when it is the first of that day, [minuteRule]),
  * or of its day when it is the first of it and lines show their full time ([dayRuled], against
  * [today]). [opened] holds what the reader unfolded or folded, by
- * line, so it stays as lines come and rows scroll out of view.
+ * line, so it stays as lines come and rows scroll out of view. While filters hide lines, [onAround]
+ * shows the ones around this one: a line [picked] by a tap ([onPick]) offers it. [marked] is the
+ * line the reader came from that way.
  */
 @Composable
 internal fun LogRow(
@@ -145,6 +150,10 @@ internal fun LogRow(
   keepTop: (Int) -> Unit = {},
   hole: HoleLook? = null,
   onFill: ((LogLine) -> Unit)? = null,
+  onAround: ((LogLine) -> Unit)? = null,
+  picked: Boolean = false,
+  marked: Boolean = false,
+  onPick: (Boolean) -> Unit = {},
 ) {
   val rule = ruled(frame, look, line)
   val dayRule = dayRuled(frame, look, today)
@@ -153,7 +162,7 @@ internal fun LogRow(
     if (rule) line.time?.let { MinuteRule(minuteRule(look, it, today).text(), null, null) }
     if (dayRule) look.day?.let { MinuteRule(dayOf(it, today).text(), null, null) }
     val marker = line.marker
-    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart, hole, onFill) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop)
+    if (marker != null) MarkerLine(line, marker, sources, frame, onRestart, hole, onFill) else Line(line, look, frame, sources, arrived, noWrap, colors, opened, named, keepTop, onAround, picked, marked, onPick)
   }
 }
 
@@ -214,6 +223,8 @@ internal fun pinnedRuleHeight(): Float = with(LocalDensity.current) { (PINNED_RO
  * under the message, so the time column keeps a clean edge; a line longer than [FOLD_ROWS] rows
  * folds to them, a tap or its chevron opening it. Unwrapped ([noWrap]), the message slides
  * sideways with the others while the time and the level stay, and a tap shows the line whole.
+ * With [onAround], a tap picks the line too, whatever its length, and a tap on a [picked] one lets
+ * it go.
  */
 @Composable
 private fun Line(
@@ -227,6 +238,10 @@ private fun Line(
   opened: SnapshotStateMap<Long, Boolean>,
   runStart: Boolean,
   keepTop: (Int) -> Unit,
+  onAround: ((LogLine) -> Unit)?,
+  picked: Boolean,
+  marked: Boolean,
+  onPick: (Boolean) -> Unit,
 ) {
   val palette = LookoutTheme.colors
   val label = sources?.label?.invoke(line)
@@ -277,6 +292,7 @@ private fun Line(
   val gap = if (runStart) RUN_GAP else 0.dp
   val described = listOfNotNull(line.time, listOfNotNull(line.source, line.container).joinToString("/").takeIf { label != null }, line.level?.uppercase(), shownText).joinToString(", ")
   val actionLabel = stringResource(if (open) R.string.logs_line_fold else R.string.logs_line_whole)
+  val aroundLabel = stringResource(R.string.logs_around)
   // A line opened or folded by the reader keeps its top where it was: the list is laid out from the bottom, so its height change is given back.
   var toggled by remember { mutableStateOf(false) }
   var tapped by remember { mutableIntStateOf(0) }
@@ -290,14 +306,17 @@ private fun Line(
   val toggle = {
     toggled = true
     tapped++
-    opened[line.seq] = !open
+    // Picked, a line is open: one that is open already stays so, and a tap that lets it go folds it.
+    if (onAround == null || taps && open == picked) opened[line.seq] = !open
+    if (onAround != null) onPick(!picked)
   }
   val cut = MaterialTheme.colorScheme.outlineVariant
   Column(
     Modifier.fillMaxWidth()
       .drawBehind {
         val from = gap.toPx()
-        if (look.error) drawRect(wash, topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
+        if (marked) drawRect(tint, topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
+        else if (look.error) drawRect(wash, topLeft = Offset(0f, from), size = Size(size.width, size.height - from))
         if (fade.value > 0f) drawRect(tint, alpha = fade.value)
         // The glyph sits on the message's first row, the bar broken around it.
         val glyphY = from + LINE_PAD.toPx() + (if (nameRow) lineDp.toPx() else 0f) + lineDp.toPx() / 2
@@ -317,11 +336,12 @@ private fun Line(
         height = it.height
       }
       // Only a line with more to show takes a tap: a plain line is not read out as a disabled button.
-      .then(if (taps) Modifier.clickable(onClickLabel = actionLabel) { toggle() } else Modifier)
+      .then(if (taps || onAround != null) Modifier.clickable(onClickLabel = actionLabel) { toggle() } else Modifier)
       // Read whole: the full time and source a row shows only in part.
       .clearAndSetSemantics {
         contentDescription = described
         if (taps) onClick(actionLabel) { toggle(); true }
+        if (onAround != null) customActions = listOf(CustomAccessibilityAction(aroundLabel) { onAround(line); true })
       }
       // Unwrapped, a message runs to the edge of the log, where it is cut.
       .padding(start = ROW_START, end = if (whole) ROW_START else 0.dp, top = gap + LINE_PAD, bottom = LINE_PAD),
@@ -371,8 +391,13 @@ private fun Line(
       SlidingLine(line, look, frame, sliding, label.takeIf { inline }, source, level, levelStyle, message, ink, cut)
       if (line.fields.isNotEmpty()) Fields(line, open = false, whole = false, Modifier.padding(start = prefixDp))
     }
+    // The label starts under the message, the button's own padding before it.
+    if (onAround != null && picked) NotSelectable { TextButton({ onAround(line) }, Modifier.padding(start = prefixDp).offset(x = -BUTTON_PAD)) { Text(aroundLabel) } }
   }
 }
+
+/** The room a text button keeps before its label. */
+private val BUTTON_PAD = 12.dp
 
 /**
  * Marks [ranges] of a text behind it, the matches of the log's filter, as the find of a YAML
