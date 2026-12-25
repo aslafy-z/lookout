@@ -779,7 +779,11 @@ configurations with webhooks down, and a write sheet the checks its write
 goes through. A workload, a Job or a CronJob lists its containers, init containers and
 sidecars first, one row each with the image as people write it
 (`alpine/k8s:1.33.4`, no Docker Hub prefix nor digest); a tap on a row
-unfolds the full image, the ports, what the spec sets of its user ("user 1000
+unfolds the full image, the ports, its command, its environment
+(`ContainerStart`: a variable a line, "LOG_LEVEL=info", or where it comes from,
+"DB_HOST: cm/web · host", the objects read whole first; a value whose name says
+password, token or key, and the user and password of an address, stay hidden,
+here and in the command), what the spec sets of its user ("user 1000
 · group 2000", the pod's when the container sets none), its privileges
 ("adds NET_ADMIN", "no capabilities", "privileged"), its mounts, each with
 what it holds ("/data: pvc/data-db-0", eight at most and without the token
