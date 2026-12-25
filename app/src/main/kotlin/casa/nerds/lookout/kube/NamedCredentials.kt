@@ -10,14 +10,15 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * The credentials an object of any kind holds in an item of a list that has a `name` and a `value`,
  * told by the name: a variable of a container, a parameter of a chart, a header a route asks for.
- * Its page hides the same ones ([ContainerStart.hides], [HeaderNames]).
+ * Its page hides the same ones ([ContainerStart.hides], [HeaderNames]). So are those of the values
+ * of a chart held as fields ([ChartValues]).
  */
 internal object NamedCredentials {
 
   /** Their paths in [value], as [InlineCredentials.paths] gives them, [path] being that of [value]. */
   fun paths(value: JsonElement?, path: List<String> = emptyList()): List<List<String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> paths(inner, path + key) }
+      is JsonObject -> value.flatMap { (key, inner) -> (if (ChartValues.areFields(key, inner)) ChartValues.paths(inner, path + key) else emptyList()) + paths(inner, path + key) }
       is JsonArray -> {
         val asked = path.takeLast(2).any { ASKED.containsMatchIn(it) }
         value.flatMapIndexed { i, item -> (if (holds(item, asked)) listOf(path + "$i" + "value") else emptyList()) + paths(item, path + "$i") }
@@ -34,8 +35,8 @@ internal object NamedCredentials {
 
   /** [body], a request as JSON, with [JsonPatch.MASK] in place of its credentials, and without the logins of its addresses. */
   fun hidden(body: String): String {
-    val read = if ("\"value\"" in body) runCatching { Json.parseToJsonElement(body) }.getOrNull() else null
-    val masked = read?.let { paths(it).fold(it) { held, path -> InlineCredentials.changed(held, path, JsonPrimitive(JsonPatch.MASK)) } }
+    val read = if ("\"value" in body || "\"set\"" in body) runCatching { Json.parseToJsonElement(body) }.getOrNull() else null
+    val masked = read?.let { ChartValues.masked(paths(it).fold(it) { held, path -> InlineCredentials.changed(held, path, JsonPrimitive(JsonPatch.MASK)) }, JsonPatch.MASK) }
     // Its own layout, a line for each operation of a patch, where there is nothing to hide.
     return Logins.hidden(if (masked == null || masked == read) body else masked.toString())
   }

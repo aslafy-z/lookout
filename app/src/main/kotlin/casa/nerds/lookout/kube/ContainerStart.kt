@@ -21,7 +21,7 @@ object ContainerStart {
 
   /** A name whose value is a credential, unless it says where that one is or how long it lasts. */
   private const val SECRET_WORD = """(?:PASS(?:WORD|WD|PHRASE)?|PWD|SECRET|TOKEN|CREDENTIALS?)(?![A-Z])"""
-  private val CREDENTIAL = Regex("""$SECRET_WORD|KEY$""", RegexOption.IGNORE_CASE)
+  private val CREDENTIAL = Regex("""$SECRET_WORD|KEY$|ERLANG[_.-]?COOKIE""", RegexOption.IGNORE_CASE)
   private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME|REF|TTL|SECONDS|MINUTES|HOURS|DAYS|EXPIRY|EXPIRATION|LENGTH)$|EXISTING[_.-]?SECRET""", RegexOption.IGNORE_CASE)
 
   /** The value of another variable, `$(DB_PASSWORD)`. */
@@ -90,9 +90,16 @@ object ContainerStart {
   }
 
   /** Whether the [value] set under [name] is a credential: by its name, unless it is a switch or only names another variable. */
-  fun hides(name: String, value: String): Boolean = value.isNotEmpty() && secret(name) && value.toBooleanStrictOrNull() == null && !REFERENCE.matches(value)
+  fun hides(name: String, value: String): Boolean = secret(name) && isOwn(value)
 
-  private fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !PLACE.containsMatchIn(name)
+  /** Whether [value] is one of its own: something, neither a switch nor the name of another variable. */
+  internal fun isOwn(value: String): Boolean = value.isNotEmpty() && value.toBooleanStrictOrNull() == null && !REFERENCE.matches(value)
+
+  /** Whether [name] is that of a credential, not of where one is or of how long it lasts. */
+  internal fun secret(name: String): Boolean = CREDENTIAL.containsMatchIn(name) && !isPlace(name)
+
+  /** Whether [name] says where something is or how long it lasts, `TOKEN_FILE`. */
+  internal fun isPlace(name: String): Boolean = PLACE.containsMatchIn(name)
 
   /** [text] on one line of [most] characters, without the credentials it holds. An address is read whole, as its password ends at the `@`. */
   private fun shown(text: String, most: Int): String {

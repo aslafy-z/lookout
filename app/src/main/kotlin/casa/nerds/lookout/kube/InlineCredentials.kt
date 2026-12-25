@@ -16,7 +16,8 @@ import kotlinx.serialization.json.contentOrNull
  * ([IntegrationModules.credentials]), whether it is found or turned off or not. The status of
  * those kinds may repeat one, in the address of a request that failed. In any kind, the values
  * whose name says that they are one ([NamedCredentials]). The copy of the object
- * `kubectl apply` keeps in an annotation holds them too.
+ * `kubectl apply` keeps in an annotation holds them too. Those within a longer text, the values of
+ * a chart ([ChartValues]) or an address ([LoginWords]), have a word of their own.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
  */
 object InlineCredentials {
@@ -30,20 +31,22 @@ object InlineCredentials {
   }
 
   /** Whether a field of [obj] may hold a credential in clear, or one of the copy of it `kubectl apply` keeps, which may be of an earlier time. */
-  fun holds(obj: JsonObject): Boolean = paths(obj).isNotEmpty() || copyHolds(obj)
+  fun holds(obj: JsonObject): Boolean = holdsOwn(obj) || copyHolds(obj)
+
+  private fun holdsOwn(obj: JsonObject): Boolean = paths(obj).isNotEmpty() || ChartValues.textPaths(obj).isNotEmpty()
 
   /** A copy that cannot be read counts as one that does, for a kind known to hold some. */
   private fun copyHolds(obj: JsonObject): Boolean {
     val copy = (at(obj, APPLIED) as? JsonPrimitive)?.contentOrNull ?: return false
     val read = runCatching { Json.parseToJsonElement(copy) as? JsonObject }.getOrNull() ?: return obj.text("kind") in IntegrationModules.sensitive
-    return paths(read).isNotEmpty()
+    return holdsOwn(read)
   }
 
   /** Whether [text], a YAML being typed that may not parse yet, names a kind that may hold a credential, a Secret included, at any depth. */
   fun named(text: String): Boolean = NAMED.containsMatchIn(text)
 
   /** Whether [text], a YAML being typed, may show a credential: by the kind it names, by the name of a value, or in the login of an address. */
-  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text) || NamedCredentials.isIn(text)
+  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text) || NamedCredentials.isIn(text) || ChartValues.mayShow(text)
 
   /** The paths of the credentials [obj] sets. */
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
@@ -51,15 +54,15 @@ object InlineCredentials {
   /** [obj] without the credentials it sets ([held]), but those of a name ([NamedCredentials]): the API server takes a variable without its value as an empty one. */
   fun without(obj: JsonObject): JsonObject = (held(obj) - NamedCredentials.paths(obj).toSet()).fold(obj) { o, path -> changed(o, path, null) as JsonObject }
 
-  /** Whether the field `spec.<field>` of [obj] may hold a credential, or holds an address with a login. */
-  fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj) || obj.text("spec", field)?.let(Logins::isIn) == true
+  /** Whether the field `spec.<field>` of [obj] may hold a credential, or holds a text with one: the values of a chart, or an address with a login. */
+  fun isSpecField(obj: JsonObject, field: String): Boolean = listOf("spec", field) in paths(obj) + ChartValues.textPaths(obj) || obj.text("spec", field)?.let(Logins::isIn) == true
 
-  /** The paths of what a copy of [obj] leaves to be set: the credentials it sets, and its addresses with a login. */
-  fun unset(obj: JsonObject): List<List<String>> = YamlEdit.clean(obj).let { held(it) + LoginWords.paths(it) }.distinct().filter { it != APPLIED }
+  /** The paths of what a copy of [obj] leaves to be set: the credentials it sets, and its texts that hold one or the login of an address. */
+  fun unset(obj: JsonObject): List<List<String>> = YamlEdit.clean(obj).let { held(it) + ChartValues.textPaths(it) + LoginWords.paths(it) }.distinct().filter { it != APPLIED }
 
   /** The paths of [obj]'s credentials as a JSON Patch writes them, the last-applied annotation included. */
   fun pointers(obj: JsonObject): Set<String> =
-    if (!holds(obj)) emptySet() else (paths(obj) + listOf(APPLIED)).mapTo(mutableSetOf()) { path -> path.joinToString("/") { it.replace("~", "~0").replace("/", "~1") } }
+    if (!holds(obj)) emptySet() else (paths(obj) + ChartValues.textPaths(obj) + listOf(APPLIED)).mapTo(mutableSetOf()) { path -> path.joinToString("/") { it.replace("~", "~0").replace("/", "~1") } }
 
   /** [obj] with each credential that is set replaced by what [word] gives for it, the last-applied annotation included. */
   fun replaced(obj: JsonObject, word: (path: List<String>, value: JsonElement) -> JsonElement): JsonObject =
@@ -95,7 +98,7 @@ object InlineCredentials {
    */
   fun meant(obj: JsonObject, now: JsonObject, path: List<String>, value: JsonElement): JsonElement? {
     val said = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
-    if (said.isEmpty()) return if (place(obj, path).isEmpty() && place(now, path).isEmpty()) at(now, path) else null
+    if (said.isEmpty()) return if ((path == APPLIED || path in paths(obj)) && place(obj, path).isEmpty() && place(now, path).isEmpty()) at(now, path) else null
     return alike(obj, path).firstOrNull { place(obj, it) == said }?.let { at(obj, it) }?.takeIf { word(now, path, it) != null }
   }
 
@@ -103,8 +106,8 @@ object InlineCredentials {
   fun isWord(text: String): Boolean = ANY_WORD.matches(text.trim())
 
   /**
-   * The path of the first field of [obj] left with the word for a credential, or with an address
-   * that has the one for a login ([LoginWords]): copied from another text, or put under another
+   * The path of the first field of [obj] left with the word for a credential, or with a text
+   * that has one ([ChartValues], [LoginWords]): copied from another text, or put under another
    * key or name. Not where [before] holds that word itself.
    */
   fun onlyWord(obj: JsonObject, before: JsonObject? = null): List<String>? =
@@ -114,7 +117,7 @@ object InlineCredentials {
     when (value) {
       is JsonObject -> value.flatMap { (key, inner) -> words(inner, path + key) }
       is JsonArray -> value.flatMapIndexed { i, inner -> words(inner, path + "$i") }
-      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if (isWord(it) || LoginWords.isIn(it)) listOf(path) else emptyList() }
+      is JsonPrimitive -> value.contentOrNull.orEmpty().let { if (isWord(it) || LoginWords.isIn(it) || ChartValues.hasWord(path, it)) listOf(path) else emptyList() }
     }
 
   /** The place, from 1, of [path] in each list of [obj] it goes through, `1.2`; empty when it goes through none. */

@@ -159,7 +159,7 @@ object YamlCreate {
   fun shown(obj: JsonObject): String = Logins.hidden(masked(obj))
 
   private fun masked(obj: JsonObject): String {
-    if (InlineCredentials.holds(obj)) return body(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(JsonPatch.MASK) })
+    if (InlineCredentials.holds(obj)) return body(ChartValues.masked(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(JsonPatch.MASK) }, JsonPatch.MASK) as JsonObject)
     if (!ObjectEdits.secret(obj)) return body(obj)
     val hidden = YamlView.withoutApplied(obj).mapValues { (key, value) -> if (key in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(JsonPatch.MASK) }) else value }
     return body(JsonObject(hidden))
@@ -173,8 +173,8 @@ object YamlCreate {
    * without an address (headless) stays so. Named `<name>-copy`, so a dry run in the same
    * namespace passes; a name made from `generateName` is left for the API server to make again.
    * The credentials it holds in clear ([InlineCredentials.without]) are left out, for the person to
-   * set, as are the login of an address and the value of a name: the editor writes a word for
-   * those, which no creation takes.
+   * set, as are the login of an address, the value of a name and the credentials of the values of
+   * a chart: the editor writes a word for those, which no creation takes.
    *
    * [again] is for an object that left the cluster: it takes back its own name, a generated one
    * too, and its credentials, which may be nowhere else ([read]).

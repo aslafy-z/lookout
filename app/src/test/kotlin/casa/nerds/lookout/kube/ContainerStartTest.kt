@@ -52,8 +52,8 @@ class ContainerStartTest {
   @Test
   fun aCredentialTypedInTheSpecIsNotShown() {
     assertEquals(
-      listOf("DB_PASSWORD=<hidden>", "API_KEY=<hidden>", "TOKEN_FILE=/run/token", "MAX_TOKENS=4096", "DB=postgres://<hidden>@db/web", "OPTS=-Dpassword=<hidden> -Xmx1g"),
-      environment(set("DB_PASSWORD", "s3cret"), set("API_KEY", "abc"), set("TOKEN_FILE", "/run/token"), set("MAX_TOKENS", "4096"), set("DB", "postgres://web:s3cret@db/web"), set("OPTS", "-Dpassword=s3cret -Xmx1g")),
+      listOf("DB_PASSWORD=<hidden>", "API_KEY=<hidden>", "RABBITMQ_ERLANG_COOKIE=<hidden>", "TOKEN_FILE=/run/token", "MAX_TOKENS=4096", "DB=postgres://<hidden>@db/web", "OPTS=-Dpassword=<hidden> -Xmx1g"),
+      environment(set("DB_PASSWORD", "s3cret"), set("API_KEY", "abc"), set("RABBITMQ_ERLANG_COOKIE", "abc"), set("TOKEN_FILE", "/run/token"), set("MAX_TOKENS", "4096"), set("DB", "postgres://web:s3cret@db/web"), set("OPTS", "-Dpassword=s3cret -Xmx1g")),
     )
   }
 
