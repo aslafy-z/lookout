@@ -51,6 +51,8 @@ data class FleetMachine(
   val cpus: Int = 0,
   /** What it uses now, from metrics-server or the metrics integration; null until read. */
   val usage: NodeUsage? = null,
+  /** Its disk as Now tells it ([NodeDisks.toldAt]), by its kubelet; null while it has room, or until read. */
+  val disk: DiskFill? = null,
   /** What the machine reports of its stage, its clock and a staged upgrade, from the Talos API; null until read. */
   val health: MachineHealth? = null,
   /** What the fleet's health rules found about it, one line each. */
@@ -85,9 +87,18 @@ data class FleetMachine(
   val memoryPercent: Int?
     get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
 
+  /** How full, in percent, the metrics store says a filesystem is that [disk] does not tell of, from [NodeUsage.FULL_WARN]; null for none. */
+  val otherFull: Double?
+    get() = usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN && it > (disk?.percent ?: 0) + SAME_DISK }
+
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
+
+  private companion object {
+    /** What two measures of one filesystem may differ by, in percent. */
+    const val SAME_DISK = 2
+  }
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)

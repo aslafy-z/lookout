@@ -14,10 +14,12 @@ the new ones come; warned from 85 %; a line under the list names the source,
 and how many machines the other one read), and with Talos its
 version, unhealthy services, KubeSpan link and, when its 1 minute load is
 above its CPU count, that load: a warning above the count, a failure over
-twice the count, each with its shape. Where the store has node-exporter,
+twice the count, each with its shape. A line says that its disk is nearly full
+when Now does, in the same words, from the last answer of its kubelet to Now
+(`NodeDisks.toldAt`). Where the store has node-exporter,
 a line says when tasks wait on memory 10 % of the time or more, and when
-a filesystem is 85 % full or more (two more queries in the usage read,
-for every machine at once), and the machine takes the amber "!" circle and
+another filesystem is 85 % full or more (two more queries in the usage read,
+for every machine at once). With one of them the machine takes the amber "!" circle and
 sorts as one under kubelet pressure does, ahead of a load or failing
 pods; the machine's Metrics tab has both over time.
 A machine flagged for its load
@@ -75,8 +77,8 @@ the sites). Beyond 12 (`FleetLayout`,
 `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
 thing to know of it when there is one, the worst first (NotReady and for
 how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
-services, a KubeSpan link down, a finding of the fleet's health, a load
-above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
+services, a KubeSpan link down, a disk nearly full, a finding of the fleet's health, a load
+above its CPUs, memory pressure from 10 %, another filesystem from 85 % full,
 a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
 rest. Pods failing, degraded or pending are told in the second text
 color and leave the machine's glyph as expected: only what is about the

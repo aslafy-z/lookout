@@ -5,6 +5,10 @@ import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.NodeDisk
+import casa.nerds.lookout.kube.NodeDisks
+import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.kube.KubeNode
@@ -38,11 +42,24 @@ class FleetUiStateTest {
     val state =
       FleetUiState.Ready("demo", "demo")
         .withTalos("cp-1") { it.copy(started = after) }
-        .withStarts(mapOf("cp-1" to before, "w-1" to after))
+        .withKubelets(VolumeUse(starts = mapOf("cp-1" to before, "w-1" to after)), now)
         .withRows(rows("cp-1", "w-1", "w-2"))
     assertEquals(listOf(after, after, null), state.machines!!.map { it.started })
-    assertEquals(listOf(after, before, null), state.withStarts(mapOf("w-1" to before)).machines!!.map { it.started })
+    assertEquals(listOf(after, before, null), state.withKubelets(VolumeUse(starts = mapOf("w-1" to before)), now).machines!!.map { it.started })
     assertEquals("no talosconfig any more", listOf(before, after, null), state.withoutTalos().machines!!.map { it.started })
+  }
+
+  @Test
+  fun aDiskNowTellsIsOnTheRowOfItsMachine() {
+    fun disk(percent: Long, since: Instant? = null) = NodeDisk(100, 100 - percent, fullSince = since)
+    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(disk(82, since = now.minusSeconds(600))), "w-2" to NodeDisks(disk(82, since = now)), "w-3" to NodeDisks(disk(40), pressed = true)))
+    val state = FleetUiState.Ready("demo", "demo").withKubelets(use, now).withRows(rows("cp-1", "w-1", "w-2", "w-3"))
+    val machines = state.machines.orEmpty()
+    assertEquals("not one that came close a moment ago, nor one whose pressure is over", listOf(null, 82, null, null), machines.map { it.disk?.percent })
+    assertEquals(listOf(MachineRank.FINE, MachineRank.LOOK), machines.take(2).map { it.rank })
+    assertEquals(listOf(null, null), state.withKubelets(VolumeUse(), now).machines!!.take(2).map { it.disk })
+    val pressed = state.withRows(rows("w-3").map { it.copy(pressures = listOf("DiskPressure")) }).machines!!.single()
+    assertEquals("room is back, the pressure not yet lifted", true, pressed.disk?.back)
   }
 
   @Test
