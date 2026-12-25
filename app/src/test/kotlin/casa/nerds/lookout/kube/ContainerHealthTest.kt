@@ -67,6 +67,22 @@ class ContainerHealthTest {
   }
 
   @Test
+  fun aDeviceThatIsUnhealthyIsNamedWithItsDriver() {
+    fun told(state: String, vararg devices: String, stopped: Boolean = false): List<String> {
+      val status = """{"name":"main","ready":true,"state":$state,"allocatedResourcesStatus":[${devices.joinToString(",")}]}"""
+      return PodContainer(Entry("main"), KubeClient.json.decodeFromString(ContainerStatus.serializer(), status), stopped).unhealthyDevices.map { it.en() }
+    }
+    val running = """{"running":{"startedAt":"2026-12-25T01:00:00Z"}}"""
+    val plugin = """{"name":"example.com/gpu","resources":[{"resourceID":"GPU-1","health":"Healthy"},{"resourceID":"GPU-2","health":"Unhealthy"}]}"""
+    val claimed = """{"name":"claim:gpu/one","resources":[{"resourceID":"gpu.example.com/worker-1/gpu-0","health":"Unhealthy","message":"too many memory errors"}]}"""
+    assertEquals(listOf("Unhealthy device: GPU-2 (example.com/gpu)", "Unhealthy device: gpu-0 (gpu.example.com) · too many memory errors"), told(running, plugin, claimed))
+    // A driver that tells nothing of its devices leaves them Unknown.
+    assertEquals(emptyList<String>(), told(running, """{"name":"claim:gpu","resources":[{"resourceID":"gpu.example.com/worker-1/gpu-0","health":"Unknown"}]}"""))
+    assertEquals(emptyList<String>(), told("""{"terminated":{"exitCode":0,"reason":"Completed"}}""", plugin))
+    assertEquals(emptyList<String>(), told(running, plugin, stopped = true))
+  }
+
+  @Test
   fun aPodWhoseContainersCompletedHasNoProblem() {
     val done = ContainerStatus(name = "main", state = ContainerState(terminated = StateTerminated(reason = "Completed", exitCode = 0)))
     assertNull(KubePod(status = PodStatus(phase = "Succeeded", containerStatuses = listOf(done))).problem)

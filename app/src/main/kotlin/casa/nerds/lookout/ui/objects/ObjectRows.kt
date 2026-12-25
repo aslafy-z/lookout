@@ -165,16 +165,19 @@ internal fun NameLine(name: String, end: @Composable () -> Unit) {
  * dimmed, as the action bar explains: Shell and Debug when not [shellEnabled] (read-only,
  * offline, not answering), Logs when not [logsEnabled] (offline or not answering, unless the app
  * holds that log's lines). The state the page gives as
- * [problem], under its headline, is not told again: the row keeps the restarts, if it ever ran.
+ * [problem], under its headline, is not told again: the row keeps the restarts, if it ever ran. A
+ * device of it that is unhealthy has a line, and turns a row in order to amber.
  */
 @Composable
 internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> Unit, onShell: ((String) -> Unit)?, onDebug: ((String) -> Unit)? = null, debugLabel: Int = R.string.debug_action, onLogs: ((String) -> Unit)? = null, logsEnabled: Boolean = true, shellEnabled: Boolean = true) {
   val s = c.status
   val name = c.spec.title
   var open by rememberSaveable("container|$name") { mutableStateOf(false) }
+  val unhealthy = c.unhealthyDevices
   val health =
     when {
       s == null || c.stopped -> Health.PENDING
+      unhealthy.isNotEmpty() && !c.failing -> Health.WARN
       s.ready || s.completed -> Health.OK
       c.failing -> Health.FAIL
       else -> Health.PENDING
@@ -186,6 +189,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
     s?.lastState?.terminated?.let { t ->
       Text(stringResource(R.string.object_last_exit, t.reason ?: if (t.failed) "Error" else "Completed", t.exitCode), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     }
+    unhealthy.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health), maxLines = 3, overflow = TextOverflow.Ellipsis) }
     if (open) {
       Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         c.spec.image?.let { ImageFact(it, s?.imageID?.let(Argo::digest), navigate) }

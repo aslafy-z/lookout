@@ -228,7 +228,8 @@ first, one row each with its state, its restarts once it ran, and how its last
 run ended (a container that ended in error because its pod was asked to go reads
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
-a minute of the deletion),
+a minute of the deletion; a device of it that is unhealthy, a GPU say, has a line with the
+device, its driver and what the driver tells, from Kubernetes 1.36 on, and nothing is said of one that is Unknown),
 a tap unfolding the full image, its ports, its user, its privileges, its
 mounts and its probes, Logs on any
 container that ran (the run that ended when it waits to start again),
