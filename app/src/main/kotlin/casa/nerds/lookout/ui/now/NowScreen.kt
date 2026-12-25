@@ -128,6 +128,7 @@ import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.AutoscalerWords
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
@@ -831,11 +832,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
     is AttentionItem.Alert -> {
-      val n = item.instances.size
-      val first = item.instances.first()
-      val firing = pluralStringResource(R.plurals.now_alert_detail, n, n)
       // One alert opens on its page; several of one name on the list, which groups them by name.
-      SimpleRow(health, nested, where, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, AlertWords.firing(item, now).text(), onSnooze = onSnooze) { open() }
     }
     is AttentionItem.FailedJob -> {
       val started = instant(item.started)
@@ -940,12 +938,16 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NoAddress -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.service_no_address), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.NotReadyObject -> {
+      val lasts = item.since?.let { stringResource(R.string.object_not_ready_for, ago(instant(it), now)) } ?: stringResource(R.string.state_not_ready)
+      SimpleRow(health, nested, where, item.name, listOfNotNull(lasts, item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val lasts = ago(instant(item.since), now)
       val said =
         if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
         else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
-      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message?.let { AutoscalerWords.say(it).text() }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
@@ -1104,6 +1106,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
     ReasonClass.ADDRESS -> stringResource(R.string.now_group_no_address, n)
+    ReasonClass.OBJECT -> stringResource(R.string.now_group_objects_not_ready, group.trouble.substringBefore('.'), n)
     ReasonClass.AUTOSCALER ->
       stringResource(
         when (group.trouble) {

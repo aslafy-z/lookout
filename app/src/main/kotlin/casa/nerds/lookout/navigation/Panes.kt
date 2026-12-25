@@ -139,6 +139,9 @@ fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boole
     }
   }
 
+/** Whether the pages open are left by their cluster: [now] is in use where [last] was, and not through a link ([linked]), which opened pages of its own. */
+fun leavesPages(last: String?, now: String?, linked: String?): Boolean = last != null && now != last && (now == null || now != linked)
+
 /** The pages that read the cluster in use close, after a switch to another: the tabs, Settings, the clusters' pages and the licenses stay. */
 fun MutableList<NavKey>.closeClusterPages() {
   val root = firstOrNull() ?: return

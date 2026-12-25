@@ -372,6 +372,39 @@ class ResourceTest {
   }
 
   @Test
+  fun aReadThatAnswersInTheMomentItIsClearedIsForgottenToo() = runTest {
+    val disk = Disk<String>()
+    lateinit var resource: Resource<String>
+    // The clear comes when the answer is there: the read ends all the same.
+    resource = Resource(backgroundScope, FetchQueue(), saved = disk) { "secrets of the admin".also { resource.clear() } }
+    resource.refresh(Priority.VISIBLE).join()
+    runCurrent()
+    assertNull(resource.last.value.value)
+    assertNull(resource.last.value.error)
+    assertTrue(disk.writes.isEmpty())
+  }
+
+  @Test
+  fun aPullDoesNotReplaceWhatTheStreamToldMeanwhile() = runTest {
+    val stream = MutableSharedFlow<String>()
+    val resource =
+      Resource(backgroundScope, FetchQueue(), clock = { START + testScheduler.currentTime }, live = stream) {
+        delay(1_000)
+        "listed before"
+      }
+    val watcher = launch { resource.state.collect {} }
+    runCurrent()
+    val pull = resource.refresh(Priority.USER)
+    advanceTimeBy(500)
+    stream.emit("watched since")
+    pull.await()
+    assertEquals("watched since", resource.state.value.value)
+    assertFalse(resource.state.value.refreshing)
+    assertTrue(resource.state.value.live)
+    watcher.cancel()
+  }
+
+  @Test
   fun aPageThatReadsOnceTakesAFreshValueAsItIsAndReadsAnOldOneAgain() = runTest {
     var reads = 0
     val resource = Resource(backgroundScope, FetchQueue(), poll = 1_000, clock = { START + testScheduler.currentTime }) { ++reads }

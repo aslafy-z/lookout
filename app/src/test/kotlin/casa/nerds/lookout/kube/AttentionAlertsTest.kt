@@ -35,7 +35,7 @@ class AttentionAlertsTest {
       )
     assertEquals(listOf("DiskFull", "Loud", "Pager"), items.map { it.name })
     assertEquals(Severity.FAIL, items.first().severity)
-    assertEquals(AlertInstance("DiskFull", "DiskFull is firing", null), items.first().instances.single())
+    assertEquals(AlertInstance("DiskFull", "DiskFull is firing", since = "2026-12-04T13:00:00Z"), items.first().instances.single())
   }
 
   @Test

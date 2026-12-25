@@ -27,7 +27,8 @@ Rook Ceph
 (every CephCluster: health, capacity, placement groups, OSDs, and a page
 per pool, filesystem and object store),
 Longhorn (by its group `longhorn.io`, read at v1beta2: volumes, their copies,
-disks, backups), plus
+disks, backups), KEDA (by its group `keda.sh`, read at v1alpha1: what scales a
+workload or starts Jobs by its triggers, and where these sign in), plus
 cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik,
 Cilium LB IPAM and MetalLB (the pools of load balancer addresses), Kueue, Flux, Velero and Kopiur,
 whose kinds have pages of their own, and vmalert detection. An object of an integration opens on
@@ -327,7 +328,8 @@ Helm is found when a metadata-only list with that label returns an object.
   revision that was deployed, right under what went wrong; for any
   earlier revision that was deployed, on a tap on its row. A release left
   pending says that Helm refuses every upgrade until this is undone, and a
-  first install that never ended gives `helm uninstall`. Not for a
+  first install that never ended gives `helm uninstall`, as does an uninstall
+  that never ended. Not for a
   release that Flux manages, which is reconciled from its HelmRelease.
 
 ## Rook Ceph

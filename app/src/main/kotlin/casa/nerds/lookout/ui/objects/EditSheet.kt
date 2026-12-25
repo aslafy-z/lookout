@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ClaimGrowth
+import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
@@ -360,6 +361,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
                 }
               }
               if (!remove) Field(R.string.edit_field_quantity, value, shown, Modifier.focusRequester(first), onDone = review) { value = it; hold.touched = true }
+              if (!remove) SLOTS[slot].let { s -> WeekUsed(source.obj, container, s.resource, limit = value.text.takeIf { s.limit && s.resource == ContainerResources.MEMORY }) }
               if (now == null) Text(stringResource(R.string.edit_resource_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               else if (!ObjectEdits.pod(source.obj)) RemoveChip(remove) { remove = !remove; hold.touched = true }
               if (ObjectEdits.together(source.obj)) Text(stringResource(R.string.edit_resize_together), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

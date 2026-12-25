@@ -41,14 +41,16 @@ object Views {
 
   /**
    * etcd opens through a control plane, so only with a talosconfig paired: one in [nodes] that
-   * reports Talos when there is one, as the Talos API answers for no other. While the nodes are
-   * [unread] it opens through the talosconfig's endpoint, which Talos wants a control plane.
+   * reports Talos when there is one, as the Talos API answers for no other, and a ready one before
+   * one that may be down. While the nodes are [unread] it opens through the talosconfig's
+   * endpoint, which Talos wants a control plane.
    */
   fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?, unread: Boolean = false): EtcdKey? {
     if (!talosPaired) return null
     if (nodes == null && unread) return EtcdKey(null)
     val controlPlanes = nodes?.filter { it.isControlPlane }.orEmpty()
-    return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.address) }
+    val asked = controlPlanes.filter { it.runsTalos }.ifEmpty { controlPlanes }
+    return (asked.firstOrNull { it.isReady } ?: asked.firstOrNull())?.let { EtcdKey(it.address) }
   }
 
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */

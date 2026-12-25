@@ -328,7 +328,11 @@ last scale and how its behavior lets the count move; the headline says what
 matters, that it cannot scale (a tile then says how many there are), that its
 metrics are not read, "Scaling 4 → 6", its count, or "At its maximum", with
 the amber glyph there and on the metrics that ask for more when the
-controller does, its workload as a link),
+controller does, its workload as a link; why it sets nothing is said in
+plain words, "Container app has no CPU request, which the target is a
+percentage of", the sentence of the controller under its details, with a
+link to what else it takes: the other autoscalers of the same pods, or the
+API that does not answer, `kube/AutoscalerWords.kt`),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
@@ -372,7 +376,7 @@ workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
-cannot scale or its metrics are not read, "At max 2 of 2, CPU 92 % of 70 %"
+cannot scale or its metrics are not read, then why, "At max 2 of 2, CPU 92 % of 70 %"
 when it asks for more than its maximum, else what it sets and its range
 ("sets 2 replicas, 1 to 2");
 a budget's headline, amber when it lets no pod go, or, in amber, that no
@@ -574,8 +578,9 @@ says which, as it gives no address), and on a LoadBalancer Service the pool its
 address is from and the machine that announces it on the network, by the lease
 of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
 Longhorn's Volumes (how the data is, how many copies are up to date, where each
-is, how far one that is rebuilt is, why a restore is tried again, the last backup, the claim and the machine it
-is used on), Nodes (what each disk has left, how many copies it holds, why it
+is, how far one that is rebuilt is, why a restore is tried again, the last backup, the recurring jobs that take it, the claim and the machine it
+is used on), RecurringJobs (what they do, when, what they keep, and the volumes they take,
+those never backed up or backed up the longest ago first; their runs are on the page of their CronJob), Nodes (what each disk has left, how many copies it holds, why it
 takes none or cannot be used), BackupTargets (whether the store answers) and Backups
 (whether it is complete, or the error); a PersistentVolumeClaim or a PersistentVolume
 of its driver says how the volume under it is, or that it could not be read;
@@ -727,6 +732,20 @@ VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
 Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
 row under "Autoscalers and budgets", after the HPA's: that it is a
 vertical autoscaler, its mode and its biggest gap, amber when an HPA fights it, opening the VPA.
+A ScaledObject of KEDA says in a word how it scales (active, cooling down, no
+trigger active, paused and at how many replicas, on its fallback, a trigger that
+cannot be read), its minimum and maximum, what it goes down to with no work and
+after how long, its fallback, the directions held by an annotation, and links its
+workload, its HPA and its authentications. A row per trigger: what it looks at,
+its target, whether it is active or how many reads failed in a row (which KEDA
+counts only for an object with a fallback), the hours of a cron trigger in words;
+its query folds under it. Of the fields of a trigger only those that name what it
+looks at and its target are shown, as the others may hold a credential. A
+ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
+ClusterTriggerAuthentication say where each parameter is read, never its value,
+and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
+ScaledObject has its row under "Autoscalers and budgets", also while it is paused
+and KEDA took its HPA away.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against

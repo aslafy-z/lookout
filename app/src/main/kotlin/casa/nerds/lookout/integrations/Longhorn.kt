@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -14,6 +15,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -32,7 +34,9 @@ import kotlinx.serialization.json.JsonObject
 /**
  * Longhorn: volumes with a copy on the disks of several machines. A Volume says how its data is,
  * its Replicas where the copies are, and its Engine, which writes to them all, how far one that is
- * rebuilt is. Its Nodes are the machines, with the disks it may use.
+ * rebuilt is. Its Nodes are the machines, with the disks it may use. A RecurringJob takes the
+ * snapshots and backups of the volumes whose labels name it or one of its groups, by a CronJob of
+ * the same name: a backup that fails is a failed Job, which Now tells as any other.
  */
 object Longhorn {
   const val GROUP = "longhorn.io"
@@ -51,6 +55,12 @@ object Longhorn {
   const val BACKUPS = "backups"
   const val BACKUP_VOLUME = "BackupVolume"
   const val BACKUP_VOLUMES = "backupvolumes"
+  const val JOB = "RecurringJob"
+  const val JOBS = "recurringjobs"
+
+  /** What stands before the name of a recurring job, or of a group of them, in a label of a volume. */
+  private const val OF_JOB = "recurring-job.longhorn.io/"
+  private const val OF_GROUP = "recurring-job-group.longhorn.io/"
 
   /** The label under which Longhorn deletes a backup in the cluster alone, and leaves it in its store. */
   const val KEPT_IN_STORE = "longhorn.io/delete-custom-resource-only"
@@ -129,8 +139,8 @@ object Longhorn {
     )
   }
 
-  /** A volume: how its data is, where each copy is, and when it was last put in the backup store. Its [replicas] are null when they could not be read. */
-  fun volume(obj: JsonObject, now: Instant, replicas: List<JsonObject>? = null, engine: JsonObject? = null): KindPage {
+  /** A volume: how its data is, where each copy is, when it was last put in the backup store, and which of the recurring [jobs] take it. Its [replicas] and the [jobs] are null when they could not be read. */
+  fun volume(obj: JsonObject, now: Instant, replicas: List<JsonObject>? = null, engine: JsonObject? = null, jobs: List<JsonObject>? = null): KindPage {
     val at = standing(obj, now)
     val copies = replicas.orEmpty().sortedBy { it.text("spec", "nodeID").orEmpty() }.map { copy(it, engine, now) }
     val taken = obj.text("status", "actualSize")?.takeIf { it != "0" }
@@ -152,8 +162,103 @@ object Longhorn {
           claim(obj)?.let { (namespace, name) -> txt(R.string.link_claim) to Ref("PersistentVolumeClaim", namespace, name) },
           machine?.let { txt(R.string.link_node) to Ref("Node", null, it) },
         ),
-      lists = listOf(EntryList("copies", txt(R.string.list_lh_copies), copies, empty = if (replicas == null) null else txt(R.string.lh_no_copy), unread = if (replicas == null) listOf(REPLICA) else emptyList())),
+      lists =
+        listOf(
+          EntryList("copies", txt(R.string.list_lh_copies), copies, empty = if (replicas == null) null else txt(R.string.lh_no_copy), unread = if (replicas == null) listOf(REPLICA) else emptyList()),
+          EntryList(
+            "jobs",
+            txt(R.string.list_lh_jobs),
+            jobs.orEmpty().filter { takes(it, obj) }.sortedBy { it.text("metadata", "name").orEmpty() }.map(::planned),
+            empty = if (jobs == null) null else txt(R.string.lh_no_job),
+            unread = if (jobs == null) listOf(JOB) else emptyList(),
+          ),
+        ),
     )
+  }
+
+  /** Whether a label of [volume] names the recurring [job], or a group it is in. */
+  private fun takes(job: JsonObject, volume: JsonObject): Boolean {
+    val groups = job.list("spec", "groups").mapNotNull { it.text() }.map { OF_GROUP + it }
+    return (groups + (OF_JOB + job.text("metadata", "name").orEmpty())).any { volume.text("metadata", "labels", it) == "enabled" }
+  }
+
+  /** What a recurring [job] does, as its task is written for one this code does not know. */
+  private fun task(job: JsonObject): Txt? =
+    when (val written = job.text("spec", "task").orEmpty()) {
+      "" -> null
+      in BACKUPS_TAKEN -> txt(R.string.lh_job_backup)
+      "snapshot", "snapshot-force-create" -> txt(R.string.lh_job_snapshot)
+      "snapshot-cleanup" -> txt(R.string.lh_job_cleanup)
+      "snapshot-delete" -> txt(R.string.lh_job_delete)
+      "filesystem-trim" -> txt(R.string.lh_job_trim)
+      SYSTEM_BACKUP -> txt(R.string.lh_job_system)
+      else -> raw(written)
+    }
+
+  private val BACKUPS_TAKEN = setOf("backup", "backup-force-create")
+
+  /** The task that saves the objects of Longhorn, and no volume. */
+  private const val SYSTEM_BACKUP = "system-backup"
+
+  /** The tasks that keep nothing of their own, whatever their spec says. */
+  private val KEEP_NOTHING = setOf("snapshot-cleanup", "filesystem-trim")
+
+  /** What a recurring [job] leaves of the snapshots or backups it took of a volume. */
+  private fun keeps(job: JsonObject): Txt? {
+    val spec = job.at("spec")
+    if (spec.text("task") in KEEP_NOTHING) return null
+    if (spec.text("retentionPolicy") == "age-based") return spec.text("retainAge")?.let { txt(R.string.lh_keeps_age, durationSaid(it)) }
+    return spec.int("retain")?.takeIf { it > 0 }?.let { plural(R.plurals.lh_keeps, it, it) }
+  }
+
+  /** A recurring [job] on the page of a volume it takes. */
+  private fun planned(job: JsonObject): Entry {
+    val name = job.text("metadata", "name").orEmpty()
+    val cron = job.text("spec", "cron")?.ifEmpty { null }
+    val schedule = cron?.let { CronSchedule.words(it) ?: raw(it) }
+    return Entry(name, listOfNotNull(task(job), schedule).takeIf { it.isNotEmpty() }?.joined(" · "), target = Ref(JOB, job.namespace(), name, GROUP))
+  }
+
+  /**
+   * A recurring job: what it does, when, what it keeps, and the volumes it takes, those it never
+   * backed up first, then the oldest backup. Its runs are those of its CronJob. The [volumes] are
+   * null when they could not be read.
+   */
+  fun job(obj: JsonObject, now: Instant, volumes: List<JsonObject>? = null): KindPage {
+    val name = obj.text("metadata", "name").orEmpty()
+    val backsUp = obj.text("spec", "task") in BACKUPS_TAKEN
+    val taken = volumes.orEmpty().filter { takes(obj, it) }.sortedWith(compareBy({ if (backsUp) time(it.at("status", "lastBackupAt")) ?: Instant.MIN else null }, ::called))
+    return KindPage(
+      rows =
+        listOfNotNull(
+          task(obj)?.let { row(R.string.label_lh_task, it) },
+          obj.text("spec", "cron")?.ifEmpty { null }?.let { row(R.string.label_schedule, listOfNotNull(CronSchedule.words(it), raw(it)).joined(" · ")) },
+          keeps(obj)?.let { row(R.string.label_kopiur_retention, it) },
+          obj.list("spec", "groups").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_lh_groups, it.joinToString()) },
+        ),
+      links = listOf(txt(R.string.link_cronjob) to Ref("CronJob", obj.namespace(), name)),
+      lists =
+        if (obj.text("spec", "task") == SYSTEM_BACKUP) emptyList()
+        else
+          listOf(
+            EntryList(
+              "volumes",
+              txt(R.string.list_velero_volumes),
+              taken.map { covered(it, backsUp, now) },
+              empty = if (volumes == null) null else txt(R.string.lh_no_volume),
+              unread = if (volumes == null) listOf(VOLUME) else emptyList(),
+            )
+          ),
+    )
+  }
+
+  /** A volume goes by its claim: its own name is the uid of that. */
+  private fun called(volume: JsonObject): String = claim(volume)?.let { (namespace, name) -> "$namespace/$name" } ?: volume.text("metadata", "name").orEmpty()
+
+  private fun covered(volume: JsonObject, backsUp: Boolean, now: Instant): Entry {
+    val last = time(volume.at("status", "lastBackupAt"))?.let { txt(R.string.lh_last_backup, ObjectFacts.ago(it, now)) } ?: txt(R.string.lh_never_backed_up)
+    val said = listOfNotNull(last.takeIf { backsUp }, txt(R.string.lh_detached).takeIf { volume.text("status", "state") == "detached" })
+    return Entry(called(volume), said.takeIf { it.isNotEmpty() }?.joined(" · "), target = Ref(VOLUME, volume.namespace(), volume.text("metadata", "name").orEmpty(), GROUP))
   }
 
   /** One copy: the machine it is on, and how it is. The [engine] tells one it writes to while it is rebuilt ("WO", write only). */

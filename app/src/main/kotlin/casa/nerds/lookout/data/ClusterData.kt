@@ -70,7 +70,6 @@ import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -92,6 +91,7 @@ import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.PathApp
 import casa.nerds.lookout.kube.PathReads
 import casa.nerds.lookout.kube.PathReport
@@ -296,6 +296,9 @@ class ClusterData(
       if (action is VeleroWrites.Download && !dryRun) velero.download(action, proof)
       else gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }.also { if (!dryRun) wrote(action) }
     } catch (e: CancellationException) {
+      throw e
+    } catch (e: PartlyDoneException) {
+      wrote(action)
       throw e
     } catch (e: Exception) {
       throw writeFailure(e, failure(e))
@@ -755,7 +758,7 @@ class ClusterData(
         }
       }
       .flowOn(Dispatchers.Default)
-      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
+      .stateIn(scope, whileShown(resource.last), Loaded())
   }
 
   /** How this read went, with [value] for what it read. */
@@ -770,7 +773,13 @@ class ClusterData(
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
   /** What each list Now watches tells. */
-  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith { watch -> Resource(scope, queue, poll = WORKLOAD_POLL) { watch.read(kube()) } }
+  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith(::watched)
+
+  private fun watched(watch: ClusterWatch): Resource<List<AttentionItem>> {
+    lateinit var resource: Resource<List<AttentionItem>>
+    resource = Resource(scope, queue, poll = pollOf(watch.pace)) { watch.read(kube(), ClusterWatch.Beside(resource.last.value.value.orEmpty(), ::kindsServed)) }
+    return resource
+  }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
@@ -1005,7 +1014,7 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  /** The kinds the cluster serves, for what the delete of a namespace takes. */
+  /** The kinds the cluster serves, for what the delete of a namespace takes and the kinds Now reads by themselves. */
   internal suspend fun kindsServed(): ApiCatalog = servedKinds.get()
 
   override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }
@@ -1144,7 +1153,9 @@ class ClusterData(
       catalog.state.value.let { it.value ?: it.error?.let { failure -> throw ReadFailedException(failure) } }
     }
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
-    return known?.find(kind, group) ?: known?.resolve(kind, group)
+    fun served(by: ApiCatalog): ApiKind? = by.find(kind, group) ?: by.resolve(kind, group)
+    // One the catalog does not hold may have been installed since it was read.
+    return known?.let(::served) ?: servedKinds.find("$group/$kind", ::served)
   }
 
   /**
@@ -1337,9 +1348,6 @@ class ClusterData(
    * a leader, as each control plane tells of its own: read as the etcd screen reads them.
    */
   fun etcdMembers(node: String?): Resource<EtcdMembers> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdViews(node) } }
-
-  /** The alarms etcd raises (NOSPACE, CORRUPT), as the control plane at [node] lists them: one call, whatever the member count. */
-  fun etcdAlarms(node: String?): Resource<List<String>> = read("talos|etcd-alarms|$node", SLOW_POLL) { talosCall { talos().etcdAlarms(node) }.map { it.name }.distinct() }
 
   /** Load, CPU counters and memory of the machine at [node], read every [LIVE_POLL] ms while shown. */
   fun talosStats(node: String?): Resource<MachineStats> = read("talos|stats|$node", LIVE_POLL) { talosCall { talos().stats(node) } }

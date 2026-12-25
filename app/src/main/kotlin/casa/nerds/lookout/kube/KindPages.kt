@@ -109,8 +109,8 @@ val Entry.tap: RowTap
  * the headline when the page tells it (amber: it answers but asks for a look); without it a
  * problem marks the headline broken. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
- * there is no entry; [failed] is told there instead when what the entries are read from could
- * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a NodePool's),
+ * there is no entry; [failed] is told there instead, or under the entries there are, when what
+ * they are read from could not all be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a NodePool's),
  * as bars. [phaseTold] says the headline words `status.phase` in its own way, so
  * the page's details leave the phase out. [details] are rows of that section, before the ones
  * every object has: facts of the kind that say nothing of its state. [pods] run the
@@ -118,7 +118,8 @@ val Entry.tap: RowTap
  * compares its object with, are not known. [holds] is what a namespace holds, by kind. [plain] is
  * the page of a kind Lookout has none for, which lists its fields as they come ([PlainFields]).
  * [next] is what can be made from the object. [stopped] is the word for an object stopped on
- * purpose (suspended, paused, hibernated): neither healthy nor under way.
+ * purpose (suspended, paused, hibernated): neither healthy nor under way. [found] is what Lookout
+ * made out of [problem], in its own words.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -144,6 +145,7 @@ data class KindPage(
   val plain: Boolean = false,
   val next: Drafted? = null,
   val stopped: Txt? = null,
+  val found: Txt? = null,
 ) {
   /**
    * This page without the rows one of its [links] says already: the same label, as [say] words it,
@@ -330,8 +332,8 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
-  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant = Instant.now()): KindPage {
+  /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first); [failed] is why some of them were not read. */
+  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant = Instant.now(), failed: ReadFailure? = null): KindPage {
     val last = obj.at("status", "lastScheduleTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
@@ -353,7 +355,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns, now) })
+    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed)
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -387,7 +389,7 @@ object KindPages {
   }
 
   /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */
-  private fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
+  internal fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
     val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =

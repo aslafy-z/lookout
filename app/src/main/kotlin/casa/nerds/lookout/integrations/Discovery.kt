@@ -36,6 +36,7 @@ enum class IntegrationKind(val title: String) {
   KARPENTER("Karpenter"),
   CLUSTER_AUTOSCALER("Cluster Autoscaler"),
   VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
+  KEDA("KEDA"),
   PROMETHEUS_OPERATOR("Prometheus operator"),
   VM_OPERATOR("VictoriaMetrics operator"),
   TALOS("Talos Linux");
@@ -113,6 +114,7 @@ object Discovery {
       VeleroPages.GROUP to IntegrationKind.VELERO,
       KopiurPages.GROUP to IntegrationKind.KOPIUR,
       Karpenter.GROUP to IntegrationKind.KARPENTER,
+      Keda.GROUP to IntegrationKind.KEDA,
       "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
       "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,
       "operator.victoriametrics.com" to IntegrationKind.VM_OPERATOR,

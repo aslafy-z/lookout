@@ -76,8 +76,14 @@ class CausesTest {
   fun anOrderThatSaysNoMoreKeepsItsState() = assertEquals("order is in \"invalid\" state:", Causes.of(order.replace("errored", "invalid")))
 
   @Test
+  fun anAutoscalerSaysWhatItsControllerWasTold() {
+    val step = "FailedGetExternalMetric: the HPA was unable to compute the replica count: failed to get external metric job:lag: "
+    assertEquals("unable to parse the selector", Causes.of(step + "unable to parse the selector"))
+  }
+
+  @Test
   fun aMessageNothingKnownWrapsStaysWhole() {
-    for (said in listOf("CrashLoopBackOff", "failed to provision volume: no space left []}]", " spaces kept ", "")) assertEquals(said, Causes.of(said))
+    for (said in listOf("failed to get disk usage: permission denied", "CrashLoopBackOff", "failed to provision volume: no space left []}]", " spaces kept ", "")) assertEquals(said, Causes.of(said))
   }
 
   @Test

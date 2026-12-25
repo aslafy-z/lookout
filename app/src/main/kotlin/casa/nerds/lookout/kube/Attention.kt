@@ -314,6 +314,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** An object of a kind Lookout does not know that says it is not ready ([OtherKinds]): [since] when the cluster tells it, and what [said] why. */
+  @Serializable
+  data class NotReadyObject(val kind: String, val group: String, val namespace: String, val name: String, val since: String? = null, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** A Service that asks for a load balancer and has no address, with what [said] why. */
   @Serializable
   data class NoAddress(val namespace: String, val name: String, val said: String? = null) : AttentionItem {
@@ -382,8 +389,8 @@ sealed interface AttentionItem {
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
 
-/** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, and the host of the [machine] it measured. */
-@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null, val machine: String? = null)
+/** One firing instance of an alert: the fingerprint its page goes by, what it says, the object it names, the host of the [machine] it measured, and [since] when it fires. */
+@Serializable data class AlertInstance(val fingerprint: String, val summary: String? = null, val target: Subject? = null, val machine: String? = null, val since: String? = null)
 
 /** An object as an alert or an item names it; [namespace] is empty for a cluster-wide one. */
 @Serializable data class Subject(val kind: String, val namespace: String, val name: String)
@@ -746,7 +753,7 @@ object Attention {
       .filter { it.critical }
       .sortedWith(compareBy({ it.startsAt.orEmpty() }, { it.fingerprint }))
       .groupBy { it.name }
-      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine) }) }
+      .map { (name, of) -> AttentionItem.Alert(name, of.map { AlertInstance(it.fingerprint, it.summary, subjectOf(it), it.machine, it.startsAt) }) }
       .sortedBy { it.name }
 
   /** The object [alert] names, as an item names the one it is about. */
@@ -796,6 +803,7 @@ object Attention {
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.NoAddress -> listOf(Subject("Service", namespace, name))
+        is AttentionItem.NotReadyObject -> listOf(Subject(kind, namespace, name))
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))

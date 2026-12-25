@@ -1,0 +1,70 @@
+[
+  {
+    "apiVersion": "keda.sh/v1alpha1", "kind": "ScaledObject",
+    "metadata": {"name": "orders", "namespace": "shop", "uid": "k1", "creationTimestamp": "2026-12-01T09:00:00Z", "annotations": {"autoscaling.keda.sh/paused-scale-in": "true"}},
+    "spec": {
+      "scaleTargetRef": {"name": "orders"},
+      "maxReplicaCount": 12, "cooldownPeriod": 600, "pollingInterval": 15,
+      "fallback": {"failureThreshold": 3, "replicas": 2, "behavior": "currentReplicasIfHigher"},
+      "advanced": {"restoreToOriginalReplicaCount": false, "horizontalPodAutoscalerConfig": {"name": "orders"}},
+      "triggers": [
+        {"type": "rabbitmq", "name": "queue", "metadata": {"queueName": "orders", "mode": "QueueLength", "value": "20", "activationValue": "5", "hostFromEnv": "BROKER"}, "authenticationRef": {"name": "broker"}},
+        {"type": "prometheus", "metadata": {"serverAddress": "http://metrics.monitoring:9090", "query": "sum(rate(checkouts_total[2m]))", "threshold": "100"}, "authenticationRef": {"name": "metrics", "kind": "ClusterTriggerAuthentication"}},
+        {"type": "cron", "metadata": {"timezone": "Europe/Paris", "start": "0 8 * * 1-5", "end": "0 18 * * 1-5", "desiredReplicas": "4"}},
+        {"type": "cpu", "metricType": "Utilization", "metadata": {"value": "70"}}
+      ]
+    },
+    "status": {
+      "hpaName": "orders", "scaleTargetKind": "apps/v1.Deployment", "originalReplicaCount": 1, "lastActiveTime": "2026-12-24T23:58:00Z",
+      "externalMetricNames": ["s0-rabbitmq-orders", "s1-prometheus", "s2-cron-Europe-Paris-08xx1-5-018xx1-5"], "triggersTypes": "rabbitmq,prometheus,cron,cpu", "authenticationsTypes": "",
+      "health": {"s0-rabbitmq-orders": {"numberOfFailures": 7, "status": "Failing"}, "s1-prometheus": {"numberOfFailures": 0, "status": "Happy"}, "s2-cron-Europe-Paris-08xx1-5-018xx1-5": {"numberOfFailures": 0, "status": "Happy"}},
+      "triggersActivity": {"s0-rabbitmq-orders": {"isActive": false}, "s1-prometheus": {"isActive": true}, "s2-cron-Europe-Paris-08xx1-5-018xx1-5": {"isActive": false}},
+      "conditions": [
+        {"type": "Ready", "status": "True", "reason": "ScaledObjectReady", "message": "ScaledObject is defined correctly and is ready for scaling"},
+        {"type": "Active", "status": "True", "reason": "ScalerActive", "message": "Scaling is performed because triggers are active"},
+        {"type": "Fallback", "status": "True", "reason": "FallbackExists", "message": "At least one trigger is falling back on this scaled object"},
+        {"type": "Paused", "status": "True", "reason": "ScaledObjectPaused", "message": "ScaledObject is paused"},
+        {"type": "HPAActive", "status": "True", "reason": "HPAActive", "message": "HPA is actively scaling"}
+      ]
+    }
+  },
+  {
+    "apiVersion": "keda.sh/v1alpha1", "kind": "ScaledJob",
+    "metadata": {"name": "resize", "namespace": "shop", "uid": "k2", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "spec": {
+      "jobTargetRef": {"backoffLimit": 2, "template": {"spec": {"restartPolicy": "Never", "containers": [{"name": "resize", "image": "example.org/resize:1.4"}]}}},
+      "minReplicaCount": 1, "maxReplicaCount": 8, "pollingInterval": 30, "successfulJobsHistoryLimit": 5, "failedJobsHistoryLimit": 5,
+      "rollout": {"strategy": "gradual"}, "scalingStrategy": {"strategy": "accurate"},
+      "triggers": [{"type": "aws-sqs-queue", "metadata": {"queueURL": "https://sqs.eu-west-1.amazonaws.com/000000000000/pictures", "queueLength": "5", "awsRegion": "eu-west-1"}, "authenticationRef": {"name": "broker"}}]
+    },
+    "status": {
+      "lastActiveTime": "2026-12-24T23:59:00Z", "triggersActivity": {"s0-aws-sqs-pictures": {"isActive": true}},
+      "conditions": [
+        {"type": "Ready", "status": "False", "reason": "KEDAJobCreateFailed", "message": "jobs.batch \"resize-x7k2p\" is forbidden: exceeded quota: shop"},
+        {"type": "Active", "status": "True", "reason": "ScalerActive", "message": "Scaling is performed because triggers are active"},
+        {"type": "Paused", "status": "False", "reason": "ScaledJobUnpaused", "message": "pause annotation removed for ScaledJob"}
+      ]
+    }
+  },
+  {
+    "apiVersion": "keda.sh/v1alpha1", "kind": "TriggerAuthentication",
+    "metadata": {"name": "broker", "namespace": "shop", "uid": "k3", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "spec": {
+      "podIdentity": {"provider": "aws", "identityOwner": "workload"},
+      "secretTargetRef": [{"parameter": "host", "name": "broker-login", "key": "uri"}],
+      "configMapTargetRef": [{"parameter": "vhostName", "name": "broker-settings", "key": "vhost"}],
+      "env": [{"parameter": "username", "name": "BROKER_USER", "containerName": "orders"}],
+      "boundServiceAccountToken": [{"parameter": "token", "serviceAccountName": "orders"}]
+    },
+    "status": {"scaledobjects": "orders,invoices", "scaledjobs": "resize"}
+  },
+  {
+    "apiVersion": "keda.sh/v1alpha1", "kind": "ClusterTriggerAuthentication",
+    "metadata": {"name": "metrics", "uid": "k4", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "spec": {
+      "secretTargetRef": [{"parameter": "bearerToken", "name": "metrics-login", "key": "token"}],
+      "hashiCorpVault": {"address": "https://vault.example.org", "authentication": "token", "credential": {"token": "example-token"}, "secrets": [{"parameter": "password", "path": "secret/data/metrics", "key": "password", "type": "secretV2"}]}
+    },
+    "status": {"scaledobjects": "orders"}
+  }
+]

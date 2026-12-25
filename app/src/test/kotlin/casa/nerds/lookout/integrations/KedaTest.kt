@@ -1,0 +1,228 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.InlineCredentials
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
+import java.io.File
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KedaTest {
+  private val now = Instant.parse("2026-12-25T00:00:00Z")
+
+  private val samples = Json.parseToJsonElement(File("src/test/resources/keda/objects.json").readText()).jsonArray.map { it.jsonObject }.associateBy { it.text("kind").orEmpty() }
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun condition(type: String, status: String, reason: String = "", message: String = "") = """{"type":"$type","status":"$status","reason":"$reason","message":"$message"}"""
+
+  private val ready = condition("Ready", "True", "ScaledObjectReady")
+
+  private fun scaler(vararg conditions: String, annotations: String = "", spec: String = "", status: String = "", made: String = "2026-12-01T09:00:00Z", more: String = "") =
+    json(
+      """{"metadata":{"namespace":"shop","name":"orders","creationTimestamp":"$made","annotations":{$annotations}$more},""" +
+        """"spec":{"scaleTargetRef":{"name":"orders"},"triggers":[{"type":"kafka","metadata":{"topic":"orders"}}]$spec},"status":{"hpaName":"keda-hpa-orders","conditions":[${conditions.joinToString()}]$status}}"""
+    )
+
+  private fun said(obj: JsonObject, kind: String = Keda.OBJECT) = Keda.standing(obj, kind).let { listOf(it.said?.en(), it.why?.en(), it.health, it.trouble) }
+
+  @Test
+  fun aScaledObjectSaysHowItScales() {
+    assertEquals(listOf("Active", null, null, null), said(scaler(ready, condition("Active", "True", "ScalerActive"))))
+    assertEquals(listOf("Cooling down", null, null, null), said(scaler(ready, condition("Active", "False", "ScalerCooldown"))))
+    assertEquals(listOf("No trigger is active", null, null, null), said(scaler(ready, condition("Active", "False", "ScalerNotActive"))))
+    assertEquals(listOf("Ready", null, null, null), said(scaler(ready, condition("Active", "Unknown", "UnknownState"))))
+    assertEquals(listOf(null, null, null, null), said(scaler(condition("Ready", "Unknown"))))
+    assertEquals(
+      listOf("Cannot scale", "ScaledObject doesn't have correct scaleTargetRef specification: not found", PageHealth.WARN, Reason.CANNOT_SCALE),
+      said(scaler(condition("Ready", "False", "ScaledObjectCheckFailed", "ScaledObject doesn't have correct scaleTargetRef specification: not found"))),
+    )
+    assertEquals(
+      listOf("Cannot create its Jobs", """jobs.batch "resize-x7k2p" is forbidden: exceeded quota: shop""", PageHealth.FAIL, Reason.FAILING),
+      said(samples.getValue("ScaledJob"), Keda.JOB),
+    )
+  }
+
+  @Test
+  fun aTriggerThatCannotBeReadIsToldOnce() {
+    val lost = condition("Ready", "False", "TriggerError", "Triggers defined in ScaledObject are not working correctly")
+    val events = "Its KEDAScalerFailed events say which one and why"
+    assertEquals("at no replica only KEDA says so", listOf("A trigger cannot be read", events, PageHealth.WARN, Reason.UNREAD), said(scaler(lost, condition("HPAActive", "True", "ScalingDisabled"))))
+    val told = condition("HPAActive", "False", "FailedGetExternalMetric", "HPA is not actively scaling: unable to get external metric shop/s0-kafka-orders")
+    assertEquals("the item of its autoscaler tells it", listOf("A trigger cannot be read", "unable to get external metric shop/s0-kafka-orders", PageHealth.WARN, null), said(scaler(lost, told)))
+    assertEquals(listOf("Its autoscaler cannot read its metrics", "unable to get external metric shop/s0-kafka-orders", PageHealth.WARN, null), said(scaler(ready, told)))
+    assertEquals(listOf("Some triggers cannot be read", events, PageHealth.WARN, null), said(scaler(condition("Ready", "Unknown", "PartialTriggerError"))))
+  }
+
+  @Test
+  fun aPauseIsReadFromTheAnnotationsAsKedaReadsThem() {
+    fun paused(annotation: String, kind: String = Keda.OBJECT) = Keda.standing(scaler(ready, condition("Active", "True"), annotations = annotation), kind).let { it.said?.en() to it.paused }
+    assertEquals("Paused" to true, paused(""""autoscaling.keda.sh/paused":"true""""))
+    assertEquals("anything but a false is true", "Paused" to true, paused(""""autoscaling.keda.sh/paused":"yes""""))
+    assertEquals("Active" to false, paused(""""autoscaling.keda.sh/paused":"false""""))
+    assertEquals("Paused at 0 replicas" to true, paused(""""autoscaling.keda.sh/paused-replicas":"0""""))
+    assertEquals("a ScaledJob has no count to be held at", "Active" to false, paused(""""autoscaling.keda.sh/paused-replicas":"0"""", Keda.JOB))
+    assertEquals("one direction only", "Active" to false, paused(""""autoscaling.keda.sh/paused-scale-out":"true""""))
+  }
+
+  @Test
+  fun thePageOfAScaledObjectListsItsTriggers() {
+    val page = Keda.scaledObject(samples.getValue("ScaledObject"), now)
+    assertEquals(listOf("On its fallback", "Cannot be read: queue", PageHealth.WARN, null), listOf(page.headline?.en(), page.problem?.en(), page.health, page.stopped))
+    assertEquals(listOf("0" to "min", "12" to "max"), page.en().stats.map { it.value to it.label })
+    assertEquals(
+      listOf("With no work" to "0 replicas after 10 min", "Triggers read" to "every 15 s", "Fallback" to "the replicas it has, at least 2 · after more than 3 failed reads in a row", "Held" to "not scaled down, by an annotation"),
+      page.en().rows.dropLast(1),
+    )
+    assertEquals("Last active", page.en().rows.last().first)
+    assertEquals(
+      listOf(
+        listOf("queue", "7 failed reads in a row · rabbitmq · orders · target 20", false, true),
+        listOf("prometheus", "active · target 100", true, false),
+        listOf("cron", "not active · 4 replicas", true, false),
+        listOf("cpu", "target 70%", true, false),
+      ),
+      page.entries.map { listOf(it.title, it.detail?.en(), it.ok, it.look) },
+    )
+    assertEquals(listOf("Starts above" to "5"), page.en().entries[0].more)
+    assertEquals(listOf("Query" to "sum(rate(checkouts_total[2m]))"), page.en().entries[1].more)
+    assertEquals(listOf("From" to "Monday to Friday at 08:00 Europe/Paris", "Until" to "Monday to Friday at 18:00 Europe/Paris"), page.en().entries[2].facts)
+    assertEquals(
+      listOf(
+        "deployment" to Ref("Deployment", "shop", "orders"),
+        "autoscaler" to Ref("HorizontalPodAutoscaler", "shop", "orders"),
+        "authentication" to Ref("TriggerAuthentication", "shop", "broker", Keda.GROUP),
+        "authentication" to Ref("ClusterTriggerAuthentication", null, "metrics", Keda.GROUP),
+      ),
+      page.en().links,
+    )
+  }
+
+  @Test
+  fun aScaledObjectThatIsPausedHasNoAutoscalerAndSaysNothingOfItsTriggers() {
+    val page = Keda.scaledObject(scaler(ready, annotations = """"autoscaling.keda.sh/paused-replicas":"3"""", spec = ""","minReplicaCount":2""", status = ""","triggersActivity":{"s0-kafka-orders":{"isActive":true}}"""), now)
+    assertEquals(listOf("Paused at 3 replicas", "Paused", null), listOf(page.headline?.en(), page.stopped?.en(), page.health))
+    assertEquals(listOf("deployment"), page.en().links.map { it.first })
+    assertEquals(listOf("orders" to null), page.entries.map { it.detail?.en() to it.ok })
+    assertEquals("it does not go down to zero", emptyList<Pair<String, String>>(), page.en().rows)
+  }
+
+  @Test
+  fun aFieldThatMayHoldACredentialIsNotShown() {
+    val page = Keda.scaledObject(json("""{"metadata":{"name":"a","namespace":"shop"},"spec":{"triggers":[{"type":"rabbitmq","metadata":{"host":"amqp://shop:example@broker","password":"example","queueName":"orders"}}]}}"""), now)
+    assertEquals("orders", page.entries.single().detail?.en())
+    assertTrue("example" !in page.en().toString())
+    val token = listOf("spec", "hashiCorpVault", "credential", "token")
+    assertEquals(listOf(token), InlineCredentials.held(samples.getValue("ClusterTriggerAuthentication")))
+    assertTrue(InlineCredentials.named("kind: TriggerAuthentication"))
+    assertTrue("example-token" !in Keda.authentication(samples.getValue("ClusterTriggerAuthentication")).en().toString())
+  }
+
+  @Test
+  fun anAuthenticationSaysWhereEachParameterIsRead() {
+    val page = Keda.authentication(samples.getValue("TriggerAuthentication"))
+    assertEquals(listOf("Pod identity" to "aws"), page.en().rows)
+    assertEquals(
+      listOf(
+        Triple("host", "Secret broker-login · uri", Ref("Secret", "shop", "broker-login")),
+        Triple("vhostName", "ConfigMap broker-settings · vhost", Ref("ConfigMap", "shop", "broker-settings")),
+        Triple("username", "variable BROKER_USER of the workload · container orders", null),
+        Triple("token", "token of ServiceAccount orders", Ref("ServiceAccount", "shop", "orders")),
+      ),
+      page.entries.map { Triple(it.title, it.detail?.en(), it.target) },
+    )
+    assertEquals(listOf(Ref("ScaledObject", "shop", "orders", Keda.GROUP), Ref("ScaledObject", "shop", "invoices", Keda.GROUP), Ref("ScaledJob", "shop", "resize", Keda.GROUP)), page.lists.single().entries.map { it.target })
+    val cluster = Keda.authentication(samples.getValue("ClusterTriggerAuthentication"))
+    assertEquals(listOf("Vault" to "https://vault.example.org"), cluster.en().rows)
+    assertEquals(listOf("bearerToken" to "Secret metrics-login · token", "password" to "HashiCorp Vault · secret/data/metrics · password"), cluster.entries.map { it.title to it.detail?.en() })
+    assertEquals("the namespace of these is not told", listOf(null, null, null), (cluster.entries + cluster.lists.single().entries).map { it.target })
+  }
+
+  @Test
+  fun nowTellsWhatDoesNotScale() {
+    val lost = condition("Ready", "False", "TriggerError")
+    val gone = scaler(lost, more = ""","deletionTimestamp":"2026-12-24T23:00:00Z"""")
+    val young = scaler(lost, made = "2026-12-24T23:58:00Z")
+    val paused = scaler(lost, annotations = """"autoscaling.keda.sh/paused":"true"""")
+    val items = KedaModule.problems(KedaLists(listOf(scaler(lost), scaler(ready), gone, young, paused, samples.getValue("ScaledObject")), listOf(samples.getValue("ScaledJob"))), now)
+    assertEquals(
+      listOf(
+        listOf("ScaledJob", "resize", "Cannot create its Jobs\njobs.batch \"resize-x7k2p\" is forbidden: exceeded quota: shop", true),
+        listOf("ScaledObject", "orders", "A trigger cannot be read\nIts KEDAScalerFailed events say which one and why", false),
+        listOf("ScaledObject", "orders", "On its fallback\nCannot be read: queue", false),
+      ),
+      items.map { listOf(it.kind, it.name, it.message.en(), it.failing) },
+    )
+  }
+
+  private val asked = CopyOnWriteArrayList<String>()
+  private val server = FakeServer()
+  private val kube by lazy { KubeClient(server.url("").toString().trimEnd('/'), server.client) }
+
+  private fun answer(body: String, code: Int = 200) {
+    server.dispatcher = { request ->
+      asked += "${request.url.encodedPath} ${request.url.queryParameter("labelSelector")}"
+      MockResponse(code = code, body = body)
+    }
+  }
+
+  private fun of(group: String, kind: String, name: String, obj: JsonObject = JsonObject(emptyMap())) = PageObject(group, kind, "shop", name) { obj }
+
+  @Test
+  fun aScaledJobListsTheJobsItStarted() {
+    fun read() = runBlocking { withTimeout(10_000) { KedaModule.page(of(Keda.GROUP, Keda.JOB, "resize", samples.getValue("ScaledJob")), kube) { _, _ -> "v1alpha1" } } }
+    answer(
+      """{"items":[{"metadata":{"name":"resize-bb2c4","creationTimestamp":"2026-12-24T22:00:00Z"},"status":{"conditions":[{"type":"Complete","status":"True"}]}},
+        {"metadata":{"name":"resize-cc5d6","creationTimestamp":"2026-12-24T23:00:00Z"},"status":{"active":1}}]}"""
+    )
+    val page = read()
+    assertEquals(listOf("/apis/batch/v1/namespaces/shop/jobs scaledjob.keda.sh/name=resize"), asked.toList())
+    assertEquals(listOf("1" to "running", "1" to "min", "8" to "max"), page?.en()?.stats?.map { it.value to it.label })
+    assertEquals(listOf("resize-cc5d6" to null, "resize-bb2c4" to true), page?.lists?.single()?.entries?.map { it.title to it.ok })
+    assertEquals("only the end of the address of a queue", "active · pictures · target 5", page?.entries?.single()?.detail?.en())
+    answer("{}", code = 403)
+    val refused = read()
+    assertEquals(listOf(listOf("Job"), null, 0), refused?.lists?.single()?.let { listOf(it.unread, it.empty, it.entries.size) })
+    assertEquals(listOf("min", "max"), refused?.en()?.stats?.map { it.label })
+  }
+
+  @Test
+  fun aWorkloadSaysWhatScalesIt() {
+    fun row(kind: String, name: String, group: String = "apps") = runBlocking { withTimeout(10_000) { KedaModule.guard(of(group, kind, name), kube) { _, _ -> "v1alpha1" } } }?.row(emptyList(), emptyList())
+    val paused = scaler(ready, annotations = """"autoscaling.keda.sh/paused-replicas":"0"""")
+    answer(JsonObject(mapOf("items" to JsonArray(listOf(paused)))).toString())
+    val told = row("Deployment", "orders")
+    assertEquals(listOf("orders", "ScaledObject · Paused at 0 replicas", null, false), listOf(told?.title, told?.detail?.en(), told?.ok, told?.look))
+    assertEquals(Ref("ScaledObject", "shop", "orders", Keda.GROUP), told?.target)
+    assertNull("another kind of the same name", row("StatefulSet", "orders"))
+    assertNull(row("Deployment", "web"))
+    assertNull("nothing scales it", row("DaemonSet", "orders"))
+  }
+
+  @Test
+  fun aTargetIsADeploymentUnlessItSaysOtherwise() {
+    fun target(ref: String) = Keda.target(json("""{"metadata":{"namespace":"shop"},"spec":{"scaleTargetRef":{$ref}}}"""))
+    assertEquals(Ref("Deployment", "shop", "a"), target(""""name":"a""""))
+    assertEquals(Ref("StatefulSet", "shop", "a"), target(""""name":"a","kind":"StatefulSet""""))
+    assertEquals(Ref("Rollout", "shop", "a", "argoproj.io"), target(""""name":"a","kind":"Rollout","apiVersion":"argoproj.io/v1alpha1""""))
+    assertNull(target(""))
+  }
+}

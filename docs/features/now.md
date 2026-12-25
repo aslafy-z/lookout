@@ -24,7 +24,8 @@ closes the pages still open (a shell open beside the list asks first, as
 before a row, a tab or Settings closes it): until its lists have read, they and the pane
 beside them show their skeleton or the page each list offered when that
 cluster was last in use. The rules are in [ui.md](../ui.md), "Large
-screens". A phone, also on its side, keeps one page at a time.
+screens". A phone, also on its side, keeps one page at a time; a cluster
+put in use from the sheet of an import closes it the same way.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet (beside a page, a menu by the pill): a tap on a cluster puts it in use and
 closes the sheet, its pencil opens its page without switching, and "Add a
@@ -169,6 +170,12 @@ OOMKilled in the last hour whose memory limit, or else request, is below
 the target of the VPA that sizes it: one item per workload, naming the
 container, what it had and the target, opening the VPA (a workload
 without a VPA has no such item).
+With KEDA found, over 5 min after it was created: a ScaledJob that cannot create
+its Jobs (red); a ScaledObject or a ScaledJob KEDA cannot scale, or with a
+trigger that cannot be read while none asks for replicas, and a ScaledObject on
+its fallback, with the triggers that fail (amber). A trigger its autoscaler
+cannot read either is told by the item of that autoscaler only, and a paused
+object is no item.
 With Karpenter found, a tile counts its NodePools that can launch (Ready
 and under their limits) of all, amber while a pool or a NodeClaim has an
 item; it opens that pool when one alone is flagged, else the NodePools in
@@ -233,9 +240,18 @@ It lists a Service of type LoadBalancer that has no address 10 minutes
 after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes
 1.31, which does not pick Services by type.
+It lists an object of a kind Lookout has no page for (a tunnel, an identity
+realm, a cluster of machines) once its own `Ready` condition, or the one that
+stands for it, has been false for 10 minutes, in amber, with how long and
+what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
+done, nor one that another object made, whose maker says it. The objects are
+read every 5 minutes, 80 kinds at most, those whose controller writes a
+status; a kind with more than 500 objects is left out, and so are the
+resources of Crossplane's providers. A kind whose list fails keeps what it
+told: the operator that converts its objects may be what is down.
 It lists an autoscaler that has not read its metrics, or could not scale,
-for 10 minutes, in amber, the oldest first, with what the cluster says of
-it; not one that is off while its workload is at 0 replicas. One that has
+for 10 minutes, in amber, the oldest first, with why, in the words of its
+page; not one that is off while its workload is at 0 replicas. One that has
 been at its maximum for 15 minutes and asks for more is listed too, with
 the metric that asks ("CPU 92 % / 70 %"): the controller says so
 (`ScalingLimited`, `TooManyReplicas`), so not one whose metric is a little
@@ -282,7 +298,8 @@ reads them too, and counts the 5 minutes from one read to the next (from
 a read over 3 h old it starts again); a failed read keeps the last.
 With an Alertmanager in use it lists the alerts that page: firing with a
 severity of `critical` or `page`, neither silenced nor inhibited, one item
-per alert name with the count of its instances, opening the alert's page
+per alert name with the count of its instances and for how long the oldest
+has been firing, opening the alert's page
 (the alert list when several fire). An alert that names an object already
 listed (a pod or its workload, a node, a claim, a Certificate) is not an item of its own:
 it shows as one more line on that object's card, "Alert X firing".
@@ -486,14 +503,14 @@ that work under way stays out:
   composite made are told the same way; the managed resources of other
   providers are not, as they bring hundreds of kinds to list;
 - with Helm found: releases whose latest revision failed, and the ones in
-  a pending status (install, upgrade, rollback) for over 10 min, dated by
+  a pending status (install, upgrade, rollback) or uninstalling for over 10 min, dated by
   the `modifiedAt` label of the revision: Helm was interrupted. An item
   opens the release. A release with the namespace and name of a Flux
   HelmRelease already listed is told by that item alone;
 - with a talosconfig paired: Talos machines with a service that is not
   healthy (the read per machine that Machines makes, shared with it,
   every 5 min while shown and not on a pull), and etcd when it raises an
-  alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
+  alarm (NOSPACE, CORRUPT, as its members tell them) or when its voting
   members leave no margin: two, or one where the cluster has several
   control planes. A cluster built on one control plane is not listed for
   it;

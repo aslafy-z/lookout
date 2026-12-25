@@ -9,6 +9,7 @@ import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.ObjectKey
@@ -232,6 +233,9 @@ internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
   return failing.mapNotNull { w -> (shown[w]?.target as? ObjectKey)?.takeIf { IntegrationModules.ownerAt(it) != null }?.let { SavedOwner(w, it) } }
 }
 
+/** Whether this is a state of [cluster]: two kubeconfigs may name one context of one server, each with its own credentials. */
+internal fun NowUiState.Ready.isOf(cluster: StoredCluster): Boolean = key == cluster.key
+
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
@@ -257,7 +261,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         else
           channelFlow {
             // The last state of this cluster shows at once while the shared lists fill it again.
-            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server && lastGeneration == generation }
+            val shown = last?.takeIf { it.isOf(cluster) && lastGeneration == generation }
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
@@ -368,10 +372,10 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     // The nodes or pods failed while parts of the snapshot still showed.
     var failedMeanwhile = false
-    suspend fun reassess() {
-      val p = pods ?: return
-      val n = nodes ?: return
-      val j = jobs ?: return
+    val reassess = InTurn(this) {
+      val p = pods ?: return@InTurn
+      val n = nodes ?: return@InTurn
+      val j = jobs ?: return@InTurn
       val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
@@ -607,17 +611,20 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /**
    * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane
    * among the nodes, or the talosconfig's endpoint when the nodes cannot be read: the member list
-   * the Machines tab shows too, and the alarms, both asked of that one control plane. [followed]
-   * is told those reads, for a pull to make them again.
+   * the Machines tab shows too, with the alarms its members tell. It is asked of another control
+   * plane once that one is no longer ready; what was shown stays until the other answers.
+   * [followed] is told that read, for a pull to make it again.
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    data.talosPaired.collectLatest { paired ->
-      val key = if (paired) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
+    val asked =
+      data.talosPaired.flatMapLatest { paired ->
+        if (!paired) flowOf(null) else data.nodes.state.filter { it.value != null || it.error != null }.map { Views.etcdKey(true, it.value, unread = it.error != null) }
+      }
+    asked.distinctUntilChanged().collectLatest { key ->
       update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
       if (key == null) return@collectLatest followed(emptyList())
       val members = data.etcdMembers(key.node)
-      val alarms = data.etcdAlarms(key.node)
-      followed(listOf(members, alarms))
+      followed(listOf(members))
       coroutineScope {
         launch {
           members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -629,9 +636,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           // Nodes not read (refused, or failing) leave the control planes unknown (null): the members etcd lists stand for them.
           val controlPlanes = data.nodes.state.filter { it.value != null || it.error != null }.map { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
           // What an earlier run showed stays until the members answer, or fail.
-          combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
+          combine(members.state.filter { it.value != null || it.error != null }, controlPlanes) { m, cps ->
               val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
-              TalosItems.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+              TalosItems.etcd(listed, m.value?.alarms.orEmpty().toList(), cps ?: listed?.size ?: 0, key.node)
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)

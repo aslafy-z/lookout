@@ -45,6 +45,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is AttentionItem.WaitingRequest -> ObjectKey("CertificateSigningRequest", null, request, SigningRequests.GROUP)
     is AttentionItem.StuckAutoscaler -> ObjectKey("HorizontalPodAutoscaler", namespace, name)
     is AttentionItem.NoAddress -> ObjectKey("Service", namespace, name)
+    is AttentionItem.NotReadyObject -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.StuckNamespace -> ObjectKey("Namespace", null, name)
     is AttentionItem.ApiDown -> ObjectKey(ApiServices.KIND, null, name, ApiServices.GROUP)
     is AttentionItem.NoControl -> ObjectKey(Leases.KIND, ControlPlane.NAMESPACE, part, Leases.GROUP)

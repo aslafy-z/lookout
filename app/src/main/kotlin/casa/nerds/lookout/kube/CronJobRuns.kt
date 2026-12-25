@@ -1,6 +1,10 @@
 package casa.nerds.lookout.kube
 
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +28,20 @@ object CronJobRuns {
         (ref as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
       }
     return (listed + active).distinct().sorted()
+  }
+
+  /** The Jobs of a CronJob as they were read, and why when some, or their names, were not. */
+  class Read(val jobs: List<JsonObject>, val failure: Throwable? = null)
+
+  /**
+   * The Jobs [names], each as [get] reads it. One that is not found was removed by the CronJob
+   * since its owners were listed: it is left out, and is no failure.
+   */
+  suspend fun read(names: List<String>, get: suspend (String) -> JsonObject): Read = coroutineScope {
+    val reads = names.map { name -> async { runCatching { get(name) } } }.awaitAll()
+    val failures = reads.mapNotNull { it.exceptionOrNull() }.filterNot { (it as? KubeApiException)?.code == 404 }
+    failures.firstOrNull { it is CancellationException }?.let { throw it }
+    Read(reads.mapNotNull { it.getOrNull() }, failures.firstOrNull())
   }
 
   /**
