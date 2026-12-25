@@ -62,7 +62,7 @@ class EksTokenTest {
   }
 
   @Test
-  fun aRegionThatWouldChangeTheHostIsRefused() {
+  fun whatIsNoRegionIsRefused() {
     for (region in listOf("eu west 3", "example.com/", "a@b-c", "EU-WEST-3", "", "x")) {
       val refused = assertThrows(TxtIOException::class.java) { EksToken.stsEndpoint(region) }
       assertEquals("$region is not an AWS region. Enter one such as eu-west-3.", refused.txt.en())

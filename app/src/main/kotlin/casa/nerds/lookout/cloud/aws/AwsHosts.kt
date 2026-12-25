@@ -12,9 +12,8 @@ internal object AwsHosts {
   fun isRegion(name: String): Boolean = REGION.matches(name)
 
   /**
-   * The address of [service] in [region]. A region comes from a kubeconfig, a profile or the
-   * keyboard: one that holds anything but letters, digits and hyphens is refused, as it would
-   * change the host that is asked.
+   * The address of [service] in [region], which a kubeconfig, a profile or the keyboard gave;
+   * what is no region is refused.
    */
   fun url(service: String, region: String): String {
     if (!isRegion(region)) throw TxtIOException(txt(R.string.cloud_aws_not_a_region, region))
