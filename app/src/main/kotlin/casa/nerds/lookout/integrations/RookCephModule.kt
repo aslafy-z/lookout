@@ -119,10 +119,11 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = if (group == Ceph.GROUP) CephPoolKind.of(kind)?.let { CephPools.page(it, obj) } else null
 
-  /** Rook makes the buckets that are claimed from its object stores. */
-  override fun deletes(kind: String, group: String?): ModuleDelete? = BucketDeletes.unread(kind, group)
+  /** Rook also makes the buckets that are claimed from its object stores. */
+  override fun deletes(kind: String, group: String?): ModuleDelete? = CephDeletes.unread(kind, group) ?: BucketDeletes.unread(kind, group)
 
-  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = BucketDeletes.read(kube, path)
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
+    if (CephDeletes.unread(kind, group) != null) CephDeletes.read(kube, kind, path) else BucketDeletes.read(kube, path)
 
   /** Each cluster has its own checks. */
   override fun groupTitle(trouble: String): Int? = null

@@ -519,6 +519,7 @@
     <string name="managed_upgrade_body">A new chart or new values put Git\'s state back. Make the change in Git to keep it.</string>
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
+    <string name="managed_maker_body">It made this object and keeps it as its own spec says. Make the change there to keep it.</string>
     <string name="managed_left">%1$s leaves this object as it is</string>
     <string name="managed_crossplane_body">Crossplane puts back what %1$s describes. Make the change there to keep it.</string>
     <string name="managed_crossplane_left_body">The change stays, and %1$s no longer says what runs. Make it there too.</string>
@@ -2186,6 +2187,25 @@
     <string name="delete_bucket_keeps">The bucket %1$s stays: its reclaimPolicy is %2$s.</string>
     <!-- %1$s is the name of a bucket. -->
     <string name="delete_bucket_shared">The bucket %1$s stays: its StorageClass did not make it, or is gone.</string>
+    <string name="delete_ceph_external">It runs outside of this cluster: Rook leaves it as it is.</string>
+    <string name="delete_ceph_cluster">Rook waits until no pool and no volume is left, then stops Ceph. What is on the disks stays there.</string>
+    <string name="delete_ceph_cluster_wiped">Rook waits until no pool and no volume is left, then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.</string>
+    <!-- %1$s is a field of the cluster: allowUninstallWithVolumes. -->
+    <string name="delete_ceph_cluster_volumes">Rook waits until no pool is left, but not for the volumes: its %1$s is on. It then stops Ceph. What is on the disks stays there.</string>
+    <!-- %1$s is a field of the cluster: allowUninstallWithVolumes. -->
+    <string name="delete_ceph_cluster_volumes_wiped">Rook waits until no pool is left, but not for the volumes: its %1$s is on. It then wipes the disks of this cluster on every machine: its cleanupPolicy confirms it.</string>
+    <string name="delete_ceph_pool">Rook waits until no image is left in the pool, then deletes it in Ceph.</string>
+    <!-- %1$s is the name of an annotation. -->
+    <string name="delete_ceph_pool_forced">Rook deletes every image in the pool with it, and their snapshots, those in use too: it has the annotation %1$s.</string>
+    <string name="delete_ceph_filesystem">Rook waits until the filesystem holds no volume, then deletes it with every other file on it.</string>
+    <string name="delete_ceph_filesystem_found">The filesystem stays in Ceph: Rook did not make it.</string>
+    <!-- %1$s is the name of a field. -->
+    <string name="delete_ceph_filesystem_kept">The filesystem stays in Ceph with its files: its %1$s is on.</string>
+    <!-- %1$s is the name of a field. -->
+    <string name="delete_ceph_pools_kept">Its pools stay in Ceph: its %1$s is on.</string>
+    <string name="delete_ceph_store">Rook waits until the store holds no bucket and no user, then deletes its pools in Ceph. It does not wait when it cannot get its own access to the store: all the store holds is then lost.</string>
+    <!-- %1$s is the name of a zone. -->
+    <string name="delete_ceph_store_zone">Its pools stay in Ceph: they are those of the zone %1$s.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <plurals name="delete_volumes_lost">
         <item quantity="one">The data on %1$d volume is lost.</item>
@@ -5409,6 +5429,9 @@
     <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
     <string name="write_range_min">Min %1$d → %2$d</string>
     <string name="write_range_max">Max %1$d → %2$d</string>
+    <!-- After it, what becomes of their data. -->
+    <string name="write_range_claims">It may now go down to %1$d: the claims of the replicas it stops are deleted (whenScaled: Delete).</string>
+    <string name="write_range_claims_lost">Their data is lost with them.</string>
     <string name="write_range_invalid">The minimum must be at least %1$d and at most the maximum</string>
 
     <!-- What a CustomResourceDefinition defines, and the versions the API server keeps its objects in -->
@@ -5466,6 +5489,16 @@
     <string name="label_deletion_policy">Deletion policy</string>
     <string name="snapshot_deletion_delete">Delete: its data goes with the VolumeSnapshot</string>
     <string name="snapshot_deletion_retain">Retain: its data stays when the VolumeSnapshot is deleted</string>
+    <!-- On the sheet that deletes a VolumeSnapshot or its VolumeSnapshotContent -->
+    <string name="snapshot_delete_lost">The data of the snapshot is deleted with it: nothing can be restored from it after.</string>
+    <string name="snapshot_delete_kept">Its data stays, by the deletion policy of its VolumeSnapshotContent.</string>
+    <string name="snapshot_delete_content_kept">Its data stays on the storage, but nothing in the cluster leads to it once this is gone.</string>
+    <!-- %1$s is the name of a VolumeSnapshot. -->
+    <string name="snapshot_delete_content_waits">It stays, with its data, until its VolumeSnapshot %1$s is deleted.</string>
+    <!-- %1$s is the name of a VolumeSnapshot. -->
+    <string name="snapshot_delete_content_stuck">Its VolumeSnapshot %1$s is gone, so the snapshot controller does not finish the delete: it stays, with its data, until its finalizer is removed.</string>
+    <string name="snapshot_delete_group">It is part of the group snapshot %1$s: it goes once that one is deleted.</string>
+    <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_volume_binding">Volume binding</string>

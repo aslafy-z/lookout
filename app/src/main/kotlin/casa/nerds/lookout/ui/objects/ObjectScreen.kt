@@ -195,6 +195,7 @@ import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.text.clockOf
+import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodAfter
 import casa.nerds.lookout.kube.PodEnd
@@ -326,6 +327,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val shellPods = d.pod?.let(::listOf) ?: d.pods
         // The caution of a change on an object Git keeps, for the sheets of its changes.
         val managed = d.owner?.edit?.let(::managedCaution)
+        val kept = managed ?: remember(d) { d.edits?.obj?.let { makerCaution(it) } }
         val logPod = d.pod ?: d.pods.firstOrNull()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
@@ -603,7 +605,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             }
           }
           d.edits?.takeIf { editing }?.let { source ->
-            EditFlow(source, key, viewModel.cluster.orEmpty(), managed, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = if (sizing) EditOpening(ObjectEdits.Kind.SIZE) else raising?.let { EditOpening(ObjectEdits.Kind.RESOURCES, it) }) { message ->
+            EditFlow(source, key, viewModel.cluster.orEmpty(), kept, viewModel.target?.let(viewModel::writer) ?: viewModel::write, { viewModel.schemaFields(source) }, { viewModel.refresh() }, viewModel.target, d.admission, gone = gone != null, opensOn = if (sizing) EditOpening(ObjectEdits.Kind.SIZE) else raising?.let { EditOpening(ObjectEdits.Kind.RESOURCES, it) }) { message ->
               editing = false
               sizing = false
               raising = null
@@ -622,7 +624,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           }
           command?.let { c -> CommandSheet(c) { command = null } }
           pending?.let { action ->
-            ConfirmWrite(action, managed?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
+            // A module's own action says itself what its maker does with it.
+            ConfirmWrite(action, (if (action is ModuleWrite) managed else kept)?.takeIf { heldInGit(action) }, viewModel.target?.let(viewModel::writer) ?: viewModel::write, viewModel.target, d.admission) { message ->
               pending = null
               val fetched = (action as? ModuleWrite)?.fetch
               if (message != null && fetched != null) {
@@ -1107,6 +1110,19 @@ internal fun heldInGit(action: WriteAction): Boolean =
  * to confirm, with what to do instead.
  */
 internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit.title, edit.body, tone = Tone.CAUTION, scope = Scope.SECTION)
+
+/**
+ * The same for [obj] when an operator made it from an object of its own and keeps it so: the
+ * autoscaler of a KEDA ScaledObject, the StatefulSet of a Prometheus. Null without one. The
+ * controllers of Kubernetes make what they own again, and leave a change to it as it is.
+ */
+internal fun makerCaution(obj: JsonObject): Notice? {
+  val maker = ObjectFacts.controller(obj)?.takeIf { it.group != null && it.group !in KUBERNETES_MAKERS } ?: return null
+  return Notice(Cause.MANAGED, txt(R.string.managed_may, txt(R.string.owner_object, maker.kind, maker.name)), txt(R.string.managed_maker_body), tone = Tone.CAUTION, scope = Scope.SECTION)
+}
+
+/** The API groups of the workloads of Kubernetes, beside the core one. */
+private val KUBERNETES_MAKERS = setOf("apps", "batch")
 
 /** The backups that cover an object that is gone. When it went is not known here: the newest ones may be of after. */
 @Composable

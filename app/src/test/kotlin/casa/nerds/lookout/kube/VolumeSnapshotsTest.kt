@@ -12,6 +12,7 @@ import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VolumeSnapshotsTest {
@@ -78,6 +79,100 @@ class VolumeSnapshotsTest {
     assertEquals("a refusal does not say it is gone", "library-restored", name())
     assertNull(VolumeSnapshots.read(kube, snapshot(refused)).next)
     assertEquals("nothing is read for one that cannot be used", 3, server.requestCount)
+  }
+
+  private fun bound(policy: String, uid: String = "u-1"): JsonObject =
+    json("""{"spec":{"deletionPolicy":"$policy","volumeSnapshotRef":{"name":"before-upgrade","namespace":"media","uid":"$uid"}}}""")
+
+  private fun named(status: String): JsonObject = json("""{"metadata":{"name":"before-upgrade","namespace":"media","uid":"u-1"},"status":$status}""")
+
+  @Test
+  fun aDeleteSaysWhatBecomesOfTheData() {
+    val lost = VolumeSnapshots.goes(named(ready), bound("Delete"))!!
+    assertEquals("The data of the snapshot is deleted with it: nothing can be restored from it after.", lost.warning?.en())
+    assertEquals(listOf(KindCount("VolumeSnapshotContent", 1)), lost.goes)
+    val kept = VolumeSnapshots.goes(named(ready), bound("Retain"))!!
+    assertNull(kept.warning)
+    assertEquals("Its data stays, by the deletion policy of its VolumeSnapshotContent.", kept.note?.en())
+    assertEquals(listOf(KindCount("VolumeSnapshotContent", 1)), kept.stays)
+    assertNull("the content is of another snapshot of that name", VolumeSnapshots.goes(named(ready), bound("Delete", uid = "u-0")))
+    val grouped = named("""{"boundVolumeSnapshotContentName":"snapcontent-1","volumeGroupSnapshotName":"nightly"}""")
+    val member = VolumeSnapshots.goes(grouped, bound("Delete"))!!
+    assertEquals("It is part of the group snapshot nightly: it goes once that one is deleted.", member.note?.en())
+    assertNull(member.warning)
+  }
+
+  @Test
+  fun aContentDeletedByItselfIsHeldUntilItsSnapshotIs() = runBlocking {
+    val there = named(ready)
+    for (policy in listOf("Delete", "Retain")) {
+      val held = VolumeSnapshots.goes(bound(policy)) { there }
+      assertNull(policy, held.warning)
+      assertEquals(policy, "It stays, with its data, until its VolumeSnapshot before-upgrade is deleted.", held.note?.en())
+      val stuck = VolumeSnapshots.goes(bound(policy)) { null }
+      assertNull(policy, stuck.warning)
+      assertEquals(
+        policy,
+        "Its VolumeSnapshot before-upgrade is gone, so the snapshot controller does not finish the delete: it stays, with its data, until its finalizer is removed.",
+        stuck.note?.en(),
+      )
+    }
+  }
+
+  @Test
+  fun aContentNothingHoldsFollowsItsPolicy() = runBlocking {
+    val marked = """"metadata":{"annotations":{"snapshot.storage.kubernetes.io/volumesnapshot-being-deleted":"yes"}},"spec":{"volumeSnapshotRef":{"name":"before-upgrade","namespace":"media","uid":"u-1"},"""
+    val given = """"spec":{"source":{"snapshotHandle":"0001-0009"},"volumeSnapshotRef":{"name":"before-upgrade","namespace":"media"},"""
+    for (content in listOf(marked, given)) {
+      val lost = VolumeSnapshots.goes(json("""{$content"deletionPolicy":"Delete"}}""")) { error("not asked for") }
+      assertEquals("The data of the snapshot is deleted with it: nothing can be restored from it after.", lost.warning?.en())
+      val kept = VolumeSnapshots.goes(json("""{$content"deletionPolicy":"Retain"}}""")) { error("not asked for") }
+      assertEquals("Its data stays on the storage, but nothing in the cluster leads to it once this is gone.", kept.note?.en())
+    }
+  }
+
+  @Test
+  fun aDeleteOfAContentLooksForTheSnapshotItNames() {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val api = "/apis/snapshot.storage.k8s.io/v1"
+    fun deleted(snapshot: MockResponse) = runBlocking {
+      server.dispatcher = { r -> if (r.target.startsWith("$api/volumesnapshotcontents/")) MockResponse(body = bound("Retain").toString()) else snapshot }
+      VolumeSnapshots.deleted(kube, "VolumeSnapshotContent", "$api/volumesnapshotcontents/snapcontent-1")?.note?.en()
+    }
+    assertEquals("It stays, with its data, until its VolumeSnapshot before-upgrade is deleted.", deleted(MockResponse(body = named(ready).toString())))
+    assertEquals(listOf("$api/volumesnapshotcontents/snapcontent-1", "$api/namespaces/media/volumesnapshots/before-upgrade"), List(2) { server.takeRequest().target })
+    val other = MockResponse(body = """{"metadata":{"name":"before-upgrade","namespace":"media","uid":"u-2"}}""")
+    for (gone in listOf(MockResponse(code = 404, body = "{}"), other)) assertTrue(deleted(gone)!!.startsWith("Its VolumeSnapshot before-upgrade is gone"))
+  }
+
+  @Test
+  fun aSnapshotJustTakenHasItsContentUnderAFixedName() {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val api = "/apis/snapshot.storage.k8s.io/v1"
+    val taken = """{"metadata":{"name":"before-upgrade","namespace":"media","uid":"u-1"},"spec":{"source":{"persistentVolumeClaimName":"library"}}}"""
+    server.dispatcher = { r -> MockResponse(body = if (r.target == "$api/volumesnapshotcontents/snapcontent-u-1") bound("Delete").toString() else taken) }
+    assertNotNull(runBlocking { VolumeSnapshots.deleted(kube, "VolumeSnapshot", "$api/namespaces/media/volumesnapshots/before-upgrade") }?.warning)
+  }
+
+  @Test
+  fun aDeleteReadsTheContentTheSnapshotIsBoundTo() {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val path = "/apis/snapshot.storage.k8s.io/v1/namespaces/media/volumesnapshots/before-upgrade"
+    fun deleted(status: String = ready) = runBlocking {
+      server.enqueue(MockResponse(body = named(status).toString()))
+      VolumeSnapshots.deleted(kube, "VolumeSnapshot", path)
+    }
+    assertNull("not taken yet", deleted("{}"))
+    server.dispatcher = { MockResponse(body = bound("Delete").toString()) }
+    assertNotNull(deleted()?.warning)
+    assertEquals(listOf(path, path, "/apis/snapshot.storage.k8s.io/v1/volumesnapshotcontents/snapcontent-1"), List(3) { server.takeRequest().target })
+    server.dispatcher = { MockResponse(code = 404, body = "{}") }
+    assertNull("the content is gone", deleted())
+    server.dispatcher = { MockResponse(code = 403, body = "{}") }
+    assertEquals("Whether its data goes with it is not known: its VolumeSnapshotContent was not read.", deleted()?.note?.en())
   }
 
   @Test

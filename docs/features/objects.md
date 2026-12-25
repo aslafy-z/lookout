@@ -457,7 +457,8 @@ last error of the driver, on their page and in the list of their kind. The
 page of a snapshot adds its size, when it was taken, and chips to its
 claim, its content and its class, and once it is ready it offers a new
 claim filled from it, read from the claim it was taken from; the page of a content adds its driver,
-its handle and what becomes of the data when the VolumeSnapshot is deleted.
+its handle and what becomes of the data when the VolumeSnapshot is deleted,
+which the sheet of a delete says too.
 A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the
 request itself holds: its common name, its groups, its names and addresses;

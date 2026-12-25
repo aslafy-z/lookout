@@ -35,7 +35,10 @@ own tool does:
 - A StatefulSet scaled down, from Scale or an edit of its replicas, whose
   `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`: Kubernetes
   deletes the claims of the replicas it stops. The check says so in amber,
-  with how many volumes lose their data by their reclaim policy.
+  with how many volumes lose their data by their reclaim policy. The range of
+  an autoscaler of such a StatefulSet says the same: for a maximum under the
+  replicas that run, which stops those above at once, and for a lower minimum,
+  which lets it stop more later (not when its `scaleDown` policy is `Disabled`).
 - A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
   the API server takes the change of the workload and refuses its pods
   later, so the check of a scale up, a restart, a rollback, "Run now" and an
@@ -222,9 +225,9 @@ own tool does:
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
-- Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
-  a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
-  change), built-in or custom: Delete, last in the menu of the bar, in the
+- Any object but a Node (its page is the machine's), a ReplicaSet a
+  Deployment owns and a Backup of Velero (told below), built-in or custom:
+  Delete, last in the menu of the bar, in the
   error color; on a pod it is Delete pod and keeps its button, and the sheet
   says what follows: another pod by its controller, none for a bare one, the
   same one again for a static pod (its kubelet runs it from a file), nothing
@@ -286,10 +289,22 @@ own tool does:
   DatabaseRole whether what signs in with it no longer can, and an
   ObjectBucketClaim whether its bucket goes with all it holds, by the
   `reclaimPolicy` of its ObjectBucket.
+  A VolumeSnapshot says in red that its data goes with it, or that it stays,
+  by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
+  group snapshot says that it goes once the group is deleted. A content deleted
+  by itself says that it stays, with its data, until its VolumeSnapshot is
+  deleted, or for good when that one is gone already.
+  A CephBlockPool, a CephFilesystem, a CephObjectStore and a CephCluster say
+  what Rook waits for, then deletes in Ceph, or that it stays, by the field of
+  the spec that keeps it. In red: a filesystem, whose files outside of a
+  volume do not hold it back, an object store, whose buckets Rook does not look
+  at when it cannot get its access to it, a pool with the annotation
+  `rook.io/force-deletion`, whose images go with it, and a cluster whose
+  `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
-  HelmRelease, a NodePool, a Database, an ObjectBucketClaim or an object of
-  Crossplane until its read says that nothing it made goes. The request is `DELETE` on the object with
+  HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of
+  Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

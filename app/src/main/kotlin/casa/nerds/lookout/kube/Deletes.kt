@@ -66,7 +66,8 @@ data class DeleteScope(
 data class VolumesGone(val lost: Int = 0, val kept: Int = 0, val unread: Boolean = false)
 
 /**
- * What an integration says of the delete of one of its objects, beyond what Kubernetes does:
+ * What an integration says of the delete of one of its objects, beyond what Kubernetes does, and
+ * what is said of a volume snapshot, whose data the snapshot controller deletes or keeps:
  * [goes] with it and [stays], by kind, and the kinds it could not count ([unread]). [warning] is
  * told first, in the error color, [note] under the counts, and [effect] in place of the line that
  * says what a delete does. [typed] asks for the name to be typed.
