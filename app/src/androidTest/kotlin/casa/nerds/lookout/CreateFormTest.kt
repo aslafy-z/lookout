@@ -144,6 +144,24 @@ class CreateFormTest {
   }
 
   @Test
+  fun aListTakesOneWordAfterTheOther() {
+    val verbs = CreateForm.Field(listOf("rules", "[0]", "verbs"), "verbs", ValueType.LIST)
+    val words = listOf("get", "list", "watch").map { Offer(it) }
+    rule.setContent {
+      LookoutTheme(dark = false) {
+        CreateFormWindow(ResourceTypes.forKind("Deployment")!!, "", listOf(CreateForm.NAME, verbs), state, onYaml = {}, onReview = {}, onClose = {}, offers = { f -> if (f == verbs) words else emptyList() })
+      }
+    }
+    input("verbs").performClick()
+    rule.onNodeWithText("get").performClick()
+    rule.onNodeWithText("watch").performClick()
+    assertEquals("get, watch", state[verbs])
+    input("verbs").performTextInput(", l")
+    rule.onNodeWithText("list").performClick()
+    assertEquals("get, watch, list", state[verbs])
+  }
+
+  @Test
   fun anObjectPickedFromAnotherNamespaceBringsItsNamespace() {
     val parent = CreateForm.Field(listOf("spec", "parentRefs", "[0]", "name"), "parentRefs.name", ValueType.TEXT)
     val gateways = listOf(Offer("own", sets = mapOf("namespace" to "")), Offer("main", "gateway", mapOf("namespace" to "gateway")))

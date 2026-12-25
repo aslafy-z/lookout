@@ -86,6 +86,7 @@ import casa.nerds.lookout.kube.FormCustoms
 import casa.nerds.lookout.kube.FormDraft
 import casa.nerds.lookout.kube.FormFields
 import casa.nerds.lookout.kube.FormNames
+import casa.nerds.lookout.kube.FormWords
 import casa.nerds.lookout.kube.KindSchema
 import casa.nerds.lookout.kube.Offer
 import casa.nerds.lookout.kube.ResourceType
@@ -173,9 +174,10 @@ internal class CreateFormState(typed: Map<String, String> = emptyMap(), asked: B
     added = added + fields
   }
 
-  /** Puts [offer] in [field], and what goes with it in the fields beside it, added to the [shown] ones when missing. */
-  fun pick(field: CreateForm.Field, offer: Offer, shown: List<CreateForm.Field>) {
-    val (texts, new) = FormNames.picked(field, offer, shown)
+  /** Puts [offer], one of [offered], in [field], after what a list holds, and what goes with it in the fields beside it, added to the [shown] ones when missing. */
+  fun pick(field: CreateForm.Field, offer: Offer, offered: List<Offer>, shown: List<CreateForm.Field>) {
+    val put = if (field.type == ValueType.LIST) FormWords.added(offer, offered, this[field]) { key -> text((field.path.dropLast(1) + key).joinToString(".")) } else offer
+    val (texts, new) = FormNames.picked(field, put, shown)
     if (new.isNotEmpty()) add(new)
     values.putAll(texts)
   }
@@ -489,7 +491,7 @@ private fun FormParts.FormField(field: CreateForm.Field, modifier: Modifier = Mo
   val spot = spot(field)
   val control = (if (problem != null) Modifier.semantics { error(problem) } else Modifier).focusRequester(spot.focus)
   val choices = if (field.type == ValueType.BOOLEAN) BOOLEANS else field.choices
-  val offerable = !field.long && (field.type == ValueType.TEXT || field.type == ValueType.INTEGER)
+  val offerable = !field.long && (field.type == ValueType.TEXT || field.type == ValueType.INTEGER || field.type == ValueType.LIST)
   val inline = small && !wide(field) && LocalDensity.current.fontScale <= BESIDE_MOST
   val name: @Composable (Modifier) -> Unit = { m ->
     Text(
@@ -556,9 +558,10 @@ private fun FormParts.TextInput(field: CreateForm.Field, modifier: Modifier, onT
 
 /**
  * A text typed, or picked from [offered]: the arrow lists them all, typing those that hold what
- * is typed. The menu closes once a name is typed whole, and as the cursor leaves: a tap meant
- * for a field under it never picks another. With nothing to pick it is a plain field, the same
- * one once the names are read: the cursor stays in it.
+ * is typed. The menu closes once a name is picked or typed whole, and as the cursor leaves: a
+ * tap meant for a field under it never picks another. A list takes several, and keeps it open.
+ * With nothing to pick it is a plain field, the same one once the names are read: the cursor
+ * stays in it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -566,7 +569,8 @@ private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<Offer>
   var open by remember { mutableStateOf(false) }
   var typing by remember { mutableStateOf(false) }
   val typed = state[field].trim()
-  val matching = (if (typing) FormNames.matching(offered, typed) else offered).take(OFFERED_MOST)
+  val several = field.type == ValueType.LIST
+  val matching = (if (several) FormWords.matching(offered, typed) else if (typing) FormNames.matching(offered, typed) else offered).take(OFFERED_MOST)
   ExposedDropdownMenuBox(
     expanded = open,
     onExpandedChange = {
@@ -584,8 +588,8 @@ private fun FormParts.OfferedInput(field: CreateForm.Field, offered: List<Offer>
     ExposedDropdownMenu(expanded = open && matching.isNotEmpty(), onDismissRequest = { open = false }) {
       matching.forEach { o ->
         Choice(o.text, picked = o.text == typed && o.sets.all { (key, value) -> state.typed[(field.path.dropLast(1) + key).joinToString(".")].orEmpty() == value }, about = o.about) {
-          state.pick(field, o, shown)
-          open = false
+          state.pick(field, o, offered, shown)
+          open = several
         }
       }
     }
