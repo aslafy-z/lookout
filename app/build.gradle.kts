@@ -265,9 +265,6 @@ protobuf {
 val scale = providers.gradleProperty("scale").isPresent
 
 tasks.withType<Test>().configureEach {
-  environment("LD_PRELOAD", "/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1")
-  environment("FAKETIME", "+${System.getenv("LOOKOUT_DAYS")}d")
-  environment("FAKETIME_DONT_FAKE_MONOTONIC", "1")
   systemProperty("lookout.scale", scale)
   systemProperty("lookout.scale.out", layout.buildDirectory.file("reports/scale-benchmark.md").get().asFile.path)
   // A benchmark is asked for its numbers of now, never for a cached result.

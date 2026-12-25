@@ -39,5 +39,14 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-      - run: sudo apt-get update -q && sudo apt-get install -yq faketime && ls -l /usr/lib/x86_64-linux-gnu/faketime
-      - run: ./gradlew testReleaseUnitTest --continue
+      # Compiled at the right time, for what is downloaded; then tested with the clock of the machine ahead.
+      - run: ./gradlew testReleaseUnitTest --tests '*GoDurationTest'
+      - timeout-minutes: 25
+        run: |
+          sudo systemctl stop chrony systemd-timesyncd 2>/dev/null || true
+          ./gradlew --stop
+          sudo date -s "+$LOOKOUT_DAYS days"
+          ./gradlew --offline --no-daemon testReleaseUnitTest --continue && code=0 || code=$?
+          date
+          sudo date -s "-$LOOKOUT_DAYS days"
+          exit $code
