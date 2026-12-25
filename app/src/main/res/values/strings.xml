@@ -3293,6 +3293,7 @@
     <string name="link_volume">volume</string>
     <string name="link_quota">quota</string>
     <string name="link_gateway">gateway</string>
+    <string name="link_older_route">older route</string>
     <string name="link_deployment">deployment</string>
     <string name="link_source">source</string>
     <string name="link_image_repository">image repository</string>
@@ -3804,6 +3805,15 @@
     <string name="intg_weight">weight %1$s</string>
     <string name="intg_route_no_gateway">No gateway reported on this route: check that the gateways it names exist and allow its namespace</string>
     <string name="gw_ref_refused">Refused: no ReferenceGrant in %1$s allows %2$s of %3$s</string>
+    <string name="gw_state_no_request">Gets no request</string>
+    <plurals name="gw_rule_taken">
+        <item quantity="one">Its requests go to %1$s, an older route that matches the same</item>
+        <item quantity="other">Its requests go to %1$s, older routes that match the same</item>
+    </plurals>
+    <plurals name="gw_rule_taken_in_part">
+        <item quantity="one">%2$s goes to %1$s, an older route that matches the same</item>
+        <item quantity="other">%2$s goes to %1$s, older routes that match the same</item>
+    </plurals>
     <string name="gw_no_route">No route attaches to it.</string>
     <string name="gw_grant_allows">%1$s of %2$s may point at %3$s here</string>
     <string name="gw_grant_allows_named">%1$s of %2$s may point at %3$s %4$s here</string>

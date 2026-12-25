@@ -32,7 +32,8 @@ object GatewayPages {
    * What a page reads besides its object. [gateways] are the Gateways a route names as parents
    * that could be read. [grants] are the ReferenceGrants of each namespace the object points
    * into, null for a namespace whose grants could not be read; a namespace missing was not read.
-   * [routes] are, for a Gateway, the routes of every kind; for a ReferenceGrant, the routes and
+   * [routes] are, for a Gateway, the routes of every kind; for an HTTPRoute, the HTTPRoutes of
+   * the cluster; for a ReferenceGrant, the routes and
    * Gateways of the namespaces it lets in; null when none could be read. [unread] are the parents
    * of a route that could not be read (namespace/name), with why. [behind] is what answers behind
    * the Services of a route, [held] what the Secrets of a Gateway's certificates hold.
@@ -44,7 +45,7 @@ object GatewayPages {
     when (kind) {
       "Gateway" -> gateway(obj, related.routes, related.grants, related.held)
       "GatewayClass" -> gatewayClass(obj)
-      in ROUTE_KINDS -> route(kind, obj, related.gateways, related.grants, related.behind)
+      in ROUTE_KINDS -> route(kind, obj, related.gateways, related.grants, related.behind, related.routes.orEmpty().map { it.json })
       "ReferenceGrant" -> referenceGrant(obj, related.routes)
       else -> null
     }
@@ -286,9 +287,10 @@ object GatewayPages {
    * is named, next to the ones that did. The reason of a refusal is told once, in the problem; a
    * gateway that refuses for another reason says it on its row. [behind] is what answers behind
    * the Services that could be read: each row says it, and the worst one leads the page of a route
-   * its gateways took. A backend of weight 0 gets no traffic and is no trouble.
+   * its gateways took. A backend of weight 0 gets no traffic and is no trouble. A rule whose
+   * requests go to an older route of the [others] says which; a route with no rule left says it first.
    */
-  fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap(), behind: Map<Ref, Backend> = emptyMap()): KindPage {
+  fun route(kind: String, obj: JsonObject, gateways: List<JsonObject> = emptyList(), grants: Map<String, List<JsonObject>?> = emptyMap(), behind: Map<Ref, Backend> = emptyMap(), others: List<JsonObject> = emptyList()): KindPage {
     val ns = obj.namespace()
     val hostnames = obj.list("spec", "hostnames").mapNotNull { it.text() }
     val asked = obj.list("spec", "parentRefs")
@@ -298,11 +300,18 @@ object GatewayPages {
     val saidRefused = obj.list("status", "parents").any { p -> p.list("conditions").any { it.at("type")?.text() == RESOLVED && !it.isTrue() && it.at("reason")?.text() == REF_NOT_PERMITTED } }
     val crossing = crossRefs(kind, obj)
     val lines = mutableListOf<Pair<String, ObjectState?>>()
+    val served = parents.isNotEmpty() && silent.isEmpty() && parents.all { it.accepted }
+    val taken = if (kind == "HTTPRoute" && served) RouteOrder.taken(obj, others) else emptyList()
+    val takers = taken.filterNotNull().flatMap { it.by }.distinct()
+    val nothingLeft = taken.isNotEmpty() && taken.all { it?.all == true }
+    // One route that takes everything is told once, by the state of the page.
+    val byRule = taken.takeUnless { nothingLeft && takers.size == 1 }.orEmpty()
     val entries =
-      obj.list("spec", "rules").flatMap { rule ->
+      obj.list("spec", "rules").flatMapIndexed { i, rule ->
+        val older = byRule.getOrNull(i)
         val match = match(kind, rule)
         val backends = rule.list("backendRefs")
-        if (backends.isEmpty() && match != null) return@flatMap listOf(withoutBackend(kind, match, rule))
+        if (backends.isEmpty() && match != null) return@flatMapIndexed listOf(withoutBackend(kind, match, rule).after(older))
         backends.mapNotNull { b ->
           val name = b.at("name")?.text() ?: return@mapNotNull null
           val namespace = b.at("namespace")?.text() ?: ns
@@ -320,12 +329,17 @@ object GatewayPages {
           val facts = listOfNotNull(if (match != null) raw("→ $shown") else null, weight?.let { txt(R.string.intg_weight, it) }, fares?.headline)
           val detail = listOfNotNull(facts.takeIf { it.isNotEmpty() }?.joined(" · "), cross?.takeIf { refused }?.let { refusal(it, saidRefused) }).takeIf { it.isNotEmpty() }?.joined("\n")
           Entry(match ?: shown, detail, ok = Backends.ok(backend, fares).takeIf { it == true || !idle }, target = target, look = refused || (fares?.health == PageHealth.WARN && !idle))
-        }
+        }.mapIndexed { n, row -> if (n == 0) row.after(older) else row }
       }
     val backends = entries.count { it.target != null }
     val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
     val refusedParent = parents.firstOrNull { !it.ok }
-    val lead = Backends.lead(lines).takeIf { refusedParent == null && parents.isNotEmpty() && silent.isEmpty() }
+    val lead =
+      when {
+        refusedParent != null || !served -> null
+        nothingLeft -> ObjectState(txt(R.string.gw_state_no_request), plural(R.plurals.gw_rule_taken, takers.size, listed(takers)), PageHealth.WARN)
+        else -> Backends.lead(lines)
+      }
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
       listOfNotNull(
@@ -358,10 +372,24 @@ object GatewayPages {
           val name = r.at("name")?.text() ?: return@mapNotNull null
           // An empty group is the core API (a Service as parent, in a mesh).
           txt(R.string.link_gateway) to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GROUP).ifEmpty { null })
-        },
+        } + takers.map { txt(R.string.link_older_route) to it },
       urls = if (kind == "HTTPRoute") hostnames.mapNotNull { h -> HostUrl.route(h, listeners)?.let { raw(h) to it } }.toMap() else emptyMap(),
     )
   }
+
+  /** This row of a rule, with what an [older] route takes of it. */
+  private fun Entry.after(older: RouteOrder.Taken?): Entry {
+    if (older == null) return this
+    val who = listed(older.by)
+    val said = if (older.all) plural(R.plurals.gw_rule_taken, older.by.size, who) else plural(R.plurals.gw_rule_taken_in_part, older.by.size, who, older.what.joinToString())
+    return copy(detail = listOfNotNull(detail, said).joined("\n"), look = true)
+  }
+
+  private fun listed(routes: List<Ref>): String = routes.joinToString { "${it.namespace}/${it.name}" }
+
+  /** Whether every parent the route [obj] names took it. */
+  internal fun accepted(obj: JsonObject): Boolean =
+    answers(obj.list("spec", "parentRefs"), obj.list("status", "parents"), obj.namespace()).let { all -> all.isNotEmpty() && all.all { it.second?.accepted == true } }
 
   /** Why a route needs a person, and whether a gateway [refused] it: when it did not, the gateway cannot resolve what the route points at. */
   data class RouteTrouble(val trouble: Trouble, val refused: Boolean)
