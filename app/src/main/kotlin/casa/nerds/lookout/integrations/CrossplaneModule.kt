@@ -120,12 +120,15 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
 
   override fun deletes(obj: JsonObject): ModuleDelete? = CrossplaneDeletes.of(obj)
 
-  /** The claims, and what the providers manage. A composite in a namespace is made of objects of that namespace only: they are counted themselves. */
+  /** The claims, few and each made of much, then what the providers manage. A composite in a namespace is made of objects of that namespace only: they are counted themselves. */
   override fun reachingOf(kind: ApiKind): Reaching? =
-    if (kind.categories.none { it in REACHING }) null else Reaching.each(kind.type.group, kind.kind, kind.type.plural) { obj, _ -> CrossplaneDeletes.of(obj)?.warning != null }
+    if (kind.categories.none { it in REACHING }) null else Reaching.each(kind.type.group, kind.kind, kind.type.plural, first = CLAIM in kind.categories) { obj, _ -> CrossplaneDeletes.of(obj)?.warning != null }
 
-  /** The categories Crossplane gives the claims it defines, and each provider what it manages. */
-  private val REACHING = setOf("claim", "managed")
+  /** The category Crossplane gives the claims it defines. */
+  private const val CLAIM = "claim"
+
+  /** With the one each provider gives what it manages. */
+  private val REACHING = setOf(CLAIM, "managed")
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = CrossplanePages.of(group, kind, obj, now)
 

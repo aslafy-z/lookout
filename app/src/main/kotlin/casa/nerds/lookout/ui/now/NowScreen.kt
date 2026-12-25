@@ -192,6 +192,7 @@ import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.lasted
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
@@ -913,11 +914,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is TalosItem -> if (item.severity == Severity.UNDER_WAY) UnderWayRow(item, note, nested, open) { lasted -> item.message(lasted?.let(::raw)).text() } else {
-      val lasted = instant(item.since)?.let { raw(ago(it, now)) }
-      SimpleRow(health, nested, where, itemName(item), item.message(lasted).text(), note = note, onSnooze = onSnooze) { open() }
+      val since = instant(item.since)?.let { raw(lasted(it, now)) }
+      SimpleRow(health, nested, where, itemName(item), item.message(since).text(), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, note, nested, open) { lasted -> listOfNotNull(item.message.text(), lasted).joinToString(" · ") } else {
-      val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
+      val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), lasted(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
       val holds = item.holds.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_objects_wait, it, it) }

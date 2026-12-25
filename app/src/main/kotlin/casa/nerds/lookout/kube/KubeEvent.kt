@@ -19,8 +19,9 @@ data class KubeEvent(
   val eventTime: String? = null,
   val series: EventSeries? = null,
 ) {
+  /** Whether it tells of a trouble. A run of a CronJob started by hand is none: the controller warns of it each time it looks, until the run ends. */
   val isWarning: Boolean
-    get() = type == "Warning"
+    get() = type == "Warning" && !(reason == "UnexpectedJob" && involvedObject.kind == "CronJob")
 
   /**
    * The message, without the name the kubelet gives there to the pod the event is about ("in pod
