@@ -112,6 +112,7 @@ class TalosCatalog(all: List<TalosType>) {
         "TimeStatuses.v1alpha1.talos.dev",
         "VolumeStatuses.block.talos.dev",
         "MountStatuses.block.talos.dev",
+        FleetHealth.SMART,
         "KubeSpanPeerStatuses.kubespan.talos.dev",
         "ExtensionStatuses.runtime.talos.dev",
       )

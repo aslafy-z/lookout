@@ -456,13 +456,15 @@ that work under way stays out:
 - with a talosconfig paired, from the health each machine reports (the
   reads Machines makes, shared with it, every 5 min while shown and not on
   a pull): a machine whose clock is not in sync for over 5 min (a machine
-  told not to sync, a container, is left out), a machine out of the
+  told not to sync, a container, is left out), a machine with a disk that
+  fails its own check (amber, red once an NVMe disk is read-only; Talos 1.15
+  with a `DiskSMARTConfig`), a machine out of the
   `running` stage for over 10 min, dated by when its MachineStatus last
   changed, and Talos versions that differ while nothing is being upgraded:
   every machine runs, none has an upgrade staged, and none changed state in
   the last 30 min. The versions item opens the Version resource of every
-  machine; three machines stuck in the same stage, or with a clock out of
-  sync, show as one entry;
+  machine; three machines stuck in the same stage, with a clock out of sync,
+  or whose disk of the same name fails for the same cause, show as one entry;
 - the client certificate of the kubeconfig in its last 14 days (amber),
   or once it has ended (red: the API server answers 401 to it), or its
   token when it is a JWT that tells its end, in the last quarter of its
