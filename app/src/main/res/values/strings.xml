@@ -742,6 +742,8 @@
     <string name="cond_not_complete">Not complete</string>
     <string name="cond_failed">Failed</string>
     <string name="cond_not_failed">Not failed</string>
+    <string name="cond_failure_target">Failed, its last pods are stopping</string>
+    <string name="cond_success_met">Complete, its last pods are stopping</string>
     <string name="cond_in_use">In use</string>
     <string name="cond_not_in_use">Not in use</string>
     <string name="cond_resizing">Growing</string>
