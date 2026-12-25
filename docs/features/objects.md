@@ -765,8 +765,9 @@ the address and the headers of a web metric are not shown, as they may hold a
 credential: an address in the problem or in the message of a metric stops at its
 host. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
 one (a header that is not known to be harmless, an address with a user or a key in
-it, a body or a plugin's setting that names one), and the arguments named as one or
-used for one, those a Rollout or an Experiment passes on by their name.
+it, a body or a plugin's setting that names one), the arguments named as one or
+used for one, those a Rollout or an Experiment passes on by their name, and a text of
+the status that names an address with a user or a query.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against

@@ -63,8 +63,9 @@ class AnalysisCredentialsTest {
   @Test
   fun aBodyIsHiddenWhenItNamesACredential() {
     fun body(value: String) = of(""""web":{"body":${JsonPrimitive(value)}}""")
-    for (value in listOf("""{"password": "example"}""", "user=shop&password=example", "<token>example</token>", """{ me(token: "example") { id } }""")) assertEquals(value, listOf("web.body"), body(value))
-    for (value in listOf("""{"service": "shop"}""", """{"password": "{{args.password}}"}""", "user=shop")) assertEquals(value, emptyList<String>(), body(value))
+    for (value in listOf("""{"password": "example"}""", "user=shop&password=example", "<token>example</token>", """{ me(token: "example") { id } }""", """{"auth":"Bearer example"}""", """{"query":"{ me(token: \"example\") { id } }"}"""))
+      assertEquals(value, listOf("web.body"), body(value))
+    for (value in listOf("""{"service": "shop"}""", """{"password": "{{args.password}}"}""", """{"auth":"Bearer {{args.grant}}"}""", """{"password":""}""", "user=shop")) assertEquals(value, emptyList<String>(), body(value))
     assertEquals(listOf("web.jsonBody.sign.password"), of(""""web":{"jsonBody":{"service":"shop","sign":{"user":"shop","password":"example"}}}"""))
   }
 
@@ -82,6 +83,23 @@ class AnalysisCredentialsTest {
     val header = """{"name":"a","provider":{"web":{"url":"https://ci/{{args.service}}","headers":[{"key":"Authorization","value":"Bearer {{args.grant}}"}]}}}"""
     val args = """{"name":"service","value":"shop"},{"name":"grant","value":"example"},{"name":"api-token","value":"example"},{"name":"password","valueFrom":{"secretKeyRef":{"name":"a","key":"b"}}},{"name":"token"}"""
     assertEquals(listOf("spec.args[1].value", "spec.args[2].value"), hidden(analysis(header, args, kind = "AnalysisRun")))
+    val body = """{"name":"a","provider":{"web":{"url":"https://ci/check","body":${JsonPrimitive("""{"auth":"Bearer {{args.grant}}"}""")}}}}"""
+    assertEquals("used in a body", listOf("spec.args[1].value", "spec.args[2].value"), hidden(analysis(body, args, kind = "AnalysisRun")))
+  }
+
+  @Test
+  fun aRequestThatFailedIsHiddenInTheStatusWithWhatItAsked() {
+    fun status(kind: String, status: String) = json("""{"apiVersion":"argoproj.io/v1alpha1","kind":"$kind","metadata":{"name":"shop"},"status":$status}""")
+    val asked = JsonPrimitive("Get \"https://ci.example.com/check?of=example\": EOF")
+    val signed = JsonPrimitive("Get \"https://shop:example@ci.example.com/check\": EOF")
+    val plain = JsonPrimitive("Post \"http://metrics:9090/api/v1/query\": EOF")
+    val run = status("AnalysisRun", """{"phase":"Error","message":$asked,"metricResults":[{"name":"a","message":$plain,"measurements":[{"phase":"Error","message":$plain},{"phase":"Error","message":$signed}]}]}""")
+    assertEquals(listOf("status.message", "status.metricResults[0].measurements[1].message"), hidden(run))
+    val shown = YamlView.render(run)
+    assertFalse(shown, "example@" in shown || "of=example" in shown)
+    assertTrue(shown, "http://metrics:9090/api/v1/query" in shown)
+    val rollout = status("Rollout", """{"message":$plain,"conditions":[{"type":"Available","message":"Rollout has minimum availability"},{"type":"Progressing","message":$asked}],"canary":{"currentStepAnalysisRunStatus":{"name":"a","message":$asked}}}""")
+    assertEquals(listOf("status.conditions[1].message", "status.canary.currentStepAnalysisRunStatus.message"), hidden(rollout))
   }
 
   private val args = """"args":[{"name":"service","value":"shop"},{"name":"token","value":"example"}]"""

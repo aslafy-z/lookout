@@ -11,8 +11,8 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The credentials an analysis of Argo Rollouts may hold in clear: in what its metrics send to the
- * services they ask, and in the arguments those are given, by itself or by the Rollout or the
- * Experiment that starts it.
+ * services they ask, in the arguments those are given, by itself or by the Rollout or the
+ * Experiment that starts it, and in what the status tells of a request that failed.
  */
 internal object AnalysisCredentials {
 
@@ -35,8 +35,14 @@ internal object AnalysisCredentials {
   /** A parameter of an address with its value. */
   private val PARAMETER = Regex("""[?&]([^=&#\s]+)=((?:\{\{[^}]*\}\}|[^&#\s"])+)""")
 
-  /** A name with its value in the body of a request, be it JSON, a form or XML. */
-  private val MEMBER = Regex("""([\w.-]+)["']?\s*[:=>]\s*["']?((?:\{\{[^}]*\}\}|[^\s"'&<,;])+)""")
+  /**
+   * A name with its value in the body of a request, be it JSON, a form or XML: to its closing quote
+   * when it is quoted. The value is only looked at, as a text may hold other names with theirs.
+   */
+  private val MEMBER = Regex("""([\w.-]+)[\\"']*\s*[:=>]\s*(?=(\\*["'])((?s:.*?))\2|["']?((?:\{\{[^}]*\}\}|[^\s"'&<,;])+))""")
+
+  /** An address with a user or a query, in a text that tells what was asked: the arguments are filled in there. */
+  private val ASKED = Regex("""(?s)://.*[?@]""")
 
   /** What a field of a metric holds that may be a credential, by its path. */
   private data class Held(val path: List<String>, val values: List<String>)
@@ -54,8 +60,17 @@ internal object AnalysisCredentials {
       }
     val used = sent.flatMap { it.values }.flatMap { value -> ARGUMENT.findAll(value).map { it.groupValues[1] }.toList() }.toSet()
     val handed = listOf("strategy", "analyses").flatMap { passed(obj.at("spec", it), listOf("spec", it)) }
-    return typed(sent) + arguments(obj.at("spec", ARGS), used, listOf("spec", ARGS)) + handed
+    return typed(sent) + arguments(obj.at("spec", ARGS), used, listOf("spec", ARGS)) + handed + told(obj.at("status"), listOf("status"))
   }
+
+  /** The texts of the status under [value], at [path], that name an address with what it was asked: the error of a request that failed. */
+  private fun told(value: JsonElement?, path: List<String>): List<List<String>> =
+    when (value) {
+      is JsonArray -> value.flatMapIndexed { i, inner -> told(inner, path + "$i") }
+      is JsonObject -> value.flatMap { (key, inner) -> told(inner, path + key) }
+      is JsonPrimitive -> if (value.isString && ASKED.containsMatchIn(value.content)) listOf(path) else emptyList()
+      null -> emptyList()
+    }
 
   /** The paths of [fields] whose credential is typed in them, not taken from an argument. */
   private fun typed(fields: List<Held>): List<List<String>> = fields.filter { field -> field.values.any { !BY_ARGUMENT.matches(it) } }.map { it.path }
@@ -102,7 +117,7 @@ internal object AnalysisCredentials {
   private fun secrets(name: String, text: String): List<String> =
     if (HeaderNames.mayLetIn(name) && !name.endsWith("url", ignoreCase = true)) listOf(text).filter { it.isNotEmpty() }
     else {
-      val named = (if (name == "body") MEMBER else PARAMETER).findAll(text).filter { HeaderNames.mayLetIn(it.groupValues[1]) }.map { it.groupValues[2] }
-      USER.findAll(text).map { it.groupValues[1] }.toList() + named
+      val named = if (name == "body") MEMBER.findAll(text).map { it.groupValues[1] to it.groupValues[3].ifEmpty { it.groupValues[4] } } else PARAMETER.findAll(text).map { it.groupValues[1] to it.groupValues[2] }
+      USER.findAll(text).map { it.groupValues[1] }.toList() + named.filter { (key, value) -> value.isNotEmpty() && HeaderNames.mayLetIn(key) }.map { it.second }
     }
 }
