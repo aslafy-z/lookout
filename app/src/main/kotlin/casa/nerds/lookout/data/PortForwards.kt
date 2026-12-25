@@ -29,9 +29,18 @@ import kotlinx.coroutines.runBlocking
 /**
  * What a forward leads to: [port] of [pod]. [service] names the Service it was asked through and
  * [servicePort] its port there; [workload] the workload it was asked on, when a pod of it takes
- * the place of another. [scheme] is `http` or `https` when a browser opens the port.
+ * the place of another, and [node] the machine of the pod of a DaemonSet. [scheme] is `http` or `https` when a browser opens the port.
  */
-data class ForwardTarget(val namespace: String, val pod: String, val port: Int, val service: String? = null, val servicePort: Int? = null, val scheme: String? = null, val workload: WorkloadRef? = null) {
+data class ForwardTarget(
+  val namespace: String,
+  val pod: String,
+  val port: Int,
+  val service: String? = null,
+  val servicePort: Int? = null,
+  val scheme: String? = null,
+  val workload: WorkloadRef? = null,
+  val node: String? = null,
+) {
   /** Whether the owner asked for what is behind a name rather than for this very pod: another pod of it serves as well. */
   val follows: Boolean
     get() = service != null || workload != null
@@ -40,7 +49,7 @@ data class ForwardTarget(val namespace: String, val pod: String, val port: Int, 
 /**
  * A forward that runs: a listener on [localPort] of the phone's loopback address, relayed to
  * [target] in the cluster stored under [clusterKey] and named [cluster]. [open] connections are
- * relayed now, of [served] since [startedAt]; [problem] is why the last one that failed did.
+ * relayed now, of [served] since [startedAt]; [problem] is why the last one that failed did, until the pod answers another.
  * With [lost] no pod was there to lead to when last looked for: every connection fails until one is.
  */
 data class PortForward(
@@ -312,6 +321,8 @@ class PortForwards(private val clock: () -> Long = System::currentTimeMillis, pr
         }
 
         override fun data(bytes: ByteArray) {
+          // The port works: what a connection before this one failed for is over. An open tunnel says nothing of it, as the node looks for the port later.
+          if (!heard) change(id) { if (it.problem == null) it else it.copy(problem = null) }
           heard = true
           this@Connection.data(bytes)
         }

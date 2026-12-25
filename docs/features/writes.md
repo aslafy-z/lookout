@@ -1333,7 +1333,10 @@ A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
 or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
 connection goes to the pod that is ready there now, with nothing to do and
 nothing lost of what the browser sent. For a workload, that is a pod it owns:
-the labels of another can match its selector. With no ready pod, or for a
+the labels of another can match its selector. The members of a StatefulSet are
+not one another (a replica may refuse writes), nor are the pods of a DaemonSet:
+the forward waits for the pod of the same name, or of the same node. A pod that
+runs for a minute without being ready is taken when no other is. With no such pod, or for a
 forward to a pod by its name once that pod is gone, the list, the notification
 and the row on Now say that it leads nowhere. The first one looks for a ready
 pod every 30 s and says so no more once one is there, or once a connection opens.
@@ -1354,7 +1357,7 @@ run, of every cluster, is one sheet, Port forwards: it opens when a forward
 starts, from that notification, and from a row on Now that says how many
 forwards run and where they listen, shown only while one runs. It gives each forward's address with a copy button,
 the connections open and served, why the last one failed (nothing listens
-on the port, the right to `pods/portforward` is missing), Open in browser
+on the port, the right to `pods/portforward` is missing) until the pod answers another, Open in browser
 and Stop. Stopping closes the listener and every connection. Setting the
 cluster read-only or removing its kubeconfig stops its forwards at once;
 the service ends with the last one. Nothing of what passes through a
