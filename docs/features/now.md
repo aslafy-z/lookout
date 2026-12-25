@@ -590,9 +590,10 @@ as soon as an item is listed.
 While a workload fails, is not ready, is short of replicas or does not
 start, or the DNS or a part of the control plane is down, a section under
 the items, "Changed just before" (`kube/JustBefore.kt`), lists what Argo CD
-and Helm changed from an hour before it began, three lines at most, the
-newest first. It says when, not that it is the cause. What has failed for
-over a day has none.
+and Helm changed from an hour before it began to 10 min after, three lines
+at most and one for each app: first the app or the release that manages what
+fails, then the closest before it. It says when, not that it is the cause.
+What has failed for over a day has none.
 
 ## Home-screen widget
 

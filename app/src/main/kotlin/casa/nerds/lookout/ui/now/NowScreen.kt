@@ -605,7 +605,9 @@ private fun NowContent(
       if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) }
     } else if (!pane.compact) {
       // While something fails, what was deployed about when it began.
-      val before = JustBefore.of(entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }, s.changes.values.flatten(), now)
+      val listed = entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
+      val managers = listed.mapNotNull { owned.ownerOf(it)?.target }.toSet()
+      val before = JustBefore.of(listed, s.changes.values.flatten(), now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
       if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) }
     }
   }

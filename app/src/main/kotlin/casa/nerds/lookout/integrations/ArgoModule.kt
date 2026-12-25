@@ -311,16 +311,19 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   override fun changes(read: ArgoLists, now: Instant): List<Change> = synced(read.apps, now)
 
   /**
-   * The last sync of each app that succeeded lately: the end of its last operation, or the last
-   * entry of its history when the app keeps no operation.
+   * The syncs of each app that succeeded lately, its last one first: the end of its last operation,
+   * or the last entry of its history when the app keeps no operation, then the entries before it.
    */
   internal fun synced(apps: List<ArgoApp>, now: Instant): List<Change> =
-    apps.mapNotNull { app ->
-      val last = app.status.history.lastOrNull()
-      val written = app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt
-      val at = written?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { QuietNow.recent(it, now) } ?: return@mapNotNull null
-      val revision = (last?.revision ?: app.status.sync.revision)?.takeIf { it.isNotBlank() }?.let(::shortRevision)
-      Change(APP, Argo.GROUP, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+    apps.flatMap { app ->
+      val history = app.status.history
+      val last = history.lastOrNull()
+      val latest = (app.status.operationState?.takeIf { it.phase == "Succeeded" }?.finishedAt ?: last?.deployedAt) to (last?.revision ?: app.status.sync.revision)
+      (listOf(latest) + history.dropLast(1).reversed().map { it.deployedAt to it.revision }).mapNotNull { (written, of) ->
+        val at = written?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { QuietNow.recent(it, now) } ?: return@mapNotNull null
+        val revision = of?.takeIf { it.isNotBlank() }?.let(::shortRevision)
+        Change(APP, Argo.GROUP, app.metadata.namespace, app.metadata.name, revision?.let { txt(R.string.now_change_argo_revision, it) } ?: txt(R.string.now_change_argo), at)
+      }
     }
 
   /** A Git commit as its first seven characters; a tag, a branch or a chart version as it is. */
