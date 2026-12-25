@@ -384,7 +384,9 @@ host, else http; a path written as a pattern is left out), each hostname
 of an HTTPRoute (on the scheme and port of the Gateway listener it
 attaches to, an HTTPS one first; https when the Gateway cannot be read or
 no listener serves the name), and each address of a LoadBalancer Service
-on its first port when that port is TCP (http unless the port is 443). A
+on its first port when that port is TCP and may be a page: by its name, its
+`appProtocol` or its number, https for 443 and 8443, nothing for a database
+or a queue (`ForwardPorts.opened`). A
 Service of type NodePort, or a LoadBalancer one still without an address,
 gives a machine and the port it opens there ("Through a machine
 192.168.0.11:30080", `kube/NodePorts.kt`): a ready machine, one that runs
