@@ -31,6 +31,7 @@ import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageSection
 import casa.nerds.lookout.kube.PodEnd
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -93,6 +94,15 @@ class ObjectPageModelTest {
     assertNull(slow.memoryToRaise(now))
     assertEquals("not ready, its memory full", "app", slow.memoryToRaise(now, MemoryFull("app", 511.0 * MI, 512.0 * MI, alone = false)))
     assertNull("the limit is not there to raise", slow.memoryToRaise(now, MemoryFull("proxy", 63.0 * MI, 64.0 * MI, alone = false)))
+  }
+
+  @Test
+  fun whenItWasMadeIsLeftOutBesideARunThatBeganThen() {
+    val made = txt(R.string.label_created) to raw("8 min ago · 10:48")
+    fun details(vararg rows: Pair<Txt, Txt>) =
+      detail(ObjectKey("AnalysisRun", "shop", "api-2", "argoproj.io"), "{}").copy(page = KindPage(rows = rows.toList()), facts = listOf(made)).model(null).sections.filterIsInstance<PageSection.Facts>().single().rows
+    assertEquals(emptyList<Pair<Txt, Txt>>(), details(txt(R.string.label_started) to raw("8 min ago · 10:48")))
+    assertEquals(listOf(made), details(txt(R.string.label_started) to raw("7 min ago · 10:49")))
   }
 
   @Test

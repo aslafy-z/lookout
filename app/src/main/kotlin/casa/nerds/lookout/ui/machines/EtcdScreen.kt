@@ -59,14 +59,16 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.ui.integrations.Views
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.Corners
 
 /** etcd as each member reports it through the Talos API: quorum, leader, database and raft. */
 @Composable
 fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
-  val etcd =
-    rememberRead("etcd|${key.node}") { Etcd.read(talosCall { talos().etcdViews(key.node) }) }
+  val nodes = loaded(rememberClusterData()?.nodes).value
+  val node = remember(key, nodes) { Views.etcdNow(key.node, nodes) }
+  val etcd = rememberRead("etcd|$node") { Etcd.read(talosCall { talos().etcdViews(node) }) }
 
   val pull = rememberPull(etcd)
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -82,7 +84,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
   // A snapshot changes nothing: only a phone offline turns it off, the read-only switch does not.
   val snapshotOff = rememberTalosReadOff()
   // Members that answered can stream their database; the leader's comes first.
-  val sources = reading?.members.orEmpty().filter { it.status != null && !it.member.isLearner }.sortedByDescending { it.member.hostname == reading?.leader }.map { SnapshotSource(it.member.hostname, it.member.address ?: key.node, it.status?.dbSize?.takeIf { size -> size > 0 }) }
+  val sources = reading?.members.orEmpty().filter { it.status != null && !it.member.isLearner }.sortedByDescending { it.member.hostname == reading?.leader }.map { SnapshotSource(it.member.hostname, it.member.address ?: node, it.status?.dbSize?.takeIf { size -> size > 0 }) }
   var snapshot by remember { mutableStateOf(false) }
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -114,7 +116,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
         // A member that did not say its id has none: its address tells it apart.
-        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader, defragment = { asked = Asked(TalosOp.EtcdDefragment(v.member.address ?: key.node), v.member.hostname) }.takeIf { Etcd.defragments(r, v) }, changes = !readOnly) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
+        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader, defragment = { asked = Asked(TalosOp.EtcdDefragment(v.member.address ?: node), v.member.hostname) }.takeIf { Etcd.defragments(r, v) }, changes = !readOnly) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
       }
     } }
     ActionBar(
@@ -124,11 +126,11 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         // etcd keeps one list of alarms: any member that answers clears it.
         reading?.takeIf(Etcd::disarms)?.let { r ->
           val to = leader ?: r.members.firstOrNull { it.status != null }
-          PageAction(stringResource(R.string.talos_disarm), ActionRole.CHANGE, enabled = !readOnly && to != null) { to?.let { asked = Asked(TalosOp.EtcdAlarmDisarm(it.member.address ?: key.node), it.member.hostname) } }
+          PageAction(stringResource(R.string.talos_disarm), ActionRole.CHANGE, enabled = !readOnly && to != null) { to?.let { asked = Asked(TalosOp.EtcdAlarmDisarm(it.member.address ?: node), it.member.hostname) } }
         },
         // Sent to the leader's own machine: only the leader can give the leadership away.
         PageAction(stringResource(R.string.talos_forfeit), ActionRole.CHANGE, enabled = !readOnly && leader != null && voters > 1) {
-          leader?.let { asked = Asked(TalosOp.ForfeitLeadership(it.member.address ?: key.node), it.member.hostname) }
+          leader?.let { asked = Asked(TalosOp.ForfeitLeadership(it.member.address ?: node), it.member.hostname) }
         },
       ),
       reason =

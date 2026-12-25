@@ -72,7 +72,7 @@ fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = 
     sections =
       listOfNotNull(
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
-        PageSection.Facts(txt(R.string.object_details), facts, urls),
+        PageSection.Facts(txt(R.string.object_details), ownFacts, urls),
         PageSection.Conditions(txt(R.string.object_conditions), if (designed?.tellsCauses == true) emptyList() else conditions, toldConditions),
         PageSection.Values(txt(R.string.object_labels), ObjectFacts.shownLabels(labels).map { (k, v) -> KeyValue(k, v) }),
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
@@ -107,6 +107,10 @@ private fun ObjectDetail.part(owned: Managed?): PagePart? {
     .takeIf { it.isNotEmpty() }
     ?.let { PagePart(PageHealth.FAIL, it.joined(" · ")) }
 }
+
+/** The details of the object, without when it was made where a row of its kind's own (a run that started) tells the same time. */
+private val ObjectDetail.ownFacts: List<Pair<Txt, Txt>>
+  get() = facts.filterNot { (label, value) -> label == txt(R.string.label_created) && page?.rows.orEmpty().any { it.second == value } }
 
 /** The state of the object; null for one that has no more to say of itself than its kind. */
 private val ObjectDetail.named: Txt?
