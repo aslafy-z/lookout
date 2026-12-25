@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.FluxLists
 import casa.nerds.lookout.integrations.FluxModule
 import casa.nerds.lookout.integrations.FluxPages
@@ -83,6 +84,9 @@ class AttentionFluxTest {
     val items = FluxModule.of("Kustomization", listOf(flux("b-paused", suspendedAt = "2026-12-01T09:00:00Z"), flux("a-broken", ready = "False")), now)
     assertEquals(listOf("a-broken", "b-paused"), items.map { it.id.name })
     assertEquals(listOf(Reason.FAILING, Reason.SUSPENDED), items.map { it.trouble })
+    val loop = FluxModule.of("Kustomization", listOf(waiting("a", "b", "2026-12-04T12:00:00Z"), waiting("b", "a", "2026-12-04T12:00:00Z")), now)
+    assertEquals("nobody suspended those that wait", listOf(Reason.PENDING, Reason.PENDING), loop.map { it.trouble })
+    assertEquals(R.string.now_group_flux_waiting, FluxModule.groupTitle(Reason.PENDING))
   }
 
   private fun retrying(name: String, last: String) =
@@ -160,6 +164,36 @@ class AttentionFluxTest {
       )
     assertEquals(listOf(Triple("GitRepository", "homelab", 5), Triple("Kustomization", "broken", 0)), counted(read))
     assertEquals(setOf("apps", "web"), FluxModule.problems(read, now).first().standsFor.map { it.name }.toSet())
+  }
+
+  @Test
+  fun aRegistryThatRefusesTheScanStandsForThePoliciesThatReadIt() {
+    val from = """"imageRepositoryRef":{"name":"shop"}"""
+    val images =
+      listOf(
+        "ImageRepository" to listOf(made("shop", "\"image\":\"registry.example/shop\"", "ReadOperationFailed"), made("web", "\"image\":\"registry.example/web\"")),
+        "ImagePolicy" to listOf(made("shop", from), made("shop-next", from, "Failed"), made("web", "\"imageRepositoryRef\":{\"name\":\"web\"}", "InvalidPolicy")),
+        "ImageUpdateAutomation" to listOf(made("all", fromGit, "GitOperationFailed")),
+      )
+    val read = FluxLists(emptyList(), emptyList(), listOf("GitRepository" to listOf(flux("homelab"))), images)
+    assertEquals(listOf(Triple("ImageRepository", "shop", 2), Triple("ImagePolicy", "web", 0), Triple("ImageUpdateAutomation", "all", 0)), counted(read))
+    val items = FluxModule.problems(read, now)
+    assertEquals(setOf("shop-next"), items.first().standsFor.map { it.name }.toSet())
+    assertEquals(setOf("image.toolkit.fluxcd.io"), items.map { it.group }.toSet())
+  }
+
+  @Test
+  fun aPolicyLeftSuspendedKeepsItsItemBesideItsRepository() {
+    val left = json("""{"metadata":{"namespace":"flux-system","name":"left","creationTimestamp":"2026-11-01T00:00:00Z","managedFields":[{"manager":"flux","time":"2026-12-01T09:00:00Z","fieldsV1":{"f:spec":{"f:suspend":{}}}}]},"spec":{"suspend":true,"imageRepositoryRef":{"name":"shop"}}}""")
+    val read = FluxLists(emptyList(), emptyList(), emptyList(), listOf("ImageRepository" to listOf(made("shop", "\"image\":\"registry.example/shop\"", "ReadOperationFailed")), "ImagePolicy" to listOf(left)))
+    assertEquals(listOf(Triple("ImageRepository", "shop", 0), Triple("ImagePolicy", "left", 0)), counted(read))
+  }
+
+  @Test
+  fun anAutomationIsToldByTheGitRepositoryItCannotRead() {
+    val git = listOf("GitRepository" to listOf(flux("homelab", ready = "False", reason = "GitOperationFailed")))
+    val read = FluxLists(emptyList(), emptyList(), git, listOf("ImageUpdateAutomation" to listOf(made("all", fromGit, "GitOperationFailed"))))
+    assertEquals(listOf(Triple("GitRepository", "homelab", 1)), counted(read))
   }
 
   @Test

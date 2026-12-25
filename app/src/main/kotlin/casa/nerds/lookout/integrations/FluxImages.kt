@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.countStat
+import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -28,6 +29,17 @@ object FluxImages {
   const val REPOSITORY = "ImageRepository"
   const val POLICY = "ImagePolicy"
   const val AUTOMATION = "ImageUpdateAutomation"
+
+  /** The three kinds, with their plurals. */
+  internal val KINDS = mapOf(REPOSITORY to "imagerepositories", POLICY to "imagepolicies", AUTOMATION to "imageupdateautomations")
+
+  /** What [obj], of one of the three kinds, gets nothing new without: the ImageRepository of a policy, the Git repository of an automation. */
+  internal fun reads(obj: JsonObject): Ref? = repositoryOf(obj) ?: FluxPages.fluxReads(obj)
+
+  private fun repositoryOf(obj: JsonObject): Ref? {
+    val ref = obj.at("spec", "imageRepositoryRef")
+    return ref.text("name")?.let { Ref(REPOSITORY, ref.text("namespace") ?: obj.namespace(), it, GROUP) }
+  }
 
   /** The page of [obj], of one of the three kinds; null for another [kind]. */
   fun page(kind: String, obj: JsonObject, now: Instant): KindPage? {
@@ -50,7 +62,7 @@ object FluxImages {
         scan.text("tagCount")?.toIntOrNull()?.let { countStat(it, R.plurals.stat_tags) },
         time(scan?.at("scanTime"))?.let { Stat(ObjectFacts.ago(it, now), txt(R.string.stat_scanned), stale(obj)) },
       )
-    val rows = listOfNotNull(spec.text("image")?.let { row(R.string.label_image, it) }, spec.text("interval")?.let { row(R.string.label_interval, it) })
+    val rows = listOfNotNull(spec.text("image")?.let { row(R.string.label_image, it) }, spec.text("interval")?.let { row(R.string.label_interval, durationSaid(it)) })
     val tags = scan.list("latestTags").mapNotNull { it.text() }.map { Entry(it) }
     return KindPage(
       stats,
@@ -63,11 +75,11 @@ object FluxImages {
   private fun policy(obj: JsonObject): KindPage {
     val spec = obj.at("spec")
     val latest = image(obj, "latestRef", "latestImage")
-    val from = spec.text("imageRepositoryRef", "name")?.let { Ref(REPOSITORY, spec.text("imageRepositoryRef", "namespace") ?: obj.namespace(), it, GROUP) }
+    val from = repositoryOf(obj)
     val rows =
       listOfNotNull(
-        latest?.let { row(R.string.label_latest_image, it) },
-        image(obj, "observedPreviousRef", "observedPreviousImage")?.takeIf { it != latest }?.let { row(R.string.label_image_before, it) },
+        latest?.let { row(R.string.label_image, untagged(it)) },
+        image(obj, "observedPreviousRef", "observedPreviousImage")?.takeIf { it != latest }?.let { row(R.string.label_tag_before, tag(it) ?: it) },
         takes(spec?.at("policy")),
         spec.text("filterTags", "pattern")?.let { row(R.string.label_tag_filter, it) },
       )
@@ -89,7 +101,7 @@ object FluxImages {
         spec.text("update", "path")?.let { row(R.string.label_path, it) },
         (spec.text("git", "push", "branch") ?: spec.text("git", "checkout", "ref", "branch"))?.let { row(R.string.label_push_branch, it) },
         status.text("lastPushCommit")?.let { row(R.string.label_last_commit, it) },
-        spec.text("interval")?.let { row(R.string.label_interval, it) },
+        spec.text("interval")?.let { row(R.string.label_interval, durationSaid(it)) },
       )
     // The policies it follows are those of its namespace.
     val images =
@@ -116,6 +128,8 @@ object FluxImages {
   private fun shown(ref: JsonElement?): String? = ref.text("name")?.let { name -> ref.text("tag")?.let { "$name:$it" } }
 
   private fun tag(image: String): String? = image.substringBefore('@').substringAfterLast('/').substringAfter(':', "").ifEmpty { null }
+
+  private fun untagged(image: String): String = image.substringBefore('@').removeSuffix(tag(image)?.let { ":$it" }.orEmpty())
 
   /** Whether what [obj] holds is of before it failed. */
   private fun stale(obj: JsonObject): Boolean = FluxPages.fluxState(obj).first == R.string.state_not_ready

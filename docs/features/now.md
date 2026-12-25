@@ -409,7 +409,11 @@ that work under way stays out:
   sources (GitRepository, OCIRepository, Bucket, HelmRepository,
   HelmChart) that fail, one item each: what they feed stays Ready at the
   old revision. A HelmChart is not listed beside its HelmRelease or the
-  source it is read from. It is one item by cause: it says how many objects
+  source it is read from. So are the image kinds (ImageRepository,
+  ImagePolicy, ImageUpdateAutomation) that fail: what runs stays as it is
+  and no new image reaches Git. A policy is not listed beside its
+  ImageRepository, nor an automation beside its Git repository. It is one
+  item by cause: it says how many objects
   wait for it ("12 objects wait for it"), through `dependsOn`, or for a
   source through what is made from it, and a Kustomization or HelmRelease
   that stopped at a failing source has no item of its own. Those that wait

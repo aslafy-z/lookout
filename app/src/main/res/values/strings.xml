@@ -232,6 +232,7 @@
     <string name="now_group_volumes_left">%1$d volumes still there without their claim</string>
     <string name="now_group_volumes_full">%1$d claims nearly full</string>
     <string name="now_group_flux_failing">%1$d Flux objects not Ready</string>
+    <string name="now_group_flux_waiting">%1$d Flux objects waiting for another for over 30 min</string>
     <string name="now_group_flux_suspended">%1$d Flux objects suspended for over a day</string>
     <plurals name="now_talos_services">
         <item quantity="one">Talos service not healthy: %1$s</item>
@@ -3781,8 +3782,7 @@
     <string name="stat_last_push">last push</string>
     <string name="list_latest_tags">Latest tags</string>
     <string name="list_image_policies">Images it updates</string>
-    <string name="label_latest_image">Latest image</string>
-    <string name="label_image_before">Image before</string>
+    <string name="label_tag_before">Tag before</string>
     <string name="label_tag_filter">Tag filter</string>
     <!-- The tag a policy of Flux takes: "Takes: the highest number". -->
     <string name="label_takes">Takes</string>
