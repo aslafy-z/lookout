@@ -219,6 +219,8 @@ data class ArgoMeta(
   val creationTimestamp: String? = null,
   val annotations: Map<String, String> = emptyMap(),
   @SerialName("managedFields") @Serializable(with = ArgoSyncOff::class) val autoSyncOffBy: ArgoOff = ArgoOff(),
+  val deletionTimestamp: String? = null,
+  val finalizers: List<String> = emptyList(),
 )
 
 @Serializable
@@ -274,6 +276,8 @@ data class ArgoResource(
   val syncWave: Long? = null,
   /** Live but no longer in the source: only a sync that prunes deletes it. */
   val requiresPruning: Boolean = false,
+  /** Argo CD deletes the app only once a person approved it ([ArgoApprovals]). */
+  val requiresDeletionConfirmation: Boolean = false,
 )
 
 /** One finished sync, as the app keeps it: what was deployed, from where, and who asked. */

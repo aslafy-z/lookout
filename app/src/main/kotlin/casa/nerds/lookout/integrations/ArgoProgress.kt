@@ -29,17 +29,21 @@ sealed interface ArgoRefreshState {
   data object Late : ArgoRefreshState
 }
 
-/** The stages of an operation, as Argo CD's phases and the one before them: asked, not taken by the controller yet. */
+/**
+ * The stages of an operation, as Argo CD's phases and two more: asked, not taken by the controller
+ * yet; and running, but stopped until a person approves what it deletes.
+ */
 enum class ArgoOpStage {
   ASKED,
   RUNNING,
+  APPROVAL,
   TERMINATING,
   SUCCEEDED,
   FAILED,
   ERROR;
 
   val running: Boolean
-    get() = this == ASKED || this == RUNNING || this == TERMINATING
+    get() = this == ASKED || this == RUNNING || this == APPROVAL || this == TERMINATING
 }
 
 /** What a sync still has to do to one object, or did not manage to. */
@@ -57,7 +61,8 @@ data class ArgoTask(val group: String, val kind: String, val namespace: String?,
  * started it, what Argo CD says of it, when it started and ended, how many of the [total]
  * objects it covers are [synced] (applied, pruned, or a hook that succeeded), the [step] of the
  * hooks that run (PreSync, PostSync) and the [wave] it is at when the app's objects span several,
- * the objects that failed, run or wait ([tasks], in that order) and the [revisions] it synced to.
+ * the objects that failed, run or wait ([tasks], in that order), the [revisions] it synced to and
+ * the [approval] it waits for.
  */
 data class ArgoSyncProgress(
   val stage: ArgoOpStage,
@@ -71,6 +76,7 @@ data class ArgoSyncProgress(
   val wave: Long?,
   val tasks: List<ArgoTask>,
   val revisions: List<String>,
+  val approval: ArgoApproval.Prune? = null,
 )
 
 /**
@@ -233,10 +239,12 @@ object ArgoProgress {
       if (!stage.running || !spans || step != null) null
       else applied.filter { (it.syncPhase ?: SYNC) == SYNC }.mapNotNull { waves[key(it.group, it.kind, it.namespace, it.name)] }.maxOrNull() ?: scope.mapNotNull { waves[it] }.minOrNull()
     val result = op.syncResult
+    val approval = ArgoApprovals.asked(app) as? ArgoApproval.Prune
     return ArgoSyncProgress(
-      stage = stage,
+      stage = if (approval != null) ArgoOpStage.APPROVAL else stage,
       automated = op.operation?.initiatedBy?.automated == true,
-      message = op.message?.trim()?.ifEmpty { null },
+      // One approved is still there until the controller takes it.
+      message = op.message?.trim()?.ifEmpty { null }?.takeUnless(ArgoApprovals::waits),
       startedAt = instant(op.startedAt),
       finishedAt = instant(op.finishedAt),
       synced = (done intersect scope).size + hooks.count { it.hookPhase == "Succeeded" },
@@ -245,6 +253,7 @@ object ArgoProgress {
       wave = wave,
       tasks = tasks,
       revisions = result?.revisions?.takeIf { it.isNotEmpty() } ?: listOfNotNull(result?.revision),
+      approval = approval,
     )
   }
 

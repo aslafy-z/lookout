@@ -43,6 +43,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -77,6 +78,7 @@ fun argoUnderWayLine(stage: ArgoOpStage?, synced: Int, total: Int, step: String?
     when (stage) {
       null -> argoHealthLabel(PROGRESSING)
       ArgoOpStage.ASKED -> stringResource(R.string.argo_progress_asked)
+      ArgoOpStage.APPROVAL -> stringResource(R.string.intg_waiting_for_approval)
       ArgoOpStage.TERMINATING -> stringResource(R.string.argo_progress_terminating)
       else -> stringResource(R.string.argo_progress_syncing)
     },
@@ -131,6 +133,7 @@ private fun SyncBlock(sync: ArgoSyncProgress, now: Instant, navigate: (NavKey) -
     when (sync.stage) {
       ArgoOpStage.ASKED -> R.string.argo_progress_asked to Health.PENDING
       ArgoOpStage.RUNNING -> R.string.argo_progress_syncing to Health.PENDING
+      ArgoOpStage.APPROVAL -> R.string.intg_waiting_for_approval to Health.WARN
       ArgoOpStage.TERMINATING -> R.string.argo_progress_terminating to Health.WARN
       ArgoOpStage.SUCCEEDED -> R.string.argo_progress_succeeded to Health.OK
       ArgoOpStage.FAILED -> R.string.argo_progress_failed to Health.FAIL
@@ -170,6 +173,7 @@ private fun SyncBlock(sync: ArgoSyncProgress, now: Instant, navigate: (NavKey) -
       )
     }
   if (summary.isNotEmpty()) Line(summary.joinToString(" · "))
+  sync.approval?.let { Line(stringResource(R.string.argo_approval_prune, it.asks.text())) }
   // The message of a sync that failed is an error a person pastes elsewhere; one that went well is not.
   sync.message?.let { message ->
     if (sync.stage == ArgoOpStage.FAILED || sync.stage == ArgoOpStage.ERROR) {
@@ -281,6 +285,7 @@ fun argoNotice(told: ArgoTold?): ProgressLine? {
     return when (sync.stage) {
       ArgoOpStage.ASKED -> bar(stringResource(R.string.argo_bar_asked), working = true, failed = false, inFlight = true)
       ArgoOpStage.RUNNING -> bar(listOfNotNull(stringResource(if (sync.automated) R.string.argo_bar_auto_syncing else R.string.argo_bar_syncing), count).joinToString(": "), working = true, failed = false, inFlight = true)
+      ArgoOpStage.APPROVAL -> bar(stringResource(R.string.intg_waiting_for_approval), working = true, failed = false, inFlight = true)
       ArgoOpStage.TERMINATING -> bar(stringResource(R.string.argo_bar_terminating), working = true, failed = false, inFlight = true)
       ArgoOpStage.SUCCEEDED -> {
         val revisions = sync.revisions.joinToString(" ") { Argo.short(it) }

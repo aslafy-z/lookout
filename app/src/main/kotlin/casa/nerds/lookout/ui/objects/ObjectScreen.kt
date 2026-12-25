@@ -392,9 +392,10 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
                 }
             }
           }
-        // On a page without logs, what it is opened for comes first.
+        // On a page without logs, what it is opened for comes first: one action alone.
         val (undo, others) = (part.actions ?: d.actions).partition { undoes(it, rollout) }
-        val integration = others.map { ask(it, logPod == null && it is ModuleWrite && it.leads) }
+        val lead = others.firstOrNull { logPod == null && it is ModuleWrite && it.leads }
+        val integration = others.map { ask(it, it == lead) }
         val general =
           listOfNotNull(
             logPod?.let { pod ->

@@ -1,0 +1,72 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.KindName
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
+import java.time.Instant
+import java.time.OffsetDateTime
+
+/**
+ * What Argo CD waits to delete until a person approves it: an object that asks for it, by its own
+ * sync options or those of its app (`Prune=confirm`, `Delete=confirm`).
+ */
+sealed interface ArgoApproval {
+  /** When what waits was started, as the app writes it. An approval of that very time is taken, and holds for nothing that starts later. */
+  val since: String
+
+  /** The sync that started then stops at its prune: [asks] names the objects that ask for the approval. */
+  data class Prune(override val since: String, val asks: Txt) : ArgoApproval
+
+  /** The app was deleted then, and stays with what it deployed. */
+  data class Deletion(override val since: String) : ArgoApproval
+}
+
+/** Tells what an app waits on a person to approve. */
+object ArgoApprovals {
+  /** The approval, on the app: the time it is of. */
+  const val APPROVED = "argocd.argoproj.io/deletion-approved"
+
+  private const val WAITS = "waiting for pruning confirmation of "
+
+  /** The first object of the message, `apps/Deployment/web`, and how many more there are. */
+  private val OBJECTS = Regex("""[^/\s]*/([^/\s]+)/(\S+)(?: and (\d+) more \w+)?""")
+
+  /** What [app] waits for an approval of, null when it waits for none or has it. */
+  fun asked(app: ArgoApp): ArgoApproval? = (deletion(app) ?: prune(app))?.takeUnless { approved(app, it.since) }
+
+  /** Whether [message], of an operation, says that it waits for an approval. */
+  fun waits(message: String?): Boolean = message?.startsWith(WAITS) == true
+
+  /** What [approval] waits for, in a line of Now. */
+  fun said(approval: ArgoApproval): Txt =
+    when (approval) {
+      is ArgoApproval.Prune -> txt(R.string.now_argo_approval_prune, approval.asks)
+      is ArgoApproval.Deletion -> txt(R.string.now_argo_approval_deletion)
+    }
+
+  private fun prune(app: ArgoApp): ArgoApproval? {
+    val operation = app.status.operationState?.takeIf { it.phase == "Running" && waits(it.message) } ?: return null
+    return ArgoApproval.Prune(operation.startedAt ?: return null, named(operation.message.orEmpty().removePrefix(WAITS).trim()))
+  }
+
+  /** Argo CD writes nothing on an app whose deletion waits: it is told from the objects that ask for an approval. */
+  private fun deletion(app: ArgoApp): ArgoApproval? {
+    val since = app.metadata.deletionTimestamp ?: return null
+    return if (ArgoDeletes.takesAll(app.metadata.finalizers) && app.status.resources.any { it.requiresDeletionConfirmation }) ArgoApproval.Deletion(since) else null
+  }
+
+  private fun named(objects: String): Txt {
+    val (kind, name, more) = OBJECTS.matchEntire(objects)?.destructured ?: return raw(objects)
+    val first = KindName(kind, name).text
+    return more.toIntOrNull()?.let { txt(R.string.now_argo_objects, first, it) } ?: raw(first)
+  }
+
+  private fun approved(app: ArgoApp, since: String): Boolean {
+    val given = app.metadata.annotations[APPROVED]?.let(::time) ?: return false
+    return time(since)?.let { !given.isBefore(it) } == true
+  }
+
+  private fun time(text: String): Instant? = runCatching { OffsetDateTime.parse(text).toInstant() }.getOrNull()
+}

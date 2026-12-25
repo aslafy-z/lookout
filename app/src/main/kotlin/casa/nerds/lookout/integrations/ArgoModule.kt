@@ -129,9 +129,9 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    * for over [Attention.PROGRESSING_GRACE], whatever their health: the sync waits on something that does
    * not come (a hook that hangs, a resource that never turns healthy). While a sync runs within
    * that time, an app out of sync or missing what the sync has not created yet is as expected:
-   * [underWay] tells it. An ApplicationSet with an error comes before the apps of its severity,
-   * as those it makes no longer follow it. While they cannot be read, those that [before], the
-   * last read, listed stay.
+   * [underWay] tells it. One that waits for an approval ([ArgoApprovals]) is listed at once. An
+   * ApplicationSet with an error comes before the apps of its severity, as those it makes no longer
+   * follow it. While they cannot be read, those that [before], the last read, listed stay.
    */
   override fun problems(read: ArgoLists, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> {
     val sets = read.sets?.let { all -> Attention.troubled(all, ArgoSets::trouble).map { (namespace, name, t) -> set(name, namespace, t.message) } } ?: before.filter { it.kind == ArgoSets.KIND }
@@ -152,15 +152,16 @@ object ArgoModule : IntegrationModule<ArgoLists> {
         val unknown = ArgoAppState.UNKNOWN in states && (created == null || Duration.between(created, now) > Attention.NEW_APP_GRACE)
         val stuck = Argo.progressingSince(app)?.takeIf { Duration.between(it, now) > Attention.PROGRESSING_GRACE }
         val running = ArgoProgress.runningSince(app)
-        val syncing = running?.takeIf { Duration.between(it, now) > Attention.PROGRESSING_GRACE }
+        val approval = ArgoApprovals.asked(app)
+        val syncing = running?.takeIf { approval != null || Duration.between(it, now) > Attention.PROGRESSING_GRACE }
         val underWay = running != null && syncing == null
         val degraded = app.health == "Degraded" || (app.health == "Missing" && !underWay)
         val outOfSync = ArgoAppState.OUT_OF_SYNC in states && !underWay
         val held = Argo.autoSyncOff(app)
         val left = held != null && Duration.between(held.since, now) > Attention.LEFT_OFF_GRACE
-        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null && !left) return@mapNotNull null
+        if (!degraded && !outOfSync && ArgoAppState.ERROR !in states && !unknown && stuck == null && syncing == null && approval == null && !left) return@mapNotNull null
         val error = app.status.conditions.firstOrNull(Argo::isError)
-        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app) ?: held?.let { txt(if (it.least) R.string.now_argo_auto_sync_off_least else R.string.now_argo_auto_sync_off, ObjectFacts.age(Duration.between(it.since, now))) })
+        item(app.metadata.name, app.metadata.namespace, app.sync, app.health, error?.type, error?.message?.trim()?.ifEmpty { null }, stuck?.toString(), syncing?.toString(), Argo.why(app) ?: held?.let { txt(if (it.least) R.string.now_argo_auto_sync_off_least else R.string.now_argo_auto_sync_off, ObjectFacts.age(Duration.between(it.since, now))) }, approval)
       }
       .sortedWith(compareBy({ it.severity }, { it.name }, { it.namespace }))
 
@@ -170,15 +171,17 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    * SyncError, InvalidSpecError...) and [message] what that one says. [progressingSince] is set
    * for an app Progressing for long, [syncingSince] for one whose sync has run for long. [why] is
    * told of an app without such a condition ([Argo.why]), or that its auto-sync was left off, the
-   * only thing to say of one that is well.
+   * only thing to say of one that is well. What the app waits for an [approval] of is told before
+   * either: nothing goes on without it.
    */
-  internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null, why: Txt? = null): AttentionItem.OfModule {
+  internal fun item(name: String, namespace: String, sync: String, health: String, condition: String? = null, message: String? = null, progressingSince: String? = null, syncingSince: String? = null, why: Txt? = null, approval: ArgoApproval? = null): AttentionItem.OfModule {
     val failing = health == "Degraded" || health == "Missing"
     // A sync that runs long is what keeps an app Progressing: its time is told once, on the sync.
-    val event = syncingSince?.let { ModuleEvent(txt(R.string.now_argo_syncing), it, lasting = true) } ?: progressingSince?.let { ModuleEvent(raw("Progressing"), it, lasting = true) }
+    val deletedSince = (approval as? ArgoApproval.Deletion)?.since
+    val event = deletedSince?.let { ModuleEvent(txt(R.string.instances_deleting), it, lasting = true) } ?: syncingSince?.let { ModuleEvent(txt(R.string.now_argo_syncing), it, lasting = true) } ?: progressingSince?.let { ModuleEvent(raw("Progressing"), it, lasting = true) }
     val states = listOfNotNull(healthLabel(health).takeIf { syncingSince != null || progressingSince == null }, syncLabel(sync))
     val error = condition?.let { type -> raw(listOfNotNull(type, message?.let(ArgoConditions::cause)).joinToString(": ")) }
-    val lines = listOfNotNull(states.takeIf { it.isNotEmpty() }?.joined(" · "), error ?: why)
+    val lines = listOfNotNull(states.takeIf { it.isNotEmpty() }?.joined(" · "), approval?.let(ArgoApprovals::said) ?: error ?: why)
     return AttentionItem.OfModule(
       kind,
       APP,
@@ -192,6 +195,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
       trouble =
         when {
           failing -> health
+          approval != null -> Reason.APPROVAL
           sync == "OutOfSync" -> sync
           condition != null -> condition
           health == "Unknown" -> Reason.HEALTH_UNKNOWN
@@ -318,6 +322,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
       Reason.HEALTH_UNKNOWN -> R.string.now_group_apps_unknown
       Reason.PROGRESSING -> R.string.now_group_apps_progressing
       Reason.SYNC_RUNNING -> R.string.now_group_apps_syncing
+      Reason.APPROVAL -> R.string.now_group_apps_approval
       Reason.SUSPENDED -> R.string.now_group_apps_sync_off
       else -> if (trouble.endsWith("Error")) R.string.now_group_apps_error else R.string.now_group_apps
     }
