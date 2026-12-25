@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.talos.DiskFault
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -85,6 +86,7 @@ class AttentionTalosTest {
       TalosItem.Services("w1", "10.0.0.11", listOf("containerd", "kubelet")),
       TalosItem.Time("w1", "10.0.0.11", "2026-12-07T16:30:00Z"),
       TalosItem.Stage("w1", "10.0.0.11", "upgrading", "2026-12-07T16:30:00Z"),
+      TalosItem.Disk("w1", "10.0.0.11", listOf(DiskFault("nvme0n1", warning = 12), DiskFault("sda", attributes = listOf("Reallocated_Sector_Ct")))),
       TalosItem.Drift(listOf("v1.14.6", "v1.14.5"), listOf(2, 1)),
       TalosItem.Etcd("10.0.0.1", emptyList(), 2, 3),
     )
@@ -96,6 +98,7 @@ class AttentionTalosTest {
         "Talos services not healthy: containerd, kubelet",
         "Clock not in sync for 5 min: certificates and etcd need the right time",
         "Talos stage upgrading for 5 min",
+        "Disk nvme0n1 fails its check: read-only now, reliability degraded; Disk sda fails its check: Reallocated_Sector_Ct at its limit",
         "v1.14.6 on 2 machines, v1.14.5 on 1 machine, and no upgrade under way",
         "2 voting members: one failure stops every write to the cluster",
       ),
@@ -104,15 +107,22 @@ class AttentionTalosTest {
     assertEquals("Clock not in sync: certificates and etcd need the right time", TalosItem.Time("w1", null, null).message(null).en())
     assertEquals("Alarm NOSPACE: writes are refused until it is resolved and disarmed", TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3).message(null).en())
     val machine = MachineKey("10.0.0.11", "w1")
-    assertEquals(listOf(machine, machine, machine, TalosFleetKey(FleetHealth.VERSION), EtcdKey("10.0.0.1")), each.map { it.target() })
+    assertEquals(listOf(machine, machine, machine, machine, TalosFleetKey(FleetHealth.VERSION), EtcdKey("10.0.0.1")), each.map { it.target() })
     assertEquals(listOf("Talos versions differ"), each.mapNotNull { it.title?.en() })
+  }
+
+  @Test
+  fun aDiskThatTakesNoWriteIsAFailureAndOneThatIsWornIsNot() {
+    fun severity(vararg faults: DiskFault) = TalosItem.Disk("w1", null, faults.toList()).severity
+    assertEquals(Severity.FAIL, severity(DiskFault("sda", attributes = listOf("Reallocated_Sector_Ct")), DiskFault("nvme0n1", warning = 8)))
+    assertEquals(Severity.WARN, severity(DiskFault("nvme0n1", warning = 4)))
   }
 
   /** A snooze is kept by these keys, and a snapshot by the serial form. */
   @Test
   fun eachItemKeepsItsKeyAndIsSaved() {
-    assertEquals(listOf("Machine||w1|talos-service", "Machine||w1|talos-time", "Machine||w1|talos-stage", "Talos||versions|talos-drift", "etcd||etcd|etcd"), each.map { it.id.key })
-    assertEquals(listOf("containerd+kubelet", "talos-time", "upgrading", "v1.14.5+v1.14.6", Reason.NO_MARGIN), each.map { it.trouble })
+    assertEquals(listOf("Machine||w1|talos-service", "Machine||w1|talos-time", "Machine||w1|talos-stage", "Machine||w1|talos-disk", "Talos||versions|talos-drift", "etcd||etcd|etcd"), each.map { it.id.key })
+    assertEquals(listOf("containerd+kubelet", "talos-time", "upgrading", "nvme0n1:12+sda:0:Reallocated_Sector_Ct", "v1.14.5+v1.14.6", Reason.NO_MARGIN), each.map { it.trouble })
     val items: List<AttentionItem> = each
     assertEquals(items, Json.decodeFromString<List<AttentionItem>>(Json.encodeToString(items)))
   }

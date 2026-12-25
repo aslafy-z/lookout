@@ -45,6 +45,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.ConditionReadings
@@ -60,10 +61,12 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.navigation.TalosFilesKey
 import casa.nerds.lookout.navigation.TalosLogKey
+import casa.nerds.lookout.navigation.TalosResourceKey
 import casa.nerds.lookout.navigation.TalosResourcesKey
 import casa.nerds.lookout.navigation.TalosTypesKey
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.DiskSpec
+import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.MachineStats
 import casa.nerds.lookout.talos.ProcessSort
 import casa.nerds.lookout.talos.TalosNodeInfo
@@ -84,6 +87,7 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.Facts
 import casa.nerds.lookout.ui.objects.ObjectDetail
 import casa.nerds.lookout.ui.objects.ValueRows
+import casa.nerds.lookout.ui.orbit.FindingLine
 import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -332,6 +336,8 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val processes = loaded(processesRead)
   val sockets = loaded(socketsRead)
   val disks = loaded(disksRead)
+  // The read the page takes its findings from.
+  val smart = loaded(remember(data, node) { data?.talosHealth(node) }).value?.disks.orEmpty()
   val catalog = loaded(catalogRead)
   val retryDisks = rememberPull(disksRead)
   val retryCatalog = rememberPull(catalogRead)
@@ -367,10 +373,13 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
     if (disks.value?.isEmpty() == true) item { EmptyNote(stringResource(R.string.machine_no_disks)) }
     itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
       if (i > 0) Hairline(Modifier.padding(bottom = 8.dp))
+      val health = smart[d.devPath]
       Selectable(Modifier.fillMaxWidth()) {
-        Column {
+        Column(if (health == null) Modifier else Modifier.fillMaxWidth().clickable { navigate(TalosResourceKey(node, name, FleetHealth.SMART, health.disk)) }.heightIn(min = 48.dp)) {
           Text("${d.devPath.removePrefix("/dev/")} · ${d.prettySize}", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
           Text(listOfNotNull(d.model, d.transport, if (d.rotational) "HDD" else "SSD").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          health?.fault?.let { FindingLine(stringResource(R.string.disk_check_fails, it.causes().text()), warn = true) }
+          health?.facts()?.takeIf { it.isNotEmpty() }?.let { Text(it.joined(" · ").text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
       }
     }

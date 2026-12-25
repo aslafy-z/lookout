@@ -6,9 +6,11 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.navigation.TalosFleetKey
+import casa.nerds.lookout.talos.DiskFault
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosEtcdMember
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -99,6 +101,30 @@ sealed interface TalosItem : AttentionItem {
       get() = R.string.now_group_talos_time
 
     override fun message(lasted: Txt?) = if (lasted != null) txt(R.string.now_talos_time_for, lasted) else txt(R.string.now_talos_time)
+
+    override fun target() = MachineKey(node, machine)
+  }
+
+  /** A machine with disks that fail their own check; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Disk(override val machine: String, val node: String?, val faults: List<DiskFault>) : TalosItem {
+    override val severity: Severity
+      get() = if (faults.any { it.readOnly }) Severity.FAIL else Severity.WARN
+
+    override val read
+      get() = TalosRead.FLEET
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-disk")
+
+    /** One more disk that fails, or another cause, is a change. */
+    override val trouble
+      get() = faults.joinToString("+") { it.key }
+
+    override val groupTitle
+      get() = R.string.now_group_talos_disk
+
+    override fun message(lasted: Txt?) = faults.map { it.line() }.joined("; ")
 
     override fun target() = MachineKey(node, machine)
   }

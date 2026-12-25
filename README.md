@@ -340,7 +340,7 @@ Each line opens on its detail. The full description of every screen is in
   member: each control plane then tells of its own, and Now's etcd tile
   counts those that answer.
 - Per machine, from the Talos API: load, CPU, memory with its cache and
-  swap right now, mounts
+  swap right now, the health and wear of its disks (Talos 1.15), mounts
   with their fill (flagged above 85 %), processes by memory or CPU time, and
   listening sockets or every connection.
 - Files of a machine, read-only: list a directory, read the first 256 KiB of

@@ -15,6 +15,7 @@ import casa.nerds.lookout.kube.PodMeta
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.talos.DiskFault
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.now.NowPart
 import org.junit.Assert.assertEquals
@@ -135,6 +136,7 @@ class PinStateTest {
       listOf(
         TalosItem.Services("cp-1", "10.7.0.11", listOf("etcd")),
         TalosItem.Time("cp-1", "10.7.0.11", null),
+        TalosItem.Disk("cp-1", "10.7.0.11", listOf(DiskFault("sda"))),
         TalosItem.Stage("cp-1", "10.7.0.11", "upgrading", "2026-12-07T16:30:00Z"),
       )
     items.forEach { assertEquals("$it", PinState.LOOK, pin("Node", null, "cp-1", list = list(it))) }

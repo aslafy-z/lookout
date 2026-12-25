@@ -252,6 +252,7 @@
     <string name="now_talos_drift_title">Talos versions differ</string>
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
+    <string name="now_group_talos_disk">%1$d machines with a disk that fails its check</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
     <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
     <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
@@ -2931,6 +2932,36 @@
     <string name="machine_services">Services</string>
     <string name="machine_disks">Disks</string>
     <string name="machine_no_disks">No physical disk reported.</string>
+    <string name="disk_fails">Disk %1$s fails its check: %2$s</string>
+    <string name="disk_check_fails">Fails its check: %1$s</string>
+    <string name="disk_fault_read_only">read-only now</string>
+    <string name="disk_fault_reliability">reliability degraded</string>
+    <string name="disk_fault_spare">spare space nearly out</string>
+    <string name="disk_fault_temperature">temperature out of its range</string>
+    <string name="disk_fault_backup">the backup of its memory failed</string>
+    <string name="disk_fault_memory">its persistent memory is read-only or unreliable</string>
+    <string name="disk_fault_attribute">%1$s at its limit</string>
+    <string name="disk_fault_other">no cause given</string>
+    <plurals name="disk_reallocated">
+        <item quantity="one">%1$d reallocated sector</item>
+        <item quantity="other">%1$d reallocated sectors</item>
+    </plurals>
+    <plurals name="disk_pending">
+        <item quantity="one">%1$d sector to reallocate</item>
+        <item quantity="other">%1$d sectors to reallocate</item>
+    </plurals>
+    <plurals name="disk_unreadable">
+        <item quantity="one">%1$d unreadable sector</item>
+        <item quantity="other">%1$d unreadable sectors</item>
+    </plurals>
+    <plurals name="disk_media_errors">
+        <item quantity="one">%1$d media error</item>
+        <item quantity="other">%1$d media errors</item>
+    </plurals>
+    <string name="disk_life">%1$d %% of its life used</string>
+    <string name="disk_temperature">%1$d °C</string>
+    <string name="disk_on_for">%1$s powered on</string>
+    <string name="disk_standby">asleep</string>
     <string name="machine_resources">Resources</string>
     <string name="machine_talos_no_address">Its Node gives no address, so nothing is read or changed through the Talos API here.</string>
     <string name="machine_talos_unknown">Talos</string>

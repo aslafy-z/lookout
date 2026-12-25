@@ -87,10 +87,40 @@ class FleetHealthTest {
   }
 
   @Test
+  fun theDisksAreOneListOfTheirType() = runTest {
+    val listed = mutableListOf<String>()
+    val health =
+      FleetHealth.read(
+        list = { type ->
+          listed += type
+          listOf(CosiResource(id = "sda", yamlSpec = "dev_path: /dev/sda\ndev_type: sata\nhealthy: false\n"), CosiResource(id = "sdb", yamlSpec = ""), CosiResource(id = "sdc", yamlSpec = "dev_path: /dev/sdc\nhealthy: true\n"))
+        }
+      ) { type, _ ->
+        if (type == FleetHealth.MACHINE_STATUS) booting else null
+      }
+    assertEquals(listOf("SMARTStatuses.block.talos.dev"), listed)
+    assertEquals(listOf("/dev/sda", "/dev/sdc"), health.disks.keys.toList())
+    assertEquals(listOf(DiskFault("sda")), health.diskFaults)
+  }
+
+  @Test
+  fun aDiskThatFailsIsALineOfItsMachineAndAnItemOfNow() {
+    val worn = SmartSpec(devPath = "/dev/nvme0n1", devType = "nvme", healthy = false, warning = 4)
+    val health = healthy.copy(disks = listOf(worn, SmartSpec(devPath = "/dev/sda", devType = "sata")).associateBy { it.devPath })
+    assertTrue(health.troubled)
+    val found = FleetHealth.of("w1", "10.0.0.1", health).single()
+    assertEquals(FleetFinding.Disk("w1", DiskFault("nvme0n1", warning = 4)), found)
+    assertEquals(FindingLevel.WARN, found.level)
+    assertEquals("Disk nvme0n1 fails its check: reliability degraded", found.line(now).en())
+    assertEquals(listOf<AttentionItem>(TalosItem.Disk("w1", "10.0.0.1", listOf(DiskFault("nvme0n1", warning = 4)))), FleetHealth.attention(listOf(machine("w1", health = health)), now))
+  }
+
+  @Test
   fun aFailedExtraLeavesItsPartOutAndAFailedStatusFailsTheRead() {
-    val health = runBlocking { FleetHealth.read { type, _ -> if (type == FleetHealth.MACHINE_STATUS) booting else throw IOException("refused") } }
+    val health = runBlocking { FleetHealth.read(list = { throw IOException("refused") }) { type, _ -> if (type == FleetHealth.MACHINE_STATUS) booting else throw IOException("refused") } }
     assertEquals("booting", health.stage)
     assertNull(health.timeSynced)
+    assertEquals(emptyMap<String, SmartSpec>(), health.disks)
     assertThrows(IOException::class.java) { runBlocking { FleetHealth.read { _, _ -> throw IOException("down") } } }
   }
 

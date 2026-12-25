@@ -43,7 +43,7 @@ fun FindingLines(findings: List<FleetFinding>, modifier: Modifier = Modifier, se
 }
 
 @Composable
-private fun FindingLine(text: String, warn: Boolean) {
+internal fun FindingLine(text: String, warn: Boolean) {
   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (warn) HealthGlyph(Health.WARN, Modifier.padding(top = 2.dp)) else GlyphRoom()
     Text(

@@ -29,8 +29,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class MetaKeySpec(val value: String = "")
 
 /**
- * What a Talos machine reports of itself through three resources: its MachineStatus, its
- * TimeStatus, and the META key that holds the image of an upgrade staged for its next reboot.
+ * What a Talos machine reports of itself through its MachineStatus, its TimeStatus, the META key
+ * that holds the image of an upgrade staged for its next reboot, and the SMARTStatus of each disk.
  * A part the machine does not have, or did not let be read, stays null.
  */
 data class MachineHealth(
@@ -46,6 +46,8 @@ data class MachineHealth(
   val timeSince: Instant? = null,
   /** The installer image of a staged upgrade, when one waits. */
   val stagedUpgrade: String? = null,
+  /** The SMART health of the disks by device path; empty before Talos 1.15 or when it is not collected. */
+  val disks: Map<String, SmartSpec> = emptyMap(),
 ) {
   val running: Boolean
     get() = stage == null || stage == FleetHealth.RUNNING
@@ -53,9 +55,13 @@ data class MachineHealth(
   val timeOff: Boolean
     get() = timeSynced == false && !timeSyncDisabled
 
-  /** Something a person may have to look at: not running, not ready, or a clock that drifts. */
+  /** The disks that fail their own check. */
+  val diskFaults: List<DiskFault>
+    get() = disks.values.mapNotNull { it.fault }.sortedBy { it.disk }
+
+  /** Something a person may have to look at: not running, not ready, a clock that drifts or a disk that fails. */
   val troubled: Boolean
-    get() = !running || ready == false || timeOff
+    get() = !running || ready == false || timeOff || diskFaults.isNotEmpty()
 }
 
 /** One machine as the fleet's health rules see it; the Talos parts are null until read, or without Talos. */
@@ -106,6 +112,12 @@ sealed interface FleetFinding {
       get() = FindingLevel.WARN
   }
 
+  /** A disk that fails its own check. */
+  data class Disk(override val machine: String, val fault: DiskFault) : FleetFinding {
+    override val level: FindingLevel
+      get() = FindingLevel.WARN
+  }
+
   /** An upgrade to [image] waits for the machine's next reboot. */
   data class StagedUpgrade(override val machine: String, val image: String) : FleetFinding {
     override val level: FindingLevel
@@ -125,6 +137,7 @@ sealed interface FleetFinding {
       is Stage -> since?.let { txt(R.string.fleet_health_stage_for, stage, FleetHealth.lasted(it, now)) } ?: txt(R.string.fleet_health_stage, stage)
       is Unmet -> txt(R.string.fleet_health_unmet, conditions.joinToString("; ") { if (it.reason.isEmpty()) it.name else "${it.name}: ${it.reason}" })
       is TimeNotSynced -> since?.let { txt(R.string.fleet_health_time_for, FleetHealth.lasted(it, now)) } ?: txt(R.string.fleet_health_time)
+      is Disk -> fault.line()
       is StagedUpgrade -> txt(R.string.fleet_health_staged, image)
     }
 }
@@ -139,6 +152,9 @@ object FleetHealth {
   const val TIME_STATUS = "TimeStatuses.v1alpha1.talos.dev"
   const val TIME_STATUS_ID = "node"
   const val META_KEY = "MetaKeys.runtime.talos.dev"
+
+  /** The type listed per machine: one resource per disk. */
+  const val SMART = "SMARTStatuses.block.talos.dev"
 
   /** The resource that holds a machine's Talos version: what Now opens, on every machine, for versions that differ. */
   const val VERSION = "Versions.runtime.talos.dev"
@@ -162,27 +178,28 @@ object FleetHealth {
   fun supportedSkew(kubeletMinor: Int): Int = if (kubeletMinor < 25) 2 else 3
 
   /**
-   * The health of the machine [get] reads: three resources asked at once, each by its type and
-   * id. [get] answers null for a resource the machine does not have or a type it does not
-   * define. A failure of the MachineStatus read is the failure of the whole; the other two are
-   * extras and leave their part null.
+   * The health of the machine [get] and [list] read: three resources, each by its type and id,
+   * and the ones of [SMART], asked at once. [get] answers null for a resource the machine does
+   * not have or a type it does not define, [list] nothing for such a type. A failure of the
+   * MachineStatus read is the failure of the whole; the others are extras and leave their part out.
    */
-  suspend fun read(get: suspend (type: String, id: String) -> CosiResource?): MachineHealth = coroutineScope {
-    suspend fun extra(type: String, id: String): CosiResource? =
+  suspend fun read(list: suspend (type: String) -> List<CosiResource> = { emptyList() }, get: suspend (type: String, id: String) -> CosiResource?): MachineHealth = coroutineScope {
+    suspend fun <T> extra(read: suspend () -> T): T? =
       try {
-        get(type, id)
+        read()
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         null
       }
-    val time = async { extra(TIME_STATUS, TIME_STATUS_ID) }
-    val staged = async { extra(META_KEY, STAGED_UPGRADE_ID) }
-    of(get(MACHINE_STATUS, MACHINE_STATUS_ID), time.await(), staged.await())
+    val time = async { extra { get(TIME_STATUS, TIME_STATUS_ID) } }
+    val staged = async { extra { get(META_KEY, STAGED_UPGRADE_ID) } }
+    val smart = async { extra { list(SMART) } }
+    of(get(MACHINE_STATUS, MACHINE_STATUS_ID), time.await(), staged.await(), smart.await().orEmpty())
   }
 
-  /** The health the three resources tell, each null when the machine has none. */
-  fun of(status: CosiResource?, time: CosiResource?, staged: CosiResource?): MachineHealth {
+  /** The health the resources tell, each null when the machine has none; [smart] is one per disk. */
+  fun of(status: CosiResource?, time: CosiResource?, staged: CosiResource?, smart: List<CosiResource> = emptyList()): MachineHealth {
     val s = status?.let { runCatching { it.spec(MachineStatusSpec.serializer()) }.getOrNull() }
     val t = time?.let { runCatching { it.spec(TimeStatusSpec.serializer()) }.getOrNull() }
     val image = staged?.let { runCatching { it.spec(MetaKeySpec.serializer()) }.getOrNull() }?.value?.trim()
@@ -195,6 +212,7 @@ object FleetHealth {
       timeSyncDisabled = t?.syncDisabled ?: false,
       timeSince = time?.updated ?: time?.created,
       stagedUpgrade = image?.takeIf { it.isNotEmpty() },
+      disks = smart.mapNotNull { r -> runCatching { r.spec(SmartSpec.serializer()) }.getOrNull() }.filter { it.devPath.isNotEmpty() }.associateBy { it.devPath },
     )
   }
 
@@ -202,7 +220,7 @@ object FleetHealth {
    * What is found on [machines], the fleet's own findings first, then each machine's in the order
    * of [machines]: Talos versions that differ, a kubelet whose minor version is not the API
    * server's ([apiServer], null until read), a machine that is not running or not ready, a clock
-   * that is not in sync, an upgrade staged.
+   * that is not in sync, a disk that fails, an upgrade staged.
    */
   fun findings(machines: List<FleetSubject>, apiServer: String?): List<FleetFinding> {
     val out = mutableListOf<FleetFinding>()
@@ -214,6 +232,7 @@ object FleetHealth {
         if (!h.running) out += FleetFinding.Stage(m.name, h.stage.orEmpty(), h.statusSince)
         if (h.ready == false && h.unmet.isNotEmpty()) out += FleetFinding.Unmet(m.name, h.unmet)
         if (h.timeOff) out += FleetFinding.TimeNotSynced(m.name, h.timeSince)
+        h.diskFaults.forEach { out += FleetFinding.Disk(m.name, it) }
         h.stagedUpgrade?.let { out += FleetFinding.StagedUpgrade(m.name, it) }
       }
       val kubeletMinor = minor(m.kubelet)
@@ -225,15 +244,17 @@ object FleetHealth {
   }
 
   /**
-   * What on [machines] needs a person, for Now: a clock out of sync for over [TIME_GRACE], a
-   * machine out of the running stage for over [STAGE_GRACE] (a stage the machine does not date is
-   * not listed), and Talos versions that differ while nothing is being upgraded: every machine
-   * runs, none has an upgrade staged, and none changed state in the last [DRIFT_GRACE].
+   * What on [machines] needs a person, for Now: the disks that fail their own check, a clock out
+   * of sync for over [TIME_GRACE], a machine out of the running stage for over [STAGE_GRACE] (a
+   * stage the machine does not date is not listed), and Talos versions that differ while nothing
+   * is being upgraded: every machine runs, none has an upgrade staged, and none changed state in
+   * the last [DRIFT_GRACE].
    */
   fun attention(machines: List<FleetSubject>, now: Instant): List<AttentionItem> {
     val out = mutableListOf<AttentionItem>()
     for (m in machines.sortedBy { it.name }) {
       val h = m.health ?: continue
+      if (h.diskFaults.isNotEmpty()) out += TalosItem.Disk(m.name, m.address, h.diskFaults)
       if (h.timeOff && (h.timeSince == null || Duration.between(h.timeSince, now) >= TIME_GRACE)) out += TalosItem.Time(m.name, m.address, h.timeSince?.toString())
       if (!h.running && h.statusSince != null && Duration.between(h.statusSince, now) >= STAGE_GRACE) out += TalosItem.Stage(m.name, m.address, h.stage.orEmpty(), h.statusSince.toString())
     }

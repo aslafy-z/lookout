@@ -1285,13 +1285,17 @@ class ClusterData(
 
   /**
    * What the machine at [node] reports of itself: its stage and what keeps it from being ready,
-   * whether its clock is in sync, an upgrade staged. Three resources, each admitted by
-   * [TalosGate] through the catalog; a type the machines do not define is left out.
+   * whether its clock is in sync, an upgrade staged, the health of its disks. Each resource is
+   * admitted by [TalosGate] through the catalog; a type the machines do not define is left out.
    */
   fun talosHealth(node: String?): Resource<MachineHealth> =
     read("talos|health|$node", SLOW_POLL) {
       val catalog = talosCatalog.state.value.value ?: readTalosCatalog()
-      talosCall { FleetHealth.read { type, id -> catalog.find(type)?.takeIf { TalosGate.open(it, id) }?.let { talos().get(it.defaultNamespace, it.type, id, node) } } }
+      talosCall {
+        FleetHealth.read(list = { type -> catalog.find(type)?.takeIf { TalosGate.locked(it) == null }?.let { talos().list(it.defaultNamespace, it.type, node) }.orEmpty() }) { type, id ->
+          catalog.find(type)?.takeIf { TalosGate.open(it, id) }?.let { talos().get(it.defaultNamespace, it.type, id, node) }
+        }
+      }
     }
 
   /** The events of the cluster's Talos machines, streamed while a screen collects them. */

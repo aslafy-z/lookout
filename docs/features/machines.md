@@ -28,15 +28,15 @@ that differ, each with how many machines run it, a warning unless a
 machine is being upgraded or has an upgrade staged. On a machine's row: a
 stage other than `running` and for how long, the conditions that keep it
 from being ready (the unmet conditions of its MachineStatus), a clock that
-is not in sync, an upgrade staged for its next reboot with its installer
-image, and a kubelet whose minor version is not the API server's: a note
+is not in sync, a disk that fails its own check and why, an upgrade staged
+for its next reboot with its installer image, and a kubelet whose minor version is not the API server's: a note
 within the supported skew (three minor versions behind, two for a kubelet
 before 1.25), a warning beyond it or when the kubelet is the newer one. A
-machine that is not running, not ready or out of sync sorts with the ones
-that are down. The Talos part is three resources per machine
-(MachineStatus, TimeStatus, and the one META key, `0x07`, that holds the
-image of a staged upgrade, read as it is though Talos 1.15 marks the META
-keys sensitive), each admitted by `talos/TalosGate.kt` and read
+machine that is not running, not ready, out of sync or with a failing disk
+sorts with the ones that are down. The Talos part is three resources per
+machine (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds
+the image of a staged upgrade, read as it is though Talos 1.15 marks the META
+keys sensitive) and one list, the SMARTStatus of its disks, each admitted by `talos/TalosGate.kt` and read
 with the version; the skew needs no Talos. The tab lists machines and
 nothing else: it has no links to etcd, to Ceph or to the Talos resources
 of every machine (removed at the owner's request, 2026-12-08). etcd and
@@ -207,8 +207,8 @@ shown only when it has something:
   it comes before a load that only asks for a look). What Talos tells of the
   machine itself is there as on Now and the Machines tab, a line each under the
   card or the headline: its unhealthy services by name, a stage that is not
-  running, what keeps it from being ready, a clock out of sync, an upgrade
-  staged. When the API server reads but neither the kubelet nor the Talos API
+  running, what keeps it from being ready, a clock out of sync, a disk that
+  fails, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
   answers, the endpoint is asked too: when it answers, the card says that the
   machine is off, or cut from the network, else that the way from this device
   may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
@@ -258,7 +258,14 @@ shown only when it has something:
   `on:<machine>` to narrow them.
 - **System**, with Talos only: services (a row opens its log and has
   Restart), disks, mounts, processes, network connections and the Talos
-  resources. Its reads start when the tab comes near.
+  resources. Its reads start when the tab comes near. From Talos 1.15, a disk
+  says what its SMART check does (`talos/DiskHealth.kt`): in amber why it
+  fails (the critical warnings of an NVMe disk, the attributes of a SATA one
+  that reached their limit), then its wear, sectors lost first, then the part
+  of its life used, its temperature and its time powered on. A tap opens its
+  SMARTStatus. Talos collects it only when the machine configuration has a
+  `DiskSMARTConfig`, which the ones made before 1.15 do not: such a disk says
+  its model alone, as a virtual one does.
 - **Metrics**, with a metrics store only: CPU and memory over time.
 - **Events** and **YAML**: the Node's.
 The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,
