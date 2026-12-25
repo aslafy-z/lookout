@@ -2630,6 +2630,7 @@
     <string name="write_crossplane_resume_title">Resume this object?</string>
     <string name="write_crossplane_pause_effect">Crossplane leaves it alone until it is resumed. What it made stays as it is, and its parts are still kept as asked.</string>
     <string name="write_crossplane_resume_effect">Crossplane acts on it again, starting now.</string>
+    <string name="write_crossplane_resume_leaving_effect">It is being deleted, which its pause holds back: Crossplane goes on with it at once.</string>
     <string name="write_flux_suspend">Suspend</string>
     <string name="write_flux_resume">Resume</string>
     <string name="write_flux_reconcile_title">Reconcile now?</string>

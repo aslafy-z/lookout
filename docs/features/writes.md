@@ -720,7 +720,9 @@ own tool does:
   main@4be1a7f", "Fetched main@4be1a7f", the failure in red, or that Flux
   has not taken it after two minutes.
 - Crossplane composites and managed resources, of any kind: Pause and Resume
-  (the `crossplane.io/paused` annotation).
+  (the `crossplane.io/paused` annotation). A pause holds back a delete too:
+  Resume of an object being deleted is red, and its check says what goes
+  outside the cluster as soon as it is resumed.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
