@@ -15,6 +15,7 @@ import casa.nerds.lookout.integrations.AddressPools.STATUSES
 import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.ClusterClock
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
@@ -70,10 +71,13 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
     val pools = async { kept(kinds, kube, versionOf, CILIUM, CILIUM_POOL, CILIUM_POOLS, namespaced = false) }
     val policies = kept(kinds, kube, versionOf, CILIUM, POLICY, POLICIES, namespaced = false).filter { it.text("spec", "loadBalancerIPs") == "true" }
     val services = if (policies.isEmpty()) emptyList() else services(kube)
-    val leases = if (services.isEmpty()) null else orNull { kube.raw(LEASES + "metadata.namespace!%3Dkube-node-lease") }
+    val leases = if (services.isEmpty()) null else everyLease(kube)
     val on = leases != null && !AddressPools.announcing(leases, AddressPools.clock(leases, Instant.now())) && turnedOn(kube)
     AddressLists(pools.await(), policies, services, leases, on).also { kinds.check() }
   }
+
+  /** The leases of the cluster but those of its machines; null when they cannot be read. */
+  private suspend fun everyLease(kube: KubeClient): List<JsonObject>? = orNull { kube.raw(LEASES + "metadata.namespace!%3Dkube-node-lease") }
 
   /** Whether the settings of Cilium have it announce addresses: its chart writes the key only then. Not known without them. */
   private suspend fun turnedOn(kube: KubeClient): Boolean = orNull { kube.raw(SETTINGS) }.orEmpty().any { it.text("data", "enable-l2-announcements") == "true" }
@@ -124,6 +128,16 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
     return AttentionItem.OfModule(this.kind, kind, group, namespace, name, message, failing, trouble)
   }
 
+  /**
+   * What is wrong with the address of [service], by its own leases: as [problems] tells it, for a
+   * cluster where Cilium announces addresses or is set to. That one is read once no machine is found.
+   */
+  private suspend fun unreached(kube: KubeClient, service: JsonObject, policies: List<JsonObject>, own: List<JsonObject>, at: Instant): Txt? {
+    val said = AddressPools.unreached(service, policies, own.associateBy { it.text("metadata", "name").orEmpty() }, at) ?: return null
+    val every = everyLease(kube) ?: return null
+    return said.takeIf { AddressPools.announcing(every, AddressPools.clock(every, at)) || turnedOn(kube) }
+  }
+
   /** Behind the address of a Service: the pool it is from, and the machine that answers there. */
   override suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = coroutineScope {
     val namespace = of.namespace
@@ -134,10 +148,15 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
     val pools = listOf(async { all(CILIUM, CILIUM_POOL, CILIUM_POOLS) }, async { all(METALLB, METALLB_POOL, METALLB_POOLS) })
     val policies = async { all(CILIUM, POLICY, POLICIES) }
     val statuses = async { all(METALLB, STATUS, STATUSES) }
+    val asked = policies.await().isNotEmpty()
+    val clock = async { if (asked) ClusterClock.now(kube) else Instant.now() }
     // Named after the Service, so asked for by name wherever Cilium runs.
-    val leases = if (policies.await().isEmpty()) emptyList() else AddressPools.leases(namespace, of.name).map { async { orNull { kube.raw(LEASES + "metadata.name%3D$it") } } }.awaitAll()
-    val around = AddressPools.Around(pools.awaitAll().flatten(), policies.await(), if (leases.isEmpty() || null in leases) null else leases.filterNotNull().flatten(), statuses.await())
-    AddressPools.entries(service, around, Instant.now()).takeIf { it.isNotEmpty() }?.let { EntryList("address", txt(R.string.list_ap_address), it) }
+    val leases = if (asked) AddressPools.leases(namespace, of.name).map { async { orNull { kube.raw(LEASES + "metadata.name%3D$it") } } }.awaitAll() else emptyList()
+    val own = leases.filterNotNull().flatten()
+    val at = clock.await()
+    val wrong = if (asked && null !in leases) unreached(kube, service, policies.await(), own, at) else null
+    val entries = AddressPools.entries(service, AddressPools.Around(pools.awaitAll().flatten(), own, statuses.await(), wrong), at)
+    if (entries.isEmpty() && wrong == null) null else EntryList("address", txt(R.string.list_ap_address), entries, problem = wrong)
   }
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {

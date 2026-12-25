@@ -9,10 +9,13 @@ import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
 import java.io.File
 import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -22,6 +25,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
+import okhttp3.Headers.Companion.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,9 +112,10 @@ class AddressPoolsTest {
     val left = lease("web", renewed = "2026-12-20T22:00:00.000000Z")
     assertTrue(problems(listOf(service()), listOf(left, scheduler)).isEmpty())
     val status = json("""{"status":{"node":"node-b","serviceName":"web","serviceNamespace":"shop"}}""")
-    fun told(vararg statuses: JsonObject) = AddressPools.entries(service(), AddressPools.Around(policies = listOf(policy()), leases = listOf(left), statuses = statuses.toList()), now).map { it.title to it.ok }
+    fun told(vararg statuses: JsonObject, unreached: Txt? = null) = AddressPools.entries(service(), AddressPools.Around(leases = listOf(left), statuses = statuses.toList(), unreached = unreached), now).map { it.title to it.ok }
     assertEquals(listOf("node-b" to null), told(status))
-    assertEquals(listOf("node-a" to false), told())
+    assertTrue(told().isEmpty())
+    assertEquals("one is to announce it", listOf("node-a" to false), told(unreached = raw("No machine announces 192.0.2.10")))
   }
 
   @Test
@@ -207,6 +212,7 @@ class AddressPoolsTest {
 
   private val asked = CopyOnWriteArrayList<String>()
   private val served = mutableMapOf<String, List<JsonObject>>()
+  private var dated: Instant? = null
   private val server =
     FakeServer().apply {
       dispatcher = { request ->
@@ -214,7 +220,7 @@ class AddressPoolsTest {
         asked += path
         val name = request.url.queryParameter("fieldSelector")?.takeIf { path.endsWith("/leases") && it.startsWith("metadata.name=") }?.removePrefix("metadata.name=")
         val items = served[path].orEmpty().filter { name == null || it.text("metadata", "name") == name }
-        MockResponse(body = JsonObject(mapOf("items" to JsonArray(items))).toString())
+        MockResponse(headers = dated?.let { headersOf("Date", DateTimeFormatter.RFC_1123_DATE_TIME.format(it.atOffset(ZoneOffset.UTC))) } ?: headersOf(), body = JsonObject(mapOf("items" to JsonArray(items))).toString())
       }
     }
 
@@ -235,14 +241,44 @@ class AddressPoolsTest {
     val list = about(service(), IntegrationKind.CILIUM_LB_IPAM)
     assertEquals("Its address", list?.title?.en())
     assertEquals(listOf(Triple("lan", "Pool it is from · 23 free", "CiliumLoadBalancerIPPool"), Triple("node-a", "Announces it on the network", "Node")), list.told())
-    served[leases] = emptyList()
-    val none = about(service(), IntegrationKind.CILIUM_LB_IPAM)
-    assertEquals(Triple("192.0.2.10", "No machine announces it", null), none.told()?.last())
-    assertEquals(false, none?.entries?.last()?.ok)
+    assertNull(list?.problem)
     asked.clear()
     assertNull("neither is in the cluster", about(service()))
     assertNull("no address yet", about(service(address = null), IntegrationKind.CILIUM_LB_IPAM))
     assertTrue(asked.isEmpty())
+  }
+
+  @Test
+  fun thePageOfAServiceSaysOfItsAddressWhatNowSays() {
+    served["/apis/cilium.io/v2alpha1/ciliuml2announcementpolicies"] = listOf(policy())
+    val leases = "/apis/coordination.k8s.io/v1/leases"
+    val time = Instant.now()
+    fun page(of: JsonObject = service()) = about(of, IntegrationKind.CILIUM_LB_IPAM)
+    val another = lease("another", renewed = "$time")
+    val old = lease("web", renewed = "${time.minusSeconds(7_300)}")
+    served[leases] = listOf(another)
+    assertEquals("No machine announces 192.0.2.10", page()?.problem?.en())
+    assertEquals("the head of the page says it", emptyList<Any>(), page().told())
+    assertNull("made a minute ago", page(service(created = "${time.minusSeconds(60)}")))
+    served[leases] = listOf(another, old)
+    assertEquals("No machine announces 192.0.2.10: node-a did, last 2 h ago", page()?.problem?.en())
+    assertEquals(listOf(Triple("node-a", "Last to announce it", "Node")), page().told())
+    assertNull("only a machine with one of its pods may announce it", page(service(spec = ""","externalTrafficPolicy":"Local"""")))
+    served[leases] = listOf(old)
+    assertNull("no address of the cluster is announced", page())
+    served["/api/v1/configmaps"] = listOf(json("""{"metadata":{"namespace":"kube-system","name":"cilium-config"},"data":{"enable-l2-announcements":"true"}}"""))
+    assertEquals("one is to be", "No machine announces 192.0.2.10: node-a did, last 2 h ago", page()?.problem?.en())
+  }
+
+  @Test
+  fun aDeviceAheadOfTheClusterFindsNoLeaseLate() {
+    served["/apis/cilium.io/v2alpha1/ciliuml2announcementpolicies"] = listOf(policy())
+    val time = Instant.now().minusSeconds(3_600)
+    served["/apis/coordination.k8s.io/v1/leases"] = listOf(lease("web", renewed = "$time"))
+    dated = time
+    val list = about(service(), IntegrationKind.CILIUM_LB_IPAM)
+    assertNull(list?.problem)
+    assertEquals(listOf(Triple("node-a", "Announces it on the network", "Node")), list.told())
   }
 
   @Test

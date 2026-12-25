@@ -558,8 +558,8 @@ does not start there. Without the right to list them, only the limit shows.
 A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
-once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The late lease of the scheduler or of the controllers says
+once it was not renewed for its own duration and a minute more, by the clock of the
+API server (`ClusterClock.now`), as that of the device may differ. The late lease of the scheduler or of the controllers says
 what it means for the cluster, as Now does, in red. The list of leases names the holder of each. On the page
 of a workload with several pods, the row of the one that holds a lease of the
 namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
@@ -623,7 +623,8 @@ IPAddressPool (how many addresses are given and left, its ranges, which
 Services may have one, and those that do; a Cilium pool that overlaps another
 says which, as it gives no address), and on a LoadBalancer Service the pool its
 address is from and the machine that announces it on the network, by the lease
-of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
+of Cilium's L2 announcements or MetalLB's ServiceL2Status; that none does is told
+at the head of the page, in red, when Now tells it;
 Longhorn's Volumes (how the data is, how many copies are up to date, where each
 is, how far one that is rebuilt is, why a restore is tried again, the last backup, the recurring jobs that take it, the claim and the machine it
 is used on), RecurringJobs (what they do, when, what they keep, and the volumes they take,

@@ -17,7 +17,7 @@ object Leases {
   /** Where each kubelet renews the lease of its node: a node holds those, no pod does. */
   private const val NODES = "kube-node-lease"
 
-  /** What a lease may be late by before it is told as not renewed: the clock of the device and that of its holder differ. */
+  /** What a lease may be late by before it is told as not renewed: the clock of the API server ([ClusterClock.now]) and that of its holder differ. */
   private val GRACE: Duration = Duration.ofMinutes(1)
 
   /** The id a client puts after the name of its host, to tell two of its runs apart. */

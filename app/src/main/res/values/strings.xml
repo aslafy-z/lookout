@@ -3908,9 +3908,7 @@
     <string name="ap_left">%1$s free</string>
     <!-- Under the name of a machine -->
     <string name="ap_answers">Announces it on the network</string>
-    <string name="ap_silent">Announced it, last %1$s</string>
-    <!-- Under an address -->
-    <string name="ap_nobody">No machine announces it</string>
+    <string name="ap_answered">Last to announce it</string>
     <string name="stat_ap_given">given</string>
     <string name="stat_ap_free">free</string>
     <string name="label_ap_ranges">Addresses</string>
