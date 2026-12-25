@@ -193,7 +193,9 @@ own tool does:
   template until it is resumed; its page says Paused in the rollout block, and
   the sheet of such a change says that no pod moves until then. Under the
   `OnDelete` update strategy the sheets of a change to the template, a restart
-  and a roll back say that each pod takes it once deleted (`TemplateReach`).
+  and a roll back say that each pod takes it once deleted, and with a
+  `partition` that only the pods from that ordinal up do. Under `Recreate`
+  they say that all the pods stop before new ones start (`TemplateReach`).
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
