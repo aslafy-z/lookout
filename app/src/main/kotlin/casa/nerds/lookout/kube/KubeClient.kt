@@ -541,6 +541,17 @@ class StreamIdleException(val idleMs: Long) : IOException("No line in $idleMs ms
  */
 class KubeApiException(val code: Int, message: String, val proxied: Boolean = false, val byService: Boolean = proxied, val budget: Boolean = false, val missing: Boolean = false, val noNamespace: String? = null) : IOException(message) {
   companion object {
+    /**
+     * The refusal in the [body] of an answer whose HTTP code says success; null when there is
+     * none. The API server refuses the eviction of a pod that several budgets cover so: HTTP 201,
+     * and a Status of failure with a code of its own.
+     */
+    fun within(body: String): KubeApiException? {
+      if (FAILURE !in body) return null
+      val status = runCatching { KubeClient.json.decodeFromString(Refusal.serializer(), body) }.getOrNull()?.takeIf { it.kind == "Status" && it.status == FAILURE } ?: return null
+      return KubeApiException(status.code, status.message ?: "HTTP ${status.code}")
+    }
+
     fun from(response: Response): KubeApiException {
       val body = runCatching { response.body.string() }.getOrDefault("")
       // The API server answers a Status; a service behind its proxy answers what it likes.
@@ -566,6 +577,12 @@ class KubeApiException(val code: Int, message: String, val proxied: Boolean = fa
 @Serializable private data class Bookmark(val metadata: ListMeta = ListMeta())
 
 @Serializable private data class Status(val kind: String? = null, val code: Int? = null, val message: String? = null, val details: StatusDetails? = null)
+
+/** A Status of the API server as [KubeApiException.within] looks for it: an object it answers has another kind, and a `status` that is no text. */
+@Serializable private data class Refusal(val kind: String? = null, val status: String? = null, val code: Int = 500, val message: String? = null)
+
+/** The `status` of a Status that refuses. */
+private const val FAILURE = "Failure"
 
 @Serializable private data class StatusDetails(val name: String? = null, val kind: String? = null, val causes: List<StatusCause> = emptyList())
 

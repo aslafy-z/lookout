@@ -30,13 +30,16 @@ enum class DrainFate {
   MIRROR,
 }
 
-/** How a budget keeps every pod it covers, whatever their health: no eviction of them passes, now or later. */
+/** How budgets keep every pod they cover, whatever their health: no eviction of them passes, now or later. */
 enum class BudgetKeeps(@StringRes val words: Int) {
   /** It wants as many pods as there are: with more of them, one may go. */
   UNTIL_MORE(R.string.pdb_keeps_until_more),
 
   /** It wants them all, however many there are. */
   ALWAYS(R.string.pdb_keeps_always),
+
+  /** Several cover the pod: the API server then refuses its eviction, whatever each of them allows. */
+  SEVERAL(R.string.pdb_keeps_several),
 }
 
 /** Why no other node takes a pod a drain evicts: it stays Pending until this one takes pods again. */
@@ -54,8 +57,8 @@ enum class Nowhere(@StringRes val words: Int) {
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
- * select it and allow no disruption now, [budgets] every one that selects it (one that allows a
- * disruption may hold it once another pod took it), [kept] how the only one that selects it never lets it go.
+ * select it and allow no disruption now, or all of them when they are several, [budgets] every one that selects it (one
+ * that allows a disruption may hold it once another pod took it), [kept] how they never let it go.
  * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known,
  * [grace] how long it has to stop before it is ended.
  */
@@ -238,9 +241,9 @@ object Drain {
             owner = controller?.let { "${it.text("kind").orEmpty()} ${it.text("name").orEmpty()}" },
             fate = fate,
             emptyDirs = (pod.at("spec", "volumes") as? JsonArray).orEmpty().filter { it.at("emptyDir") != null }.mapNotNull { it.text("name") },
-            blockedBy = selecting.filter { it.allowed <= 0 }.map { it.name },
+            blockedBy = selecting.filter { it.allowed <= 0 || selecting.size > 1 }.map { it.name },
             budgets = selecting.map { it.name },
-            kept = selecting.singleOrNull()?.keeps,
+            kept = if (selecting.size > 1) BudgetKeeps.SEVERAL else selecting.singleOrNull()?.keeps,
             grace = pod.text("spec", "terminationGracePeriodSeconds")?.toLongOrNull()?.let(Duration::ofSeconds),
             // One that has run to its end starts nowhere again.
             nowhere = if (fate == DrainFate.EVICT && !finished) others?.let { nowhere(pod, it, volumes) } else null,

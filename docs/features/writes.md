@@ -65,7 +65,10 @@ own tool does:
   PodDisruptionBudget allows no disruption for names that budget. A budget that
   keeps every pod it covers (one replica and `minAvailable: 1`,
   `maxUnavailable: 0`) never lets one go: the row says until when, more
-  replicas or a looser budget, and so does the end of the drain. One an
+  replicas or a looser budget, and so does the end of the drain. A pod that
+  several budgets cover names them all: the API server refuses its eviction
+  until only one does (as HTTP 201 with a `Status` of failure, read as the
+  refusal it is). One an
   operator made (CloudNativePG, Rook) is told as the others, as its operator
   changes it while the node drains. When no other node can take the pods to
   evict (every one cordoned, not Ready, or with a NoSchedule or NoExecute taint

@@ -522,7 +522,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       http.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         heard?.said?.let { it += WriteWarnings.of(response.headers("Warning")) }
-        response.body.string()
+        response.body.string().also { answer -> KubeApiException.within(answer)?.let { throw it } }
       }
     }
 

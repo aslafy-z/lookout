@@ -5052,6 +5052,9 @@
     <string name="pdb_why_every_pod">it keeps every pod it covers, so no eviction passes</string>
     <string name="pdb_keeps_until_more">it keeps every pod it covers, until there are more replicas or the budget is looser</string>
     <string name="pdb_keeps_always">it keeps every pod it covers, however many there are, until the budget is looser</string>
+    <!-- After the names of the budgets that cover a pod. -->
+    <string name="pdb_keeps_several">several cover this pod, and no eviction passes until only one does</string>
+    <string name="pdb_overlap">Several cover these pods: no eviction passes</string>
     <string name="pdb_why_unhealthy">%1$d healthy, %2$d kept: one waits until another pod is healthy</string>
     <string name="pdb_every_pod">every pod of its namespace</string>
     <string name="pdb_no_selector">no pod</string>

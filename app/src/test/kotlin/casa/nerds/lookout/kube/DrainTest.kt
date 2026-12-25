@@ -131,6 +131,14 @@ class DrainTest {
   }
 
   @Test
+  fun aPodThatSeveralBudgetsCoverIsKeptWhateverTheyAllow() {
+    val pods = listOf(pod("api-1", labels = """{"app":"api","tier":"back"}"""))
+    val held = plan(pods, listOf(pdb("api", """{"matchLabels":{"app":"api"}}""", 1), pdb("back", """{"matchLabels":{"tier":"back"}}""", 2))).pods.single()
+    assertEquals(BudgetKeeps.SEVERAL, held.kept)
+    assertEquals(listOf("api", "back"), held.blockedBy)
+  }
+
+  @Test
   fun aBudgetOfAnotherNamespaceBlocksNothing() {
     val p = plan(listOf(pod("api-1", labels = """{"app":"api"}""")), listOf(pdb("api-pdb", """{"matchLabels":{"app":"api"}}""", 0, namespace = "other")))
     assertEquals(emptyList<String>(), p.pods.single().blockedBy)
@@ -210,6 +218,21 @@ class DrainTest {
     val r = server.takeRequest()
     assertEquals("/api/v1/namespaces/shop/pods/web-1/eviction?fieldManager=lookout", r.target)
     assertFalse(r.body!!.utf8().contains("dryRun"))
+  }
+
+  @Test
+  fun aRefusalAnsweredWithACodeOfSuccessIsARefusal() = runTest {
+    val said = "This pod has more than one PodDisruptionBudget, which the eviction subresource does not support."
+    server.enqueue(MockResponse(code = 201, body = """{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"$said","code":500}"""))
+    server.enqueue(MockResponse(code = 201, body = """{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Success","code":201}"""))
+    val writes = KubeWrites(server.url("").toString().trimEnd('/'), OkHttpClient())
+    val refused = runCatching { writes.apply(WriteAction.Evict("shop", "api-1", "u-1"), dryRun = false) }.exceptionOrNull() as KubeApiException
+    assertEquals(500, refused.code)
+    assertEquals(said, refused.message)
+    assertFalse(refused.budget)
+    assertEquals("POST", writes.apply(WriteAction.Evict("shop", "api-1", "u-1"), dryRun = false).method)
+    assertEquals("an object that holds the word", null, KubeApiException.within("""{"kind":"ConfigMap","data":{"status":"Failure"}}"""))
+    assertEquals("a status that is no text", null, KubeApiException.within("""{"kind":"Job","status":{"conditions":[{"type":"Failure"}]}}"""))
   }
 
   @Test
