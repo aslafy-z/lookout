@@ -269,6 +269,17 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aKubeletTheApiServerDoesNotReachIsNoTroubleOfTheApiServer() {
+    val words = "Get \"https://192.0.2.5:10250/containerLogs/shop/web/app?follow=true\": dial tcp 192.0.2.5:10250: i/o timeout"
+    val failure = ReadFailure.of(KubeApiException(500, words))
+    assertEquals(FailureKind.KUBELET, failure.kind)
+    assertEquals("The API server does not reach the kubelet of this machine: the machine is off, or a firewall closes its port 10250.", failure.sentence.en())
+    assertEquals(words, failure.said.en())
+    assertEquals(false, failure.kind.connection)
+    assertEquals(FailureKind.KUBELET, kind(KubeApiException(503, "error trying to reach service: dial tcp 192.0.2.5:10250: connect: no route to host", proxied = true)))
+  }
+
+  @Test
   fun aServiceBehindTheProxyAnswersForItself() {
     server.start()
     server.enqueue(MockResponse.Builder().code(503).body("no endpoints available for service \"vmselect\"").build())

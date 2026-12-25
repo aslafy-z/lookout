@@ -469,7 +469,10 @@ for another name or has expired, the server refused the client
 certificate, the kubeconfig's client certificate has ended, the cluster
 refused the sign-in (OpenID Connect, a cloud) or the credentials of the
 kubeconfig, Talos refused the talosconfig, the credentials may connect
-but not read this (403), or the API server answers 5xx. A failure of no
+but not read this (403), the API server answers 5xx, or it does not reach
+the kubelet that a log, a shell, a forward or the use of a machine goes
+through (`KubeletWay`: the machine is off or its port 10250 closed, or its
+kubelet has no certificate yet or one that is not trusted). A failure of no
 such kind keeps its own words. When the cluster page shows beside the list
 it says why, and Now keeps the headline alone. Talos calls are put in
 the same kinds (UNAUTHENTICATED, PERMISSION_DENIED, UNAVAILABLE,
