@@ -247,8 +247,10 @@ warning about it say; not one with `externalIPs`, nor before Kubernetes
 It lists an object of a kind Lookout has no page for (a tunnel, an identity
 realm, a cluster of machines) once its own `Ready` condition, or the one that
 stands for it, has been false for 10 minutes, in amber, with how long and
-what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
-done, nor one that another object made, whose maker says it. The objects are
+what the condition says (`kube/OtherKinds.kt`); not one that is suspended,
+stopped or done, that waits for its first user (a KubeVirt disk), whose
+image was never imported (a DataSource) or that matches nothing (an nmstate
+policy), nor one that another object made, whose maker says it. The objects are
 read every 5 minutes, 80 kinds at most, those whose controller writes a
 status; a kind with more than 500 objects is left out, and so are the
 resources of Crossplane's providers. A kind whose list fails keeps what it

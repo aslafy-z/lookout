@@ -18,8 +18,8 @@ class OtherKindsTest {
   private fun condition(type: String = "Ready", status: String = "False", reason: String = "Failed", since: String = "2026-12-24T09:00:00Z") =
     """{"type":"$type","status":"$status","reason":"$reason","message":"no route to the edge","lastTransitionTime":"$since"}"""
 
-  private fun tunnel(vararg conditions: String, name: String = "web", meta: String = "", spec: String = "") =
-    """{"metadata":{"name":"$name","namespace":"shop","creationTimestamp":"2026-12-20T09:00:00Z"$meta},"spec":{$spec},"status":{"conditions":[${conditions.joinToString()}]}}"""
+  private fun tunnel(vararg conditions: String, name: String = "web", meta: String = "", spec: String = "", status: String = "") =
+    """{"metadata":{"name":"$name","namespace":"shop","creationTimestamp":"2026-12-20T09:00:00Z"$meta},"spec":{$spec},"status":{$status"conditions":[${conditions.joinToString()}]}}"""
 
   private fun told(obj: String) = OtherKinds.trouble(tunnel, KubeClient.json.parseToJsonElement(obj) as JsonObject, now)
 
@@ -57,6 +57,29 @@ class OtherKindsTest {
     assertNull("a controller at work", told(tunnel(condition(), condition("Reconciling", "True", "Progressing"))))
   }
 
+  @Test
+  fun aVirtualMachineIsToldOnlyWhenItShouldRun() {
+    val gone = condition(reason = "VMINotExists")
+    for (strategy in listOf("Manual", "RerunOnFailure", "Once")) assertNull(strategy, told(tunnel(gone, spec = """"runStrategy":"$strategy"""")))
+    assertNotNull(told(tunnel(gone, spec = """"runStrategy":"Always"""")))
+    assertNotNull(told(tunnel(gone, spec = """"running":true""")))
+  }
+
+  @Test
+  fun aDiskNobodyUsesYetOrBeingFilledIsNotTold() {
+    for (phase in listOf("WaitForFirstConsumer", "PendingPopulation")) assertNull(phase, told(tunnel(condition(reason = ""), status = """"phase":"$phase",""")))
+    assertNull(told(tunnel(condition(reason = "TransferRunning"), status = """"phase":"ImportInProgress",""")))
+    assertNotNull(told(tunnel(condition(reason = "TransferFailed"), status = """"phase":"ImportInProgress",""")))
+  }
+
+  @Test
+  fun whatIsStoppedOrMatchesNothingIsNotTold() {
+    assertNull(told(tunnel(condition(), spec = """"stopped":true""")))
+    assertNull(told(tunnel(condition(), condition("Stopped", "True"))))
+    assertNull("a policy that matches no node", told(tunnel(condition("Available"), condition("Ignored", "True"))))
+    assertNotNull(told(tunnel(condition(), condition("Stopped"))))
+  }
+
   private fun kind(group: String, kind: String, creates: Boolean = true, status: Boolean = true, categories: List<String> = emptyList()) =
     ApiKind(ResourceType(kind, group, "v1", kind.lowercase() + "s", namespaced = true), kind.lowercase(), emptyList(), creates = creates, status = status, categories = categories)
 
@@ -66,6 +89,7 @@ class OtherKindsTest {
       listOf(
         kind("net.example.com", "Tunnel"),
         kind("", "Pod"),
+        kind("cdi.kubevirt.io", "DataSource"),
         kind("apps", "Deployment"),
         kind("snapshot.storage.k8s.io", "VolumeSnapshot"),
         kind("cert-manager.io", "Certificate"),
