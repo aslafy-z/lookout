@@ -4712,6 +4712,8 @@
     <string name="kubeconfig_context_no_cluster">Context \"%1$s\" names no cluster</string>
     <string name="kubeconfig_context_no_user">Context \"%1$s\" names no user</string>
     <string name="kubeconfig_cluster_no_server">Cluster \"%1$s\" has no server</string>
+    <string name="kubeconfig_cluster_server">The server of cluster \"%1$s\" is not an address: %2$s</string>
+    <string name="kubeconfig_cluster_http">Cluster \"%1$s\" is reached over plain http://, where anyone on the way reads its credentials</string>
     <string name="kubeconfig_current_context">current-context names \"%1$s\", which is not a context of this file; Lookout ignores it</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
     <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which this device cannot run</string>
@@ -4731,6 +4733,7 @@
     <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
     <string name="kubeconfig_fix_keep">Export it with kubectl config view --flatten, which keeps it.</string>
     <string name="kubeconfig_fix_server">Add the address of its API server as server, such as https://10.0.0.1:6443.</string>
+    <string name="kubeconfig_fix_https">Write the https:// address of its API server.</string>
     <string name="kubeconfig_fix_identity">A token or a client certificate embedded in the kubeconfig works.</string>
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
     <string name="kubeconfig_fix_token_file">Put the token itself under token; flattening does not copy it.</string>

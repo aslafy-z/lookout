@@ -28,8 +28,15 @@ class Incoming private constructor(val text: String?, val refusal: Txt?, val clu
       when {
         bytes == null -> refused(txt(R.string.import_unreadable))
         bytes.size > MAX_BYTES -> refused(txt(R.string.import_too_large))
-        else -> ofText(bytes.decodeToString().removePrefix("﻿"), cluster)
+        else -> ofText(decoded(bytes), cluster)
       }
+
+    /** The text of a file: UTF-8, or UTF-16 when its first two bytes say so, as `>` writes it in Windows PowerShell. */
+    private fun decoded(bytes: ByteArray): String {
+      fun marked(first: Int, second: Int) = bytes.size >= 2 && bytes[0] == first.toByte() && bytes[1] == second.toByte()
+      val charset = if (marked(0xFF, 0xFE)) Charsets.UTF_16LE else if (marked(0xFE, 0xFF)) Charsets.UTF_16BE else Charsets.UTF_8
+      return bytes.toString(charset).removePrefix("\uFEFF")
+    }
 
     /** What the stream [open] gives holds, read up to [MAX_BYTES] and no further. */
     fun ofStream(cluster: String? = null, open: () -> InputStream?): Incoming =
