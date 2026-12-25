@@ -135,6 +135,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // The cluster and the write the sheet opened with: what it names is where its change goes.
   val target = rememberSheetCluster(cluster)
   val send = remember { write }
+  // The count a workload at 0 had, when Lookout took it there: only the device knows it.
+  val before = remember { (initial as? WriteAction.Scale)?.let { scale -> target?.let { app.scaledDown.before(it.key, scale) } } }
+  val scaled = { done: WriteAction -> if (done is WriteAction.Scale && target != null) app.scaledDown.sent(target.key, done) }
   val steps = ConfirmSteps(send) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
 
   LaunchedEffect(action, checks) {
@@ -190,6 +193,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             }
             a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
             Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), stringResource(R.string.write_replicas_fewer), stringResource(R.string.write_replicas_more), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+            before?.takeIf { a.from == 0 && a.to != it }?.let { count ->
+              TextButton(onClick = { action = a.copy(to = count) }, enabled = !busy) { Text(stringResource(R.string.write_scale_back, count)) }
+            }
           }
           is WriteAction.AutoscalerRange -> {
             Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
@@ -250,12 +256,15 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           scope.launch {
             try {
               steps.send(confirmed)
+              scaled(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
               rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, action = confirmed).let { n ->
                 error = n
                 unconfirmed = n.cause == Cause.FAILED
+                // A send with no answer may have landed: the count it left is kept all the same.
+                if (unconfirmed) scaled(confirmed)
               }
             } finally {
               busy = false

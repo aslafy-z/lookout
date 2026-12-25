@@ -18,6 +18,10 @@ own tool does:
   the live one; a count that moves between the check and the send is refused
   ("nothing was sent") and the sheet starts again from the new count. A
   conflict from the status alone (a pod got ready) is sent again on a new read.
+- Scale, on a workload Lookout took to 0: "Back to 3, as before" sets the
+  count it had, which nothing on the cluster tells. It is kept on the device
+  (`store/ScaledDown.kt`) until the workload is scaled up from the app or its
+  cluster is removed.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
   set here is undone at its next sync. "Change the autoscaler's range
