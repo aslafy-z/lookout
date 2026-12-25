@@ -42,6 +42,10 @@ class AutoscalerWordsTest {
     val pods = "FailedGetPodsMetric: ${computing}failed to get pods metric value: unable to get metric requests_per_second: "
     assertEquals("No value for requests_per_second", of("${pods}no metrics returned from custom metrics API"))
     assertEquals("No value for requests_per_second", of("${pods}unable to fetch metrics from custom metrics API: the server could not find the metric requests_per_second for pods"))
+    // The client of custom metrics names the object it asks for, "*" for every pod, after the API.
+    assertEquals("custom.metrics.k8s.io does not answer", of("${pods}unable to fetch metrics from custom metrics API: the server is currently unable to handle the request (get pods.custom.metrics.k8s.io *)"))
+    assertEquals("No value for requests_per_second", of("${pods}unable to fetch metrics from custom metrics API: the server could not find the requested resource (get services.custom.metrics.k8s.io web)"))
+    assertEquals("a recording rule", "No value for job:requests:rate5m", of("FailedGetPodsMetric: ${computing}failed to get pods metric value: unable to get metric job:requests:rate5m: no metrics returned from custom metrics API"))
     assertEquals("metrics-server has no figures of its pods", of("FailedGetResourceMetric: ${computing}failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API"))
     assertEquals("No figures of its pods, which may not be ready", of("FailedGetResourceMetric: ${computing}failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)"))
     assertEquals("Its workload has no pod", of("FailedGetResourceMetric: ${computing}failed to get cpu utilization: no pods returned by selector while calculating replica count"))

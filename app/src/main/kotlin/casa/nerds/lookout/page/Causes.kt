@@ -63,8 +63,7 @@ object Causes {
         """error sending [A-Z]+ request to \S+:\s+""",
         // The autoscaler controller: the reason of its condition, what it was computing, the call it made.
         """(FailedGet\w*|FailedUpdateScale|FailedComputeMetricsReplicas):\s*""",
-        """the HPA (controller )?was unable to (compute the replica count|get the target's current scale|update the target scale):\s*""",
-        """failed to get [^:]*\b(utilization|usage|metric|metric value)\b[^:]*:\s*""",
+        """the HPA (controller )?was unable to (compute the replica count|get the target's current scale|update the target scale):\s*(failed to get .*?(utilization|usage|metric value|metric|metric \S+):\s+)?""",
         // Helm: the release, and the object it was at, which the API server names again. Flux writes the same before the words of Helm.
         """Helm (install|upgrade) failed for release \S+( with chart \S+)?:\s*""",
         """(Release|Upgrade|Rollback) "[^"]*" failed:\s*""",

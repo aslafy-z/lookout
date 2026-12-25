@@ -13,17 +13,22 @@ import casa.nerds.lookout.text.txt
  */
 object AutoscalerWords {
   private const val RESOURCE_API = "metrics.k8s.io"
+  private const val EXTERNAL_API = "external.metrics.k8s.io"
 
   /** The APIService of [RESOURCE_API], which has this version alone. */
   private const val RESOURCE_SERVICE = "v1beta1.$RESOURCE_API"
 
   private val NO_REQUEST = Regex("""missing request for (\S+)(?: in container (\S+) of Pod \S+)?""")
   private val NO_POD_REQUEST = Regex("""missing pod-level request for (\S+) in Pod""")
-  private val API = Regex("""((?:custom\.|external\.)?metrics\.k8s\.io)\)""")
-  private val UNSERVED = Regex("""could not find the requested resource|no custom metrics API""")
-  private val DOWN = Regex("""currently unable to handle the request""")
-  private val NO_METRIC = Regex("""could not find the metric (\S+) for""")
-  private val NO_VALUE = Regex("""unable to get (?:external )?metric (?:[^\s/]+/)?([^\s/:]+).*: no metrics returned""")
+
+  /** The API asked, as an error names it: "(get pods.metrics.k8s.io)", or with the object asked for, "(get pods.custom.metrics.k8s.io *)". */
+  private val API = Regex("""((?:custom\.|external\.)?metrics\.k8s\.io)[) ]""")
+  private const val DOWN = "currently unable to handle the request"
+  private const val NOT_FOUND = "could not find the requested resource"
+
+  /** The metric asked for, whose name can hold colons, as that of a recording rule; an external one comes after its namespace and before its selector. */
+  private val METRIC = Regex("""unable to get (?:metric (\S+): |external metric [^\s/]+/([^\s/]+))""")
+  private val NO_VALUE = Regex("""no metrics returned|could not find the (metric|requested resource)""")
   private val GONE = Regex("""current scale: \S+ "([^"]+)" not found""")
   private val SHARED = Regex("""controlled by multiple HPAs: \[(.*)]""")
   private val KEY = Regex("""\{(\S+) (\S+)\}""")
@@ -38,13 +43,14 @@ object AutoscalerWords {
     val api = API.find(words)?.groupValues?.get(1)
     return when {
       api != null && DOWN in words -> txt(R.string.hpa_why_api_down, api)
-      api == RESOURCE_API && UNSERVED in words -> txt(R.string.hpa_why_no_server, api)
-      api != null && UNSERVED in words -> txt(R.string.hpa_why_no_adapter, api)
+      api == RESOURCE_API && NOT_FOUND in words -> txt(R.string.hpa_why_no_server, api)
+      // The client of custom metrics looks its API up first: what it does not find after that is the metric or the object it is of.
+      api != null && ("no custom metrics API" in words || (api == EXTERNAL_API && NOT_FOUND in words)) -> txt(R.string.hpa_why_no_adapter, api)
       "no metrics returned from resource metrics API" in words -> txt(R.string.hpa_why_no_figure)
       "did not receive metrics for targeted pods" in words -> txt(R.string.hpa_why_not_ready)
       "no pods returned by selector" in words -> txt(R.string.hpa_why_no_pod)
       else ->
-        (NO_METRIC.find(words) ?: NO_VALUE.find(words))?.let { txt(R.string.hpa_why_no_value, it.groupValues[1]) }
+        METRIC.find(words)?.takeIf { NO_VALUE in words }?.let { m -> txt(R.string.hpa_why_no_value, m.groupValues.drop(1).first { it.isNotEmpty() }) }
           ?: GONE.find(words)?.let { txt(R.string.hpa_why_gone, it.groupValues[1]) }
           ?: sharing(words).takeIf { it.isNotEmpty() }?.let { all -> txt(R.string.hpa_why_shared, all.sorted().joinToString()) }
     }
