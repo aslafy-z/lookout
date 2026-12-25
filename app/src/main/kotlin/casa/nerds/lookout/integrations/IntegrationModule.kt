@@ -197,8 +197,8 @@ interface IntegrationModule<R> {
   /** What this integration has about [of], a built-in object or one of the Gateway API, listed at the end of its page; null for nothing. */
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): EntryList? = null
 
-  /** The objects of this integration that send traffic to the Service [of], a line each ([casa.nerds.lookout.kube.RoutedBy]). */
-  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = emptyList()
+  /** The objects of this integration that send traffic to the Service [of], a line each, and its kinds that may and could not be read ([casa.nerds.lookout.kube.RoutedBy]). */
+  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = NamedBy.Found()
 
   /** The objects of this integration that need the Secret [of], a line each, and its kinds that may and could not be read ([casa.nerds.lookout.kube.ServedWith]). */
   suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = NamedBy.Found()
@@ -265,8 +265,36 @@ interface IntegrationModule<R> {
   @StringRes fun groupTitle(trouble: String): Int?
 }
 
-/** The object a page shows, in a cluster whose integrations are [found]. Its [json] is read with what a module needs beside it, not before: [json] waits for it. */
-class PageObject(val group: String, val kind: String, val namespace: String?, val name: String, val found: List<Integration> = emptyList(), val json: suspend () -> JsonObject)
+/**
+ * The object a page shows, in a cluster whose integrations are [found]; not [discovered] when they were
+ * not read yet, or could not be. Its [json] is read with what a module needs beside it, not before: [json] waits for it.
+ */
+class PageObject(
+  val group: String,
+  val kind: String,
+  val namespace: String?,
+  val name: String,
+  val found: List<Integration> = emptyList(),
+  private val discovered: Boolean = true,
+  val json: suspend () -> JsonObject,
+) {
+  /**
+   * What [read] finds among the [kinds] of the integration [of], in its API [group]: nothing where the
+   * cluster has no such integration. Where that is not known, the kinds it serves tell. They are told
+   * as not read when those could not be read, or when it serves them at no version Lookout knows.
+   */
+  suspend fun among(of: IntegrationKind, group: String, kinds: List<String>, versionOf: VersionOf, read: suspend () -> NamedBy.Found): NamedBy.Found {
+    val there = found.filter { it.kind == of }
+    return when {
+      there.any { !it.unread } -> read()
+      there.isNotEmpty() -> NamedBy.Found(unread = kinds)
+      discovered -> NamedBy.Found()
+      // Asked once: each kind would wait for the same answer in its turn.
+      runCatching { versionOf(group, kinds.first()) }.isFailure -> NamedBy.Found(unread = kinds)
+      else -> read()
+    }
+  }
+}
 
 /** The [row] of an object that changes the pods of a workload, given these pods and the HorizontalPodAutoscalers of its namespace. */
 fun interface WorkloadGuard {
@@ -422,7 +450,7 @@ object IntegrationModules {
   suspend fun about(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<EntryList> = all.mapNotNull { it.about(of, kube, versionOf) }
 
   /** What sends traffic to the Service [of], of every module. */
-  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = all.flatMap { it.routes(of, kube, versionOf) }
+  suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = all.fold(NamedBy.Found()) { found, module -> found + module.routes(of, kube, versionOf) }
 
   /** What needs the Secret [of], of every module. */
   suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = all.fold(NamedBy.Found()) { found, module -> found + module.needing(of, kube, versionOf) }

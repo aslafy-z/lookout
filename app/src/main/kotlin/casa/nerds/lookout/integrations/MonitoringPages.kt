@@ -31,8 +31,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** What a server or a VMAuth selects of one kind: the objects, and the Search query that lists them when Search can. */
-data class Selection(val kind: String, val group: String, val items: List<Ref>, val search: String?)
+/** What a server or a VMAuth selects of one kind: the objects, null when they could not be read, and the Search query that lists them when Search can. */
+data class Selection(val kind: String, val group: String, val items: List<Ref>?, val search: String?)
 
 /**
  * What a monitoring page reads around its object. [picked] are the Services, Pods or Nodes a
@@ -405,12 +405,13 @@ object MonitoringPages {
   }
 
   /**
-   * What a Prometheus operator server selects of [candidates] (objects by kind), as the operator
-   * reads its selectors: none without a selector, an empty one takes all; its own namespace
-   * without a namespace selector, an empty one takes all, else the namespaces whose labels match,
-   * from [namespaces] (name to labels; null when they could not be read, which leaves only its own).
+   * What a Prometheus operator server selects of [candidates] (objects by kind, null for one that
+   * could not be read), as the operator reads its selectors: none without a selector, an empty one
+   * takes all; its own namespace without a namespace selector, an empty one takes all, else the
+   * namespaces whose labels match, from [namespaces] (name to labels; null when they could not be
+   * read, which leaves what is selected unknown).
    */
-  fun selections(kind: String, obj: JsonObject, candidates: Map<String, List<JsonObject>>, namespaces: Map<String, Map<String, String>>?): List<Selection> {
+  fun selections(kind: String, obj: JsonObject, candidates: Map<String, List<JsonObject>?>, namespaces: Map<String, Map<String, String>>?): List<Selection> {
     val spec = obj.at("spec")
     val own = obj.namespace()
     return selectors(kind).map { (k, field, nsField) ->
@@ -421,11 +422,12 @@ object MonitoringPages {
         when {
           nsSelector == null -> ns == own
           all -> true
-          namespaces == null -> ns == own
-          else -> Monitoring.matches(nsSelector, namespaces[ns].orEmpty())
+          else -> Monitoring.matches(nsSelector, namespaces?.get(ns).orEmpty())
         }
+      val unread = (k in candidates && candidates[k] == null) || (nsSelector != null && !all && namespaces == null)
       val items =
         if (selector == null) emptyList()
+        else if (unread) null
         else candidates[k].orEmpty().filter { inScope(it.namespace()) && Monitoring.matches(selector, it.labels()) }.map { Ref(k, it.namespace(), it.name(), Monitoring.PROMETHEUS) }.sortedWith(compareBy({ it.namespace }, { it.name }))
       val search = if (selector == null || (nsSelector != null && !all)) null else selectionSearch(k, selector, if (all) null else own)
       Selection(k, Monitoring.PROMETHEUS, items, search)
@@ -505,11 +507,12 @@ object MonitoringPages {
 
   /** One kind a server selects: how many, opening them in Search where it can list them, else unfolding their names. */
   private fun selectionEntry(s: Selection): Entry {
-    val names = s.items.map { listOfNotNull(it.namespace, it.name).joinToString("/") }
+    val items = s.items ?: return Entry(s.kind, txt(R.string.mon_selected_unread))
+    val names = items.map { listOfNotNull(it.namespace, it.name).joinToString("/") }
     return Entry(
       s.kind,
-      if (s.items.isEmpty()) txt(R.string.mon_none_selected) else plural(R.plurals.mon_selected_count, s.items.size, s.items.size),
-      search = s.search?.takeIf { s.items.isNotEmpty() },
+      if (items.isEmpty()) txt(R.string.mon_none_selected) else plural(R.plurals.mon_selected_count, items.size, items.size),
+      search = s.search?.takeIf { items.isNotEmpty() },
       more = if (s.search == null && names.isNotEmpty()) listOf(txt(R.string.mon_label_objects) to raw(names.joinToString("\n"))) else emptyList(),
     )
   }
@@ -613,31 +616,30 @@ object MonitoringPages {
    * `selectAllByDefault` is set and none otherwise; a selector left out takes everything when
    * the other one is set. [namespaces] are as for [selections].
    */
-  fun vmAuthSelection(obj: JsonObject, users: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection =
+  fun vmAuthSelection(obj: JsonObject, users: List<JsonObject>?, namespaces: Map<String, Map<String, String>>?): Selection =
     vmSelection(obj, "VMUser", "userSelector", "userNamespaceSelector", users, namespaces)
 
   /**
    * What a VictoriaMetrics object selects of [candidates] (objects of [kind]) with the selector
    * [field] and the namespace selector [nsField] of its spec, as [vmAuthSelection] tells it.
    */
-  private fun vmSelection(obj: JsonObject, kind: String, field: String, nsField: String, candidates: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection {
+  private fun vmSelection(obj: JsonObject, kind: String, field: String, nsField: String, candidates: List<JsonObject>?, namespaces: Map<String, Map<String, String>>?): Selection {
     val spec = obj.at("spec")
     val selector = spec?.at(field)
     val nsSelector = spec?.at(nsField)
     val selectAll = spec?.at("selectAllByDefault")?.text() == "true"
     val items =
-      if (selector == null && nsSelector == null && !selectAll) emptyList()
-      else
-        candidates.filter { c ->
-          val inScope = nsSelector == null || (if (namespaces == null) c.namespace() == obj.namespace() else Monitoring.matches(nsSelector, namespaces[c.namespace()].orEmpty()))
-          inScope && Monitoring.matches(selector, c.labels())
-        }
+      when {
+        selector == null && nsSelector == null && !selectAll -> emptyList()
+        candidates == null || (nsSelector != null && namespaces == null) -> null
+        else -> candidates.filter { c -> (nsSelector == null || Monitoring.matches(nsSelector, namespaces?.get(c.namespace()).orEmpty())) && Monitoring.matches(selector, c.labels()) }
+      }
     val search = if (nsSelector == null) Monitoring.plainLabels(selector)?.let { labels -> (listOf("kind:" + kind.lowercase()) + labels.map { (k, v) -> "$k=$v" }).joinToString(" ", postfix = " ") } else null
-    return Selection(kind, Monitoring.VM, items.map { Ref(kind, it.namespace(), it.name(), Monitoring.VM) }, search)
+    return Selection(kind, Monitoring.VM, items?.map { Ref(kind, it.namespace(), it.name(), Monitoring.VM) }, search)
   }
 
   /** What a VMAlertmanager selects of [configs] (VMAlertmanagerConfig objects), as [vmAuthSelection] tells it for a VMAuth. */
-  fun vmAlertmanagerSelection(obj: JsonObject, configs: List<JsonObject>, namespaces: Map<String, Map<String, String>>?): Selection =
+  fun vmAlertmanagerSelection(obj: JsonObject, configs: List<JsonObject>?, namespaces: Map<String, Map<String, String>>?): Selection =
     vmSelection(obj, "VMAlertmanagerConfig", "configSelector", "configNamespaceSelector", configs, namespaces)
 
   /** The label selector of a VMAlertmanager's pods and claims, as the VictoriaMetrics operator labels them. */
