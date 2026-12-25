@@ -481,7 +481,13 @@ private fun detailOf(a: WriteAction): Int? =
 internal fun effectOf(a: WriteAction) =
   when (a) {
     is ModuleWrite -> a.effect
-    is WriteAction.Restart -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_restart_on_delete_effect else R.string.write_restart_effect
+    is WriteAction.Restart ->
+      when (a.reach) {
+        TemplateReach.ONCE_DELETED -> R.string.write_restart_on_delete_effect
+        TemplateReach.FROM_PARTITION -> R.string.write_restart_partition_effect
+        TemplateReach.ALL_AT_ONCE -> R.string.write_restart_recreate_effect
+        else -> R.string.write_restart_effect
+      }
     is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
@@ -490,7 +496,13 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.Evict -> R.string.write_evict_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
-    is WriteAction.Rollback -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_rollback_on_delete_effect else R.string.write_rollback_effect
+    is WriteAction.Rollback ->
+      when (a.reach) {
+        TemplateReach.ONCE_DELETED -> R.string.write_rollback_on_delete_effect
+        TemplateReach.FROM_PARTITION -> R.string.write_rollback_partition_effect
+        TemplateReach.ALL_AT_ONCE -> R.string.write_rollback_recreate_effect
+        else -> R.string.write_rollback_effect
+      }
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Create -> R.string.create_effect
@@ -511,4 +523,6 @@ private fun templateEffect(reach: TemplateReach): Int =
     TemplateReach.ROLLOUT -> R.string.write_edit_template_effect
     TemplateReach.ONCE_RESUMED -> R.string.write_edit_template_paused_effect
     TemplateReach.ONCE_DELETED -> R.string.write_edit_template_on_delete_effect
+    TemplateReach.FROM_PARTITION -> R.string.write_edit_template_partition_effect
+    TemplateReach.ALL_AT_ONCE -> R.string.write_edit_template_recreate_effect
   }
