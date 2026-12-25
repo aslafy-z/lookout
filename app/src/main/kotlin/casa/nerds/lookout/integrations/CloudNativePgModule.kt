@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
@@ -123,6 +124,10 @@ object CloudNativePgModule : IntegrationModule<Databases> {
       kind == CloudNativePgBackups.SCHEDULE -> CloudNativePgWrites.scheduleActions(obj, path)
       else -> emptyList()
     }
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? = CloudNativePgDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = CloudNativePgDeletes.read(kube, kind, path)
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
