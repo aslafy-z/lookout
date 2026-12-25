@@ -20,6 +20,7 @@ class PodNetworkTest {
     fun address(pod: String) = PodNetwork.address(Json.parseToJsonElement(pod))?.let { (label, value) -> label.en() to value.en() }
     assertEquals("Address" to "10.244.0.7", address("""{"status":{"podIP":"10.244.0.7"}}"""))
     assertEquals("Address" to "10.244.0.7, fd00::7", address("""{"status":{"podIP":"10.244.0.7","podIPs":[{"ip":"10.244.0.7"},{"ip":"fd00::7"}]}}"""))
+    assertEquals("another pod may have it", null, address("""{"status":{"phase":"Succeeded","podIP":"10.244.0.7"}}"""))
     assertEquals("not given one yet", null, address("""{"status":{"phase":"Pending"}}"""))
     assertEquals("it has that of its machine", null, address("""{"spec":{"hostNetwork":true},"status":{"podIP":"192.0.2.5","podIPs":[{"ip":"192.0.2.5"}]}}"""))
   }

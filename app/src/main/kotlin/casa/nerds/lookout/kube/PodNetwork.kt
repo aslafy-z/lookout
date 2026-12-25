@@ -16,12 +16,14 @@ internal object PodNetwork {
   /** Whether the pod of this [spec] has the network of its machine: its address, its ports, its DNS. */
   fun onHost(spec: JsonElement?): Boolean = spec.says("hostNetwork")
 
-  /** The address of [pod], one of each IP version when it has both; null on the network of its machine, whose address it is, and before it has one. */
+  /** The address of [pod], one of each IP version when it has both; null on the network of its machine, whose address it is, before it has one, and once it ended, when another pod may have it. */
   fun address(pod: JsonElement?): Pair<Txt, Txt>? {
-    if (onHost(pod?.at("spec"))) return null
+    if (onHost(pod?.at("spec")) || pod?.text("status", "phase") in ENDED) return null
     val ips = pod.list("status", "podIPs").mapNotNull { it.text("ip") }.ifEmpty { listOfNotNull(pod.text("status", "podIP")) }
     return if (ips.isEmpty()) null else row(R.string.label_address, ips.joinToString())
   }
+
+  private val ENDED = setOf("Succeeded", "Failed")
 
   fun rows(spec: JsonElement?): List<Pair<Txt, Txt>> {
     val shared = listOfNotNull(txt(R.string.pod_shares_network).takeIf { onHost(spec) }, txt(R.string.pod_shares_processes).takeIf { spec.says("hostPID") }, raw("IPC").takeIf { spec.says("hostIPC") })
