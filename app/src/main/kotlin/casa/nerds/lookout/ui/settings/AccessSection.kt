@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
  * Now's "see the cluster's access" always lands on what it means, and admission webhooks and
  * policies when none may be listed. When they cannot list across
  * the cluster, the namespaces the person added follow, with the way to add one: Lookout reads
- * those after the namespace of the kubeconfig context.
+ * those after the namespace of the kubeconfig context, or `default` when it names none.
  */
 @Composable
 internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
@@ -74,11 +74,6 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
   val access = data.access.collectOnPage().value.value ?: return
   if (!access.limited && refusedReads.isEmpty() && !admissionRefused) return
   val added = app.clusters.namespaces.collectAsStateWithLifecycle().value[cluster.key].orEmpty()
-  fun keep(namespaces: List<String>) {
-    app.clusters.setNamespaces(cluster.key, namespaces)
-    // On the application's scope: the lists are read again even when this page closes meanwhile.
-    app.appScope.launch { data.namespacesChanged() }
-  }
   Column {
     Section(stringResource(R.string.access_section))
     Selectable(Modifier.padding(horizontal = 4.dp)) {
@@ -94,12 +89,26 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
     FlatRows(access.namespaces) { namespace ->
       Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Selectable(Modifier.weight(1f)) { Text(namespace, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-        if (namespace in added) TextButton(onClick = { keep(added - namespace) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_remove)) }
-        else Text(stringResource(R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (namespace in added) TextButton(onClick = { keepNamespaces(app, cluster, added - namespace) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.access_namespace_remove)) }
+        else Text(stringResource(if (access.byDefault) R.string.access_namespace_default else R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
-    AddNamespace(taken = access.namespaces, offered = cluster.namespacesBeside - access.namespaces.toSet(), mayRead = data::mayRead) { keep(added + it) }
+    AddNamespace(taken = access.namespaces, offered = cluster.namespacesBeside - access.namespaces.toSet(), mayRead = data::mayRead) { keepNamespaces(app, cluster, added + it) }
   }
+}
+
+/** Asks for the first namespace to read of [cluster], which its credentials may not list across and whose context names none that can be read. */
+@Composable
+internal fun FirstNamespace(app: LookoutApplication, cluster: StoredCluster) {
+  val data = remember(cluster.key) { app.data(cluster) }
+  Column { AddNamespace(taken = emptyList(), offered = cluster.namespacesBeside, mayRead = data::mayRead) { keepNamespaces(app, cluster, app.clusters.namespaces.value[cluster.key].orEmpty() + it) } }
+}
+
+/** Reads [namespaces] of [cluster] from now on, after the one of its context. */
+private fun keepNamespaces(app: LookoutApplication, cluster: StoredCluster, namespaces: List<String>) {
+  app.clusters.setNamespaces(cluster.key, namespaces.distinct())
+  // On the application's scope: the lists are read again even when the page closes meanwhile.
+  app.appScope.launch { app.data(cluster).namespacesChanged() }
 }
 
 /** [names] one under the other, each on a line of its own, under what they share; nothing when there is none. */
@@ -184,7 +193,7 @@ private fun AddNamespace(taken: List<String>, offered: List<String>, mayRead: su
       }
     }
   }
-  val label = stringResource(R.string.access_namespace_field)
+  val label = stringResource(if (taken.isEmpty()) R.string.access_namespace_first else R.string.access_namespace_field)
   Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     InsetField(
       value = typed,

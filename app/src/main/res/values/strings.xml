@@ -742,6 +742,9 @@
     <string name="first_run_pick">Pick the one to open first. The others are in the cluster menu.</string>
     <string name="first_run_trying">Connecting…</string>
     <string name="first_run_answers">Answers · Kubernetes %1$s</string>
+    <string name="first_run_reads">reads %1$s only</string>
+    <string name="first_run_reads_none">may not list across the cluster</string>
+    <string name="first_run_reads_closed">may not list pods in %1$s</string>
     <string name="first_run_talos">Talos machines on %1$s</string>
     <string name="first_run_talos_text">Add its talosconfig to see them.</string>
     <string name="first_run_open">Open %1$s</string>
@@ -895,6 +898,7 @@
     <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads a few namespaces only.</string>
     <string name="access_namespaces_read">Namespaces read</string>
     <string name="access_namespace_context">From the kubeconfig</string>
+    <string name="access_namespace_default">The kubeconfig names none</string>
     <string name="access_limited_lists">Some lists are refused across the cluster: Lookout shows only what it may read of them.</string>
     <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
     <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
@@ -902,6 +906,7 @@
     <string name="access_refused_lists">Refused across the cluster</string>
     <string name="access_refused_reads">Not read for Now</string>
     <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
+    <string name="access_namespace_first">Namespace to read</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
     <string name="access_namespaces_beside">In your other contexts</string>
