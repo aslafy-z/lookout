@@ -328,7 +328,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
    */
   suspend fun toService(request: Sent): Sent =
     withContext(Dispatchers.IO) {
-      val call = Request.Builder().url(server + request.path).header("Accept", "application/json").method(request.method, OnceBody.of(request.method, request.body, JSON)).build()
+      val call = Request.Builder().url(ApiPath.url(server, request.path)).header("Accept", "application/json").method(request.method, OnceBody.of(request.method, request.body, JSON)).build()
       http.newCall(call).execute().use { response -> if (!response.isSuccessful) throw KubeApiException.from(response) }
       request
     }
@@ -458,7 +458,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   private suspend fun get(path: String, accept: String = "application/json"): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", accept).build()).await().use { response ->
+      http.newCall(Request.Builder().url(ApiPath.url(server, path)).header("Accept", accept).build()).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
@@ -517,7 +517,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         if (strict) append("&fieldValidation=Strict")
       }
       val requestBody = OnceBody.of(method, body, contentType)
-      val request = Request.Builder().url(server + path + query).header("Accept", "application/json").method(method, requestBody).build()
+      val request = Request.Builder().url(ApiPath.url(server, path + query)).header("Accept", "application/json").method(method, requestBody).build()
       val heard = currentCoroutineContext()[WriteWarnings.Heard]
       http.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)

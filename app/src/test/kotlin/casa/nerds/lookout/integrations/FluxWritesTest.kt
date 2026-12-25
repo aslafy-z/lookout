@@ -72,6 +72,14 @@ class FluxWritesTest {
   }
 
   @Test
+  fun aSourceIsNamedByItsNameWhateverItHolds() = runTest {
+    val apps = actions("Kustomization", FluxPages.KUSTOMIZE, """{"metadata":{"namespace":"team","name":"apps"},"spec":{"sourceRef":{"kind":"GitRepository","name":"../../configmaps/web#"}}}""").first() as FluxWrites.Reconcile
+    val api = Api(mapOf("/..%2F..%2Fconfigmaps%2Fweb%23" to json("{}")), after = mapOf("web%23" to handled("True")))
+    val _ = apps.askedAt(now).send(api)
+    assertEquals("/apis/source.toolkit.fluxcd.io/v1/namespaces/team/gitrepositories/..%2F..%2Fconfigmaps%2Fweb%23", api.patched.first())
+  }
+
+  @Test
   fun aReleaseHasItsRepositoryThenItsChartFetched() = runTest {
     val release = """{"metadata":{"namespace":"media","name":"web"},"spec":{"chart":{"spec":{"sourceRef":{"kind":"HelmRepository","name":"charts","namespace":"flux-system"}}}},"status":{"helmChart":"flux-system/media-web"}}"""
     val web = actions("HelmRelease", FluxPages.HELM, release).first() as FluxWrites.Reconcile

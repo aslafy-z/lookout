@@ -50,7 +50,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
       val body = patch(name, image, container)
       val request =
         Request.Builder()
-          .url(server + path + "?fieldManager=lookout" + if (dryRun) "&dryRun=All" else "")
+          .url(ApiPath.url(server, path + "?fieldManager=lookout" + if (dryRun) "&dryRun=All" else ""))
           .header("Accept", "application/json")
           .patch(OnceBody.json(body, STRATEGIC_MERGE))
           .build()
@@ -72,7 +72,7 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
 
   private suspend fun get(namespace: String, pod: String): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + ResourceTypes.forKind("Pod")!!.path(namespace, pod)).header("Accept", "application/json").build()).execute().use { response ->
+      http.newCall(Request.Builder().url(ApiPath.url(server, ResourceTypes.forKind("Pod")!!.path(namespace, pod))).header("Accept", "application/json").build()).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }

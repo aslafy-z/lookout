@@ -84,7 +84,7 @@ class KubePortForward(private val server: String, http: OkHttpClient) {
    * it; a refused upgrade ends the tunnel with the API server's answer.
    */
   fun open(namespace: String, pod: String, port: Int, sink: TunnelSink): PortTunnel {
-    val request = Request.Builder().url(server + PortForwardChannel.path(namespace, pod, listOf(port))).header("Sec-WebSocket-Protocol", PortForwardChannel.PROTOCOL).build()
+    val request = Request.Builder().url(ApiPath.url(server, PortForwardChannel.path(namespace, pod, listOf(port)))).header("Sec-WebSocket-Protocol", PortForwardChannel.PROTOCOL).build()
     val listener = Listener(port, sink)
     return PortTunnel(sockets.newWebSocket(request, listener)).also { listener.tunnel = it }
   }

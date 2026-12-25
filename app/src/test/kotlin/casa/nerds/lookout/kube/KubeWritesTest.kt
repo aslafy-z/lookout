@@ -60,6 +60,13 @@ class KubeWritesTest {
   }
 
   @Test
+  fun aPathThatWouldLoseItsDryRunIsNeverSent() = runTest {
+    val lost = WriteAction.Delete("/api/v1/namespaces/shop/pods/web#", "Pod", null, "shop", "web", uid = null)
+    for (dryRun in listOf(true, false)) assertTrue(runCatching { writes().apply(lost, dryRun) }.exceptionOrNull() is ApiPathException)
+    assertEquals(0, server.requestCount)
+  }
+
+  @Test
   fun theCheckOfAScaleDownSaysWhatGoesWithTheReplicas() = runTest {
     fun volume(claim: String, policy: String) =
       """{"spec":{"claimRef":{"namespace":"db","name":"$claim"},"persistentVolumeReclaimPolicy":"$policy"},"status":{"phase":"Bound"}}"""

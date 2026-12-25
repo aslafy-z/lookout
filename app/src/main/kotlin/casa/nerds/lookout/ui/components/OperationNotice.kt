@@ -13,6 +13,7 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.demo.DemoApi
+import casa.nerds.lookout.kube.ApiPathException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.Words
@@ -67,7 +68,7 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     api != null -> Notice(Cause.FAILED, txt(R.string.notice_op_failed), said, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     failure.kind.connection -> unanswered(failure, dryRun, recheck)
     // Lookout's own words: a guard of the change refused it before it left.
-    e is TxtException && failure.kind == FailureKind.OTHER -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
+    e is ApiPathException || (e is TxtException && failure.kind == FailureKind.OTHER) -> Notice(Cause.REJECTED, txt(R.string.notice_op_not_sent), said, scope = Scope.OPERATION)
     // A link that broke with the request on its way (a reset, a stream cut, an answer that could not be read).
     else -> unknown(failure, dryRun, recheck)
   }
