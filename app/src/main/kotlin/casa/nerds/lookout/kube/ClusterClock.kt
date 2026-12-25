@@ -1,6 +1,8 @@
 package casa.nerds.lookout.kube
 
+import java.io.IOException
 import java.time.Duration
+import java.time.Instant
 
 /** The clock of the API server beside that of this device, which every age and wait shown is counted by. */
 object ClusterClock {
@@ -18,6 +20,14 @@ object ClusterClock {
     val ahead = Duration.ofMillis(answer?.run { maxOf(sent - dated, 0L) - maxOf(dated - received, 0L) } ?: 0L)
     return if (ahead.abs() >= APART) listOf(AttentionItem.ClocksApart(ahead.toMinutes())) else emptyList()
   }
+
+  /** The time of the server [kube] reads, for what is compared with the times its cluster wrote; that of this device when the server does not tell. */
+  suspend fun now(kube: KubeClient): Instant =
+    try {
+      kube.dated()?.let { Instant.ofEpochMilli(it.dated) }
+    } catch (_: IOException) {
+      null
+    } ?: Instant.now()
 
   /** What [told] says of the server [kube] reads. */
   suspend fun read(kube: KubeClient): List<AttentionItem.ClocksApart> = told(kube.dated())

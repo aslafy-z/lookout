@@ -70,6 +70,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, hom
       }
     }
 
+  /** [path] as raw JSON, with the time the server puts on its answer, for what is compared with the times its cluster wrote; that of this device without one. */
+  suspend fun rawAt(path: String): Pair<JsonObject, java.time.Instant> =
+    withContext(Dispatchers.IO) {
+      http.newCall(request(path)).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        decode(JsonObject.serializer(), response) to (response.headers.getDate("Date")?.let { java.time.Instant.ofEpochMilli(it.time) } ?: java.time.Instant.now())
+      }
+    }
+
   /** The body of [response] decoded as it arrives: a list of thousands of objects is never held whole, as bytes or as text. */
   @OptIn(ExperimentalSerializationApi::class)
   private fun <T> decode(deserializer: DeserializationStrategy<T>, response: Response): T = json.decodeFromStream(deserializer, response.body.byteStream())

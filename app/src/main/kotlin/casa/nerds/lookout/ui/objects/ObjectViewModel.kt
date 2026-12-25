@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
+import casa.nerds.lookout.kube.ClusterClock
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.DaemonNodes
 import casa.nerds.lookout.kube.PodSpread
@@ -1063,7 +1064,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val leaseList =
       async {
         val several = ns != null && key.kind in GUARDED && type.group == "apps" && workloadPods.await()?.pods.orEmpty().size > 1
-        if (several) items(runCatching { client.raw("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull()) else emptyList()
+        if (several) runCatching { client.rawAt("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull() else null
       }
     // A namespace's own page reads its pods, quotas and limit ranges.
     val namespaced = key.kind == "Namespace" && type.group.isEmpty()
@@ -1133,6 +1134,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var problem = family.problem
     var health = family.health
     var underWay = family.underWay
+    val lists = moduleLists.await()
+    lists.firstNotNullOfOrNull { it.problem }?.let { said ->
+      problem = listOfNotNull(problem, said).joined("\n")
+      health = PageHealth.FAIL
+    }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
@@ -1189,7 +1195,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = family.podsRefused,
-      leader = Leases.leader(leaseList.await(), pods.map { it.metadata.name }, Instant.now()),
+      leader = leaseList.await()?.let { (leases, at) -> Leases.leader(items(leases), pods.map { it.metadata.name }, at) },
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
@@ -1234,7 +1240,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
-      about = listOfNotNull(routedBy.await(), servedWith.await()) + moduleLists.await(),
+      about = listOfNotNull(routedBy.await(), servedWith.await()) + lists.filterNot { it.entries.isEmpty() && it.empty == null && it.unread.isEmpty() },
       edits =
         raw.takeIf { managedBy == null && it.path("metadata", "resourceVersion") != null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
@@ -1710,7 +1716,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           !designed -> null
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
-          type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
+          type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, ClusterClock.now(client))
           type.group == SigningRequests.GROUP && key.kind == SigningRequests.KIND -> SigningRequests.page(client, raw, java.time.Instant.now())
           type.group == ApiServices.GROUP && key.kind == ApiServices.KIND -> ApiServices.page(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
