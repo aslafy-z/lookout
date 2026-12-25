@@ -107,6 +107,10 @@ machine has not renewed it for over 5 min, named with how long ago; not one
 that keeps its traffic to the machines of its pods, nor before Kubernetes 1.31,
 which does not pick Services by type; and the Cilium pools that overlap another
 and so give no address (amber),
+Kueue's ClusterQueues and LocalQueues that let nothing in though nobody stopped
+them (a flavor or a ClusterQueue that does not exist), after 5 min, in amber, with
+how many Workloads wait in them; a Workload that waits in a queue that works is
+told on its own page and its Job's only,
 Gateways that no controller took or programmed for over 5 min, or with a
 listener whose conditions are not met (no certificate, a port in conflict),
 each with the count of the routes that go through nothing else, HTTPRoutes

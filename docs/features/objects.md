@@ -527,6 +527,12 @@ Services may have one, and those that do; a Cilium pool that overlaps another
 says which, as it gives no address), and on a LoadBalancer Service the pool its
 address is from and the machine that announces it on the network, by the lease
 of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
+Kueue's ClusterQueues (what is reserved of each quota, borrowed included, who
+may use it, the LocalQueues that feed it), LocalQueues (what waits or runs in
+it, those that wait first with why) and Workloads (where it is in the queue, why,
+what its pods ask for, how often it was put back); a Job that asks for a queue
+says there whether it waits, and why, or how long it waited, and that it can
+never be let in when it asks for more than the queue has in all;
 CloudNativePG Clusters
 (primary, instances with the fenced ones, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy
