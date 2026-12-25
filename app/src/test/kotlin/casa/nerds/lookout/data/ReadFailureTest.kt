@@ -100,6 +100,8 @@ class ReadFailureTest {
     assertEquals(txt(R.string.read_here, "127.0.0.1"), f.sentence)
     assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), f.toNotice().fixes)
     assertEquals(txt(R.string.read_here, "kubernetes.docker.internal"), ReadFailure.of(UnknownHostException("kubernetes.docker.internal"), server = "https://kubernetes.docker.internal:6443", here = true).sentence)
+    // The issuer of its sign-in is another server.
+    assertEquals(txt(R.string.read_no_name), ReadFailure.of(UnknownHostException("sso.example.com"), server = "https://127.0.0.1:6443", here = true).sentence)
     // A tunnel that answers has another trouble.
     assertEquals(txt(R.string.read_credentials), ReadFailure.of(KubeApiException(401, "Unauthorized"), server = "https://127.0.0.1:6443", here = true).sentence)
   }

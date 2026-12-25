@@ -156,7 +156,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
       val talosRefused = kind == FailureKind.FORBIDDEN && chain.any { it is GrpcException }
       // A machine that apid could not reach was asked by a machine that answered: the phone's VPN has no part in it.
       val relayed = chain.any { it is GrpcException && it.code >= 0 }
-      val hereItself = server?.let(ServerAddress::host)?.takeIf { here && !relayed && (kind == FailureKind.NO_NAME || kind == FailureKind.REFUSED) }
+      val hereItself = server?.let(ServerAddress::host)?.takeIf { here && !relayed && (kind == FailureKind.NO_NAME || kind == FailureKind.REFUSED) && it in words(chain) }
       val withoutVpn = kind.withoutVpn?.takeIf { hereItself == null && onVpn == false && !relayed && e !is SaysNextStep && (kind == FailureKind.NO_NAME || PrivateAddress.dialed(words(chain), server)) }
       val sentence =
         when {

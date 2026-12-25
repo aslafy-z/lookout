@@ -509,7 +509,9 @@ class LookoutApplication : Application() {
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
     if (cluster.demo) return DEMO_TALOS_CONTEXT
     talos.awaitLoaded()
-    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
+    // Its address may have changed since its data was made.
+    val server = clusters.clusters.value.firstOrNull { it.key == cluster.key }?.server ?: cluster.server
+    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(server)
   }
 
   /**

@@ -4,7 +4,9 @@ import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import java.io.File
+import java.util.Base64
 import kotlinx.coroutines.test.runTest
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -447,6 +449,31 @@ class ClusterStoreTest {
     again.setServer(key, "https://192.168.1.20:6443")
     val _ = again.remove(again.lab().fileId)
     assertTrue(prefs.all.keys.none { it.startsWith("server|") })
+  }
+
+  @Test
+  fun atTheAddressOfTheDeviceItselfTheCaTellsTwoClustersApart() = runTest {
+    fun k3s(ca: HeldCertificate, token: String, server: String = "https://127.0.0.1:6443") =
+      """
+      clusters: [{name: default, cluster: {server: "$server", certificate-authority-data: ${Base64.getEncoder().encodeToString(ca.certificatePem().toByteArray())}}}]
+      users: [{name: default, user: {token: $token}}]
+      contexts: [{name: default, context: {cluster: default, user: default}}]
+      """
+        .trimIndent()
+    val (one, two) = List(2) { HeldCertificate.Builder().certificateAuthority(0).build() }
+    val s = store()
+    val first = s.import(k3s(one, "one")).single().key
+    s.setServer(first, "https://192.168.1.20:6443")
+    val second = s.import(k3s(two, "two")).single().key
+    assertNotEquals(first, second)
+    assertEquals(Auth.Token("one"), s.resolve(s.clusters.value.single { it.key == first }).auth)
+    assertEquals("https://127.0.0.1:6443", s.clusters.value.single { it.key == second }.server)
+    // The file of each again brings its own credentials.
+    assertEquals(first, s.import(k3s(one, "one again")).single().key)
+    assertEquals(Auth.Token("one again"), s.resolve(s.clusters.value.single { it.key == first }).auth)
+    // At an address of its own, a cluster made anew is the same one.
+    val lab = s.import(k3s(one, "lab", "https://10.0.0.1:6443")).single().key
+    assertEquals(lab, s.import(k3s(two, "lab", "https://10.0.0.1:6443")).single().key)
   }
 
   @Test

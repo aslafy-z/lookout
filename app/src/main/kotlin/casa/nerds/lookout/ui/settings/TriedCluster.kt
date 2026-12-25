@@ -95,4 +95,4 @@ internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?
 }
 
 /** What an address that is not the cluster's gives. */
-private val ELSEWHERE = setOf(FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.WRONG_NAME)
+private val ELSEWHERE = setOf(FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.WRONG_NAME, FailureKind.UNTRUSTED)

@@ -108,6 +108,10 @@ data class Kubeconfig(
     return sibling?.let { RancherRoute.Direct(it.rancher, it.clusterId) }
   }
 
+  /** How each context has its cluster reached, by its name; null for one that cannot be opened. */
+  val ways: Map<String, KubeWay?>
+    get() = contexts.associate { c -> c.name to runCatching { KubeWay.of(resolve(c.name)) }.getOrNull() }
+
   /** How the user [name] signs in, or the failure that says why Lookout cannot sign in as it. */
   private fun auth(name: String, user: User, server: String): Auth {
     val entry = ConfigYaml.entry(node, "users", name)
@@ -116,7 +120,7 @@ data class Kubeconfig(
     val credentials = txt(R.string.kubeconfig_fix_credentials)
     val flatten = txt(R.string.kubeconfig_fix_flatten)
     // As for kubectl, a token or a certificate in the file is used, and the plugin beside it is not run.
-    val embedded = !user.token.isNullOrBlank() || (user.clientCertificateData != null && user.clientKeyData != null)
+    val embedded = !user.token.isNullOrBlank() || (!user.clientCertificateData.isNullOrBlank() && !user.clientKeyData.isNullOrBlank())
     val exec = user.exec?.takeUnless { embedded }
     val provider = user.authProvider
     return when {

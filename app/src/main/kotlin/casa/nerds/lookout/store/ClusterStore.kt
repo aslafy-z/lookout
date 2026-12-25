@@ -232,7 +232,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
-      val plan = KubeImport.plan(_clusters.value, config.servers)
+      val plan = KubeImport.plan(_clusters.value, config.servers, config.ways)
       // Every text is made before any is written: a file that cannot be read again leaves all as they are.
       val own = UUID.randomUUID().toString()
       val written =

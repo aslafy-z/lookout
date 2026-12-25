@@ -12,7 +12,9 @@ the API server, which kubeconfig fields are read and the format of the
 codes). A context stored already under the same name for the same server
 takes the credentials of an imported file and keeps its settings (name,
 color, read-only switch, pins, Talos pairing), whatever else either file
-holds; the others are added, and the sheet says which is which. A context
+holds; the others are added, and the sheet says which is which. At an
+address that is the device itself, which every k3s and kind writes under the
+same name, it is the same cluster only with the same CA. A context
 whose name is stored for another server is added as a second cluster: the
 sheet names that server, and it starts read-only when the stored one is. Each context,
 on the sheet and in the first run, says in amber when the certificate of its

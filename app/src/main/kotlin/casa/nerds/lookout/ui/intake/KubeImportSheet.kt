@@ -25,7 +25,6 @@ import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.kube.Kubeconfig
 import casa.nerds.lookout.navigation.LocalClusterSwitch
-import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -69,7 +68,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
     Imported(clusters.filter { it.key in keys }, onClose)
     return
   }
-  val plan = remember(clusters, preview) { KubeImport.plan(clusters, preview.servers) }
+  val plan = remember(clusters, preview) { preview.plan(clusters) }
   val changes = remember(clusters, preview) { preview.changes(clusters) }
   val ticked = found.filter { it.ticked }
 
@@ -111,7 +110,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
     FlatRows(found) { cluster ->
       val name = cluster.line.name
       val stored = clusters.firstOrNull { it.context == name && plan.takes(it) }
-      val namesakes = plan.namesakes[name]?.let { same -> txt(if (same.any { it.key in readOnlyKeys }) R.string.import_namesake_read_only else R.string.import_namesake, same.mapNotNull { it.address }.distinct().joinToString(", ").ifEmpty { "?" }) }
+      val namesakes = plan.namesakes[name]?.let { same -> txt(if (same.any { it.key in readOnlyKeys }) R.string.import_namesake_read_only else R.string.import_namesake, same.mapNotNull { it.server ?: it.address }.distinct().joinToString(", ").ifEmpty { "?" }) }
       FoundRow(
         cluster,
         stored,
