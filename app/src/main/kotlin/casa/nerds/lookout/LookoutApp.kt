@@ -119,6 +119,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
 import casa.nerds.lookout.navigation.asksBeforeClosing
 import casa.nerds.lookout.navigation.shellClosedBy
+import casa.nerds.lookout.navigation.shellToLeave
 import casa.nerds.lookout.navigation.foldSpan
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
@@ -255,17 +256,18 @@ fun LookoutApp() {
   // A config from another app asked from no pane: the middle of the window, or the right half of a fold.
   val fold = screen.foldSpan
   val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold, book = screen.foldHalfOpened)
-  // A switch would close a shell that is open: the person says so first.
+  // A switch or a link would close a shell that is open: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
   // Read when asked, not when composed: a lambda kept by a page (navigateFrom) outlives a cluster switch.
   val clusterNow by rememberUpdatedState(inUse)
   val twoPanesNow by rememberUpdatedState(screen.twoPanes)
-  val switchCluster: (StoredCluster) -> Unit = remember(backStack) {
-    { c ->
-      val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) }
-      if (c.key != clusterNow && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+  val leavingShell: (StoredCluster?, () -> Unit) -> Unit = remember(backStack) {
+    { switchTo, act ->
+      val shell = backStack.shellToLeave(app.shell.open.value, clusterNow)
+      if (shell != null) shellExit = ShellExit(shell, switchTo, act) else act()
     }
   }
+  val switchCluster: (StoredCluster) -> Unit = remember(leavingShell) { { c -> if (c.key != clusterNow) leavingShell(c) { app.clusters.select(c) } else app.clusters.select(c) } }
   // In two panes so would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
   val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = remember(backStack) {
     { change, act ->
@@ -295,16 +297,21 @@ fun LookoutApp() {
     linkAsk = null
     linkNote = null
     when (val plan = Links.plan(link, app.clusters.clusters.value, app.clusters.selected.value)) {
-      is LinkPlan.Open -> follow(canonical(plan.route, link))
+      is LinkPlan.Open -> {
+        val route = canonical(plan.route, link)
+        leavingShell(null) { follow(route) }
+      }
       is LinkPlan.Ask -> linkAsk = plan
-      is LinkPlan.Unknown -> {
-        follow(Links.route(LinkTarget.Now))
-        linkNote = app.getString(R.string.link_unknown, plan.link)
-      }
-      is LinkPlan.NoCluster -> {
-        follow(Links.route(LinkTarget.Now))
-        linkNote = app.getString(R.string.link_no_cluster, plan.name)
-      }
+      is LinkPlan.Unknown ->
+        leavingShell(null) {
+          follow(Links.route(LinkTarget.Now))
+          linkNote = app.getString(R.string.link_unknown, plan.link)
+        }
+      is LinkPlan.NoCluster ->
+        leavingShell(null) {
+          follow(Links.route(LinkTarget.Now))
+          linkNote = app.getString(R.string.link_no_cluster, plan.name)
+        }
     }
     app.links.done(incoming)
   }
@@ -541,9 +548,11 @@ fun LookoutApp() {
       confirmButton = {
         TextButton(onClick = {
           linkAsk = null
-          linkSwitch = ask.cluster.key
-          app.clusters.select(ask.cluster)
-          follow(ask.route)
+          leavingShell(ask.cluster) {
+            linkSwitch = ask.cluster.key
+            app.clusters.select(ask.cluster)
+            follow(ask.route)
+          }
         }) { Text(stringResource(R.string.link_switch)) }
       },
       dismissButton = { TextButton(onClick = { linkAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
@@ -564,7 +573,7 @@ fun LookoutApp() {
   }
 }
 
-/** What closes [shell]: a switch to [switchTo], or in two panes a row, a tab or Settings; [act] once the person agrees. */
+/** What closes [shell]: a switch to [switchTo], a link, or in two panes a row, a tab or Settings; [act] once the person agrees. */
 private class ShellExit(val shell: ShellKey, val switchTo: StoredCluster?, val act: () -> Unit)
 
 /**
