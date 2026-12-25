@@ -1023,7 +1023,7 @@ private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, ope
   val line = what(instant(since)?.let { ArgoProgress.elapsed(Duration.between(it, now)) })
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
-    CompactRow(Health.PENDING, nested, itemName(item), line, open)
+    CompactRow(Health.PENDING, nested, itemName(item), line, onClick = open)
     return
   }
   Row(
@@ -1396,7 +1396,7 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
 @Composable
 private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   if (LocalPane.current.compact) {
-    CompactRow(health, nested, title, compactLine(detail), onClick)
+    CompactRow(health, nested, title, compactLine(detail), onClick = onClick)
     return
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
