@@ -8,6 +8,8 @@ import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 
 /** What [a] does and to what, "Scale web": the title of its sheet, and the line of the screen lock that follows. */
@@ -40,6 +42,10 @@ internal fun titleOf(a: WriteAction): Txt =
           else txt(if (e.value == null) R.string.write_edit_label_remove_title else R.string.write_edit_label_title, e.key, a.name)
       }
   }
+
+/** From which revision [a] goes to which, and the images that go back with it: `Revision 14 → 13 · image 1.5 → 1.4`. */
+internal fun revisionsOf(a: WriteAction.Rollback): Txt =
+  (listOf(txt(R.string.write_rollback_revisions, a.from, a.revision)) + a.history.firstOrNull { it.revision == a.revision }?.moved.orEmpty().map(::raw)).joined(" · ")
 
 /** What the page of the object says once the API server took [a]: what it changed, or what it asked for when a controller has still to do it. Never the value of a variable or of a key. */
 internal fun doneOf(a: WriteAction): Txt =

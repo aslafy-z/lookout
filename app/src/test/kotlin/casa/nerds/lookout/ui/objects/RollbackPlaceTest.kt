@@ -11,7 +11,7 @@ import org.junit.Test
 
 class RollbackPlaceTest {
 
-  private val rollback = WriteAction.Rollback("media", "web", "web-1", 2, emptyList(), 1, emptyList())
+  private val rollback = WriteAction.Rollback("media", "web", "web-1", 2, 1, emptyList())
   private val pause = WriteAction.RolloutPause("media", "web", pause = true)
 
   private fun rollout(phase: RolloutPhase, settling: Boolean = false) = Rollout(phase, raw(""), 0, 1, settling = settling)
