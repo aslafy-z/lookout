@@ -3245,14 +3245,14 @@
     <string name="page_problem_said">What the cluster says</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
-    <!-- %1$s is the selector of the Service, "app=web". -->
     <string name="service_no_address">No address for its load balancer</string>
+    <!-- %1$s is the selector of the Service, "app=web". -->
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
-    <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_off">%1$s %2$s is scaled to 0: connections to this Service fail.</string>
     <string name="object_service_makes_none">%1$s %2$s has its labels and no pod.</string>
     <string name="object_service_label_differs">%1$s %2$s gives its pods %3$s.</string>
     <string name="object_service_label_missing">%1$s %2$s gives its pods no label %3$s.</string>
+    <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
     <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
     <string name="backend_missing">Service not found</string>
@@ -4399,7 +4399,7 @@
     <string name="pod_room_left">%1$s: asks %2$s, %3$s left</string>
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
-    <string name="pod_room_made">Pods of a lower priority are leaving %1$s to make room for it</string>
+    <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
@@ -5172,6 +5172,10 @@
     <string name="reader_nobody_named">No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
     <string name="claim_nobody_named">No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
     <string name="named_no_pod">no pod now</string>
+    <plurals name="named_not_used">
+        <item quantity="one">%1$d replica, not using it</item>
+        <item quantity="other">%1$d replicas, none uses it</item>
+    </plurals>
     <string name="named_between_runs">between two runs</string>
     <string name="reader_environment">environment</string>
     <string name="reader_file">single file</string>

@@ -10,13 +10,14 @@ import okhttp3.Response
  * `Retry-After`), as kubectl does. While it starts, it answers that until the lists it keeps in
  * memory are filled, and at any time when it gets more calls than it takes. Past [PATIENCE_S] in
  * all, or without a time to wait, its answer is given as it is. A write is sent once, and so is a
- * call to a service behind the API server's proxy, whose limits are its own.
+ * call to a service behind the API server's proxy, whose limits are its own. A probe wants to know
+ * whether the server answers, and that is an answer.
  */
 internal class BusyServer(private val pause: (Long) -> Unit = { Thread.sleep(it) }) : Interceptor {
   override fun intercept(chain: Interceptor.Chain): Response {
     val request = chain.request()
     var response = chain.proceed(request)
-    if (request.method != "GET" || "/proxy" in request.url.encodedPath) return response
+    if (request.method != "GET" || "/proxy" in request.url.encodedPath || request.tag(KubeClient.Probe::class.java) != null) return response
     var left = PATIENCE_S
     while (response.code == TOO_MANY) {
       val wait = response.header("Retry-After")?.toLongOrNull()?.coerceAtLeast(1)?.takeIf { it <= left } ?: return response

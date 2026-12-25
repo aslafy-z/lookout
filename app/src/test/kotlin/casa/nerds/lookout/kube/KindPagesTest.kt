@@ -281,7 +281,9 @@ class KindPagesTest {
         rows = listOf(raw("Issuer") to raw("ClusterIssuer/letsencrypt"), raw("Secret") to raw("tv-tls"), raw("Taken from") to raw("tv-tls"), raw("Secret") to raw("another")),
         links = listOf(raw("issuer") to issuer, raw("secret") to Ref("Secret", "media", "tv-tls")),
       )
-    assertEquals("another label or another object is a fact of its own", page.rows.drop(2), page.withoutLinked { it.en() }.rows)
+    val shown = page.withoutLinked { it.en() }
+    assertEquals("another label or another object is a fact of its own", page.rows.drop(2), shown.rows)
+    assertEquals("the chip says the kind the row did", listOf("clusterissuer" to issuer, "secret" to page.links[1].second), shown.links.map { (label, ref) -> label.en() to ref })
   }
 
   @Test

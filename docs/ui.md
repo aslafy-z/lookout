@@ -495,7 +495,9 @@ From top to bottom, each part only when the page has it:
 6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
    A figure is said once: no tile words the headline again, the row of a
    moment a tile counts to holds its date alone, and a row that names what
-   a chip names, under the same label, is left out (`KindPage.withoutLinked`).
+   a chip names, under the same label, is left out (`KindPage.withoutLinked`);
+   when the row said the kind too, the chip takes it as its label
+   ("clusterissuer letsencrypt").
 7. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
    its own pane when there are two.
 
