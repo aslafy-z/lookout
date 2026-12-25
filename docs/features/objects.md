@@ -440,7 +440,11 @@ the page that restarts it. The last change is the time its managed fields
 give, so one that wrote only a label with the same tool counts too. Pods that
 ended are left out, and a Secret of another type than `Opaque` that no pod
 reads (a certificate of an Ingress, a release of Helm) has no such list: a
-certificate or a login lists what names it when a workload does. When
+certificate or a login lists what names it when a workload does. A Secret lists
+under "Used by" what else needs it (`ServedWith`): the Ingresses of its
+namespace that serve with its certificate, with their hosts, and what each
+integration has, `IntegrationModule.needing`: the Gateways of any namespace,
+the IngressRoutes, middlewares and TLSOptions of Traefik. When
 the pods cannot be read, the section says why, as on the pages of a claim, a
 ServiceAccount, a namespace, a VPA and a monitoring operator's object.
 

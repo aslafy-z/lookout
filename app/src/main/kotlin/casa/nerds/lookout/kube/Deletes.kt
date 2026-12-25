@@ -25,7 +25,8 @@ data class KindCount(val kind: String, val count: Int)
  * it owns, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
  * same kinds; [custom] the objects of the kind a CustomResourceDefinition defines, [customExact]
  * false when there are more than were counted. A claim has the pods that still mount it
- * ([mountedBy]), or without any the workloads that still name it ([namedBy]), and the volume it is bound to with its reclaim policy. [module] is what an
+ * ([mountedBy]), or without any the workloads that still name it ([namedBy]), and the volume it is bound to with its reclaim policy.
+ * A ConfigMap or a Secret has in [namedBy] all that reads or names it. [module] is what an
  * integration says goes with an object of its own.
  */
 data class DeleteScope(

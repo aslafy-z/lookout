@@ -35,7 +35,7 @@ object IngressPages {
     runCatching { client.raw("/apis/$GROUP/v1/ingressclasses/$name") }.fold({ true }, { e -> false.takeIf { (e as? KubeApiException)?.code == 404 } })
 
   /** The hosts of each TLS section of [ingress], and the Secret it names. */
-  private fun served(ingress: JsonObject): List<HostTls.Served> {
+  fun served(ingress: JsonObject): List<HostTls.Served> {
     val namespace = ingress.text("metadata", "namespace")
     return ingress.list("spec", "tls").flatMap { section ->
       val secrets = listOfNotNull(section.text("secretName")?.ifEmpty { null }?.let { Ref("Secret", namespace, it) })

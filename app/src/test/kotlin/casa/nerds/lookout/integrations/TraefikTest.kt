@@ -245,6 +245,20 @@ class TraefikTest {
   }
 
   @Test
+  fun aSecretIsToldWhatOfTraefikNeedsIt() {
+    fun said(kind: String, obj: JsonObject, secret: String = "web-tls") = TraefikPages.needs(kind, obj, Ref("Secret", "shop", secret))?.detail?.en()
+    val secured = route(rule("""{"name":"web","port":80}""", "Host(`shop.example.com`)"), more = ""","tls":{"secretName":"web-tls"}""")
+    assertEquals("IngressRoute · shop.example.com", said(ROUTE, secured))
+    assertNull(said(ROUTE, secured, "other"))
+    val login = of(MIDDLEWARE, "login", """"basicAuth":{"secret":"users"}""")
+    assertEquals("Middleware · basicAuth", said(MIDDLEWARE, login, "users"))
+    assertNull(said(MIDDLEWARE, login))
+    val clients = """"clientAuth":{"secretNames":["office-ca"]}"""
+    assertEquals("TLSOption · clientAuth", said(TLS_OPTION, of(TLS_OPTION, "office", clients), "office-ca"))
+    assertNull("of another namespace", said(TLS_OPTION, of(TLS_OPTION, "office", clients, namespace = "edge"), "office-ca"))
+  }
+
+  @Test
   fun everyKindHasAPage() {
     for ((kind, obj) in samples) assertTrue(kind, TraefikPages.of(kind, obj, now = now) != null)
     val options = TraefikPages.of(TLS_OPTION, samples.getValue(TLS_OPTION), now = now)!!

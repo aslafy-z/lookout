@@ -9,7 +9,9 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.RoutedBy
+import casa.nerds.lookout.kube.ServedWith
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.VersionOf
@@ -107,6 +109,14 @@ object GatewayApiModule : IntegrationModule<GatewayLists> {
         .map { (kind, from) -> async { routes(kube, versionOf, kind, from) } }
     val now = Instant.now()
     (own + others).awaitAll().flatten().mapNotNull { RoutedBy.route(it, namespace, of.name, now) }
+  }
+
+  /** The Gateways that serve with the certificate of the Secret [of], of any namespace: a ReferenceGrant lets them name it. */
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> {
+    if (of.found.none { it.kind == kind && !it.unread } || !ServedWith.certificate(of.json())) return emptyList()
+    val secret = Ref("Secret", of.namespace, of.name)
+    val gateways = runCatching { IntegrationReads.listed(kube, versionOf, GatewayPages.GROUP, "Gateway", "gateways") }.getOrDefault(emptyList())
+    return gateways.mapNotNull { ServedWith.line("Gateway", GatewayPages.GROUP, it, GatewayPages.served(it), secret) }
   }
 
   private suspend fun routes(kube: KubeClient, versionOf: VersionOf, kind: String, namespace: String): List<GatewayPages.Obj> =

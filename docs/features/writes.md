@@ -244,7 +244,9 @@ own tool does:
   claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
   hibernated): they start no pod without it, but for a StatefulSet, which
-  makes a new and empty claim in the place of one it made. For
+  makes a new and empty claim in the place of one it made. A ConfigMap or a
+  Secret says there what reads it, the workloads that name it without a pod now,
+  and for a Secret the Ingresses, Gateways and routes that serve with it. For
   an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it

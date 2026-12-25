@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.RoutedBy
+import casa.nerds.lookout.kube.ServedWith
 import casa.nerds.lookout.kube.Stat
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
@@ -437,6 +438,17 @@ object TraefikPages {
       val entries = users.map { (kind, obj) -> obj.text("metadata", "name").orEmpty().let { name -> Entry(name, listOfNotNull(raw(kind), obj.namespace()?.let(::raw)).joined(" · "), target = Ref(kind, obj.namespace(), name, GROUP)) } }
       EntryList("used-by", txt(R.string.list_used_by), entries, txt(R.string.traefik_unused))
     }
+
+  /** The line of [obj], of [kind], on the page of [secret] when it names it: the hosts a route serves with its certificate, or what it is read for. */
+  fun needs(kind: String, obj: JsonObject, secret: Ref): Entry? {
+    if (kind in ROUTES) return ServedWith.line(kind, GROUP, obj, served(obj), secret)
+    val reads = if (kind == TLS_OPTION) CLIENTS.takeIf { obj.namespace() == secret.namespace && obj.list("spec", CLIENTS, "secretNames").any { it.text() == secret.name } } else type(obj).takeIf { secret in secrets(obj) }
+    val name = obj.text("metadata", "name").orEmpty()
+    return reads?.let { Entry(name, raw("$kind · $it"), target = Ref(kind, obj.namespace(), name, GROUP)) }
+  }
+
+  /** The field of a TLSOption that names the certificates its clients are checked with. */
+  private const val CLIENTS = "clientAuth"
 
   /** The line of [obj], of [kind], on the page of [service] when it sends it traffic: the addresses it takes for it, or the part it gives it. */
   fun sends(kind: String, obj: JsonObject, service: Ref): Entry? {

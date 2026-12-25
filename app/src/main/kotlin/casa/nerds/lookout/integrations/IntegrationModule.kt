@@ -199,6 +199,9 @@ interface IntegrationModule<R> {
   /** The objects of this integration that send traffic to the Service [of], a line each ([casa.nerds.lookout.kube.RoutedBy]). */
   suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = emptyList()
 
+  /** The objects of this integration that need the Secret [of], a line each ([casa.nerds.lookout.kube.ServedWith]). */
+  suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = emptyList()
+
   /** The object of this integration that changes the pods of the workload [of], listed on its page with the other guards; null without one. */
   suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? = null
 
@@ -419,6 +422,9 @@ object IntegrationModules {
 
   /** What sends traffic to the Service [of], of every module. */
   suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = all.flatMap { it.routes(of, kube, versionOf) }
+
+  /** What needs the Secret [of], of every module. */
+  suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = all.flatMap { it.needing(of, kube, versionOf) }
 
   /** What changes the pods of the workload [of], of every module. */
   suspend fun guards(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<WorkloadGuard> = all.mapNotNull { it.guard(of, kube, versionOf) }
