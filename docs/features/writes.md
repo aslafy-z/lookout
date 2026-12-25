@@ -162,7 +162,8 @@ own tool does:
   off: a foreground service holds it, with a notification that says how
   many pods are gone and held, comes back to the sheet on a tap, and has
   Stop. Notifications are asked for before the unlock; refused, the drain
-  runs without one. When it ends out of the app, a notification says how,
+  runs without one. When it ends out of the app, a notification with a sound
+  (a channel of its own, as the one of a drain that runs is silent) says how,
   in the words of the page (with the app lock on, neither names the node or a
   pod, as the widget). A tap on it comes back to the sheet, or opens
   the page of the node, in its own cluster, once Android ended the app
