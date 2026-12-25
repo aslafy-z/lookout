@@ -309,7 +309,7 @@ Helm is found when a metadata-only list with that label returns an object.
 - **Access**: credentials that may list Secrets but not read them still
   get the list, and a release's page says that the Secret cannot be read
   in place of what it holds. Where Secrets cannot be listed at all, Helm
-  shows on the cluster's page as "cannot list Secrets", without a view,
+  shows on the cluster's page as "may not list Secrets", without a view,
   and releases kept in ConfigMaps still list when there are some.
 - **Links**: a release whose objects carry the `helm.toolkit.fluxcd.io/name`
   label links to that Flux HelmRelease, and a HelmRelease that released

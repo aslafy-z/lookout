@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
@@ -132,7 +133,7 @@ sealed interface FleetUiState {
   ) : FleetUiState {
     /** What stands in place of the machines, or over those the Talos API tells, when the credentials may not list the nodes. */
     val nodesRefused: Notice?
-      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = txt(R.string.read_list_refused, Listed.NODES.resource), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
+      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = RoleRefusal.list(Listed.NODES), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
 
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)

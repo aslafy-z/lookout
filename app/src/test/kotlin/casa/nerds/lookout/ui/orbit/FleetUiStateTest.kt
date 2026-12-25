@@ -250,7 +250,7 @@ class FleetUiStateTest {
     val reading = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, talosKnown = true, aloneReading = true)
     assertFalse("the cluster's page would give way to a machine", reading.restSettled)
     val refused = reading.nodesRefused
-    assertEquals("Access denied" to "nodes may not be listed with these credentials", refused?.title?.en() to refused?.body?.en())
+    assertEquals("Access denied" to "These credentials may not list nodes.", refused?.title?.en() to refused?.body?.en())
     assertEquals(listOf(Fix.SEE_ACCESS), refused?.fixes)
     assertEquals(null, reading.copy(noNodeAccess = false).nodesRefused)
     val state = reading.copy(aloneReading = false, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
