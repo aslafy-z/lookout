@@ -17,6 +17,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
+import casa.nerds.lookout.kube.startedRow
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -224,7 +225,7 @@ object CloudNativePgPages {
     val rows =
       listOfNotNull(
         cluster?.let { row(R.string.label_cluster, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, stopped, now),
         stopped?.let { row(R.string.label_stopped, ObjectFacts.moment(it, now)) },
         status?.at("destinationPath")?.text()?.let { row(R.string.label_destination, it) },
         (status?.at("backupId")?.text() ?: status?.at("backupName")?.text())?.let { row(R.string.label_backup_id, it) },

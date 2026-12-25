@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.failedCountStat
+import casa.nerds.lookout.kube.startedRow
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -138,7 +139,7 @@ object VeleroPages {
       listOfNotNull(
         status.list("validationErrors").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_velero_validation, it.joinToString("\n")) },
         status.text("failureReason")?.let { row(R.string.label_velero_failure, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, completed, now),
         completed?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         expires?.let { row(R.string.label_velero_expires, ObjectFacts.moment(it, now)) },
       ) + scope(spec) +
@@ -250,7 +251,7 @@ object VeleroPages {
         if (warnings > 0 && spec.text("existingResourcePolicy") != "update") row(R.string.events_warnings, txt(R.string.velero_restore_kept)) else null,
         backup?.let { row(R.string.label_velero_backup, it) },
         schedule?.let { row(R.string.label_velero_from_schedule, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, completed, now),
         completed?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         row(R.string.label_velero_namespaces, names("includedNamespaces")?.takeIf { it != "*" }?.let(::raw) ?: txt(R.string.velero_all)),
         names("excludedNamespaces")?.let { row(R.string.label_velero_excluded_namespaces, it) },
@@ -602,7 +603,7 @@ object VeleroPages {
         (spec.text("uploaderType") ?: spec.text("datamover") ?: spec.text("snapshotType"))?.let { row(R.string.label_velero_mover, it) },
         (status.text("snapshotID") ?: spec.text("snapshotID"))?.ifEmpty { null }?.let { row(R.string.label_velero_snapshot, it) },
         spec.text("backupStorageLocation")?.let { row(R.string.label_velero_location, it) },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, completed, now),
         completed?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
       )
     return KindPage(

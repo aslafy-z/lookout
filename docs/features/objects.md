@@ -756,7 +756,8 @@ prefers a newer one; served only in a version Lookout does not know, it
 opens on the generic page with one gray line saying so. Fields Lookout
 does not know are ignored. A pod's page has a "Network policies" section
 when any policy selects it: what incoming and outgoing traffic become ("All
-denied", "Denied unless one of these policies allows it"), then one line
+denied", "Denied unless one of these policies allows it"; one row when it is
+the same in both directions), then one line
 per policy, opening its page. **Can it reach…**, in the menu of a pod or of
 an app that has pods, asks for another app (their pods come from the
 shared list) and says what the policies make of the traffic between the

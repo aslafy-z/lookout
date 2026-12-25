@@ -181,6 +181,15 @@ class KindPagesTest {
   }
 
   @Test
+  fun aShortRunSaysWhenItEndedAlone() {
+    val now = Instant.parse("2026-12-05T10:00:00Z")
+    fun moments(start: String, end: String) =
+      KindPages.job(json("""{"status":{"startTime":"$start","completionTime":"$end","conditions":[{"type":"Complete","status":"True","lastTransitionTime":"$end"}]}}"""), now).en().rows.map { it.first }.filter { it in setOf("Started", "Finished") }
+    assertEquals(listOf("Finished"), moments("2026-12-05T08:00:01Z", "2026-12-05T08:00:09Z"))
+    assertEquals(listOf("Started", "Finished"), moments("2026-12-05T08:00:01Z", "2026-12-05T09:30:00Z"))
+  }
+
+  @Test
   fun aCronJobSaysItsScheduleInWords() {
     fun page(spec: String) = KindPages.cronJob(json("""{"metadata":{"namespace":"mb"},"spec":{$spec}}"""), emptyList()).en()
     val daily = page(""""schedule":"0 3 * * *","timeZone":"Europe/Paris"""")

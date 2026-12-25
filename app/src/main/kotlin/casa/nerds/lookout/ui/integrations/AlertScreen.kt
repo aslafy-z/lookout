@@ -179,6 +179,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
   val objects = remember(alert, nodes) { AlertTargets.objects(alert, nodes) }
   val summary = alert.annotations["summary"]
   val description = AlertTargets.description(alert)
+  val labels = remember(alert) { AlertTargets.labels(alert) }
   val annotations = remember(alert) { AlertTargets.annotations(alert) }
   val started = alert.startsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
   val expr = rememberAlertExpr(alert)
@@ -208,7 +209,7 @@ private fun AlertContent(alert: AmAlert, alerts: List<AmAlert>, nodes: List<Kube
     if (expr != null && started != null) item(key = "chart") { AlertChart(alert, expr, started) }
     if (alert.silenced) item(key = "silences") { SilencesOf(alert, now, readOnly, onLonger, onExpire) }
     if (alert.inhibited) item(key = "inhibitors") { InhibitorsOf(alert, alerts, now, navigate) }
-    item(key = "labels") { Pairs(stringResource(R.string.alert_labels), alert.labels.toSortedMap(compareBy<String> { it != "alertname" }.thenBy { it }), open) }
+    if (labels.isNotEmpty()) item(key = "labels") { Pairs(stringResource(R.string.alert_labels), labels, open) }
     if (annotations.isNotEmpty()) item(key = "annotations") { Pairs(stringResource(R.string.alert_annotations), annotations, open) }
     // A web address has its button; what no browser opens is told.
     alert.generatorURL?.takeIf { it.isNotBlank() && AlertTargets.webUrl(it) == null }?.let { url ->

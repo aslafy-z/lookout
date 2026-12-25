@@ -235,6 +235,13 @@ class AlertTargetsTest {
     assertEquals(emptyList<PageCopy>(), AlertTargets.addresses(message))
   }
 
+  @Test
+  fun theLabelsLeaveOutWhatTheTopOfThePageSays() {
+    val alert = AmAlert(labels = mapOf("severity" to "critical", "namespace" to "shop", "alertname" to "DiskFull", "device" to "sda"))
+    assertEquals(listOf("device" to "sda", "namespace" to "shop"), AlertTargets.labels(alert).toList())
+    assertEquals(emptyMap<String, String>(), AlertTargets.labels(AmAlert(labels = mapOf("alertname" to "Watchdog"))))
+  }
+
   private val started = Instant.parse("2026-12-24T03:00:00Z")
   private val soon = started.plusSeconds(60)
   private val later = started.plusSeconds(3600)
