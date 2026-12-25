@@ -298,6 +298,10 @@ own tool does:
   when no other is left, from the labels of the Secrets of the namespace.
   A ClusterPushSecret says the same of the PushSecrets that go with it, with
   how many namespaces have one.
+  A Secret that holds a key of Sealed Secrets says in red that what was sealed
+  with it opens with no other key, and its name is typed, as it is when its label
+  could not be read; a SealedSecret made not to own its Secret says that the
+  Secret stays. The sheet of a Secret says what every integration says of it.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted

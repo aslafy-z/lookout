@@ -112,6 +112,10 @@ their Secret (red), and those whose Secret keeps older values as it cannot
 be refreshed, or whose refresh is late by a whole interval and at least
 15 min (amber), each with the key of the store that fails and why, from its
 last event, read only while one has a trouble: its conditions do not say it,
+SealedSecrets of Sealed Secrets whose controller could not make their Secret
+(red), or whose Secret is there from before (amber), with the keys that do not
+open; the Secrets there are, without what they hold, are read only while one has
+a trouble, and one its controller made since is no trouble,
 LoadBalancer Services whose address no machine announces while a
 CiliumL2AnnouncementPolicy asks for it (red): no lease of it is held for over
 5 min, or its machine has not renewed it for as long, named with how long ago;
