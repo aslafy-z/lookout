@@ -1,4 +1,5 @@
 import com.android.build.api.variant.HostTestBuilder
+import java.util.zip.ZipFile
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 
 plugins {
@@ -133,9 +134,37 @@ android {
   }
 }
 
-// CI tests the build it packages, so it compiles the sources once: testReleaseUnitTest next to testDebugUnitTest.
+/**
+ * Puts the profile of the app ([compiled], what the build made of src/main/baselineProfiles and of
+ * the libraries' own) in its [assets], where Android 15 and later reads it at the install and
+ * compiles the app by it, before its first start. The Android plugin packages the profile of
+ * Android 9 to 11 alone, for the profileinstaller library, which leaves the compiling to a night;
+ * the one of Android 12 and later is in a .dm file beside the APK, which only a store sends.
+ */
+@CacheableTask
+abstract class PackageInstallProfile : DefaultTask() {
+  @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val compiled: ConfigurableFileCollection
+  @get:OutputDirectory abstract val assets: DirectoryProperty
+
+  @TaskAction
+  fun write() {
+    val profiles =
+      compiled.asFileTree.files.filter { it.name.endsWith(".dm") }.map { dm -> ZipFile(dm).use { zip -> zip.getInputStream(zip.getEntry("primary.prof")).readBytes() } }
+    // A profile starts with "pro", a zero byte and its version: 015 since Android 12.
+    val profile = profiles.singleOrNull { it.decodeToString(4, 7) == "015" } ?: error("no single profile of Android 12 among the ${profiles.size} built")
+    assets.file("art-profile/baseline.prof").get().asFile.apply { parentFile.mkdirs() }.writeBytes(profile)
+  }
+}
+
 androidComponents {
+  // CI tests the build it packages, so it compiles the sources once: testReleaseUnitTest next to testDebugUnitTest.
   beforeVariants(selector().withBuildType("release")) { it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true }
+  onVariants { variant ->
+    if (variant.buildType == "debug") return@onVariants
+    val name = variant.name.replaceFirstChar(Char::uppercase)
+    val profile = tasks.register<PackageInstallProfile>("package${name}InstallProfile") { compiled.from(tasks.named("compile${name}ArtProfile")) }
+    variant.sources.assets?.addGeneratedSourceDirectory(profile, PackageInstallProfile::assets)
+  }
 }
 
 kotlin {
@@ -155,7 +184,7 @@ dependencies {
   // Core Android dependencies
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
-  // Installs the baseline profiles Compose ships, so even a sideloaded APK runs precompiled.
+  // Hands Android the baseline profiles before Android 15, which reads them in the APK (PackageInstallProfile).
   implementation(libs.androidx.profileinstaller)
   implementation(libs.androidx.activity.compose)
 
