@@ -114,8 +114,8 @@ for an error and an amber one for a warning: what is wrong, for how
 long, and the cause without the steps and the Helm command Argo CD
 writes before it; a tap unfolds the type and the whole message, with
 Copy, a row that counts the
-resources it manages and those that need a look, opening its Resources
-tab, how the last sync ended under "Last sync" (its phase, when, and, unless
+resources that need a look when some do, opening its Resources
+tab on them, how the last sync ended under "Last sync" (its phase, when, and, unless
 it went well, the cause in Argo CD's message, whole on a tap when it failed and is cut,
 Copy on the title when it failed, and "2
 objects failed" (resources and hooks) and "3 objects changed", which open
@@ -255,7 +255,7 @@ Helm is found when a metadata-only list with that label returns an object.
   namespace it holds objects of that kind in, when the index was read in
   this run after the release last changed (a Job or a Pod, which the
   cluster deletes by itself, is never missing); the
-  Overview has a row counting them and those that need a look. An object
+  Overview has a row when some need a look. An object
   opens its page where the cluster serves its kind, and is plain text
   where it does not. The page has the Overview, Resources and YAML tabs of
   an object page:

@@ -569,7 +569,7 @@ and Secrets), one row each, a pod with the state its own page gives and
 what it is at (red when it fails, a ring while it starts, terminates or
 is not ready, amber once Now lists it), a claim 85 % full or more with
 its fill (the kubelets' read Now shares), and a row on the Overview
-counting them and those that need a look. Each of them names its owner
+when some need a look. Each of them names its owner
 in a chip. The pods come from the pod list Now shows, read as often, one
 that is not ready also read whole, once, for since when. The names and
 owners of the Services, claims, Secrets, ConfigMaps, ServiceAccounts,
@@ -693,9 +693,9 @@ line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
 groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
-sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look; one that failed lists the objects its message
-names, each opening its page, and a revision opens its commit in the
+sees on it, or "Missing", and a row on the Overview when some need a
+look; the applied revision whole when the changes below do not have it; one
+that failed lists the objects its message names, each opening its page, and a revision opens its commit in the
 browser where the forge is one Lookout knows; with Flux 2.7 or later, "Last
 changes" lists the last sets of manifests it applied, up to 5, each with
 its revision, when it came and how it ended when not well, and opens what

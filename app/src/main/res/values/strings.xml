@@ -1867,10 +1867,6 @@
     <string name="flux_resources_none">Its inventory names no object.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
-    <plurals name="managed_count">
-        <item quantity="one">%1$d resource</item>
-        <item quantity="other">%1$d resources</item>
-    </plurals>
     <plurals name="managed_look">
         <item quantity="one">%1$d needs a look</item>
         <item quantity="other">%1$d need a look</item>
