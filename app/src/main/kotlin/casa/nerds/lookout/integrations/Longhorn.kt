@@ -67,27 +67,34 @@ object Longhorn {
 
   fun standing(volume: JsonObject, now: Instant): Standing {
     val restore = volume.condition("Restore")
+    val standby = volume.text("status", "isStandby") == "true"
+    val retried = restore.takeIf { it.isTrue() }.text("message")?.ifEmpty { null }?.let(::raw)
     val unplaced = unplaced(volume)
     val robustness = volume.text("status", "robustness")
     return when {
       robustness == "faulted" -> Standing(txt(R.string.lh_lost), txt(if (restore.text("reason") == "RestoreFailure") R.string.lh_restore_failed else R.string.lh_lost_why), PageHealth.FAIL, Reason.FAILING)
-      restore.isTrue() -> Standing(txt(R.string.lh_restoring), health = PageHealth.PENDING)
+      restore.isTrue() && !standby -> Standing(txt(R.string.lh_restoring), retried, if (retried == null) PageHealth.PENDING else PageHealth.WARN)
       robustness == "degraded" -> {
         val since = time(volume.at("status", "lastDegradedAt"))
         val lasts = unplaced != null || since == null || Duration.between(since, now) >= SHORT_GRACE
         Standing(txt(R.string.lh_short, asked(volume)), unplaced, if (lasts) PageHealth.WARN else PageHealth.PENDING, Reason.DEGRADED.takeIf { lasts && !Conditions.settingUp(volume, now) }, since)
       }
+      robustness == "healthy" -> Standing(txt(if (standby) R.string.lh_standby else R.string.state_healthy), retried, if (retried == null) PageHealth.OK else PageHealth.WARN)
       unplaced != null -> Standing(txt(R.string.lh_unplaced), unplaced, PageHealth.WARN, Reason.DEGRADED.takeUnless { Conditions.settingUp(volume, now) })
-      robustness == "healthy" -> Standing(txt(R.string.state_healthy), health = PageHealth.OK)
       volume.text("status", "state") == "detached" -> Standing(txt(R.string.lh_detached))
       else -> Standing(null)
     }
   }
 
-  /** Why a copy of [volume] finds no disk; null when each has one. */
+  /**
+   * Why a copy of [volume] finds no disk; null when each has one. The copy that "best-effort" data
+   * locality wants on the machine that uses the volume comes on top of those asked for: that it has
+   * no place there says nothing of the others.
+   */
   private fun unplaced(volume: JsonObject): Txt? {
     val placed = volume.condition("Scheduled")
     if (placed.text("status") != "False") return null
+    if (placed.text("reason") == "LocalReplicaSchedulingFailure" && volume.text("spec", "dataLocality") == "best-effort") return null
     return placed.text("message")?.ifEmpty { null }?.let { txt(R.string.lh_no_place_why, it) } ?: txt(R.string.lh_no_place)
   }
 
@@ -121,7 +128,7 @@ object Longhorn {
   }
 
   /** A volume: how its data is, where each copy is, and when it was last put in the backup store. Its [replicas] are null when they could not be read. */
-  fun volume(obj: JsonObject, now: Instant, replicas: List<JsonObject>? = emptyList(), engine: JsonObject? = null): KindPage {
+  fun volume(obj: JsonObject, now: Instant, replicas: List<JsonObject>? = null, engine: JsonObject? = null): KindPage {
     val at = standing(obj, now)
     val copies = replicas.orEmpty().sortedBy { it.text("spec", "nodeID").orEmpty() }.map { copy(it, engine, now) }
     val taken = obj.text("status", "actualSize")?.takeIf { it != "0" }
@@ -143,7 +150,7 @@ object Longhorn {
           claim(obj)?.let { (namespace, name) -> txt(R.string.link_claim) to Ref("PersistentVolumeClaim", namespace, name) },
           machine?.let { txt(R.string.link_node) to Ref("Node", null, it) },
         ),
-      lists = listOf(EntryList("copies", txt(R.string.list_lh_copies), copies, empty = txt(R.string.lh_no_copy), unread = if (replicas == null) listOf(REPLICA) else emptyList())),
+      lists = listOf(EntryList("copies", txt(R.string.list_lh_copies), copies, empty = if (replicas == null) null else txt(R.string.lh_no_copy), unread = if (replicas == null) listOf(REPLICA) else emptyList())),
     )
   }
 

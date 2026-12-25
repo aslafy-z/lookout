@@ -38,10 +38,10 @@ class LonghornTest {
   private fun condition(type: String, status: String, reason: String = "", message: String = "", since: String = "2026-12-24T20:00:00Z") =
     """{"type":"$type","status":"$status","reason":"$reason","message":"$message","lastTransitionTime":"$since"}"""
 
-  private fun volume(robustness: String, vararg conditions: String, state: String = "attached", degraded: String = "", made: String = "2026-12-01T09:00:00Z", more: String = "") =
+  private fun volume(robustness: String, vararg conditions: String, state: String = "attached", degraded: String = "", made: String = "2026-12-01T09:00:00Z", more: String = "", standby: Boolean = false) =
     json(
-      """{"metadata":{"namespace":"longhorn-system","name":"pvc-1","creationTimestamp":"$made"$more},"spec":{"numberOfReplicas":2},""" +
-        """"status":{"state":"$state","robustness":"$robustness","lastDegradedAt":"$degraded","conditions":[${conditions.joinToString()}]}}"""
+      """{"metadata":{"namespace":"longhorn-system","name":"pvc-1","creationTimestamp":"$made"$more},"spec":{"numberOfReplicas":2,"dataLocality":"best-effort"},""" +
+        """"status":{"state":"$state","isStandby":$standby,"robustness":"$robustness","lastDegradedAt":"$degraded","conditions":[${conditions.joinToString()}]}}"""
     )
 
   private fun said(volume: JsonObject) = Longhorn.standing(volume, now).let { listOf(it.said?.en(), it.why?.en(), it.health, it.trouble) }
@@ -56,6 +56,28 @@ class LonghornTest {
     assertEquals("Its restore from a backup failed", said(volume("faulted", condition("Restore", "False", "RestoreFailure")))[1])
     assertEquals(listOf("Being restored from a backup", null, PageHealth.PENDING, null), said(volume("degraded", condition("Restore", "True", "RestoreInProgress"))))
     assertEquals(listOf("Its copies have no place yet", "No disk takes a new copy: insufficient storage", PageHealth.WARN, Reason.DEGRADED), said(volume("unknown", full, state = "detached")))
+  }
+
+  @Test
+  fun aLocalCopyWithNoPlaceIsNotOneOfThoseAskedFor() {
+    val local = condition("Scheduled", "False", "LocalReplicaSchedulingFailure", "insufficient storage")
+    assertEquals(listOf("Healthy", null, PageHealth.OK, null), said(volume("healthy", local)))
+    assertEquals("the lost copy may find a place elsewhere", listOf("Fewer copies than asked for (2)", null, PageHealth.PENDING, null), said(volume("degraded", local, degraded = "2026-12-24T23:40:00Z")))
+  }
+
+  @Test
+  fun aStandbyVolumeIsAlwaysRestoringAndStillTellsItsCopies() {
+    val follows = condition("Restore", "True", "RestoreInProgress")
+    assertEquals(listOf("Standby: follows the backups of another volume", null, PageHealth.OK, null), said(volume("healthy", follows, standby = true)))
+    assertEquals(listOf("Fewer copies than asked for (2)", null, PageHealth.WARN, Reason.DEGRADED), said(volume("degraded", follows, degraded = "2026-12-24T23:20:00Z", standby = true)))
+  }
+
+  @Test
+  fun aRestoreThatIsTriedAgainSaysWhy() {
+    val error = "Restore is being retried after an engine-level error: no such backup"
+    val retried = condition("Restore", "True", "RestoreInProgress", error)
+    assertEquals(listOf("Being restored from a backup", error, PageHealth.WARN, null), said(volume("degraded", retried)))
+    assertEquals(listOf("Standby: follows the backups of another volume", error, PageHealth.WARN, null), said(volume("healthy", retried, standby = true)))
   }
 
   @Test
@@ -88,7 +110,9 @@ class LonghornTest {
     )
     assertEquals("Each copy takes" to "3.0 GiB", page.rows.first().let { (label, value) -> label.en() to value.en() })
     assertEquals(listOf(Ref("PersistentVolumeClaim", "shop", "data-db-0"), Ref("Node", null, "worker-1")), page.links.map { it.second })
-    assertEquals(listOf("Replica"), copies(Longhorn.volume(samples.getValue("Volume"), now, replicas = null)).unread)
+    val unread = copies(Longhorn.volume(samples.getValue("Volume"), now, replicas = null))
+    assertEquals("not read is not none", listOf("Replica") to null, unread.unread to unread.empty)
+    assertEquals("It has no copy.", copies(Longhorn.volume(samples.getValue("Volume"), now, replicas = emptyList())).empty?.en())
   }
 
   private fun copies(page: KindPage): EntryList = page.lists.single()
@@ -170,6 +194,9 @@ class LonghornTest {
       assertEquals(Ref("Volume", "longhorn-system", "pvc-0d2f7f0e", Longhorn.GROUP) to true, entry?.target to entry?.look)
     }
     assertEquals(setOf("/apis/longhorn.io/v1beta2/volumes metadata.name=pvc-0d2f7f0e"), asked.toSet())
+    server.dispatcher = { MockResponse(code = 403, body = "{}") }
+    val refused = about("PersistentVolumeClaim", claim(Longhorn.DRIVER), IntegrationKind.LONGHORN)
+    assertEquals(listOf("Volume") to 0, refused?.unread to refused?.entries?.size)
   }
 
   @Test

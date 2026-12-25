@@ -102,23 +102,23 @@ object LonghornModule : IntegrationModule<LonghornLists> {
         "PersistentVolume" -> of.json().at("spec", "csi").takeIf { it.text("driver") == Longhorn.DRIVER }.text("volumeHandle")
         else -> null
       }?.ifEmpty { null } ?: return null
-    val volume = named(kube, versionOf, name) ?: return null
-    return EntryList("longhorn", txt(R.string.list_lh_volume), listOf(Longhorn.under(volume, Instant.now())))
+    val title = txt(R.string.list_lh_volume)
+    return try {
+      named(kube, versionOf, name)?.let { EntryList("longhorn", title, listOf(Longhorn.under(it, Instant.now()))) }
+    } catch (e: Exception) {
+      if (e is CancellationException) throw e
+      EntryList("longhorn", title, emptyList(), unread = listOf(VOLUME))
+    }
   }
 
   /** The annotation by which a claim names the driver that made its volume. */
   private const val PROVISIONER = "volume.kubernetes.io/storage-provisioner"
 
-  /** The volume [name], in whichever namespace Longhorn runs; null when it is not there or could not be read. */
+  /** The volume [name], in whichever namespace Longhorn runs; null when it is not there. */
   private suspend fun named(kube: KubeClient, versionOf: VersionOf, name: String): JsonObject? =
-    try {
-      versionOf(GROUP, VOLUME)?.let { version ->
-        val path = KubeClient.collection("/apis/$GROUP/$version", VOLUMES, null) + "?fieldSelector=" + URLEncoder.encode("metadata.name=$name", "UTF-8")
-        IntegrationReads.items(kube.raw(path)).firstOrNull { it.text("metadata", "name") == name }
-      }
-    } catch (e: Exception) {
-      if (e is CancellationException) throw e
-      null
+    versionOf(GROUP, VOLUME)?.let { version ->
+      val path = KubeClient.collection("/apis/$GROUP/$version", VOLUMES, null) + "?fieldSelector=" + URLEncoder.encode("metadata.name=$name", "UTF-8")
+      IntegrationReads.items(kube.raw(path)).firstOrNull { it.text("metadata", "name") == name }
     }
 
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {

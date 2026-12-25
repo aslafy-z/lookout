@@ -3547,6 +3547,8 @@
     <string name="lh_no_place">No disk can take it</string>
     <!-- %1$s is what Longhorn says: insufficient storage -->
     <string name="lh_no_place_why">No disk takes a new copy: %1$s</string>
+    <!-- A standby volume: it is kept up to date from the backups another cluster makes -->
+    <string name="lh_standby">Standby: follows the backups of another volume</string>
     <string name="lh_restoring">Being restored from a backup</string>
     <string name="lh_detached">Not in use</string>
     <plurals name="lh_copies">
