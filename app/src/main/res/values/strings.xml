@@ -3982,6 +3982,8 @@
     <string name="intg_primary_fenced">No primary: %1$s is fenced, stopped by hand</string>
     <string name="label_fence">Fence</string>
     <string name="label_rebuild">Rebuild</string>
+    <!-- Before the commands that do it. -->
+    <string name="intg_rebuild_deletes">Deletes the volume, with the writes the primary never had:</string>
     <string name="intg_fence_ends">PostgreSQL stays stopped until the annotation %1$s is removed</string>
     <!-- %1$s is a time, such as "3 h ago". -->
     <string name="intg_last_backup_failed">The last backup failed %1$s</string>

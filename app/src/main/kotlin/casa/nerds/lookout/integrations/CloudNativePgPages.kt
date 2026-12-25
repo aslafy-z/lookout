@@ -59,6 +59,9 @@ object CloudNativePgPages {
   /** The phase of a Cluster whose `primaryUpdateStrategy` is `supervised`, once only its primary is left to update. */
   private const val AWAITED = "Waiting for user action"
 
+  /** The condition of a Cluster of which every instance that answers diverged from the primary. */
+  private const val NO_REPLACEMENT = "NoPromotableInstance"
+
   /** A phase of [STOPPED] this short may be a plugin that restarts. */
   val STOPPED_GRACE: Duration = Duration.ofMinutes(2)
 
@@ -82,9 +85,11 @@ object CloudNativePgPages {
     val phase = status?.at("phase")?.text()
     val primary = status?.at("currentPrimary")?.text().orEmpty()
     if (primary.isEmpty()) return Trouble(txt(R.string.state_no_primary) + phase?.let { ": $it" }.orEmpty(), failing = true)
+    // With no replica to promote the operator starts no failover: the target stays the primary that is lost.
+    if (obj.condition(NO_REPLACEMENT).isTrue()) return Trouble(txt(R.string.intg_primary_lost_diverged, primary), failing = true)
     val target = status?.at("targetPrimary")?.text().orEmpty()
     // The operator writes "pending" as the target while it picks the replica to promote.
-    if (target == "pending") return Trouble(txt(if (obj.condition("NoPromotableInstance").isTrue()) R.string.intg_primary_lost_diverged else R.string.intg_primary_lost, primary), failing = true)
+    if (target == "pending") return Trouble(txt(R.string.intg_primary_lost, primary), failing = true)
     if (target.isNotEmpty() && target != primary) return Trouble(txt(R.string.intg_primary_moving, primary, target), failing = false)
     val diverged = diverged(obj)
     val fenced = fencedByHand(obj)
@@ -146,11 +151,15 @@ object CloudNativePgPages {
       )
     val fenced = fencedByHand(obj)
     val diverged = diverged(obj)
+    val states = (status?.at("instancesStatus") as? JsonObject).orEmpty().flatMap { (state, names) -> (names as? JsonArray).orEmpty().mapNotNull { it.text() }.map { it to state } }.toMap()
+    // Without a primary that runs, the volume of a diverged replica may hold the only data left.
+    val replaceable = primary != null && target == primary && primary !in fenced && states[primary] == "healthy" && !obj.condition(NO_REPLACEMENT).isTrue()
     val storage = listOfNotNull(spec?.at("storage", "size")?.text(), spec?.at("storage", "storageClass")?.text()).joinToString(" · ")
     val rows =
       listOfNotNull(
         status?.at("phase")?.text()?.takeUnless { it == HEALTHY && trouble == null && archivingFails == null }?.let { p -> row(R.string.label_phase, p + status.at("phaseReason")?.text()?.takeUnless { trouble != null && trouble == held(obj, now) }?.let { " · $it" }.orEmpty()) },
-        if (diverged.isEmpty()) null else row(R.string.label_rebuild, diverged.joinToString("\n") { "kubectl cnpg destroy -n $ns ${obj.text("metadata", "name").orEmpty()} $it" }),
+        if (diverged.isEmpty() || !replaceable) null
+        else row(R.string.label_rebuild, txt(R.string.intg_rebuild_deletes) + diverged.joinToString("") { "\nkubectl cnpg destroy -n $ns ${obj.text("metadata", "name").orEmpty()} $it" }),
         if (fenced.isEmpty()) null else row(R.string.label_fence, txt(R.string.intg_fence_ends, FENCED)),
         time(status?.at("currentPrimaryTimestamp"))?.takeIf { primary != null }?.let { row(R.string.label_primary_since, ObjectFacts.ago(it, now)) },
         target?.takeIf { it != primary }?.let { row(R.string.label_target_primary, it) },
@@ -163,7 +172,6 @@ object CloudNativePgPages {
         storage.takeIf { it.isNotEmpty() }?.let { row(R.string.label_storage, it) },
         status?.at("timelineID")?.text()?.let { row(R.string.label_timeline, it) },
       )
-    val states = (status?.at("instancesStatus") as? JsonObject).orEmpty().flatMap { (state, names) -> (names as? JsonArray).orEmpty().mapNotNull { it.text() }.map { it to state } }.toMap()
     val instances = instances(obj).ifEmpty { states.keys.sorted() }
     val entries =
       instances.map { name ->

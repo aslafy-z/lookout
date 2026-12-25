@@ -115,7 +115,7 @@ class CloudNativePgPagesTest {
     assertEquals(Trouble("Diverged from the primary, to rebuild: pg-main-2", failing = false), CloudNativePgPages.databaseTrouble(obj, now)?.en())
     val page = CloudNativePgPages.database(obj, now).en()
     assertEquals(EntryEn("pg-main-2", "replica · diverged", target = Ref("Pod", "media", "pg-main-2"), look = true), page.entries[1])
-    assertEquals("kubectl cnpg destroy -n media pg-main pg-main-2", page.rows.single { it.first == "Rebuild" }.second)
+    assertEquals("Deletes the volume, with the writes the primary never had:\nkubectl cnpg destroy -n media pg-main pg-main-2", page.rows.single { it.first == "Rebuild" }.second)
     assertFalse(page.rows.any { it.first == "Fence" })
     // The operator may not have fenced it yet: it still counts as ready.
     assertEquals("Diverged from the primary, to rebuild: pg-main-2", CloudNativePgPages.databaseTrouble(diverged("[]", ready = 3), now)?.en()?.message)
@@ -126,8 +126,15 @@ class CloudNativePgPagesTest {
 
   @Test
   fun aPrimaryLostWithReplicasThatAllDivergedIsNotReplaced() {
-    fun lost(condition: String) = database("""{"instances":2,"readyInstances":1,"currentPrimary":"pg-main-1","targetPrimary":"pending","phase":"Failing over","conditions":[{"type":"NoPromotableInstance","status":"$condition"}]}""")
-    assertEquals(Trouble("No primary: pg-main-1 is lost, and no replica can replace it, all diverged from it", failing = true), CloudNativePgPages.databaseTrouble(lost("True"), now)?.en())
+    fun lost(condition: String, target: String = "pending") =
+      database(
+        """{"instances":2,"readyInstances":0,"currentPrimary":"pg-main-1","targetPrimary":"$target","phase":"Failing over","instanceNames":["pg-main-1","pg-main-2"],"instancesStatus":{"failed":["pg-main-1"],"replicating":["pg-main-2"]},
+          "divergedInstances":{"pg-main-2":{"parked":true}},"conditions":[{"type":"NoPromotableInstance","status":"$condition"}]}"""
+      )
+    val none = Trouble("No primary: pg-main-1 is lost, and no replica can replace it, all diverged from it", failing = true)
+    assertEquals(none, CloudNativePgPages.databaseTrouble(lost("True"), now)?.en())
+    assertEquals("the operator starts no failover", none, CloudNativePgPages.databaseTrouble(lost("True", target = "pg-main-1"), now)?.en())
+    for (condition in listOf("True", "False")) assertFalse("their volumes may be all that is left", CloudNativePgPages.database(lost(condition, target = "pg-main-1"), now).en().rows.any { it.first == "Rebuild" })
     assertEquals("No primary: pg-main-1 is lost, a failover is choosing its replacement", CloudNativePgPages.databaseTrouble(lost("False"), now)?.en()?.message)
   }
 

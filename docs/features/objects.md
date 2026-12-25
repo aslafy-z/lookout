@@ -550,7 +550,7 @@ says there whether it waits, and why, or how long it waited, and that it can
 never be let in when it asks for more than the queue has in all;
 CloudNativePG Clusters
 (primary, instances with the fenced ones and those that diverged, with the
-command that rebuilds them, WAL archiving, what plans their
+command that rebuilds them while the primary runs, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy
 replica is behind, amber from 16 MiB or 10 s, or when it does not stream; this
 is asked of the primary's status port through the API server, so it needs
