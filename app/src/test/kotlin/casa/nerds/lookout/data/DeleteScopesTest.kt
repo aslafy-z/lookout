@@ -29,13 +29,13 @@ class DeleteScopesTest {
   fun podsTheCredentialsMayNotListLeaveWhatTheOtherListsTell() {
     // Credentials that may delete a Deployment but not list pods: the sheet still says its ReplicaSet goes with it.
     val index = deleteIndex(Loaded(error = forbidden), Loaded(value = deployment, fetchedAt = 1))
-    assertEquals(listOf("ReplicaSet"), Deletes.owned(index!!, "d1").map { it.kind })
+    assertEquals(listOf("ReplicaSet"), Deletes.owned(index!!, setOf("d1")).map { it.kind })
   }
 
   @Test
   fun everyOtherKindRefusedLeavesWhatThePodsTell() {
     val index = deleteIndex(Loaded(value = emptyList<PodSummary>(), fetchedAt = 1), Loaded(error = forbidden))
-    assertEquals(emptyList<KindCount>(), Deletes.owned(index!!, "d1"))
+    assertEquals(emptyList<KindCount>(), Deletes.owned(index!!, setOf("d1")))
   }
 
   @Test
@@ -72,8 +72,8 @@ class DeleteScopesTest {
 
   @Test
   fun theSheetNamesOnlyTheKindsItsDeleteCouldTakeWithIt() {
-    assertEquals(listOf("Pod", "ReplicaSet"), countable(namespace = false, listOf("Node", "Pod", "ReplicaSet", "Secret")))
-    assertEquals(listOf("Pod", "Secret"), countable(namespace = true, listOf("Node", "Pod", "Secret")))
+    assertEquals(listOf("Pod", "ReplicaSet"), countable(any = false, listOf("Node", "Pod", "ReplicaSet", "Secret")))
+    assertEquals(listOf("Pod", "Secret"), countable(any = true, listOf("Node", "Pod", "Secret")))
   }
 
   @Test

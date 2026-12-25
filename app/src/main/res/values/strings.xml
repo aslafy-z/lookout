@@ -2138,6 +2138,17 @@
     <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
     <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
     <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->
+    <string name="delete_reach_namespace">What these hold outside of the namespace may go with them: %1$s.</string>
+    <plurals name="delete_reach_kind">
+        <item quantity="one">What %1$d of them deployed, or the data it stands for, may go with it.</item>
+        <item quantity="other">What %1$d of them deployed, or the data they stand for, may go with them.</item>
+    </plurals>
+    <plurals name="delete_reach_kind_first">
+        <item quantity="one">What %1$d of the first %2$d deployed, or the data it stands for, may go with it.</item>
+        <item quantity="other">What %1$d of the first %2$d deployed, or the data they stand for, may go with them.</item>
+    </plurals>
+    <string name="delete_reach_first">What goes with them is counted on the first %1$d.</string>
     <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
     <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
     <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>

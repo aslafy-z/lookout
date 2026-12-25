@@ -129,6 +129,10 @@ object CloudNativePgModule : IntegrationModule<Databases> {
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = CloudNativePgDeletes.read(kube, kind, path)
 
+  /** What they hold is in a PostgreSQL of their namespace: only the delete of their kind leaves it running without them. */
+  override val reaching: List<Reaching> =
+    CloudNativePgPages.DECLARED.keys.map { kind -> Reaching.each(CloudNativePgPages.GROUP, kind, null) { obj, _ -> CloudNativePgDeletes.of(kind, obj).warning != null } }
+
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
       group != CloudNativePgPages.GROUP -> null

@@ -34,14 +34,17 @@ internal object CephDeletes {
   /** The same read now, of the object of [kind] at [path]; null when it is not one of Rook's. */
   suspend fun read(kube: KubeClient, kind: String, path: String): ModuleDelete? {
     val obj = kube.raw(path)
-    if (obj.text("apiVersion")?.substringBefore('/') != Ceph.GROUP) return null
-    return when (CephPoolKind.of(kind)) {
+    return if (obj.text("apiVersion")?.substringBefore('/') == Ceph.GROUP) of(kind, obj) else null
+  }
+
+  /** What goes with [obj], a [kind] of Rook. */
+  fun of(kind: String, obj: JsonObject): ModuleDelete =
+    when (CephPoolKind.of(kind)) {
       CephPoolKind.BLOCK -> pool(obj)
       CephPoolKind.FILESYSTEM -> filesystem(obj)
       CephPoolKind.OBJECT_STORE -> store(obj)
       null -> cluster(obj)
     }
-  }
 
   private fun cluster(obj: JsonObject): ModuleDelete {
     val wiped = obj.text("spec", "cleanupPolicy", "confirmation") == WIPE

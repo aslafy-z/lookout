@@ -148,6 +148,8 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = KarpenterDeletes.read(kube, kind, path)
 
+  override val reaching: List<Reaching> = listOf("NodePool", CLAIM).map { kind -> Reaching.each(Karpenter.GROUP, kind, null) { obj, _ -> KarpenterDeletes.reaches(obj) } }
+
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
       group == Karpenter.GROUP && kind == CLAIM -> Karpenter.nodeClaim(obj, now)

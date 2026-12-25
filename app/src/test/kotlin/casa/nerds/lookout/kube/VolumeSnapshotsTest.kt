@@ -104,12 +104,11 @@ class VolumeSnapshotsTest {
 
   @Test
   fun aContentDeletedByItselfIsHeldUntilItsSnapshotIs() = runBlocking {
-    val there = named(ready)
     for (policy in listOf("Delete", "Retain")) {
-      val held = VolumeSnapshots.goes(bound(policy)) { there }
+      val held = VolumeSnapshots.goes(bound(policy)) { false }
       assertNull(policy, held.warning)
       assertEquals(policy, "It stays, with its data, until its VolumeSnapshot before-upgrade is deleted.", held.note?.en())
-      val stuck = VolumeSnapshots.goes(bound(policy)) { null }
+      val stuck = VolumeSnapshots.goes(bound(policy)) { true }
       assertNull(policy, stuck.warning)
       assertEquals(
         policy,
@@ -140,8 +139,10 @@ class VolumeSnapshotsTest {
       server.dispatcher = { r -> if (r.target.startsWith("$api/volumesnapshotcontents/")) MockResponse(body = bound("Retain").toString()) else snapshot }
       VolumeSnapshots.deleted(kube, "VolumeSnapshotContent", "$api/volumesnapshotcontents/snapcontent-1")?.note?.en()
     }
-    assertEquals("It stays, with its data, until its VolumeSnapshot before-upgrade is deleted.", deleted(MockResponse(body = named(ready).toString())))
+    val waits = "It stays, with its data, until its VolumeSnapshot before-upgrade is deleted."
+    assertEquals(waits, deleted(MockResponse(body = named(ready).toString())))
     assertEquals(listOf("$api/volumesnapshotcontents/snapcontent-1", "$api/namespaces/media/volumesnapshots/before-upgrade"), List(2) { server.takeRequest().target })
+    assertEquals("these credentials may not read it", waits, deleted(MockResponse(code = 403, body = "{}")))
     val other = MockResponse(body = """{"metadata":{"name":"before-upgrade","namespace":"media","uid":"u-2"}}""")
     for (gone in listOf(MockResponse(code = 404, body = "{}"), other)) assertTrue(deleted(gone)!!.startsWith("Its VolumeSnapshot before-upgrade is gone"))
   }

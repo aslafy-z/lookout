@@ -240,7 +240,7 @@ own tool does:
   kind with their count, from the index Search follows `of:` through (read
   again when the sheet opens); for a Namespace what it holds; for a
   CustomResourceDefinition how many objects of its kind go too (listed in
-  its stored version, `> 500` past that). "Not counted": custom kinds,
+  its stored version, `> 500` past that), and what these own. "Not counted": custom kinds,
   which are not in the index, and the kinds the credentials may not list or
   whose read failed. When claims go with it (a namespace, a database whose
   operator owns its claims), their volumes are counted by reclaim policy:
@@ -301,6 +301,17 @@ own tool does:
   at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
+  A Namespace says in red which of its objects take something outside of it
+  with them, counted by kind: the Applications, Kustomizations and
+  HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
+  Kopiur and the ObjectBucketClaims whose data goes, and the objects of Rook
+  above; a kind that could not be read is under "Not counted". A CRD says how
+  many of its objects do, as its delete is that of each one: the machines of a
+  NodePool and the databases of a Database count there too, and when it has
+  more than 500 the sheet says that these are the first ones. The claims and
+  the managed resources of Crossplane are found by the categories of their
+  kinds in API discovery (`IntegrationModule.reachingOf`), 40 kinds at most:
+  the others are told as not read.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of

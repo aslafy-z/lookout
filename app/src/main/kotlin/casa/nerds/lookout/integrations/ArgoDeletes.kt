@@ -4,6 +4,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.KindCount
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.list
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -69,6 +72,20 @@ internal object ArgoDeletes {
       note = txt(R.string.delete_argo_set_keeps).takeIf { stays.isNotEmpty() },
       typed = cascading.isNotEmpty(),
     )
+  }
+
+  /** Whether [app] takes with it something it deployed outside of [namespace], anything at all when that is null. */
+  fun reaches(app: JsonObject, namespace: String?): Boolean {
+    val here = Argo.isHere(app.text("spec", "destination", "server"), app.text("spec", "destination", "name"))
+    return cascades(app) && app.list("status", "resources").any { !here || Reaching.outside(Ref(it.text("kind").orEmpty(), it.text("namespace"), it.text("name").orEmpty()), namespace) }
+  }
+
+  /** How many of the ApplicationSets [sets] made an app that takes what it deployed with it: those apps go with their set. */
+  suspend fun reachingSets(kube: KubeClient, sets: List<JsonObject>): Int {
+    val api = sets.firstNotNullOfOrNull { it.text("apiVersion") } ?: return sets.size
+    val apps = kube.raw("/apis/$api/applications").list("items").mapNotNull { it as? JsonObject }.filter { reaches(it, null) }
+    val owners = apps.flatMap { app -> app.list("metadata", "ownerReferences").mapNotNull { it.text("uid") } }.toSet()
+    return sets.count { it.text("metadata", "uid") in owners }
   }
 
   /** Where the Applications an ApplicationSet at [path] made are listed: they are in its namespace. */

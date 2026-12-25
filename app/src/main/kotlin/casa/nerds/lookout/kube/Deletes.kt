@@ -22,12 +22,13 @@ data class KindCount(val kind: String, val count: Int)
 
 /**
  * What a delete takes with it, as the sheet says before it is confirmed. [owned] are the objects
- * it owns, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
+ * it owns, or those of a CustomResourceDefinition's kind do, at any depth, among the kinds Search indexes; [held] what a Namespace holds, among the
  * same kinds; [custom] the objects of the kind a CustomResourceDefinition defines, [customExact]
  * false when there are more than were counted. A claim has the pods that still mount it
  * ([mountedBy]), or without any the workloads that still name it ([namedBy]), and the volume it is bound to with its reclaim policy.
  * A ConfigMap or a Secret, of [namespace], has in [namedBy] all that reads or names it. [module]
- * is what an integration says goes with an object of its own.
+ * is what an integration says goes with an object of its own, or with those that a Namespace or a
+ * CustomResourceDefinition takes.
  */
 data class DeleteScope(
   val owned: List<KindCount> = emptyList(),
@@ -171,23 +172,24 @@ object Deletes {
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
 
-  /** Everything [uid] owns in [index], its children's children included, counted by kind, the largest count first. */
-  fun owned(index: List<IndexedObject>, uid: String): List<KindCount> = counts(ownedBy(index, uid))
+  /** Everything the objects of [uids] own in [index], their children's children included and themselves left out, counted by kind, the largest count first. */
+  fun owned(index: List<IndexedObject>, uids: Set<String>): List<KindCount> = counts(ownedBy(index, uids))
 
-  private fun ownedBy(index: List<IndexedObject>, uid: String): List<IndexedObject> {
-    if (uid.isEmpty()) return emptyList()
+  private fun ownedBy(index: List<IndexedObject>, uids: Set<String>): List<IndexedObject> {
+    val roots = uids - ""
+    if (roots.isEmpty()) return emptyList()
     val children = HashMap<String, MutableList<IndexedObject>>()
     index.forEach { o -> o.owners.forEach { children.getOrPut(it) { mutableListOf() } += o } }
-    val seen = HashSet<String>()
+    val seen = HashSet(roots)
     val found = mutableListOf<IndexedObject>()
-    val next = ArrayDeque(listOf(uid))
+    val next = ArrayDeque(roots)
     while (next.isNotEmpty()) children[next.removeFirst()]?.forEach { c -> if (c.uid.isNotEmpty() && seen.add(c.uid)) { found += c; next += c.uid } }
     return found
   }
 
-  /** The claims of [index], each as its namespace and its name, that go with the object of [uid], or with the namespace [held]. */
-  fun claims(index: List<IndexedObject>, uid: String, held: String? = null): Set<Pair<String, String>> =
-    (if (held != null) index.filter { it.namespace == held } else ownedBy(index, uid)).filter { it.kind == CLAIM && it.group.isNullOrEmpty() }.mapTo(HashSet()) { it.namespace.orEmpty() to it.name }
+  /** The claims of [index], each as its namespace and its name, that go with the objects of [uids], or with the namespace [held]. */
+  fun claims(index: List<IndexedObject>, uids: Set<String>, held: String? = null): Set<Pair<String, String>> =
+    (if (held != null) index.filter { it.namespace == held } else ownedBy(index, uids)).filter { it.kind == CLAIM && it.group.isNullOrEmpty() }.mapTo(HashSet()) { it.namespace.orEmpty() to it.name }
 
   /** What becomes of the volumes of [claims], by the list of volumes [volumes]; null when no claim has one. */
   fun volumes(volumes: JsonObject, claims: Set<Pair<String, String>>): VolumesGone? {
@@ -237,7 +239,7 @@ object Deletes {
     val counted = crd || scope.uncounted == null
     val deleted = buildList {
       if (crd) scope.custom?.takeIf { it > 0 }?.let { n -> add(FateRow(raw(scope.customKind ?: kind), raw(if (scope.customExact) "$n" else "> $n"))) }
-      else if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
+      if (counted) addAll(rows(if (namespace) scope.held.orEmpty() else scope.owned))
       addAll(rows(scope.module?.goes.orEmpty()))
       if (scope.reclaimPolicy == "Delete") volume?.let(::add)
       addAll(rows(listOf(KindCount(VOLUME, scope.volumes?.lost ?: 0)).filter { it.count > 0 }))
@@ -257,10 +259,10 @@ object Deletes {
       if (named.isNotEmpty()) put(Fate.NAMED, named)
       val gaps = buildList {
         if (scope.namedUnread.isNotEmpty()) add(FateRow(raw(scope.namedUnread.joinToString()), txt(R.string.delete_gap_users)))
-        if (!crd && counted) {
+        if (counted && (!crd || (scope.custom ?: 0) > 0)) {
           scope.unlisted.forEach { add(FateRow(raw(it), txt(R.string.delete_gap_denied))) }
           (scope.module?.unread.orEmpty() + scope.unread).forEach { add(FateRow(raw(it), txt(R.string.delete_gap_unread))) }
-          add(FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
+          if (!crd) add(FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
         }
       }
       if (gaps.isNotEmpty()) put(Fate.NOT_COUNTED, gaps)
