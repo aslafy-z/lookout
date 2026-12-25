@@ -121,7 +121,13 @@ by that Gateway alone, and the other kinds of route by their page,
 policies of Envoy Gateway that a Gateway refuses for over 5 min, in its
 words (red for a SecurityPolicy, as who may enter is not checked as asked,
 amber for the others and for one in conflict with another), or that no
-Gateway has answered (amber: its target may be misspelt or gone), and
+Gateway has answered (amber: its target may be misspelt or gone),
+the routes Traefik leaves out for over 5 min after they were made, as it only
+logs it: they name a Service, a middleware, a TraefikService, a TLSOption or a
+parent the cluster lacks, or a port in quotes (red when no rule is left, amber
+when another still serves, as for a TCP route short of one of its Services),
+TraefikServices left out for the same, each with the count of its routes; what
+they name in a namespace the credentials cannot read is not judged, and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows), those their operator stopped working on for over
