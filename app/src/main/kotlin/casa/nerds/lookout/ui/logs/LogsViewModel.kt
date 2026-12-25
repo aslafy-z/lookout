@@ -692,12 +692,13 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     // Signed in again: what the end of the last sign-in stopped is read or opened again, as when a network is back.
     viewModelScope.launch {
       app.signedInTo.collect { cluster ->
+        if (cluster != app.currentData()?.key) return@collect
         val s = _state.value
-        when {
-          cluster != app.currentData()?.key -> Unit
-          s.older == Older.FAILED && s.lines.isNotEmpty() -> retryOlder()
-          s.error?.kind?.connection == true -> retry()
-          foreground -> tail.reopen(all = false)
+        val older = s.older == Older.FAILED && s.lines.isNotEmpty()
+        if (!older && s.error?.kind?.connection == true) retry()
+        else {
+          if (foreground) tail.reopen(all = false)
+          if (older) retryOlder()
         }
       }
     }

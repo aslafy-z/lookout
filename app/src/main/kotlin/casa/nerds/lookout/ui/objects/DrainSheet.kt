@@ -294,7 +294,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     if (!started) {
       val targets = plan.targets(withBare)
       val held = targets.count { state.checks[it.uid]?.blocked == true }
-      val refused = targets.count { state.checks[it.uid]?.let { c -> !c.ok && !c.blocked && !c.busy } == true }
+      val refused = targets.count { state.checks[it.uid]?.told == false }
       val busy = targets.count { state.checks[it.uid]?.busy == true }
       val line =
         when {

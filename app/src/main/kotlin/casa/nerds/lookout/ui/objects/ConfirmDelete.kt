@@ -159,17 +159,19 @@ fun ConfirmDelete(
   val counting = !action.force && goes == null && goesFailed == null && !late && Deletes.awaited(action.kind, action.group)
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
-  // Signed in again over this sheet: what a read was refused is read again, the delete stays a tap.
+  // Signed in again over this sheet: what goes with the object is read, and waited for, again, and the delete stays a tap.
   val signIn = rememberSignIn(target, needed = nextIsSignIn(error ?: checkNotice)) {
     error = null
+    goes = null
     goesFailed = null
+    late = false
     checks++
     reads++
   }
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action, reads) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
-  LaunchedEffect(action) {
+  LaunchedEffect(action, reads) {
     delay(GOES_WAIT)
     late = true
   }

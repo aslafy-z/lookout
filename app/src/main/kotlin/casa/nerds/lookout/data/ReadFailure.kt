@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.kube.ServerAddress
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
