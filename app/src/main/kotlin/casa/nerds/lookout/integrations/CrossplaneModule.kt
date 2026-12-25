@@ -124,6 +124,12 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
   override fun reachingOf(kind: ApiKind): Reaching? =
     if (kind.categories.none { it in REACHING }) null else Reaching.each(kind.type.group, kind.kind, kind.type.plural, first = CLAIM in kind.categories) { obj, _ -> CrossplaneDeletes.of(obj)?.warning != null }
 
+  /** The composites are read by their definitions, a claim is told by its composite, and the kinds of a provider are too many to read. */
+  override fun tells(kind: ApiKind): Boolean = kind.categories.any { it in BROUGHT } || super.tells(kind)
+
+  /** The categories of the kinds a definition or a provider brings. */
+  private val BROUGHT = setOf("composite", "claim", "managed", "provider")
+
   /** The category Crossplane gives the claims it defines. */
   private const val CLAIM = "claim"
 

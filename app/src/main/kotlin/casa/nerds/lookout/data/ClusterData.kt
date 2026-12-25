@@ -773,7 +773,13 @@ class ClusterData(
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
   /** What each list Now watches tells. */
-  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith { watch -> Resource(scope, queue, poll = WORKLOAD_POLL) { watch.read(kube()) } }
+  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith(::watched)
+
+  private fun watched(watch: ClusterWatch): Resource<List<AttentionItem>> {
+    lateinit var resource: Resource<List<AttentionItem>>
+    resource = Resource(scope, queue, poll = pollOf(watch.pace)) { watch.read(kube(), ClusterWatch.Beside(resource.last.value.value.orEmpty(), ::kindsServed)) }
+    return resource
+  }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
@@ -1008,7 +1014,7 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  /** The kinds the cluster serves, for what the delete of a namespace takes. */
+  /** The kinds the cluster serves, for what the delete of a namespace takes and the kinds Now reads by themselves. */
   internal suspend fun kindsServed(): ApiCatalog = servedKinds.get()
 
   override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }

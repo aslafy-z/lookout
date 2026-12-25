@@ -100,7 +100,7 @@ class ApiCatalogTest {
   fun anotherAnswerFallsBackToPerGroupDiscovery() {
     assertNull(ApiCatalog.fromAggregated(json("""{"kind":"APIGroupList","groups":[]}""")))
     val list = json("""{"resources":[{"name":"widgets","singularName":"widget","namespaced":true,"kind":"Widget","verbs":["list"]},{"name":"widgets/status","kind":"Widget","verbs":["get"]}]}""")
-    assertEquals(listOf("widgets"), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural })
+    assertEquals(listOf("widgets" to true), ApiCatalog.fromResourceList("example.com", "v1", list).map { it.type.plural to it.status })
   }
 
   @Test
@@ -112,6 +112,8 @@ class ApiCatalogTest {
     assertFalse(ApiCatalog.fromAggregated(aggregated("{\"subresource\":\"log\",\"verbs\":[\"get\"]}"))!!.single().resizes)
     assertTrue(ApiCatalog.fromResourceList("", "v1", list(",{\"name\":\"pods/resize\",\"kind\":\"Pod\",\"verbs\":[\"patch\"]}")).single().resizes)
     assertFalse(ApiCatalog.fromResourceList("", "v1", list("")).single().resizes)
+    assertTrue(ApiCatalog.fromAggregated(aggregated("{\"subresource\":\"status\",\"verbs\":[\"get\"]}"))!!.single().status)
+    assertFalse(ApiCatalog.fromAggregated(aggregated(""))!!.single().status)
   }
 
   @Test
