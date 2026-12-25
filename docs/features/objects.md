@@ -10,7 +10,8 @@ has not answered after 10 s is named under the field and the others are
 searched without it), then matches as you type
 (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
 pasted `kubectl` line). An address finds the pod, the machine or the
-Service that answers on it (its cluster addresses, its external ones),
+Service that answers on it (its cluster address, the first one when it has
+one of each IP version, and its external ones),
 with or without the port a log writes after it: a Service is listed by the
 columns `kubectl` prints of it, which tell them. Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
