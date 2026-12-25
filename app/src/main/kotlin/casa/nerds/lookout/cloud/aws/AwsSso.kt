@@ -8,6 +8,7 @@ import casa.nerds.lookout.cloud.CredentialsRefused
 import casa.nerds.lookout.cloud.answer
 import casa.nerds.lookout.cloud.decode
 import casa.nerds.lookout.cloud.failure
+import casa.nerds.lookout.cloud.passing
 import casa.nerds.lookout.oidc.DeviceFlow
 import casa.nerds.lookout.oidc.DeviceGrant
 import casa.nerds.lookout.oidc.DevicePoll
@@ -84,7 +85,7 @@ class AwsSso(
       "slow_down" -> DevicePoll.SlowDown
       "expired_token" -> DevicePoll.Expired
       "access_denied" -> DevicePoll.Denied
-      else -> DevicePoll.Failed(oauthFailure(answer, R.string.cloud_what_sso_sign_in).message.orEmpty())
+      else -> if (answer.passing) DevicePoll.Unreachable else DevicePoll.Failed(oauthFailure(answer, R.string.cloud_what_sso_sign_in).message.orEmpty())
     }
   }
 

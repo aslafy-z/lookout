@@ -5306,6 +5306,7 @@
     <string name="cloud_field_optional">Optional</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
+    <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>
     <string name="cloud_aws_not_a_region">%1$s is not an AWS region. Enter one such as eu-west-3.</string>
     <string name="cloud_field_aws_region">Region of the cluster</string>
     <string name="cloud_aws_sso_text">Sign in at IAM Identity Center with a code, as aws sso login does. Lookout then gets the credentials of the role below whenever it needs them.</string>

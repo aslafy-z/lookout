@@ -1,6 +1,7 @@
 package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.aws.AwsHosts
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -151,7 +152,7 @@ object CloudExec {
     val region = flags.one("region") ?: env["AWS_REGION"] ?: env["AWS_DEFAULT_REGION"] ?: EKS_ENDPOINT.find(server)?.groupValues?.get(1) ?: arn?.groupValues?.get(1)
     return CloudPlugin.Eks(
       clusterId = id,
-      region = region?.takeIf { it.isNotBlank() },
+      region = region?.takeIf(AwsHosts::isRegion),
       roleArn = roleFlag ?: flags.one("role-arn"),
       profile = flags.one("profile") ?: env["AWS_PROFILE"],
       accountId = arn?.groupValues?.get(2),
