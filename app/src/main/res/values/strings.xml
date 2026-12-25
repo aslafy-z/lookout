@@ -318,6 +318,8 @@
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
+    <string name="now_group_ap_unreached">%1$d Services whose address no machine announces</string>
+    <string name="now_group_ap_overlap">%1$d address pools overlap another</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
@@ -3327,6 +3329,37 @@
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <string name="service_no_address">No address for its load balancer</string>
+
+    <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
+    <string name="ap_unreached">No machine announces %1$s</string>
+    <!-- An address, a machine, how long ago -->
+    <string name="ap_unreached_since">No machine announces %1$s: %2$s did, last %3$s</string>
+    <!-- Another pool, its range -->
+    <string name="ap_overlaps">Overlaps %1$s (%2$s)</string>
+    <string name="ap_overlaps_itself">Its ranges overlap: %1$s and %2$s</string>
+    <string name="ap_overlaps_some">Overlaps another pool</string>
+    <string name="ap_gives_nothing">Gives no new address</string>
+    <string name="ap_disabled">Disabled, gives no new address</string>
+    <string name="list_ap_address">Its address</string>
+    <!-- Under the name of a pool -->
+    <string name="ap_gave_it">Pool it is from</string>
+    <string name="ap_gave">Pool of %1$s</string>
+    <string name="ap_left">%1$s free</string>
+    <!-- Under the name of a machine -->
+    <string name="ap_answers">Announces it on the network</string>
+    <string name="ap_silent">Announced it, last %1$s</string>
+    <!-- Under an address -->
+    <string name="ap_nobody">No machine announces it</string>
+    <string name="stat_ap_given">given</string>
+    <string name="stat_ap_free">free</string>
+    <string name="label_ap_ranges">Addresses</string>
+    <string name="label_ap_services">For Services with</string>
+    <string name="label_ap_given">Given</string>
+    <string name="ap_asked">Only when a Service asks for it</string>
+    <string name="label_ap_kept">Kept out</string>
+    <string name="ap_ends">First and last address of each range</string>
+    <string name="list_ap_services">Services</string>
+    <string name="ap_no_service">No Service has an address from it.</string>
     <!-- %1$s is the selector of the Service, "app=web". -->
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
     <string name="object_service_off">%1$s %2$s is scaled to 0: connections to this Service fail.</string>

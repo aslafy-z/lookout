@@ -14,6 +14,13 @@ object IpRange {
     return BigInteger(1, base).shiftRight(size - prefix) == BigInteger(1, address).shiftRight(size - prefix)
   }
 
+  /** Whether [ip] is from [first] to [last], both in it; null when one of them is not an address as written, false across IPv4 and IPv6. */
+  fun between(first: String, last: String, ip: String): Boolean? {
+    val (from, to, address) = listOf(first, last, ip).map { bytes(it) ?: return null }
+    if (from.size != address.size || to.size != address.size) return false
+    return BigInteger(1, address) in BigInteger(1, from)..BigInteger(1, to)
+  }
+
   private fun bytes(text: String): ByteArray? = if (':' in text) v6(text) else v4(text)
 
   private fun v4(text: String): ByteArray? {

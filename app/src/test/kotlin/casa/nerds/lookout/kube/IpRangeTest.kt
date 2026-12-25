@@ -17,6 +17,15 @@ class IpRangeTest {
   }
 
   @Test
+  fun anAddressIsBetweenTwoOthersOrOneOfThem() {
+    listOf("192.0.2.9" to false, "192.0.2.10" to true, "192.0.2.200" to true, "192.0.2.201" to false, "fd00::1" to false, "web" to null).forEach { (ip, inside) ->
+      assertEquals(ip, inside, IpRange.between("192.0.2.10", "192.0.2.200", ip))
+    }
+    assertEquals(true, IpRange.between("fd00::a", "fd00::1:0", "fd00::ff"))
+    assertEquals(null, IpRange.between("192.0.2.10", "192.0.2", "192.0.2.11"))
+  }
+
+  @Test
   fun whatIsNoAddressIsNotTold() {
     listOf("shop" to "10.0.0.1", "10.0.0.0/40" to "10.0.0.1", "10.0.0/8" to "10.0.0.1", "10.0.0.0/8" to "10.0.0.256", "1::2::3/8" to "1::2", "2001:db8/32" to "2001:db8::1").forEach { (range, ip) ->
       assertEquals("$range holds $ip", null, IpRange.holds(range, ip))

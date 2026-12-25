@@ -1,0 +1,50 @@
+[
+  {
+    "apiVersion": "cilium.io/v2", "kind": "CiliumLoadBalancerIPPool",
+    "metadata": {"name": "lan", "creationTimestamp": "2026-12-01T09:00:00Z", "generation": 2, "resourceVersion": "12"},
+    "spec": {
+      "allowFirstLastIPs": "No", "disabled": false,
+      "blocks": [{"cidr": "192.0.2.0/28"}, {"start": "198.51.100.10", "stop": "198.51.100.20"}],
+      "serviceSelector": {"matchLabels": {"reach": "lan"}, "matchExpressions": [{"key": "tier", "operator": "NotIn", "values": ["test"]}]}
+    },
+    "status": {
+      "conditions": [
+        {"type": "cilium.io/PoolConflict", "status": "False", "reason": "resolved", "message": "", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 1},
+        {"type": "cilium.io/IPsTotal", "status": "Unknown", "reason": "noreason", "message": "25", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 2},
+        {"type": "cilium.io/IPsAvailable", "status": "Unknown", "reason": "noreason", "message": "23", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 2},
+        {"type": "cilium.io/IPsUsed", "status": "Unknown", "reason": "noreason", "message": "2", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 2}
+      ]
+    }
+  },
+  {
+    "apiVersion": "cilium.io/v2alpha1", "kind": "CiliumL2AnnouncementPolicy",
+    "metadata": {"name": "lan", "creationTimestamp": "2026-12-01T09:00:00Z", "resourceVersion": "13"},
+    "spec": {
+      "loadBalancerIPs": true, "externalIPs": false, "interfaces": ["^eth[0-9]+"],
+      "nodeSelector": {"matchLabels": {"topology.kubernetes.io/zone": "home"}},
+      "serviceSelector": {"matchLabels": {"reach": "lan"}}
+    }
+  },
+  {
+    "apiVersion": "metallb.io/v1beta1", "kind": "IPAddressPool",
+    "metadata": {"namespace": "metallb-system", "name": "office", "creationTimestamp": "2026-12-01T09:00:00Z", "resourceVersion": "14"},
+    "spec": {
+      "addresses": ["203.0.113.8/29", "203.0.113.40-203.0.113.49", "2001:db8::/124"],
+      "autoAssign": false, "avoidBuggyIPs": true,
+      "serviceAllocation": {
+        "priority": 50, "namespaces": ["shop"],
+        "namespaceSelectors": [{"matchLabels": {"team": "web"}}],
+        "serviceSelectors": [{"matchLabels": {"reach": "office"}}, {"matchLabels": {"app": "mail"}}]
+      }
+    },
+    "status": {"assignedIPv4": 1, "assignedIPv6": 0, "availableIPv4": 17, "availableIPv6": 16}
+  },
+  {
+    "apiVersion": "metallb.io/v1beta1", "kind": "ServiceL2Status",
+    "metadata": {
+      "namespace": "metallb-system", "name": "l2-7dk2p", "creationTimestamp": "2026-12-20T09:00:00Z", "resourceVersion": "15",
+      "labels": {"metallb.io/node": "node-b", "metallb.io/service-name": "mail", "metallb.io/service-namespace": "shop"}
+    },
+    "status": {"node": "node-b", "serviceName": "mail", "serviceNamespace": "shop", "interfaces": [{"name": "eth0"}]}
+  }
+]
