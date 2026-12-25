@@ -50,6 +50,16 @@ class CrossplaneDeletesTest {
   }
 
   @Test
+  fun whatAResumeLetsGoIsToldOnlyOfAnObjectBeingDeleted() {
+    fun leaving(spec: String = "") =
+      json("""{"kind":"Instance","metadata":{"name":"shop","deletionTimestamp":"2026-12-25T01:00:00Z","annotations":{"crossplane.io/paused":"true"}},"spec":{"forProvider":{},"providerConfigRef":{"name":"default"}$spec}}""")
+    assertEquals("Its provider also deletes shop, outside the cluster.", CrossplaneDeletes.onResume(leaving())?.en())
+    assertNull("its policies keep it", CrossplaneDeletes.onResume(leaving(""","managementPolicies":["Observe"]""")))
+    assertNull("no policy at all pauses it still", CrossplaneDeletes.onResume(leaving(""","managementPolicies":[]""")))
+    assertNull("nobody deleted it", CrossplaneDeletes.onResume(database(annotations = """"crossplane.io/paused":"true"""")))
+  }
+
+  @Test
   fun aPausedOneGoesOnceItIsResumed() {
     val paused = "It is paused: nothing goes until it is resumed."
     val module = of(database(annotations = """"crossplane.io/paused":"true""""))

@@ -16,8 +16,8 @@ import kotlinx.serialization.json.putJsonObject
 /** The change Lookout asks of Crossplane. */
 object CrossplaneWrites {
 
-  /** Tells Crossplane to leave the composite or managed resource at [path] alone, or to act on it again. [namespace] is empty for one of the whole cluster. */
-  data class Pause(val path: String, override val namespace: String, override val name: String, val pause: Boolean) : ModuleWrite {
+  /** Tells Crossplane to leave the composite or managed resource at [path] alone, or to act on it again, which goes on with its delete at once when it is [leaving]. [namespace] is empty for one of the whole cluster. */
+  data class Pause(val path: String, override val namespace: String, override val name: String, val pause: Boolean, val leaving: Boolean = false) : ModuleWrite {
     override val module
       get() = IntegrationKind.CROSSPLANE
 
@@ -28,19 +28,31 @@ object CrossplaneWrites {
       get() = if (pause) R.string.write_crossplane_pause_title else R.string.write_crossplane_resume_title
 
     override val effect
-      get() = if (pause) R.string.write_crossplane_pause_effect else R.string.write_crossplane_resume_effect
+      get() =
+        when {
+          pause -> R.string.write_crossplane_pause_effect
+          leaving -> R.string.write_crossplane_resume_leaving_effect
+          else -> R.string.write_crossplane_resume_effect
+        }
+
+    override val destructive
+      get() = leaving
 
     override val admission
       get() = AdmissionOp("UPDATE")
 
-    override suspend fun send(api: WriteApi): Sent = api.patch(path, CrossplaneWrites.pause(pause))
+    override suspend fun send(api: WriteApi): Sent {
+      val goes = if (pause) null else CrossplaneDeletes.onResume(api.get(path))
+      return api.patch(path, CrossplaneWrites.pause(pause)).copy(caution = goes)
+    }
   }
 
   /** What a person can do to [obj], served at [path]: composites and managed resources are told by their shape, whatever their group. */
   fun actions(obj: JsonObject, path: String): List<ModuleWrite> {
     if (!Crossplane.isComposite(obj) && !Crossplane.isManaged(obj)) return emptyList()
     val name = obj.text("metadata", "name") ?: return emptyList()
-    return listOf(Pause(path, obj.text("metadata", "namespace").orEmpty(), name, pause = !Crossplane.paused(obj)))
+    val paused = Crossplane.paused(obj)
+    return listOf(Pause(path, obj.text("metadata", "namespace").orEmpty(), name, pause = !paused, leaving = paused && obj.text("metadata", "deletionTimestamp") != null))
   }
 
   /** The annotation Crossplane reads before it acts on an object; a merge patch removes it with a null. */
