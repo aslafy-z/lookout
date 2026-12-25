@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.text.Logins
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -114,6 +115,6 @@ object YamlView {
     return JsonObject(obj + ("metadata" to JsonObject(if (annotations.isEmpty()) metadata - "annotations" else metadata + ("annotations" to annotations))))
   }
 
-  const val HIDDEN = "<hidden>"
+  const val HIDDEN = Logins.HIDDEN
   const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 }

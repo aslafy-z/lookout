@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
@@ -721,7 +722,7 @@ object MonitoringPages {
           val target = crd.at("name")?.text().orEmpty()
           Entry("$kind/$target", detail, target = Ref(kind, crd.at("namespace")?.text() ?: ns, target, Monitoring.VM))
         } else {
-          Entry(t.at("static", "url")?.text() ?: t.list("static", "urls").mapNotNull { it.text() }.joinToString(", "), detail)
+          Entry(Logins.hidden(t.at("static", "url")?.text() ?: t.list("static", "urls").mapNotNull { it.text() }.joinToString(", ")), detail)
         }
       }
     return KindPage(
