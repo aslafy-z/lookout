@@ -326,6 +326,10 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class ClocksApart(val minutes: Long) : AttentionItem {
+    /** Which of the two is ahead, and by how much. */
+    val said: Txt
+      get() = txt(if (minutes > 0) R.string.now_clock_ahead else R.string.now_clock_behind, ObjectFacts.age(Duration.ofMinutes(minutes).abs()))
+
     override val severity: Severity
       get() = Severity.WARN
   }

@@ -562,7 +562,8 @@ that work under way stays out:
   kubeconfig that asks not to check the certificate has no such item;
 - the clocks of the device and of the API server, when they are 2 min apart
   or more ("Clocks differ", and which of the two is ahead): the ages Lookout
-  shows are counted from one to the other. Read every 5 min from the date of
+  shows are counted from one to the other. Both stand under Connection on the
+  cluster page they open, the clocks with a way to the date settings of the device. Read every 5 min from the date of
   the server's answer to `/version`, or of a proxy's before it.
 When the nodes or the pods cannot be read and nothing was read before,
 the headline says "Cluster not read" (not "Checking…") and a notice under

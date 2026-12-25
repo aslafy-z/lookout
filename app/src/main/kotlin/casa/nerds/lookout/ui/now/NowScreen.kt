@@ -987,10 +987,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         }
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.ClocksApart -> {
-      val apart = ObjectFacts.age(Duration.ofMinutes(item.minutes).abs())
-      SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), stringResource(if (item.minutes > 0) R.string.now_clock_ahead else R.string.now_clock_behind, apart), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.ClocksApart -> SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), item.said.text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.AlertRules ->
       SimpleRow(health, nested, where, item.title.text(), listOfNotNull(item.said.text(), item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.Unschedulable -> {
