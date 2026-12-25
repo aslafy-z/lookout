@@ -79,6 +79,8 @@ newest first within each; the pods chip says "15 of 24 pods" and opens
 the list of pods, each with its mark, then the pods not followed and why:
 a tap on one shows it alone, a tap on one not followed swaps it in for the
 last one and shows it alone. A CronJob's Logs opens its latest Job's.
+A Job that ended and has no pod left opens what the log store kept of it, up to
+the minute after its end; without a store it has no Logs.
 Containers: every container of the pod is a choice, init containers,
 sidecars and debug containers included, each marked by what it is (init,
 sidecar, debug): a chip each while they fit the row, else one chip that

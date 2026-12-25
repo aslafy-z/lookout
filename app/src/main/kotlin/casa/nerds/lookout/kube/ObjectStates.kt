@@ -11,8 +11,11 @@ import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. */
-data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?)
+/**
+ * What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. When the
+ * problem is a container that fails again and again and runs in between, [crashed] is the run whose log tells why.
+ */
+data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?, val crashed: CrashedRun? = null)
 
 /**
  * The states of objects whose page would otherwise judge them apart from the lists that show
@@ -133,7 +136,8 @@ object ObjectStates {
         is AttentionItem.RestartsAgain -> RepeatedFailures.said(worst, now)
         else -> return null
       }
-    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
+    val crashed = if (worst is AttentionItem.RestartsAgain) RepeatedFailures.crashed(pods.filter { it.workload == worst.workload }, now) else null
+    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN, crashed)
   }
 
   /**

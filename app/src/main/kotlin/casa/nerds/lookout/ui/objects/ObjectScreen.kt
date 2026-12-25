@@ -20,6 +20,7 @@ import casa.nerds.lookout.ui.components.rememberOpens
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
+import casa.nerds.lookout.ui.logs.crashLogs
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.kube.PodRoom
@@ -107,10 +108,12 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.CrashedRun
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.LogTarget
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.Rollout
@@ -155,6 +158,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.hasLogStore
 import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
@@ -329,6 +333,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val managed = d.owner?.edit?.let(::managedCaution)
         val kept = managed ?: remember(d) { d.edits?.obj?.let { makerCaution(it) } }
         val logPod = d.pod ?: d.pods.firstOrNull()
+        val logStore = d.endedLog != null && hasLogStore()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
@@ -412,6 +417,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
             // A CronJob's log is its latest run's, every pod of that Job merged.
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> LogsKey(n, job, kind = "Job").let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } } } },
+            // The pods of a Job that ended may be gone, and a log store keep their lines.
+            d.endedLog?.takeIf { logStore }?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly, refused = !mayShell) { shell = ShellAsk(shellPods, null) } },
             part.shell?.let { tools -> PageAction(tools.label, ActionRole.READ, enabled = tools.pods.any { it.runningContainers.isNotEmpty() } && !readOnly, refused = !mayShell) { shell = ShellAsk(tools.pods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, refused = !changes.may(Right.FORWARD), menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
@@ -459,7 +466,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // the first frame on the source last found; a phone offers it once the source is read.
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
-        val crashLine = rememberCrashLine(d.failingPod)
+        val crashLine = rememberCrashLine(d.failingPod, d.crashed)
         val logins = rememberPullLogins(d.failingPod)
         val room = rememberPodRoom(d.pod)
         val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
@@ -470,11 +477,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           partHealth = model.part?.health
           summary = told
         }
-        // From the card of an object in trouble to its resources that need a look, or to the limit that kills it; the log of what crashed is in the action bar.
+        // From the card of an object in trouble to its resources that need a look, to the limit that kills it, or to the run
+        // that crashed when another took its place; the log of what fails now is in the action bar.
         val atLimit = remember(d, full) { d.memoryToRaise(full = full) }?.takeIf { !readOnly && mayPatch }
         val ways =
           buildMap<Fix, () -> Unit> {
             if (madeOf != null && madeOf.look > 0) put(Fix.RESOURCES) { openResources(ManagedFilter.LOOK) }
+            d.crashed?.let { run ->
+              val logs = crashLogs(run, WorkloadRef(key.kind, key.namespace.orEmpty(), key.name))
+              if (logsOn(logs)) put(Fix.CRASH_LOG) { navigate(logs) }
+            }
             if (atLimit != null)
               put(Fix.MEMORY_LIMIT) {
                 raising = atLimit
@@ -748,14 +760,18 @@ private fun LinkName(link: Link, modifier: Modifier) {
   }
 }
 
-/** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
+/**
+ * The line of the log that says why a container of [failing] crashed, or why the run [crashed] did, of a container that
+ * runs again; null until it is read, and when there is none.
+ */
 @Composable
-private fun rememberCrashLine(pod: KubePod?): String? {
-  if (pod == null || !PodTrouble.logTells(pod)) return null
+private fun rememberCrashLine(failing: KubePod?, crashed: CrashedRun?): String? {
+  val pod = failing?.takeIf(PodTrouble::logTells) ?: crashed?.pod ?: return null
   val namespace = pod.metadata.namespace.orEmpty()
-  val target = PodLogs.target(pod, preferPrevious = true)
+  val again = pod !== failing
+  val target = if (crashed != null && again) LogTarget(crashed.container, previous = true) else PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
-  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
+  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}|$again", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous, only = again) }?.collectOnPage()?.value
   val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
   if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
   return last[0]
