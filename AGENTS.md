@@ -115,7 +115,8 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   (`credentials`), what the form of a new object of theirs adds (`form`),
   the versions of its kinds that its code knows (`known`) and what Search
   knows of them (`searched`, `words`, `indexed`, `states`). Shared code
-  names no module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph, Longhorn,
+  names no module: `IntegrationModulesTest` checks it. Argo CD, Argo Rollouts,
+  Rook Ceph, Longhorn,
   Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux,
   cert-manager, External Secrets, Sealed Secrets, the policy reports, CloudNativePG, Traefik, the Vertical Pod
   Autoscaler, KEDA, Helm, Alertmanager, the address pools of Cilium and MetalLB,

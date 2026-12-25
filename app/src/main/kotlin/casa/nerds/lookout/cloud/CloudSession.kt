@@ -2,6 +2,7 @@ package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Bearer
+import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.Txt
@@ -51,11 +52,14 @@ class CloudSession(
   private val store: CredentialStore,
   private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : Bearer {
-  private var loaded = false
+  /** Set last, once [credentials] and [status] are: [load] asks it before it takes the lock. */
+  @Volatile private var loaded = false
   @Volatile private var credentials: CloudCredentials? = null
   private var minted: MintedToken? = null
   private var mintedAt: Long? = null
   private var lapsed = false
+  /** Whether [lapsed] credentials had their time, where the others were refused. */
+  private var ended = false
 
   /** Held for each write of [store], and by nothing that waits for the network. */
   private val writing = Any()
@@ -70,20 +74,24 @@ class CloudSession(
   val method: CloudCredentials?
     get() = credentials
 
-  /** Reads the stored credentials once; those of another provider are ignored. */
-  @Synchronized
+  /** Reads the stored credentials once; those of another provider are ignored. Once they are, it does not wait for the lock, which [token] holds while it waits for the cloud. */
   fun load() {
+    if (!loaded) read()
+  }
+
+  @Synchronized
+  private fun read() {
     if (loaded) return
     credentials = store.read()?.takeIf { it.provider == plugin.provider }
-    loaded = true
     tell()
+    loaded = true
   }
 
   @Synchronized
   override fun token(rejected: String?): String {
     load()
     val current = credentials ?: throw SignInRequired(NOT_SIGNED_IN)
-    if (lapsed) throw SignInRequired(LAPSED)
+    if (lapsed) throw SignInRequired(why())
     val cached = minted
     val fresh = mintedAt?.let { now() - it < MARGIN_SECONDS } == true
     // A token made a moment ago and refused all the same is not made again in a loop: the 401 is the answer.
@@ -94,7 +102,7 @@ class CloudSession(
       try {
         minter.mint(current, now())
       } catch (e: CredentialsRefused) {
-        throw lapse()
+        throw lapse(e.ended)
       } catch (e: IOException) {
         if (cached != null && !refused && cached.expiresAt?.let { it > now() } != false) return cached.token
         throw TxtIOException(txt(R.string.cloud_renewal_failed, e.message.orEmpty()), e)
@@ -114,19 +122,18 @@ class CloudSession(
   /** Keeps the credentials of a sign-in that just succeeded, with the token it made to check them. */
   @Synchronized
   fun signedIn(fresh: CloudCredentials, token: MintedToken?) {
-    loaded = true
     credentials = fresh
     minted = token
     mintedAt = token?.let { now() }
     lapsed = false
     keep(fresh)
     tell()
+    loaded = true
   }
 
   /** Deletes the credentials from the phone, and forgets the token. */
   @Synchronized
   fun signOut() {
-    loaded = true
     credentials = null
     minted = null
     mintedAt = null
@@ -134,6 +141,7 @@ class CloudSession(
     minter.forget()
     keep(null)
     tell()
+    loaded = true
   }
 
   /** The cluster leaves the device: a renewal on its way stores nothing any more. Does not wait for it. */
@@ -144,19 +152,22 @@ class CloudSession(
   private fun expiring(token: MintedToken) = token.expiresAt != null && token.expiresAt - now() <= MARGIN_SECONDS
 
   /** The credentials no longer make a token: they stay stored until the person signs in again or out. */
-  private fun lapse(): SignInRequired {
+  private fun lapse(ended: Boolean = false): SignInRequired {
     lapsed = true
+    this.ended = ended
     minted = null
     tell()
-    return SignInRequired(LAPSED)
+    return SignInRequired(why())
   }
+
+  private fun why(): Txt = if (ended) OidcSession.LAPSED else LAPSED
 
   private fun tell() {
     val current = credentials
     _status.value =
       when {
         current == null -> OidcStatus.SignedOut
-        lapsed -> OidcStatus.Lapsed(current.who)
+        lapsed -> OidcStatus.Lapsed(current.who, ended)
         else -> OidcStatus.SignedIn(current.who, minted?.expiresAt, renews = true)
       }
   }

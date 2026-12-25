@@ -61,6 +61,12 @@
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_node_holds">Holds pods of %1$s</string>
+    <!-- StatefulSets whose pod is still there on a machine that is down: "db waits for its pod to be deleted". -->
+    <plurals name="now_node_blocks">
+        <item quantity="one">%1$s waits for its pod to be deleted</item>
+        <item quantity="other">%1$s wait for their pods to be deleted</item>
+    </plurals>
     <string name="now_cordoned">cordoned</string>
     <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
@@ -340,6 +346,11 @@
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
     <string name="now_group_apps_approval">%1$d Argo CD apps waiting for approval</string>
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
+    <string name="now_group_rollouts_refused">%1$d Rollouts with a spec their controller refuses</string>
+    <string name="now_group_rollouts_aborted">%1$d Rollouts with an aborted update</string>
+    <string name="now_group_rollouts_failed">%1$d Rollouts that failed</string>
+    <string name="now_group_rollouts_waits">%1$d Rollouts waiting to be promoted</string>
+    <string name="now_group_rollouts_moving">%1$d Rollouts under way</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
@@ -650,6 +661,7 @@
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
     <string name="now_change_flux">Flux Kustomization · new manifests</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
+    <string name="now_change_rollout">Rollout · new version in place</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>
         <item quantity="other">and %1$d more</item>
@@ -1090,8 +1102,7 @@
     <string name="aws_way_missing_keys">Access key of profile %1$s, in ~/.aws/credentials, not imported</string>
     <string name="aws_way_missing_keys_role">Access key of profile %1$s, in ~/.aws/credentials, not imported, assuming %2$s</string>
     <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
-    <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
-    <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
+    <string name="aws_profile_mfa_sso">Profile %1$s asks for an MFA code (mfa_serial) with profile %2$s, which signs in at IAM Identity Center: AWS takes a code with an access key only.</string>
     <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which this device does not have.</string>
     <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
     <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
@@ -1934,6 +1945,62 @@
     <string name="argo_set_waits">waits</string>
     <string name="argo_set_next">Next step waits for</string>
     <string name="argo_set_up_to_date">Apps up to date</string>
+    <!-- Argo Rollouts: a workload whose new version gets the traffic step by step. The stable version is the one before, kept until the update is done -->
+    <string name="rollouts_refused">Its controller refuses its spec</string>
+    <string name="rollouts_aborted">Update aborted</string>
+    <!-- To promote is the word of Argo Rollouts: let the update go on -->
+    <string name="rollouts_waits">Waits to be promoted</string>
+    <string name="rollouts_inconclusive">An analysis could not say whether the new version is good</string>
+    <!-- %1$d is a share of the traffic -->
+    <string name="rollouts_weight">%1$s%% to the new version</string>
+    <string name="stat_rollouts_step">step</string>
+    <string name="stat_rollouts_weight">to the new version</string>
+    <string name="label_rollouts_until">Goes on</string>
+    <string name="label_rollouts_promote">To go on</string>
+    <string name="label_rollouts_retry">To try again</string>
+    <string name="list_rollouts_versions">Versions</string>
+    <string name="list_rollouts_analyses">Analyses</string>
+    <string name="rollouts_no_version">It has no ReplicaSet now.</string>
+    <!-- What a version is, in its row -->
+    <string name="rollouts_new">new</string>
+    <string name="rollouts_stable">stable</string>
+    <string name="rollouts_old">old</string>
+    <string name="rollouts_revision">revision %1$s</string>
+    <string name="rollouts_ready">%1$d of %2$d ready</string>
+    <string name="rollouts_no_pod">no pod</string>
+    <!-- Where a step is, in its row; the text after it says since when -->
+    <string name="rollouts_step_done">done</string>
+    <string name="rollouts_step_now">now</string>
+    <!-- What an analysis is for, in its row, after how it went -->
+    <string name="rollouts_run_step">for this step</string>
+    <string name="rollouts_run_background">all along the update</string>
+    <string name="rollouts_run_before">before the switch</string>
+    <string name="rollouts_run_after">after the switch</string>
+    <plurals name="rollouts_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <!-- When a blue-green Rollout gives the traffic to its new version -->
+    <string name="rollouts_switch_person">switched by a person</string>
+    <string name="rollouts_switch_after">switched after %1$s</string>
+    <string name="rollouts_switch_ready">switched once ready</string>
+    <!-- Service is a kind of Kubernetes -->
+    <string name="link_rollouts_stable">stable Service</string>
+    <string name="link_rollouts_canary">canary Service</string>
+    <string name="link_rollouts_active">active Service</string>
+    <string name="link_rollouts_preview">preview Service</string>
+    <string name="link_rollouts_template">template</string>
+    <string name="label_rollouts_args">Arguments</string>
+    <!-- How many measures of a metric went well, failed, proved nothing or could not be made -->
+    <string name="rollouts_good">%1$d good</string>
+    <string name="rollouts_failed">%1$d failed</string>
+    <string name="rollouts_unproved">%1$d inconclusive</string>
+    <string name="rollouts_errors">%1$d in error</string>
+    <string name="rollouts_dry_run">dry run</string>
+    <string name="label_rollouts_value">Last value</string>
+    <string name="label_rollouts_success">Good when</string>
+    <string name="label_rollouts_failure">Failed when</string>
+    <string name="label_rollouts_interval">Measured every</string>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
@@ -5306,6 +5373,7 @@
     <string name="cloud_http">%1$s failed with HTTP %2$d</string>
     <string name="cloud_what_aws_identity">The AWS identity check</string>
     <string name="cloud_what_aws_assume_role">Assuming the AWS role</string>
+    <string name="cloud_what_aws_mfa">The check of the MFA code</string>
     <string name="cloud_what_sso_register">Registering Lookout at IAM Identity Center</string>
     <string name="cloud_what_sso_start">Starting the IAM Identity Center sign-in</string>
     <string name="cloud_what_sso_sign_in">The IAM Identity Center sign-in</string>
@@ -5358,6 +5426,11 @@
     <string name="cloud_field_aws_secret">Secret access key</string>
     <string name="cloud_field_aws_session">Session token</string>
     <string name="cloud_field_optional">Optional</string>
+    <string name="cloud_field_aws_mfa">MFA code</string>
+    <string name="cloud_field_aws_mfa_hint">6 digits, from the MFA device %1$s. Asked again after 12 hours.</string>
+    <string name="cloud_mfa_given">The MFA code given for %1$s serves here too, for %2$s more.</string>
+    <string name="cloud_mfa_another">Enter a new code</string>
+    <string name="cloud_mfa_over">The session of that MFA code is over, or about to be. Enter a new code.</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
     <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>
@@ -5410,6 +5483,7 @@
     <string name="cloud_short_digitalocean">DigitalOcean</string>
     <string name="cloud_short_rancher">Rancher</string>
     <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
+    <string name="cloud_card_ended">The sign-in at %1$s ended. Sign in again to reach this cluster</string>
     <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
     <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the token itself, from credentials it keeps encrypted on this device.</string>
     <string name="cloud_sheet_title">Sign in to %1$s</string>

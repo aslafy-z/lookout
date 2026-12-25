@@ -586,7 +586,8 @@ own tool does:
   it or removing the cluster deletes it. One that names a kind that may hold a
   credential in clear (a Secret, a VMUser) is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
-  names its item (`<hidden, item 2>`), so an item moved or copied takes its own
+  names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
+  list in the first item of another), so an item moved or copied takes its own
   along, also in a text kept over a newer object. A word is refused where it
   stands for nothing: under another key, in a list without its item, in a new
   object, or for a value that was changed meanwhile. A

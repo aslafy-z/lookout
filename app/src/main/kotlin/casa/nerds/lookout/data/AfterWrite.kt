@@ -86,7 +86,12 @@ object AfterWrite {
       else -> emptySet()
     }
 
-  private fun follower(path: String): IntegrationKind? = group(path).takeIf { it.isNotEmpty() }?.let { g -> IntegrationModules.all.firstOrNull { g in it.watched } }?.kind
+  /** Of the integrations that share the group of the object at [path], the one that lists its kind. */
+  private fun follower(path: String): IntegrationKind? {
+    val group = group(path).ifEmpty { return null }
+    val followers = IntegrationModules.all.filter { group in it.watched }
+    return (followers.firstOrNull { m -> m.lists.any { "${it.group}/${it.resource}" == resource(path) } } ?: followers.firstOrNull())?.kind
+  }
 
   /** The group of the object at [path], empty for the core one. */
   private fun group(path: String): String = path.split('/').let { if (it.getOrNull(1) == "apis") it[2] else "" }

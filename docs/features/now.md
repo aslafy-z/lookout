@@ -180,6 +180,13 @@ trigger that cannot be read while none asks for replicas, and a ScaledObject on
 its fallback, with the triggers that fail (amber). A trigger its autoscaler
 cannot read either is told by the item of that autoscaler only, and a paused
 object is no item.
+With Argo Rollouts found, over 5 min after it was created: a Rollout whose
+update waits for a person to promote it, with its step and what the new version
+gets (amber); one whose update was aborted, whose new version made no progress
+within its deadline, or whose spec the controller refuses, with the reason, red
+when none of its pods serves, else amber, as the version before goes on serving.
+An update that goes on by itself is under way, and one that ended is in "Changed
+lately". One paused in its spec is no item.
 With Karpenter found, a tile counts its NodePools that can launch (Ready
 and under their limits) of all, amber while a pool or a NodeClaim has an
 item; it opens that pool when one alone is flagged, else the NodePools in
@@ -359,15 +366,19 @@ that work under way stays out:
   the taint or, without a time on it, by when the taints were last written;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount), and the machine
-  when it is not ready;
+  event of one of them (FailedAttachVolume, FailedMount);
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload, naming
-  the machines when none of those that hold its pods is ready ("On
-  worker-2, which is not ready"), as only their kubelet ends a pod;
+  Terminating, a finalizer), one item per workload. These, the pods that do
+  not start and the ones not ready have no item of their own when every
+  machine they are on is silent (its kubelet stopped answering): the item of
+  the machine names their workloads ("Holds pods of api, web and 4 more",
+  DaemonSets last), and takes the alerts about them. A StatefulSet whose pod
+  does not go comes first ("db waits for its pod to be deleted"), as it makes
+  no other one until a person deletes it. On a machine that is NotReady while
+  its kubelet answers, only the pods that do not start are told that way;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being
@@ -594,7 +605,8 @@ kind, namespace, name and kind of trouble, and dropped once they end; an
 "until it changes" one holds while its item is not listed. An alert is
 snoozed by its name, every instance with it, and an alert told on an
 object's item is set aside with that item; another critical alert that
-starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
+starts on it brings the item back, whatever it was snoozed for, and so does
+a StatefulSet that starts to wait on a machine down. Tiles for nodes, pods and firing alerts (red when
 some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
 running of those that are to run, a Completed pod in neither, nor one its
 ReplicaSet replaced, and opens the failing ones in Search when there are

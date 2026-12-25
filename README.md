@@ -219,6 +219,7 @@ ones that add screens can be turned off per cluster.
 | Logs | VictoriaLogs, Loki |
 | Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
+| Updates step by step | Argo Rollouts |
 | Platform | Crossplane |
 | Storage | Rook Ceph, Longhorn |
 | Certificates | cert-manager |
@@ -421,7 +422,7 @@ Each line opens on its detail. The full description of every screen is in
   logs of a pod that is gone.
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
-  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, Longhorn, cert-manager,
+  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Argo Rollouts, Rook Ceph, Longhorn, cert-manager,
   External Secrets, Sealed Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, KEDA, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, the policy reports of Kyverno and Kubewarden, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its

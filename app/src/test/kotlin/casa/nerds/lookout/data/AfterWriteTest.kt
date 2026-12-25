@@ -50,6 +50,7 @@ class AfterWriteTest {
   fun aChangeOfAnIntegrationMakesItsReadStale() {
     assertEquals(IntegrationKind.ARGO_CD, AfterWrite.module(ArgoWrites.Refresh("argocd", "media", hard = false)))
     assertEquals(IntegrationKind.ARGO_CD, AfterWrite.module(yaml("/apis/argoproj.io/v1alpha1/namespaces/argocd/applications/media")))
+    assertEquals("they share their group", IntegrationKind.ARGO_ROLLOUTS, AfterWrite.module(yaml("/apis/argoproj.io/v1alpha1/namespaces/media/rollouts/web")))
     assertEquals(IntegrationKind.CERT_MANAGER, AfterWrite.module(WriteAction.Delete("/apis/cert-manager.io/v1/namespaces/media/certificates/web", "Certificate", "cert-manager.io", "media", "web", "uid")))
     assertEquals(null, AfterWrite.module(yaml("/apis/apps/v1/namespaces/media/deployments/web")))
     assertEquals(null, AfterWrite.module(yaml("/api/v1/namespaces/media/configmaps/web")))
