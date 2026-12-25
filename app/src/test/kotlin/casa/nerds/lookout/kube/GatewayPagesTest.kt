@@ -377,6 +377,34 @@ class GatewayPagesTest {
   }
 
   @Test
+  fun aRuleSaysAllItMatchesAndWhatItDoesWithItsRequests() {
+    fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en().entries
+    fun rule(match: String, more: String = "") = """{"matches":[$match],"backendRefs":[{"name":"web","port":80}]$more}"""
+    val titles =
+      page(
+        listOf(
+          rule("""{"path":{"type":"PathPrefix","value":"/"},"headers":[{"name":"x-canary","value":"1"}]}"""),
+          rule("""{"method":"GET","path":{"type":"Exact","value":"/health"}}"""),
+          rule("""{"path":{"type":"RegularExpression","value":"/v[12]/.*"},"queryParams":[{"type":"RegularExpression","name":"beta","value":"y.*"}]},{"path":{"value":"/b"}}"""),
+          rule("""{"path":{"value":"/"}}"""),
+        ).joinToString(",")
+      )
+    assertEquals(listOf("/ x-canary=1", "GET /health (exact)", "/v[12]/.* (regex) ?beta~y.*, /b", "/"), titles.map { it.title })
+    assertEquals(listOf("→ web:80"), titles.map { it.detail }.distinct())
+    fun does(more: String) = page(rule("""{"path":{"value":"/api"}}""", ",$more")).single().detail?.removePrefix("→ web:80")?.removePrefix("\n")
+    assertEquals("sent as api.lab/v2…", does(""""filters":[{"type":"URLRewrite","urlRewrite":{"hostname":"api.lab","path":{"type":"ReplacePrefixMatch","replacePrefixMatch":"/v2"}}}]"""))
+    assertEquals("copied to shadow:80 · filter Middleware/strip", does(""""filters":[{"type":"RequestMirror","requestMirror":{"backendRef":{"name":"shadow","port":80}}},{"type":"ExtensionRef","extensionRef":{"group":"g","kind":"Middleware","name":"strip"}}]"""))
+    assertEquals("let in by authelia:9091", does(""""filters":[{"type":"ExternalAuth","externalAuth":{"protocol":"HTTP","backendRef":{"name":"authelia","port":9091}}}]"""))
+    assertEquals("10s at most · 3s each try · 3 retries on 502, 503", does(""""timeouts":{"request":"10s","backendRequest":"3s"},"retry":{"attempts":3,"codes":[502,503]}"""))
+    assertEquals("no time limit · 1 retry", does(""""timeouts":{"request":"0s","backendRequest":"0s"},"retry":{"attempts":1}"""))
+    assertEquals("retries on 503", does(""""retry":{"codes":[503]}"""))
+    assertEquals("", does(""""filters":[{"type":"RequestHeaderModifier","requestHeaderModifier":{"set":[{"name":"x-env","value":"lab"}]}}],"retry":{}"""))
+    // Said once, on the first of the backends the rule shares its requests between.
+    val shared = page("""{"timeouts":{"request":"5s"},"backendRefs":[{"name":"a","port":80,"weight":9},{"name":"b","port":80,"weight":1}]}""")
+    assertEquals(listOf("→ a:80 · weight 9\n5s at most", "→ b:80 · weight 1"), shared.map { it.detail })
+  }
+
+  @Test
   fun aRuleWithoutBackendsSaysWhatItDoes() {
     fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en()
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""

@@ -587,7 +587,11 @@ routes that have their own in its place, and its fields. Each line of an Ingress
 8080"), green or red, amber when only some ports of the Service answer, and
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
 Service behind it answers and amber when others do. A rule of an HTTPRoute
-whose host, path, method, headers and query an older route of the same
+is titled by all it matches (method, path, headers, query, "(exact)" or
+"(regex)" for a path that does not stand for all under it), and says what the
+gateway does with its requests: "sent as /v2…", "copied to shadow:80", "let in
+by authelia:9091", "10s at most", "3 retries on 502, 503", the filter of the implementation it names
+(`RouteRules`). One whose host, path, method, headers and query an older route of the same
 listeners matches too says which one gets its requests ("Its requests go to
 shop/web, an older route that matches the same"): the Gateway API has the
 oldest answer (`RouteOrder`). With no rule left, the page leads with "Gets no

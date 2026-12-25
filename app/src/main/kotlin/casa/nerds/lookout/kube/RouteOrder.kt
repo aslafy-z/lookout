@@ -15,7 +15,9 @@ internal object RouteOrder {
   /** The requests one match of a rule takes on one host, null for any. */
   private data class Asked(val host: String?, val method: String?, val pathType: String, val path: String, val headers: Set<Triple<String, String, String>>, val query: Set<Triple<String, String, String>>) {
     val shown: String
-      get() = listOfNotNull(method, (host ?: "*") + path).joinToString(" ")
+      get() = (listOfNotNull(method, (host ?: "*") + path) + asked(headers) + asked(query).map { "?$it" }).joinToString(" ")
+
+    private fun asked(fields: Set<Triple<String, String, String>>) = fields.map { (name, type, value) -> RouteRules.asked(name, type, value) }.sorted()
   }
 
   /**

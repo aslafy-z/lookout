@@ -282,8 +282,9 @@ object GatewayPages {
    * each gateway said of it, and each rule to its backends with their weights. A backend in
    * another namespace that no grant of [grants] lets in is refused, and its row says so. A
    * hostname of an HTTPRoute opens in a browser on the scheme and port of the listener it
-   * attaches to, read from [gateways], the Gateways it names as parents that could be read. A
-   * rule without backends is a row too, with what it does instead. A parent that never answered
+   * attaches to, read from [gateways], the Gateways it names as parents that could be read. What
+   * a rule does with its requests ([RouteRules.does]) is on its first row; one without backends
+   * is a row too, with what it does instead. A parent that never answered
    * is named, next to the ones that did. The reason of a refusal is told once, in the problem; a
    * gateway that refuses for another reason says it on its row. [behind] is what answers behind
    * the Services that could be read: each row says it, and the worst one leads the page of a route
@@ -309,7 +310,7 @@ object GatewayPages {
     val entries =
       obj.list("spec", "rules").flatMapIndexed { i, rule ->
         val older = byRule.getOrNull(i)
-        val match = match(kind, rule)
+        val match = RouteRules.match(kind, rule)
         val backends = rule.list("backendRefs")
         if (backends.isEmpty() && match != null) return@flatMapIndexed listOf(withoutBackend(kind, match, rule).after(older))
         backends.mapNotNull { b ->
@@ -329,7 +330,7 @@ object GatewayPages {
           val facts = listOfNotNull(if (match != null) raw("→ $shown") else null, weight?.let { txt(R.string.intg_weight, it) }, fares?.headline)
           val detail = listOfNotNull(facts.takeIf { it.isNotEmpty() }?.joined(" · "), cross?.takeIf { refused }?.let { refusal(it, saidRefused) }).takeIf { it.isNotEmpty() }?.joined("\n")
           Entry(match ?: shown, detail, ok = Backends.ok(backend, fares).takeIf { it == true || !idle }, target = target, look = refused || (fares?.health == PageHealth.WARN && !idle))
-        }.mapIndexed { n, row -> if (n == 0) row.after(older) else row }
+        }.mapIndexed { n, row -> if (n == 0) row.with(RouteRules.does(rule)).after(older) else row }
       }
     val backends = entries.count { it.target != null }
     val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
@@ -377,6 +378,8 @@ object GatewayPages {
     )
   }
 
+  private fun Entry.with(more: Txt?): Entry = if (more == null) this else copy(detail = listOfNotNull(detail, more).joined("\n"))
+
   /** This row of a rule, with what an [older] route takes of it. */
   private fun Entry.after(older: RouteOrder.Taken?): Entry {
     if (older == null) return this
@@ -408,26 +411,6 @@ object GatewayPages {
     return RouteTrouble(Trouble(raw("${bad.name}: ") + bad.full, failing = parents.none { it.accepted }), refused = !bad.accepted).takeIf { lasting(obj, bad.by, now) }
   }
 
-  /**
-   * What a rule of a route matches, as the title of its rows: the method and path of an HTTPRoute
-   * ("/" for any), the service and method of a GRPCRoute ("*" for any), each match apart. Null
-   * for the routes that match nothing but their listener (TLS, TCP, UDP): their rows are titled
-   * by their backend.
-   */
-  private fun match(kind: String, rule: JsonElement): String? =
-    when (kind) {
-      "HTTPRoute" -> rule.list("matches").joinToString(", ") { m -> listOfNotNull(m.at("method")?.text(), m.at("path", "value")?.text()).joinToString(" ") }.ifEmpty { "/" }
-      "GRPCRoute" ->
-        rule.list("matches").joinToString(", ") { m ->
-          val method = m.at("method")
-          val service = method?.at("service")?.text()
-          val name = method?.at("method")?.text()
-          val headers = m.list("headers").mapNotNull { h -> h.at("name")?.text()?.let { "$it=${h.at("value")?.text().orEmpty()}" } }
-          (listOf(if (service == null && name == null) "*" else "${service ?: "*"}/${name ?: "*"}") + headers).joinToString(" ")
-        }.ifEmpty { "*" }
-      else -> null
-    }
-
   /** The filter of [rule] that redirects, null without one. */
   private fun redirect(rule: JsonElement): JsonElement? = rule.list("filters").firstOrNull { it.at("type")?.text() == "RequestRedirect" }
 
@@ -438,15 +421,15 @@ object GatewayPages {
       val scheme = to?.at("scheme")?.text()
       val host = to?.at("hostname")?.text()
       val port = to?.at("port")?.text()?.let { ":$it" }
-      val path = to?.at("path")?.let { it.at("replaceFullPath")?.text() ?: it.at("replacePrefixMatch")?.text()?.let { p -> "$p…" } }
+      val path = RouteRules.newPath(to)
       val where = if (host != null) scheme?.let { "$it://" }.orEmpty() + host + port.orEmpty() + path.orEmpty() else listOfNotNull(scheme, port, path).joinToString(" ")
       // The Gateway API's own default is a 302.
       val code = to?.at("statusCode")?.text() ?: "302"
       return Entry(match, if (where.isEmpty()) txt(R.string.intg_redirect, code) else txt(R.string.intg_redirect_to, where, code))
     }
     // A filter of the implementation may answer by itself: what it does is not known here.
-    val own = rule.list("filters").firstOrNull { it.at("type")?.text() == "ExtensionRef" }?.at("extensionRef")
-    if (own != null) return Entry(match, txt(R.string.intg_rule_filter, "${own.at("kind")?.text().orEmpty()}/${own.at("name")?.text().orEmpty()}"))
+    val own = rule.list("filters").firstOrNull { it.at("type")?.text() == "ExtensionRef" }
+    if (own != null) return Entry(match, txt(R.string.intg_rule_filter, RouteRules.extension(own)))
     return Entry(match, txt(R.string.intg_rule_no_backend, if (kind == "GRPCRoute") "UNAVAILABLE" else "500"), look = true)
   }
 
