@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.text.Logins
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -71,20 +72,24 @@ object YamlView {
    * [redact] is off only for a Secret whose values the caller replaced already, and for the
    * YAML a person asked to see whole behind Show ([casa.nerds.lookout.page.PageModel.maskedYaml]). What field
    * managers recorded of the object (`metadata.managedFields`) is left out, as `kubectl get -o
-   * yaml` leaves it out.
+   * yaml` leaves it out. A credential that [before], the object before a change, does not hold
+   * reads [HIDDEN_NEW].
    */
-  fun render(obj: JsonObject, redact: Boolean = true): String {
+  fun render(obj: JsonObject, redact: Boolean = true, before: JsonObject = obj): String {
     val kind = (obj["kind"] as? JsonPrimitive)?.contentOrNull
     val shown =
       when {
         !redact -> obj
-        kind == "Secret" -> redactSecret(obj)
-        InlineCredentials.holds(obj) -> InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(obj, path, value) ?: HIDDEN) }
-        else -> obj
+        kind == "Secret" -> LoginWords.hidden(redactSecret(obj), before, HIDDEN_NEW)
+        InlineCredentials.holds(obj) -> LoginWords.hidden(InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(before, path, value) ?: HIDDEN_NEW) }, before, HIDDEN_NEW)
+        else -> LoginWords.hidden(obj, before, HIDDEN_NEW)
       }
     val metadata = shown["metadata"] as? JsonObject
     return YamlWrite.text(if (metadata != null && "managedFields" in metadata) JsonObject(shown + ("metadata" to JsonObject(metadata - "managedFields"))) else shown)
   }
+
+  /** Whether [render] hides what a person may ask to see whole; the values of a Secret show on its page only. */
+  fun hides(obj: JsonObject): Boolean = InlineCredentials.holds(obj) || (!ObjectEdits.secret(obj) && LoginWords.paths(obj).isNotEmpty())
 
   /** [obj] as YAML with every key and value as it is: for a tree that is no Kubernetes object (the values a release is installed with). */
   fun plain(obj: JsonObject): String = YamlWrite.text(obj)
@@ -103,10 +108,10 @@ object YamlView {
     return JsonObject(obj + ("metadata" to JsonObject(metadata + ("annotations" to JsonObject(annotations + (LAST_APPLIED to JsonPrimitive(HIDDEN)))))))
   }
 
-  /** Whether the last-applied annotation of [obj] holds the word written in its place, not a manifest. */
-  fun appliedHidden(obj: JsonObject): Boolean = (((obj["metadata"] as? JsonObject)?.get("annotations") as? JsonObject)?.get(LAST_APPLIED) as? JsonPrimitive)?.contentOrNull == HIDDEN
+  /** Whether the last-applied annotation of [obj] holds the word written in its place, or in place of a login in it, not the manifest that was sent. */
+  fun appliedHidden(obj: JsonObject): Boolean = obj.text("metadata", "annotations", LAST_APPLIED)?.let { it == HIDDEN || LoginWords.isIn(it) } == true
 
-  /** [obj] without a last-applied annotation that is only that word, copied from a text shown here: `kubectl apply` fails on it. */
+  /** [obj] without a last-applied annotation that has that word ([appliedHidden]), copied from a text shown here: `kubectl apply` fails on it. */
   fun withoutHiddenApplied(obj: JsonObject): JsonObject {
     if (!appliedHidden(obj)) return obj
     val metadata = obj["metadata"] as JsonObject
@@ -114,6 +119,7 @@ object YamlView {
     return JsonObject(obj + ("metadata" to JsonObject(if (annotations.isEmpty()) metadata - "annotations" else metadata + ("annotations" to annotations))))
   }
 
-  const val HIDDEN = "<hidden>"
+  const val HIDDEN = Logins.HIDDEN
+  const val HIDDEN_NEW = "<hidden, new value>"
   const val LAST_APPLIED = "kubectl.kubernetes.io/last-applied-configuration"
 }

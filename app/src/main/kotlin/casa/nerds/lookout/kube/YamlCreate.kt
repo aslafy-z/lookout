@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.text.Logins
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -150,9 +151,11 @@ object YamlCreate {
   /**
    * [body] as the confirmation shows it: a Secret's values, the credentials other kinds may hold
    * in clear ([InlineCredentials]), and the copy of them `kubectl apply` may keep in an
-   * annotation, replaced by a word.
+   * annotation, replaced by a word; so is the login of an address.
    */
-  fun shown(obj: JsonObject): String {
+  fun shown(obj: JsonObject): String = Logins.hidden(masked(obj))
+
+  private fun masked(obj: JsonObject): String {
     if (InlineCredentials.holds(obj)) return body(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(JsonPatch.MASK) })
     if (!ObjectEdits.secret(obj)) return body(obj)
     val hidden = YamlView.withoutApplied(obj).mapValues { (key, value) -> if (key in SECRET_VALUES && value is JsonObject) JsonObject(value.mapValues { JsonPrimitive(JsonPatch.MASK) }) else value }
@@ -167,7 +170,7 @@ object YamlCreate {
    * without an address (headless) stays so. Named `<name>-copy`, so a dry run in the same
    * namespace passes; a name made from `generateName` is left for the API server to make again.
    * The credentials it holds in clear ([InlineCredentials.held]) are left out, for the person to
-   * set.
+   * set, as the login of an address is: the editor writes a word for it, which no creation takes.
    *
    * [again] is for an object that left the cluster: it takes back its own name, a generated one too.
    */

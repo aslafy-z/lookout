@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
+import casa.nerds.lookout.text.Logins
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -23,8 +24,8 @@ internal object SaidAddresses {
     return message.replace(QUOTED) { "\"${host(it)}\"" }.replace(BARE) { host(it) }
   }
 
-  /** The [message] about an object of [kind]: [toHost] for a kind that may hold a credential in clear, else as it is. */
-  fun of(kind: String?, message: String): String = if ("://" in message && kind in IntegrationModules.sensitive) toHost(message) else message
+  /** The [message] about an object of [kind]: [toHost] for a kind that may hold a credential in clear, else without the logins of its addresses. */
+  fun of(kind: String?, message: String): String = if ("://" in message && kind in IntegrationModules.sensitive) toHost(message) else Logins.hidden(message)
 
   /** The paths of the texts under [value], at [path], that name an address with what it was asked. */
   fun paths(value: JsonElement?, path: List<String>): List<List<String>> =

@@ -16,10 +16,10 @@ object PlainFields {
   /**
    * The fields of [obj] as the page of its kind: those of its spec, or its own when it has some
    * next to a spec or none. Null when it holds nothing more than its metadata and its status.
-   * The credentials of a known kind ([InlineCredentials]) are replaced by a word.
+   * The credentials of a known kind ([InlineCredentials]) and the logins of addresses are replaced by a word.
    */
   fun page(obj: JsonObject): KindPage? {
-    val own = JsonObject(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(YamlView.HIDDEN) } - TOLD)
+    val own = JsonObject(LoginWords.hidden(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(YamlView.HIDDEN) }) - TOLD)
     val spec = own["spec"] as? JsonObject
     val alone = spec != null && own.size == 1
     val rows = YamlFields.of(YamlView.plain(filled(if (alone) spec else own))).map(::row)

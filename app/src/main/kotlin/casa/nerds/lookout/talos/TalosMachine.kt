@@ -1,6 +1,7 @@
 package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ContainerStart
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
 import dev.talos.api.machine.Machine
@@ -176,7 +177,7 @@ object TalosMachine {
   fun processes(list: List<Machine.ProcessInfo>): List<TalosProcess> =
     list.map { p ->
       val name = p.command.ifEmpty { p.executable.substringAfterLast('/') }.ifEmpty { p.args.substringBefore(' ').substringAfterLast('/') }
-      TalosProcess(p.pid, name, p.state, p.threads, p.cpuTime, p.residentMemory, p.args)
+      TalosProcess(p.pid, name, p.state, p.threads, p.cpuTime, p.residentMemory, ContainerStart.arguments(p.args))
     }
 
   /** The heaviest first by [sort]; equal ones by PID, so the order holds from one reading to the next. */
