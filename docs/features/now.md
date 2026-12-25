@@ -76,7 +76,7 @@ the words of its page and when, not one per Job; a failed pod is no item once it
 try, or once a later run of its CronJob completed, nor is it failing in
 Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
 set aside, then switched off, reads apart from one that fell; one made less
-than 5 min ago that has not been ready yet is no item), pods the scheduler cannot place, with how many nodes each reason rules out, Argo CD
+than 5 min ago that has not been ready yet is no item), pods the scheduler cannot place, with how many nodes each reason rules out, or that the scheduler they ask for has not looked at (it is down, or none has that name), Argo CD
 apps that are degraded, missing or out of sync, or that Argo CD reports an
 error on (a ComparisonError, SyncError or InvalidSpecError condition,
 with its message; such an app may be neither out of sync nor unhealthy,

@@ -77,8 +77,20 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
       return ready.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
     }
 
+  /** Whether its scheduler found no node for it, or failed as it looked for one. */
   val isUnschedulable: Boolean
-    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
+    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason != GATED }
+
+  /**
+   * The scheduler this pod waits for, which wrote nothing on it: none of that name runs, or it has
+   * not come to it yet. Null once the pod has a node or a word on why it has none, and while [gates] hold it.
+   */
+  val unseenBy: String?
+    get() =
+      spec.schedulerName.takeIf {
+        status.phase == "Pending" && spec.nodeName == null && metadata.deletionTimestamp == null && spec.schedulingGates.isEmpty() &&
+          status.conditions.none { it.type == "PodScheduled" && it.reason != GATED }
+      }
 
   /** The scheduling gates that keep the scheduler from this pod until who set them takes them off (a queue lets it in); empty once it may look for a node. */
   val gates: List<String>
@@ -145,6 +157,9 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     /** Why a pod its node stopped as it shut down ended, as its status says it: its line of the pod table says how its containers did. */
     const val SHUTDOWN = "Terminated"
 
+    /** Why a pod has no node while its scheduling gates keep it from the scheduler, until a queue lets it go: it waits as planned. */
+    const val GATED = "SchedulingGated"
+
     val FAILING_WAIT_REASONS =
       setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS
 
@@ -209,6 +224,7 @@ data class PodSpec(
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
   val schedulingGates: List<NamedRef> = emptyList(),
+  val schedulerName: String = "default-scheduler",
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

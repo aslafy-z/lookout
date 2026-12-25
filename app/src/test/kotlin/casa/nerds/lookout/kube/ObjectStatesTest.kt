@@ -144,6 +144,16 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aPodNoSchedulerLookedAtSaysWhichOneItWaitsFor() {
+    val pod = waiting("2026-12-22T07:00:00Z").copy(spec = PodSpec(schedulerName = "volcano"), status = PodStatus(phase = "Pending"))
+    val state = ObjectStates.pod(pod, emptyList(), now)
+    assertEquals(listOf("Pending", "Its scheduler, volcano, has not looked at it yet"), listOf(state.headline?.en(), state.problem?.en()))
+    assertEquals(PageHealth.WARN, state.health)
+    val fresh = ObjectStates.pod(pod.copy(metadata = pod.metadata.copy(creationTimestamp = "2026-12-22T07:59:30Z")), emptyList(), now)
+    assertEquals(null to PageHealth.PENDING, fresh.problem to fresh.health)
+  }
+
+  @Test
   fun aPodThatKubernetesHasAMachineForSaysWhich() {
     val pod = waiting("2026-12-22T07:59:30Z")
     val made = pod.copy(status = pod.status.copy(nominatedNodeName = "worker-2"))

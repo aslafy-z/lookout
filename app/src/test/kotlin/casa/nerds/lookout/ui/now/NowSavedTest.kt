@@ -144,6 +144,15 @@ class NowSavedTest {
   }
 
   @Test
+  fun aPodsTableLineKeepsTheSchedulerThatHasNotLookedAtIt() {
+    val unseen = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "frigate"), null, emptyList(), unseen = "volcano")
+    val shown = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(unseen), readAt = 1_000_000L)
+    assertEquals(listOf(unseen), shown.assessed(listOf(unseen.copy(unseen = null)), 2_000_000L, failedMeanwhile = false).core)
+    val looked = unseen.copy(message = "0/6 nodes are available: 6 Insufficient cpu.", unseen = null)
+    assertEquals(listOf(looked), shown.assessed(listOf(looked), 2_000_000L, failedMeanwhile = false).core)
+  }
+
+  @Test
   fun aReplacedPodDoesNotKeepTheMessageOfThePodBefore() {
     val frigate = WorkloadRef("Deployment", "home", "frigate")
     val old = KubePod(PodMeta(name = "frigate-6d9f-abcde", namespace = "home"))
