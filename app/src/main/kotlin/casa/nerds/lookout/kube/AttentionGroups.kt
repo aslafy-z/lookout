@@ -81,6 +81,7 @@ object Reason {
   const val HEALTH_UNKNOWN = "health-unknown"
   const val PROGRESSING = "progressing"
   const val SYNC_RUNNING = "sync-running"
+  const val APPROVAL = "approval"
   const val FILLING = "filling"
   const val DISK = "disk"
   const val FULL = "full"

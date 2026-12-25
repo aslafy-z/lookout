@@ -151,6 +151,22 @@ class ArgoModuleTest {
   }
 
   @Test
+  fun anAppThatWaitsForAnApprovalIsListedAtOnce() {
+    val at = "2026-12-06T11:59:00Z"
+    val waits = """{"phase":"Running","startedAt":"$at","message":"waiting for pruning confirmation of /PersistentVolumeClaim/data and 1 more resources"}"""
+    val item = problems(listOf(app("shop", sync = "OutOfSync", operation = waits)), now).single()
+    assertEquals(Reason.APPROVAL, item.trouble)
+    assertEquals(Severity.WARN, item.severity)
+    assertEquals("OutOfSync\nThe sync waits for approval to delete pvc/data and 1 more", item.message.en())
+    assertEquals("Sync running" to at, item.event?.let { it.said.en() to it.at })
+    assertEquals(emptyList<AttentionItem.OfModule>(), underWay(listOf(app("shop", sync = "OutOfSync", operation = waits)), now))
+    val deletion = ArgoModule.item("shop", "argocd", "Synced", "Healthy", approval = ArgoApproval.Deletion(at))
+    assertEquals("Being deleted" to at, deletion.event?.let { it.said.en() to it.at })
+    assertEquals("Its deletion waits for approval", deletion.message.en())
+    assertEquals(Reason.APPROVAL, deletion.trouble)
+  }
+
+  @Test
   fun anAppListedForSomethingElseSaysItProgressesOnlyPastTheGrace() {
     val items = problems(listOf(app("a", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T11:50:00Z"), app("b", sync = "OutOfSync", health = "Progressing", since = "2026-12-06T09:00:00Z")), now)
     assertEquals(listOf(null, "2026-12-06T09:00:00Z"), items.map { it.event?.at })

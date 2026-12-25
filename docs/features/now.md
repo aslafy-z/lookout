@@ -398,6 +398,10 @@ that work under way stays out:
   come, a hook that hangs or a resource that never turns healthy. Within
   those 30 min, an app out of sync or missing what its sync has not
   created yet is no item: it is under way;
+- Argo CD apps that wait for a person's approval, at once: a sync stopped
+  before it prunes an object with `Prune=confirm` ("The sync waits for
+  approval to delete pvc/data and 1 more"), or a deleted app with an object
+  that has `Delete=confirm` or `Prune=confirm`;
 - with Flux found: Kustomizations and HelmReleases whose reconciliation
   failed (Ready is False, not in their first 5 min), and which stay
   listed while the controller tries again after a failure ("Last attempt
@@ -514,9 +518,9 @@ as bad as the worst of them; a tap opens it in place on each item. When all
 the pods of its workloads are on one machine while another machine is open,
 it names that machine ("all on worker-2"), which may be what fails. An
 Argo CD app has one item, told by its worst trouble: degraded or missing,
-then out of sync, then the type of the error Argo CD reports (apps with a
-ComparisonError go together, apart from those with a SyncError), then
-health Unknown, then Progressing for long. The
+then waiting for approval, then out of sync, then the type of the error
+Argo CD reports (apps with a ComparisonError go together, apart from those
+with a SyncError), then health Unknown, then Progressing for long. The
 snooze button on the right edge of an item sets it aside for 1 h, 8 h,
 24 h, or until its trouble or its severity changes (a crash loop that
 becomes a pull failure, an app that goes from out of sync to degraded or
