@@ -573,6 +573,12 @@ Services may have one, and those that do; a Cilium pool that overlaps another
 says which, as it gives no address), and on a LoadBalancer Service the pool its
 address is from and the machine that announces it on the network, by the lease
 of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
+Longhorn's Volumes (how the data is, how many copies are up to date, where each
+is, how far one that is rebuilt is, why a restore is tried again, the last backup, the claim and the machine it
+is used on), Nodes (what each disk has left, how many copies it holds, why it
+takes none or cannot be used), BackupTargets (whether the store answers) and Backups
+(whether it is complete, or the error); a PersistentVolumeClaim or a PersistentVolume
+of its driver says how the volume under it is, or that it could not be read;
 Kueue's ClusterQueues (what is reserved of each quota, borrowed included, who
 may use it, the LocalQueues that feed it), LocalQueues (what waits or runs in
 it, those that wait first with why) and Workloads (where it is in the queue, why,

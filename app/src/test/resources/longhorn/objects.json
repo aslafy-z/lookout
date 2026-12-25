@@ -1,0 +1,87 @@
+[
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "Volume",
+    "metadata": {"name": "pvc-0d2f7f0e", "namespace": "longhorn-system", "uid": "a1", "creationTimestamp": "2026-12-01T09:00:00Z"},
+    "spec": {"size": "10737418240", "numberOfReplicas": 3, "nodeID": "worker-1", "accessMode": "rwo", "dataEngine": "v1", "backupTargetName": "default", "frontend": "blockdev"},
+    "status": {
+      "state": "attached", "robustness": "degraded", "currentNodeID": "worker-1", "actualSize": 3221225472,
+      "lastDegradedAt": "2026-12-24T22:00:00Z", "lastBackup": "backup-7c1d", "lastBackupAt": "2026-12-24T03:00:00Z",
+      "kubernetesStatus": {
+        "pvName": "pvc-0d2f7f0e", "pvStatus": "Bound", "namespace": "shop", "pvcName": "data-db-0", "lastPVCRefAt": "", "lastPodRefAt": "",
+        "workloadsStatus": [{"podName": "db-0", "podStatus": "Running", "workloadName": "db", "workloadType": "StatefulSet"}]
+      },
+      "conditions": [
+        {"type": "Restore", "status": "False", "reason": "", "message": "", "lastTransitionTime": "2026-12-01T09:00:00Z"},
+        {"type": "Scheduled", "status": "False", "reason": "ReplicaSchedulingFailure", "message": "insufficient storage", "lastTransitionTime": "2026-12-24T22:10:00Z"}
+      ]
+    }
+  },
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "Engine",
+    "metadata": {"name": "pvc-0d2f7f0e-e-0", "namespace": "longhorn-system", "labels": {"longhornvolume": "pvc-0d2f7f0e"}},
+    "spec": {"volumeName": "pvc-0d2f7f0e", "active": true, "nodeID": "worker-1"},
+    "status": {
+      "currentState": "running",
+      "currentReplicaAddressMap": {"pvc-0d2f7f0e-r-aaaa": "10.42.1.7:10000", "pvc-0d2f7f0e-r-bbbb": "10.42.2.9:10010"},
+      "replicaModeMap": {"pvc-0d2f7f0e-r-aaaa": "RW", "pvc-0d2f7f0e-r-bbbb": "WO"},
+      "rebuildStatus": {"tcp://10.42.2.9:10010": {"error": "", "isRebuilding": true, "progress": 43, "state": "in_progress"}}
+    }
+  },
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "Node",
+    "metadata": {"name": "worker-1", "namespace": "longhorn-system", "creationTimestamp": "2026-12-01T08:00:00Z"},
+    "spec": {
+      "name": "worker-1", "allowScheduling": true, "evictionRequested": false,
+      "disks": {
+        "default-disk-1": {"path": "/var/lib/longhorn/", "diskType": "filesystem", "allowScheduling": true, "evictionRequested": false, "storageReserved": 0, "tags": []},
+        "disk-2": {"path": "/mnt/ssd", "diskType": "filesystem", "allowScheduling": true, "evictionRequested": false, "storageReserved": 0, "tags": []},
+        "disk-3": {"path": "/mnt/usb", "diskType": "filesystem", "allowScheduling": false, "evictionRequested": false, "storageReserved": 0, "tags": []}
+      }
+    },
+    "status": {
+      "conditions": [
+        {"type": "Ready", "status": "True", "reason": "", "message": "Node worker-1 is ready", "lastTransitionTime": "2026-12-01T08:01:00Z"},
+        {"type": "Schedulable", "status": "True", "reason": "", "message": "", "lastTransitionTime": "2026-12-01T08:01:00Z"}
+      ],
+      "diskStatus": {
+        "default-disk-1": {
+          "diskPath": "/var/lib/longhorn/", "diskUUID": "d1", "storageAvailable": 21474836480, "storageMaximum": 107374182400, "storageScheduled": 96636764160,
+          "scheduledReplica": {"pvc-0d2f7f0e-r-aaaa": 10737418240, "pvc-9a-r-cccc": 85899345920},
+          "conditions": [
+            {"type": "Ready", "status": "True", "reason": "", "message": "", "lastTransitionTime": "2026-12-01T08:01:00Z"},
+            {"type": "Schedulable", "status": "False", "reason": "DiskPressure", "message": "Disk default-disk-1 (/var/lib/longhorn/) on the node worker-1 is not schedulable for more replica", "lastTransitionTime": "2026-12-20T08:01:00Z"}
+          ]
+        },
+        "disk-2": {
+          "diskPath": "/mnt/ssd", "diskUUID": "d2", "storageAvailable": 0, "storageMaximum": 0, "storageScheduled": 0, "scheduledReplica": {},
+          "conditions": [
+            {"type": "Ready", "status": "False", "reason": "NoDiskInfo", "message": "Disk disk-2(/mnt/ssd) on node worker-1 is not ready: failed to get disk config: no such file or directory", "lastTransitionTime": "2026-12-24T20:00:00Z"},
+            {"type": "Schedulable", "status": "False", "reason": "DiskNotReady", "message": "Disk disk-2 (/mnt/ssd) on the node worker-1 is not ready", "lastTransitionTime": "2026-12-24T20:00:00Z"}
+          ]
+        },
+        "disk-3": {
+          "diskPath": "/mnt/usb", "diskUUID": "d3", "storageAvailable": 53687091200, "storageMaximum": 107374182400, "storageScheduled": 0, "scheduledReplica": {},
+          "conditions": [{"type": "Ready", "status": "True", "reason": "", "message": "", "lastTransitionTime": "2026-12-01T08:01:00Z"}]
+        }
+      }
+    }
+  },
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "BackupTarget",
+    "metadata": {"name": "default", "namespace": "longhorn-system", "creationTimestamp": "2026-12-01T08:00:00Z"},
+    "spec": {"backupTargetURL": "s3://backups@eu-west-1/", "credentialSecret": "backup-key", "pollInterval": "5m0s"},
+    "status": {
+      "available": false, "lastSyncedAt": "2026-12-24T18:00:00Z",
+      "conditions": [{"type": "Unavailable", "status": "True", "reason": "Unavailable", "message": "failed to list system backups in s3://backups@eu-west-1/: timeout", "lastTransitionTime": "2026-12-24T18:05:00Z"}]
+    }
+  },
+  {
+    "apiVersion": "longhorn.io/v1beta2", "kind": "Backup",
+    "metadata": {"name": "backup-7c1d", "namespace": "longhorn-system", "labels": {"backup-target": "default", "backup-volume": "pvc-0d2f7f0e"}},
+    "spec": {"snapshotName": "daily-1", "backupMode": "incremental"},
+    "status": {
+      "state": "Completed", "progress": 100, "size": "3221225472", "newlyUploadDataSize": "104857600", "volumeName": "pvc-0d2f7f0e", "volumeSize": "10737418240",
+      "snapshotName": "daily-1", "snapshotCreatedAt": "2026-12-24T03:00:00Z", "backupCreatedAt": "2026-12-24T03:04:00Z", "backupTargetName": "default"
+    }
+  }
+]

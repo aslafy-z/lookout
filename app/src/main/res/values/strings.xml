@@ -342,6 +342,10 @@
     <string name="now_group_ap_unheard">%1$d policies whose addresses no machine announces</string>
     <string name="now_group_ap_overlap">%1$d address pools overlap another</string>
     <string name="now_group_kq_closed">%1$d queues that let nothing in</string>
+    <string name="now_group_lh_lost">%1$d Longhorn volumes that cannot be read</string>
+    <string name="now_group_lh_short">%1$d Longhorn volumes short of copies</string>
+    <string name="now_group_lh_disks">%1$d machines with a disk Longhorn cannot use</string>
+    <string name="now_group_lh_stores">%1$d Longhorn backup stores that do not answer</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
@@ -3576,6 +3580,69 @@
     <string name="list_kq_quotas">Quotas</string>
     <string name="list_kq_local">Fed by</string>
     <string name="list_kq_asks">Asks for</string>
+
+    <!-- Longhorn: volumes with a copy on the disks of several machines. A copy is one of its replicas -->
+    <string name="lh_lost">Its data cannot be read</string>
+    <string name="lh_lost_why">No copy of it works, or its engine stopped</string>
+    <string name="lh_restore_failed">Its restore from a backup failed</string>
+    <!-- %1$d is how many copies the volume is to have -->
+    <string name="lh_short">Fewer copies than asked for (%1$d)</string>
+    <string name="lh_unplaced">Its copies have no place yet</string>
+    <string name="lh_no_place">No disk can take it</string>
+    <!-- %1$s is what Longhorn says: insufficient storage -->
+    <string name="lh_no_place_why">No disk takes a new copy: %1$s</string>
+    <!-- A standby volume: it is kept up to date from the backups another cluster makes -->
+    <string name="lh_standby">Standby: follows the backups of another volume</string>
+    <string name="lh_restoring">Being restored from a backup</string>
+    <string name="lh_detached">Not in use</string>
+    <plurals name="lh_copies">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
+    <!-- How many copies are up to date, and how many there should be: 2 of 3 -->
+    <string name="lh_of">%1$d of %2$d</string>
+    <string name="stat_lh_copies">copies up to date</string>
+    <string name="label_lh_taken">Each copy takes</string>
+    <string name="lh_no_backup">None</string>
+    <string name="list_lh_copies">Copies</string>
+    <string name="list_lh_volume">Longhorn volume</string>
+    <string name="lh_no_copy">It has no copy.</string>
+    <!-- %1$s is an age: 12 min ago -->
+    <string name="lh_copy_failed">Failed %1$s</string>
+    <string name="lh_copy_rebuilt">Being rebuilt</string>
+    <string name="lh_copy_rebuilt_at">Being rebuilt, %1$d%%</string>
+    <string name="lh_node_down">Longhorn does not run here</string>
+    <string name="lh_node_disk">A disk that cannot be used</string>
+    <string name="lh_node_closed">Closed to new copies</string>
+    <string name="lh_leaves">Its copies move elsewhere</string>
+    <string name="lh_no_disk">Longhorn uses no disk of this machine.</string>
+    <!-- What is left of the size of a disk: 312.0 GiB free of 465.8 GiB -->
+    <string name="lh_disk_free">%1$s free of %2$s</string>
+    <string name="lh_disk_closed">closed to new copies</string>
+    <string name="lh_disk_full">too full for new copies</string>
+    <string name="lh_store_none">No address: nothing can be backed up</string>
+    <string name="lh_store_out">Does not answer</string>
+    <string name="lh_store_answers">Answers</string>
+    <string name="label_lh_read">Last read</string>
+    <string name="lh_backup_done">Complete</string>
+    <string name="lh_backup_failed">Failed</string>
+    <string name="lh_backup_runs">Runs, %1$d%%</string>
+    <string name="lh_backup_waits">Waits to start</string>
+    <string name="lh_backup_unknown">Longhorn lost track of it</string>
+    <string name="stat_lh_sent">sent</string>
+    <string name="label_lh_volume">Volume</string>
+    <string name="label_lh_taken_at">Data of</string>
+    <!-- What happened to a volume; its age follows: Degraded 2 h ago -->
+    <string name="now_lh_degraded">Degraded</string>
+    <!-- %1$s is the path of a disk, %2$s why it cannot be used -->
+    <string name="now_lh_disk">Longhorn cannot use the disk at %1$s</string>
+    <string name="now_lh_disk_why">Longhorn cannot use the disk at %1$s: %2$s</string>
+    <!-- %1$s is the name of a backup target of Longhorn: default -->
+    <string name="now_lh_store">Longhorn backup store %1$s</string>
+    <string name="delete_lh_volume">Its data goes with every copy of it, whatever the reclaim policy of its PersistentVolume.</string>
+    <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
+    <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
+    <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>

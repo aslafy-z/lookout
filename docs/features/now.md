@@ -121,6 +121,12 @@ cluster that went to MetalLB; the leases tell the time, not the device; not one
 that keeps its traffic to the machines of its pods, nor before Kubernetes 1.31,
 which does not pick Services by type; and the Cilium pools that overlap another
 and so give no address (amber),
+Longhorn volumes, named by their claim: one whose data cannot be read (red, at
+once), and one with fewer copies than asked for, for over 30 min, as Longhorn
+gives a machine 10 min to come back before it makes another copy, or as soon as no
+disk takes a new copy, with why; the disks Longhorn cannot use on a
+machine that is fine, and a backup store that does not answer, after 5 min
+(amber); failed backups are told on their own page only,
 Kueue's ClusterQueues and LocalQueues that let nothing in though nobody stopped
 them (a flavor or a ClusterQueue that does not exist), after 5 min, in amber, with
 how many Workloads wait in them; a Workload that waits in a queue that works is
