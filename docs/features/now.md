@@ -244,8 +244,10 @@ realm, a cluster of machines) once its own `Ready` condition, or the one that
 stands for it, has been false for 10 minutes, in amber, with how long and
 what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
 done, nor one that another object made, whose maker says it. The objects are
-read every 5 minutes, 80 kinds at most; a kind with more than 500 objects is
-left out, and so are the resources of Crossplane's providers.
+read every 5 minutes, 80 kinds at most, those whose controller writes a
+status; a kind with more than 500 objects is left out, and so are the
+resources of Crossplane's providers. A kind whose list fails keeps what it
+told: the operator that converts its objects may be what is down.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with why, in the words of its
 page; not one that is off while its workload is at 0 replicas. One that has

@@ -27,14 +27,19 @@ object OtherKinds {
   private const val FIRST = 10
   private const val AT_ONCE = 3
 
-  /** The switches of a spec that stop what the object is for. */
-  private val SWITCHES = listOf("suspend", "suspended", "paused")
+  /** What a spec holds, by its field, when a person stopped what the object is for: a schedule suspended, a machine shut down, a workload at 0. */
+  private val STOPPED = mapOf("suspend" to "true", "suspended" to "true", "paused" to "true", "running" to "false", "runStrategy" to "Halted", "replicas" to "0")
 
   /** Why an object is not ready on purpose, or as it is done. */
   private val AT_REST = Regex("Complete|Succeeded|Suspend|Paused|Stopped|Disabled|Terminated|Hibernat|ScaledToZero|Sleep")
 
-  /** Of the [kinds] a cluster serves, those read: of a group that is not of Kubernetes, whose objects people make, and that no module tells of. */
-  fun of(kinds: List<ApiKind>): List<ApiKind> = kinds.filter { ours(it.type.group) && it.creates && !IntegrationModules.tells(it) }.sortedWith(compareBy({ it.type.group }, { it.type.plural })).take(KINDS)
+  /**
+   * Of the kinds of [catalog], those read: of a group that is not of Kubernetes, whose objects
+   * people make and a controller writes the status of, and that no module tells of. Reports
+   * (of vulnerabilities, of policies), which weigh the most, have no status.
+   */
+  fun of(catalog: ApiCatalog): List<ApiKind> =
+    catalog.kinds.filter { ours(it.type.group) && it.creates && it.status && it.fullName !in catalog.quiet && !IntegrationModules.tells(it) }.sortedWith(compareBy({ it.type.group }, { it.type.plural })).take(KINDS)
 
   /** Whether the group is one an operator brings. */
   private fun ours(group: String): Boolean = '.' in group && !group.endsWith(".k8s.io")
@@ -43,47 +48,73 @@ object OtherKinds {
   fun concerns(resource: String): Boolean = resource.substringBefore('/').let { group -> ours(group) && IntegrationModules.known.none { it.group == group } }
 
   /**
-   * The objects not ready in the cluster of [kube], which serves the kinds of [catalog]. A kind the
-   * credentials may not list whole tells nothing, and the others are not asked for when the first
-   * ones are all refused. It fails when no kind answers.
+   * The objects not ready in the cluster of [kube], which serves the kinds of [catalog]. A kind
+   * whose list fails keeps what it told [before]: its operator may be what is down. One the
+   * credentials may not list whole, one with too many objects and one whose objects say nothing
+   * of themselves are left alone until the next catalog. It fails when no kind answers.
    */
-  suspend fun read(kube: KubeClient, catalog: ApiCatalog, now: Instant = Instant.now()): List<AttentionItem.NotReadyObject> {
+  suspend fun read(kube: KubeClient, catalog: ApiCatalog, before: List<AttentionItem> = emptyList(), now: Instant = Instant.now()): List<AttentionItem.NotReadyObject> {
+    val told = before.filterIsInstance<AttentionItem.NotReadyObject>()
     val found = ArrayList<AttentionItem.NotReadyObject>()
     var answered = false
     var failure: KubeApiException? = null
-    for (some in of(catalog.kinds).chunked(AT_ONCE)) {
-      val reads = coroutineScope { some.map { kind -> async { attempt { read(kube, kind.type, now) } } }.awaitAll() }
-      reads.forEach { read -> read.onSuccess { found += it } }
-      if (reads.any { it.isSuccess }) answered = true
-      val failures = reads.mapNotNull { it.exceptionOrNull() as? KubeApiException }
-      failures.firstOrNull { it.code != REFUSED }?.let { failure = it }
-      if (!answered && failures.all { it.code == REFUSED }) return emptyList()
+    for (some in of(catalog).chunked(AT_ONCE)) {
+      val reads = coroutineScope { some.map { kind -> async { attempt(kube, kind, now) } }.awaitAll() }
+      some.zip(reads).forEach { (kind, read) ->
+        when (read) {
+          is Read.Told -> {
+            answered = true
+            found += read.items
+          }
+          Read.Nothing -> {
+            answered = true
+            catalog.quiet += kind.fullName
+          }
+          is Read.Failed -> {
+            failure = read.why
+            found += told.filter { it.kind == kind.kind && it.group == kind.type.group }
+          }
+        }
+      }
     }
     failure?.takeIf { !answered }?.let { throw it }
     return found.sortedWith(compareBy({ it.group }, { it.kind }, { it.namespace }, { it.name }))
   }
 
-  /** What [read] gives, or the answer of the API server that turned it down; a lost connection is thrown. */
-  private suspend fun <T> attempt(read: suspend () -> T): Result<T> =
+  /** How the read of a kind went. */
+  private sealed interface Read {
+    class Told(val items: List<AttentionItem.NotReadyObject>) : Read
+
+    /** There is nothing to read of the kind. */
+    data object Nothing : Read
+
+    class Failed(val why: KubeApiException) : Read
+  }
+
+  /** The read of [kind], with the answer of the API server that turned it down; a lost connection is thrown. */
+  private suspend fun attempt(kube: KubeClient, kind: ApiKind, now: Instant): Read =
     try {
-      Result.success(read())
+      read(kube, kind.type, now)?.let(Read::Told) ?: Read.Nothing
     } catch (e: KubeApiException) {
-      Result.failure(e)
+      if (e.code in GONE) Read.Nothing else Read.Failed(e)
     }
 
-  private suspend fun read(kube: KubeClient, type: ResourceType, now: Instant): List<AttentionItem.NotReadyObject> {
+  /** The objects of [type] that are not ready; null when it has too many, or when its first ones have no condition. */
+  private suspend fun read(kube: KubeClient, type: ResourceType, now: Instant): List<AttentionItem.NotReadyObject>? {
     val path = KubeClient.collection("/apis/${type.group}/${type.version}", type.plural, null)
     val found = ArrayList<AttentionItem.NotReadyObject>()
     var seen = 0
     var next: String? = null
     do {
       val page = kube.raw("$path?limit=" + if (next == null) "$FIRST" else "${CustomKinds.PAGE}&continue=" + URLEncoder.encode(next, "UTF-8"))
-      page.list("items").forEach { item -> (item as? JsonObject)?.let { trouble(type, it, now) }?.let { found += it } }
-      if (seen + (CustomKinds.count(page) ?: 0) > OBJECTS) return emptyList()
-      seen += page.list("items").size
+      val items = page.list("items").mapNotNull { it as? JsonObject }
+      if (next == null && items.isNotEmpty() && items.all { it.list("status", "conditions").isEmpty() }) return null
+      if (seen + (CustomKinds.count(page) ?: 0) > OBJECTS) return null
+      items.mapNotNullTo(found) { trouble(type, it, now) }
+      seen += items.size
       next = page.text("metadata", "continue")?.takeIf { it.isNotEmpty() }
     } while (next != null && seen <= OBJECTS)
-    return if (next == null) found else emptyList()
+    return found.takeIf { next == null }
   }
 
   /**
@@ -93,8 +124,10 @@ object OtherKinds {
    */
   fun trouble(type: ResourceType, obj: JsonObject, now: Instant): AttentionItem.NotReadyObject? {
     if (obj.text("metadata", "deletionTimestamp") != null || obj.list("metadata", "ownerReferences").isNotEmpty()) return null
-    if (SWITCHES.any { obj.text("spec", it) == "true" }) return null
-    val said = main(ObjectFacts.conditions(obj))?.takeIf { it.status == "False" } ?: return null
+    if (STOPPED.any { (field, value) -> obj.text("spec", field) == value }) return null
+    val conditions = ObjectFacts.conditions(obj)
+    if (conditions.any { it.status == "True" && (it.type.endsWith("Paused") || it.type.endsWith("Suspended")) }) return null
+    val said = main(conditions)?.takeIf { it.status == "False" } ?: return null
     if (said.reason?.let(AT_REST::containsMatchIn) == true || ConditionReadings.read(said).verdict == Verdict.FINE) return null
     if (CustomKinds.instance(obj).health.let { it != InstanceHealth.FAIL && it != InstanceHealth.LOOK }) return null
     val since = said.since ?: obj.text("metadata", "creationTimestamp")?.let { made -> runCatching { Instant.parse(made) }.getOrNull() } ?: return null
@@ -106,8 +139,10 @@ object OtherKinds {
   /** The condition that says whether an object is ready: the one named so, else one that says it serves, else one that is false of those named after what is ready (ConnectorReady). */
   private fun main(conditions: List<Condition>): Condition? =
     conditions.firstOrNull { it.type == "Ready" }
-      ?: conditions.firstOrNull { it.type == "Available" || it.type == "Healthy" }
+      ?: conditions.firstOrNull { it.type == "Available" }
+      ?: conditions.firstOrNull { it.type == "Healthy" }
       ?: conditions.firstOrNull { it.type.endsWith("Ready") && !it.trouble && it.status == "False" }
 
-  private const val REFUSED = 403
+  /** The answers for a list that is not there, or not for these credentials. */
+  private val GONE = setOf(403, 404, 405)
 }

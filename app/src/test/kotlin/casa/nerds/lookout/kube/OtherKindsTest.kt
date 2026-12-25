@@ -9,7 +9,6 @@ import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OtherKindsTest {
@@ -48,13 +47,18 @@ class OtherKindsTest {
     assertNull(told(tunnel(condition(), meta = ""","ownerReferences":[{"kind":"Gateway","name":"edge"}]""")))
     assertNull(told(tunnel(condition(), meta = ""","deletionTimestamp":"2026-12-24T09:00:00Z"""")))
     assertNull(told(tunnel(condition(), spec = """"suspend":true""")))
+    assertNull("a machine shut down", told(tunnel(condition(reason = "NotExists"), spec = """"runStrategy":"Halted"""")))
+    assertNull(told(tunnel(condition(), spec = """"running":false""")))
+    assertNull(told(tunnel(condition(), spec = """"replicas":0""")))
+    assertNull("it waits for a person", told(tunnel(condition("Healthy"), condition("Paused", "True"))))
+    assertNull("it serves", told(tunnel(condition("Healthy"), condition("Available", "True"))))
     assertNull(told(tunnel(condition(reason = "PodCompleted"))))
     assertNull("a run that failed stays so", told(tunnel(condition("Succeeded"))))
     assertNull("a controller at work", told(tunnel(condition(), condition("Reconciling", "True", "Progressing"))))
   }
 
-  private fun kind(group: String, kind: String, creates: Boolean = true, categories: List<String> = emptyList()) =
-    ApiKind(ResourceType(kind, group, "v1", kind.lowercase() + "s", namespaced = true), kind.lowercase(), emptyList(), creates = creates, categories = categories)
+  private fun kind(group: String, kind: String, creates: Boolean = true, status: Boolean = true, categories: List<String> = emptyList()) =
+    ApiKind(ResourceType(kind, group, "v1", kind.lowercase() + "s", namespaced = true), kind.lowercase(), emptyList(), creates = creates, status = status, categories = categories)
 
   @Test
   fun onlyTheKindsNobodyTellsOfAreRead() {
@@ -66,11 +70,12 @@ class OtherKindsTest {
         kind("snapshot.storage.k8s.io", "VolumeSnapshot"),
         kind("cert-manager.io", "Certificate"),
         kind("packages.example.com", "Offer", creates = false),
+        kind("scans.example.com", "VulnerabilityReport", status = false),
         kind("db.example.com", "Database", categories = listOf("composite")),
         kind("cloud.example.com", "Bucket", categories = listOf("crossplane", "managed")),
       )
-    assertEquals(listOf("Tunnel"), OtherKinds.of(kinds).map { it.kind })
-    assertEquals(OtherKinds.KINDS, OtherKinds.of(List(200) { kind("net.example.com", "Kind$it") }).size)
+    assertEquals(listOf("Tunnel"), OtherKinds.of(ApiCatalog(kinds)).map { it.kind })
+    assertEquals(OtherKinds.KINDS, OtherKinds.of(ApiCatalog(List(200) { kind("net.example.com", "Kind$it") })).size)
   }
 
   @Test
@@ -98,8 +103,10 @@ class OtherKindsTest {
     return Answers(server, asked)
   }
 
-  private fun Answers.read(vararg kinds: String) = runCatching {
-    runBlocking { OtherKinds.read(KubeClient(server.url("").toString().trimEnd('/'), server.client), ApiCatalog(kinds.map { kind("net.example.com", it) }), now) }
+  private fun catalog(vararg kinds: String) = ApiCatalog(kinds.map { kind("net.example.com", it) })
+
+  private fun Answers.read(catalog: ApiCatalog, before: List<AttentionItem> = emptyList()) = runCatching {
+    runBlocking { OtherKinds.read(KubeClient(server.url("").toString().trimEnd('/'), server.client), catalog, before, now) }
   }
 
   @Test
@@ -107,25 +114,39 @@ class OtherKindsTest {
     val answers = server { plural, next ->
       when {
         plural == "leases" -> """{"metadata":{"continue":"more","remainingItemCount":5000},"items":[${tunnel(condition(), name = "one")}]}"""
-        plural == "realms" -> 500
         next == null -> """{"metadata":{"continue":"more","remainingItemCount":1},"items":[${tunnel(condition(), name = "b")}]}"""
         else -> """{"metadata":{},"items":[${tunnel(condition(), name = "a")}]}"""
       }
     }
-    assertEquals("one kind that fails leaves the others", listOf("a", "b"), answers.read("Lease", "Realm", "Tunnel").getOrThrow().map { it.name })
-    assertEquals(1, answers.asked.count { it == "leases" })
-    assertEquals(2, answers.asked.count { it == "tunnels" })
+    val catalog = catalog("Lease", "Tunnel")
+    repeat(2) { assertEquals(listOf("a", "b"), answers.read(catalog).getOrThrow().map { it.name }) }
+    assertEquals("left alone until the next catalog", 1, answers.asked.count { it == "leases" })
+    assertEquals(4, answers.asked.count { it == "tunnels" })
   }
 
   @Test
-  fun credentialsThatMayListNoneAreNotAskedForAll() {
-    val answers = server { _, _ -> 403 }
-    assertEquals(emptyList<Any>(), answers.read(*Array(12) { "Kind$it" }).getOrThrow())
-    assertTrue("${answers.asked}", answers.asked.size <= 3)
+  fun aKindThatSaysNothingOfItselfIsReadOnce() {
+    val answers = server { plural, _ ->
+      when (plural) {
+        "reports" -> """{"metadata":{"continue":"more","remainingItemCount":300},"items":[${tunnel()}]}"""
+        "secrets" -> 403
+        else -> """{"items":[]}"""
+      }
+    }
+    val catalog = catalog("Report", "Secret", "Tunnel")
+    repeat(2) { assertEquals(emptyList<Any>(), answers.read(catalog).getOrThrow()) }
+    assertEquals("one with no object yet may have some later", listOf("reports", "secrets", "tunnels", "tunnels"), answers.asked.sorted())
+  }
+
+  @Test
+  fun aKindWhoseListFailsKeepsWhatItTold() {
+    fun item(kind: String) = AttentionItem.NotReadyObject(kind, "net.example.com", "shop", "web")
+    val answers = server { plural, _ -> if (plural == "tunnels") 500 else """{"items":[]}""" }
+    assertEquals(listOf(item("Tunnel")), answers.read(catalog("Realm", "Tunnel"), before = listOf(item("Realm"), item("Tunnel"))).getOrThrow())
   }
 
   @Test
   fun aServerThatAnswersNoneIsAReadThatFailed() {
-    assertEquals(503, (server { _, _ -> 503 }.read("Lease", "Realm").exceptionOrNull() as? KubeApiException)?.code)
+    assertEquals(503, (server { _, _ -> 503 }.read(catalog("Lease", "Realm")).exceptionOrNull() as? KubeApiException)?.code)
   }
 }

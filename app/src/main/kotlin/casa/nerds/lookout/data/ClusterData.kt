@@ -774,7 +774,13 @@ class ClusterData(
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
   /** What each list Now watches tells. */
-  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith { watch -> Resource(scope, queue, poll = pollOf(watch.pace)) { watch.read(kube(), ::kindsServed) } }
+  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith(::watched)
+
+  private fun watched(watch: ClusterWatch): Resource<List<AttentionItem>> {
+    lateinit var resource: Resource<List<AttentionItem>>
+    resource = Resource(scope, queue, poll = pollOf(watch.pace)) { watch.read(kube(), ClusterWatch.Beside(resource.last.value.value.orEmpty(), ::kindsServed)) }
+    return resource
+  }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {

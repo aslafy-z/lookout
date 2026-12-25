@@ -7,9 +7,9 @@ import casa.nerds.lookout.integrations.ReadPace
  * here is all it takes: Now follows it, the widget's background read asks for it, and the saved
  * state of Now keeps what it told until it answers again. [resource] is the kind it lists, as
  * `group/plural`: a change of one of them asks for the list again. Null when it lists none, or
- * several. [read] is given the kinds the cluster serves to ask for, and is made every [pace].
+ * several. [read] is made every [pace].
  */
-enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient, suspend () -> ApiCatalog) -> List<AttentionItem>, val pace: ReadPace = ReadPace.WORKLOADS) {
+enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient, Beside) -> List<AttentionItem>, val pace: ReadPace = ReadPace.WORKLOADS) {
   /** The scheduler and the controllers of the cluster, when they no longer run. */
   CONTROL("coordination.k8s.io/leases", { kube, _ -> ControlPlane.read(kube) }),
   /** The DNS of the cluster, when nothing answers behind it. */
@@ -31,7 +31,10 @@ enum class ClusterWatch(val resource: String?, val read: suspend (KubeClient, su
   /** The certificate of the server itself, near its end. */
   CERTIFICATE(null, { kube, _ -> ServerCertificates.read(kube) }),
   /** The objects of kinds no module tells of that say themselves they are not ready. */
-  OTHER_KINDS(null, { kube, kinds -> OtherKinds.read(kube, kinds()) }, ReadPace.SLOW);
+  OTHER_KINDS(null, { kube, beside -> OtherKinds.read(kube, beside.kinds(), beside.before) }, ReadPace.SLOW);
+
+  /** What a read may need beside its list: what it told [before], and the [kinds] the cluster serves. */
+  class Beside(val before: List<AttentionItem>, val kinds: suspend () -> ApiCatalog)
 
   companion object {
     /** The entry that lists [resource], a `group/plural`; null for a kind Now does not watch this way. */
