@@ -244,7 +244,7 @@ interface IntegrationModule<R> {
   /** What the form of a new [kind] of [group], one of its own, has over the one its schema gives; null for nothing. */
   fun form(group: String, kind: String): FormCustom? = null
 
-  /** The paths, as keys from the root of [obj], a [kind] of [group], of the fields that may hold a credential in clear: they are masked wherever the object shows. */
+  /** The paths, as keys from the root of [obj], a [kind] of [group], and the index of an item in a list, of the fields that may hold a credential in clear: they are masked wherever the object shows. */
   fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = emptyList()
 
   /** The kinds with [credentials] of their own: a YAML being typed that names one is not kept in clear. */
@@ -266,7 +266,7 @@ interface IntegrationModule<R> {
   /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
 
-  /** What an object of this integration does elsewhere once [of], an object of Kubernetes, is gone, read now; null when none does anything. */
+  /** What an object of this integration does elsewhere once [of], an object of Kubernetes, is gone, read now; null when none does anything. What it cannot read is said, not thrown: other modules answer too. */
   suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? = null
 
   /** The kinds whose objects take more with them than the cluster deletes itself: the sheets of a Namespace and of a CustomResourceDefinition say so. */
@@ -387,7 +387,7 @@ class ModuleRead(
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, LonghornModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, KedaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, EnvoyGatewayModule, TraefikModule, AddressPoolsModule, KueueModule, CertManagerModule, ExternalSecretsModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, LonghornModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, KedaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, EnvoyGatewayModule, TraefikModule, AddressPoolsModule, KueueModule, CertManagerModule, ExternalSecretsModule, SealedSecretsModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
 
   /** Those that tell of alerts. */
   val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }
@@ -517,8 +517,8 @@ object IntegrationModules {
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
     all.firstOrNull { it.deletes(kind, group) != null }?.deleted(kube, kind, group, uid, path)
 
-  /** [IntegrationModule.followed] of the first module that has something to say of [of]. */
-  suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? = all.firstNotNullOfOrNull { it.followed(of, kube, versionOf) }
+  /** [IntegrationModule.followed] of every module that has something to say of [of], together. */
+  suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? = all.mapNotNull { it.followed(of, kube, versionOf) }.reduceOrNull { said, more -> said + more }
 
   /** What the modules [told], each trouble once, in the order of [all]: not in that of their answers. */
   fun items(told: Map<IntegrationKind, List<AttentionItem>>): List<AttentionItem> {

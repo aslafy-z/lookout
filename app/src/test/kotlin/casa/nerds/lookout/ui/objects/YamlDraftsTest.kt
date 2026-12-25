@@ -4,6 +4,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.SecretBox
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -91,6 +93,16 @@ class YamlDraftsTest {
     YamlDrafts.keep(id, draft, draft.kept())
     restart()
     assertFalse(YamlDrafts.has(id))
+  }
+
+  @Test
+  fun aTextKeptOverANewerObjectRemembersTheOneItWasWrittenFrom() {
+    val draft = type("kind: ConfigMap\ndata: {}\n")
+    val newer = JsonObject(live + ("kept" to JsonPrimitive(true)))
+    draft.rebase(newer, keepText = true)
+    assertEquals(listOf(newer, live), listOf(draft.base, draft.written))
+    draft.rebase(newer, keepText = false)
+    assertEquals(newer, draft.written)
   }
 
   @Test

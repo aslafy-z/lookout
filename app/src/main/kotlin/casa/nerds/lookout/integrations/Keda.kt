@@ -10,6 +10,7 @@ import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
@@ -26,6 +27,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -42,13 +44,14 @@ object Keda {
   const val JOB = "ScaledJob"
   const val JOBS = "scaledjobs"
   const val AUTH = "TriggerAuthentication"
+  const val AUTHS = "triggerauthentications"
   const val CLUSTER_AUTH = "ClusterTriggerAuthentication"
 
   /** The label by which a Job names the ScaledJob that started it. */
   const val OF_JOB = "scaledjob.keda.sh/name"
 
-  private const val PAUSED = "autoscaling.keda.sh/paused"
-  private const val PAUSED_AT = "autoscaling.keda.sh/paused-replicas"
+  const val PAUSED = "autoscaling.keda.sh/paused"
+  const val PAUSED_AT = "autoscaling.keda.sh/paused-replicas"
   private const val NOT_DOWN = "autoscaling.keda.sh/paused-scale-in"
   private const val NOT_UP = "autoscaling.keda.sh/paused-scale-out"
   private const val FORCED = "autoscaling.keda.sh/force-activation"
@@ -82,6 +85,30 @@ object Keda {
     )
 
   private val QUERIES = setOf("query", "nrql", "metricSelector", "expression")
+
+  /** Other fields of the triggers KEDA has that say how to read a figure, or as whom, never with what credential. */
+  private val HOW =
+    setOf(
+      "timezone", "start", "end", "desiredReplicas", "namespace", "region", "awsRegion", "identityOwner", "cloud", "accountName", "storageAccountName", "blobContainer", "tenantId", "clientId", "subscriptionId",
+      "resourceGroupName", "resourceURI", "projectID", "projectId", "account", "username", "userName", "database", "dbName", "databaseName", "databaseIndex", "port", "sslmode", "scheme", "protocol", "vhostName",
+      "authMode", "authModes", "sasl", "saslTokenProvider", "tls", "enableTLS", "unsafeSsl", "useHttps", "timeout", "mode", "operation", "useRegex", "excludeUnacknowledged", "version", "offsetResetPolicy",
+      "allowIdleConsumers", "scaleToZeroOnInvalidOffset", "excludePersistentLag", "limitToPartitionsWithLag", "ensureEvenDistributionOfPartitions", "partitionLimitation", "consumer", "sentinelMaster",
+      "scaleOnInFlight", "scaleOnDelayed", "containerName", "checkpointStrategy", "metricNamespace", "metricAggregationType", "metricAggregationInterval", "dimensionName", "dimensionValue", "metricStat",
+      "metricStatPeriod", "metricCollectionTime", "metricUnit", "minMetricValue", "metricUnavailableValue", "queryAggregator", "age", "ignoreNullValues", "format", "valueLocation", "owner", "org", "repo", "repos",
+      "runnerScope", "labels", "applicationID", "installationID", "poolID", "poolName", "parent", "demands",
+    )
+
+  /** The fields that hold where a trigger reads: an address alone tells nothing, one with a user or a question may hold a credential. */
+  private val WHERE =
+    setOf(
+      "address", "addresses", "queueURL", "host", "hosts", "endpoint", "endpoints", "serverAddress", "serverURL", "bootstrapServers", "managementEndpoint", "brokerAddress", "prometheusAddress", "metricsURL",
+      "natsServerMonitoringEndpoint", "scalerAddress", "adminURL", "organizationURL", "githubApiURL", "awsEndpoint",
+    )
+
+  /** A number or a quantity, or a share. */
+  private val FIGURE = Regex("""[+-]?[\d.]+([eE][+-]?\d+)?([numkKMGTPE]i?|%)?""")
+
+  private val ADDRESS = Regex("""([a-z]+://)?[\w.:\[\]-]+(/[\w./%-]*)?""")
 
   /** How an object scales, and [why] when it does not as asked; [trouble] is a [Reason] once a person should look. */
   data class Standing(val said: Txt?, val why: Txt? = null, val health: PageHealth? = null, val trouble: String? = null, val paused: Boolean = false)
@@ -191,9 +218,13 @@ object Keda {
       links = authentications(obj),
       lists = listOfNotNull(jobs),
       health = at.health,
+      details = listOfNotNull(row(R.string.label_keda_change, txt(R.string.keda_change_deletes)).takeUnless { gradual(spec) }),
       stopped = txt(R.string.rollout_paused).takeIf { at.paused },
     )
   }
+
+  /** Whether a change of [spec] leaves the Jobs that run: KEDA deletes those of the earlier version otherwise. */
+  fun gradual(spec: JsonElement?): Boolean = (spec.text("rolloutStrategy")?.ifEmpty { null } ?: spec.text("rollout", "strategy")) == "gradual"
 
   private fun polled(spec: JsonElement?): Pair<Txt, Txt> = row(R.string.label_keda_polled, txt(R.string.intg_every, lasting(spec.int("pollingInterval") ?: POLLED)))
 
@@ -239,7 +270,7 @@ object Keda {
     val answers = !at.paused && obj.condition("Ready").isTrue()
     return told.mapIndexedNotNull { i, trigger ->
       val type = trigger.text("type") ?: return@mapIndexedNotNull null
-      val of = trigger.at("metadata") as? JsonObject
+      val of = plain(trigger)
       val lost = failures(obj, i).takeIf { it > 0 && fails }
       val active = ofTrigger(obj, "triggersActivity", i).text("isActive")
       val state =
@@ -250,8 +281,8 @@ object Keda {
           else -> null
         }
       val cron = type == "cron"
-      val figure = of?.entries?.firstOrNull { it.key in TARGETS }?.value.text()
-      val looksAt = of.orEmpty().filterKeys { it in LOOKS_AT }.mapNotNull { (key, value) -> value.text()?.ifEmpty { null }?.let { if (key == "queueURL") it.substringAfterLast('/') else it } }.distinct()
+      val figure = of.entries.firstOrNull { it.key in TARGETS }?.value.text()
+      val looksAt = of.filterKeys { it in LOOKS_AT }.mapNotNull { (key, value) -> value.text()?.ifEmpty { null }?.let { if (key == "queueURL") it.substringAfterLast('/') else it } }.distinct()
       val detail =
         listOfNotNull(
           state,
@@ -270,13 +301,34 @@ object Keda {
     }
   }
 
+  /**
+   * The paths of the fields of the triggers of [obj] that may hold a credential: all but those
+   * known to hold none, as a scaler outside KEDA has fields of its own.
+   */
+  fun credentials(obj: JsonObject): List<List<String>> =
+    obj.list("spec", "triggers").flatMapIndexed { i, trigger ->
+      (trigger.at("metadata") as? JsonObject).orEmpty().filter { (key, value) -> !value.text().isNullOrEmpty() && !harmless(key, value.text().orEmpty()) }.keys.map { listOf("spec", "triggers", "$i", "metadata", it) }
+    }
+
+  /** The fields of [trigger] that are shown: none that [credentials] tells of. */
+  private fun plain(trigger: JsonElement?): JsonObject = JsonObject((trigger.at("metadata") as? JsonObject).orEmpty().filter { (key, value) -> harmless(key, value.text().orEmpty()) })
+
+  /** A field that ends in `FromEnv` holds the name of a variable of the workload. */
+  private fun harmless(key: String, value: String): Boolean =
+    when {
+      key.endsWith("FromEnv") || key.endsWith("FromEnvFile") -> true
+      key in TARGETS || key.startsWith("activation") -> FIGURE.matches(value)
+      key in WHERE -> value.split(',').all { ADDRESS.matches(it.trim()) }
+      else -> key in LOOKS_AT || key in QUERIES || key in HOW
+    }
+
   private fun hour(of: JsonObject?, key: String): Txt? = of.text(key)?.let { CronSchedule.words(it, of.text("timezone")) ?: listOfNotNull(raw(it), of.text("timezone")?.let(::raw)).joined(" · ") }
 
   /** The query of a trigger, and the figure it has to pass before the first replica starts. */
-  private fun folded(of: JsonObject?): List<Pair<Txt, Txt>> =
+  private fun folded(of: JsonObject): List<Pair<Txt, Txt>> =
     listOfNotNull(
-      of?.entries?.firstOrNull { it.key in QUERIES }?.value.text()?.let { row(R.string.label_keda_query, it) },
-      of?.entries?.firstOrNull { it.key.startsWith("activation") }?.value.text()?.takeIf { it != "0" }?.let { row(R.string.label_keda_wakes, it) },
+      of.entries.firstOrNull { it.key in QUERIES }?.value.text()?.let { row(R.string.label_keda_query, it) },
+      of.entries.firstOrNull { it.key.startsWith("activation") }?.value.text()?.takeIf { it != "0" }?.let { row(R.string.label_keda_wakes, it) },
     )
 
   /** Where the triggers of [obj] read their credentials, each object once. */
@@ -325,6 +377,32 @@ object Keda {
       entries = parameters,
       lists = listOfNotNull(users(obj, ns)),
     )
+  }
+
+  /** The line of [obj], a TriggerAuthentication, among what needs the [secret] of its namespace: the parameters it reads there; null when it reads none. */
+  fun reads(obj: JsonObject, secret: String): Entry? {
+    val parameters = (obj.list("spec", "secretTargetRef").filter { it.text("name") == secret }.mapNotNull { it.text("parameter") } + filled(obj.at("spec"), secret)).ifEmpty { return null }
+    val name = obj.text("metadata", "name").orEmpty()
+    return Entry(name, raw("$AUTH · ${parameters.distinct().joinToString()}"), target = Ref(AUTH, obj.namespace(), name, GROUP))
+  }
+
+  /** The fields under [value] filled from a key of [secret]: what KEDA signs in to a vault or an identity provider with. */
+  private fun filled(value: JsonElement?, secret: String): List<String> =
+    when (value) {
+      is JsonObject -> value.flatMap { (key, inner) -> if (inner.text("valueFrom", "secretKeyRef", "name") == secret) listOf(key) else filled(inner, secret) }
+      is JsonArray -> value.flatMap { filled(it, secret) }
+      else -> emptyList()
+    }
+
+  /** What is said of the delete of [obj], a ScaledObject whose workload has [now] replicas, null when that could not be read. */
+  fun deleted(obj: JsonObject, now: Int?): ModuleDelete {
+    val back = obj.at("status").int("originalReplicaCount").takeIf { obj.text("spec", "advanced", "restoreToOriginalReplicaCount") == "true" && obj.at("status", "scaleTargetGVKR") is JsonObject }
+    return when {
+      back != null -> txt(R.string.delete_keda_back, replicas(back)).let { if (back == 0) ModuleDelete(warning = it) else ModuleDelete(note = it) }
+      now == null -> ModuleDelete(note = txt(R.string.delete_keda_unread))
+      now == 0 -> ModuleDelete(warning = txt(R.string.delete_keda_none))
+      else -> ModuleDelete(note = txt(R.string.delete_keda_stays, replicas(now)))
+    }
   }
 
   /** The objects KEDA says read [obj]; null when it names none. Those of a ClusterTriggerAuthentication come without their namespace. */

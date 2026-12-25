@@ -358,6 +358,8 @@
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
+    <string name="now_group_ss_failing">%1$d SealedSecrets not unsealed</string>
+    <string name="now_group_ss_stale">%1$d SealedSecrets whose last change is not in their Secret</string>
     <string name="now_group_ps_failing">%1$d PushSecrets never pushed</string>
     <string name="now_group_ps_stale">%1$d PushSecrets not pushed again</string>
     <!-- What makes the same ExternalSecret or PushSecret in every namespace it picks. -->
@@ -2385,6 +2387,7 @@
     <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
     <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
+    <string name="yaml_bad_hidden">Line %1$d: this word stands for a value that is not in the object. Type the value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
     <string name="yaml_key_indent">Indent</string>
@@ -3743,6 +3746,29 @@
     <string name="keda_variable">variable %1$s of the workload</string>
     <!-- %1$s is the name of a ServiceAccount -->
     <string name="keda_token_of">token of ServiceAccount %1$s</string>
+    <!-- What KEDA does once the spec of a ScaledJob is changed -->
+    <string name="label_keda_change">On a change</string>
+    <string name="keda_change_deletes">the Jobs it started are deleted, those that run too</string>
+    <string name="write_keda_pause">Pause</string>
+    <string name="write_keda_resume">Resume</string>
+    <string name="write_keda_pause_title">Pause this object?</string>
+    <string name="write_keda_resume_title">Resume this object?</string>
+    <string name="write_keda_pause_effect">KEDA removes its autoscaler, and the workload keeps the replicas it has until it is resumed.</string>
+    <string name="write_keda_pause_rest_effect">No trigger is active: the workload may have no replica, and none starts until it is resumed.</string>
+    <string name="write_keda_pause_job_effect">No new Job starts until it is resumed. Those that run go on.</string>
+    <string name="write_keda_resume_effect">KEDA follows its triggers again, starting now. With none active, the workload scales down.</string>
+    <string name="write_keda_resume_job_effect">Its triggers start Jobs again.</string>
+    <string name="write_keda_resume_job_risk">If it was changed while paused, KEDA deletes the Jobs started before that, those that run too.</string>
+    <!-- %1$s is a count of replicas -->
+    <string name="delete_keda_stays">Its workload stays at %1$s, and nothing scales it any more.</string>
+    <string name="delete_keda_none">Its workload has no replica now, and none starts by itself any more.</string>
+    <string name="delete_keda_unread">Its workload stays at the replicas it has, even none, and nothing scales it any more.</string>
+    <string name="delete_keda_unknown">Nothing scales its workload any more: it stays at the replicas it has, even none, or goes back to the count it had before.</string>
+    <string name="delete_keda_back">KEDA sets its workload back to %1$s, as it had before.</string>
+    <plurals name="delete_keda_running">
+        <item quantity="one">%1$d of its Jobs runs now and stops with it.</item>
+        <item quantity="other">%1$d of its Jobs run now and stop with it.</item>
+    </plurals>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>
@@ -6781,4 +6807,29 @@
     <string name="label_es_auth">Signs in with</string>
     <!-- Of a store of secrets; followed by a colon and the error when it is known. -->
     <string name="es_unanswered">The last check gave no answer</string>
+    <string name="ss_unsealed">Unsealed</string>
+    <string name="ss_not_unsealed">Not unsealed</string>
+    <string name="ss_changed">Its last change is not read yet</string>
+    <string name="ss_unread">Not read yet</string>
+    <string name="ss_silent">Its controller says nothing of it: it may be stopped, or not look at this namespace</string>
+    <string name="ss_no_key_strict">No key of this cluster opens %1$s: the seal may be for another cluster, name or namespace</string>
+    <string name="ss_no_key_namespace">No key of this cluster opens %1$s: the seal may be for another cluster or namespace</string>
+    <string name="ss_no_key_cluster">No key of this cluster opens %1$s: the seal may be for another cluster</string>
+    <string name="ss_values">its values</string>
+    <string name="ss_some_values">%1$d of its %2$d values</string>
+    <string name="ss_not_its_own">The Secret was there before and is not its own: it is left as it is</string>
+    <string name="ss_kept">The Secret keeps what it had</string>
+    <string name="ss_not_made">not made</string>
+    <string name="ss_made_since">made since, which its controller does not say</string>
+    <string name="label_ss_next">Next try</string>
+    <string name="ss_next">when its spec changes, or when its controller starts again</string>
+    <string name="label_ss_scope">Opens for</string>
+    <string name="ss_scope_strict">this name in this namespace</string>
+    <string name="ss_scope_namespace">any name in this namespace</string>
+    <string name="ss_scope_cluster">any name in any namespace</string>
+    <string name="ss_stays">the Secret stays when this is deleted</string>
+    <string name="ss_key_template">from a template, in clear in this object</string>
+    <string name="ss_key_left_out">left out of the Secret</string>
+    <string name="delete_ss_unread">Whether this is a key of Sealed Secrets could not be read. What was sealed with such a key opens with no other.</string>
+    <string name="delete_ss_key">This is a key of Sealed Secrets. What was sealed with it opens with no other key: without a copy, its SealedSecrets make no Secret again.</string>
 </resources>

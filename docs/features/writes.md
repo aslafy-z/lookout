@@ -298,6 +298,10 @@ own tool does:
   when no other is left, from the labels of the Secrets of the namespace.
   A ClusterPushSecret says the same of the PushSecrets that go with it, with
   how many namespaces have one.
+  A Secret that holds a key of Sealed Secrets says in red that what was sealed
+  with it opens with no other key, and its name is typed, as it is when its label
+  could not be read; a SealedSecret made not to own its Secret says that the
+  Secret stays. The sheet of a Secret says what every integration says of it.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted
@@ -314,6 +318,10 @@ own tool does:
   Backup or a BackupVolume that the store loses it too, or that it stays there
   when the label `longhorn.io/delete-custom-resource-only` says so. A RecurringJob
   says that what it made stays, with no job left to delete the old ones.
+  A ScaledObject of KEDA says how many replicas its workload stays at, in red
+  when it has none, or how many KEDA sets it back to with
+  `restoreToOriginalReplicaCount`, in red when that is none; a ScaledJob says in red how many of its Jobs
+  run and stop with it.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
@@ -573,7 +581,12 @@ own tool does:
   meanwhile offers to copy it. A creation that stopped on the way keeps its
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
-  credential in clear (a Secret, a VMUser) is kept in memory only. A
+  credential in clear (a Secret, a VMUser) is kept in memory only. In the text
+  such a credential is the word `<hidden>`, which keeps its value; in a list it
+  names its item (`<hidden, item 2>`), so an item moved or copied takes its own
+  along, also in a text kept over a newer object. A word is refused where it
+  stands for nothing: under another key, in a list without its item, in a new
+  object, or for a value that was changed meanwhile. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
@@ -800,6 +813,12 @@ own tool does:
   (the `crossplane.io/paused` annotation). A pause holds back a delete too:
   Resume of an object being deleted is red, and its check says what goes
   outside the cluster as soon as it is resumed.
+- ScaledObjects and ScaledJobs of KEDA: Pause and Resume (the
+  `autoscaling.keda.sh/paused` annotation; Resume removes `paused-replicas` too,
+  as either is a pause). The sheet of a pause says that the workload keeps its
+  replicas, and that it may have none when no trigger is active. That of the
+  Resume of a ScaledJob says in red that a change made while it was paused
+  deletes the Jobs started before it, unless its rollout is `gradual`.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
