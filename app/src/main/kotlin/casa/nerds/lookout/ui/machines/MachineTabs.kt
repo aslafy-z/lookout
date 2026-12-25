@@ -47,6 +47,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -296,7 +297,7 @@ private fun DiskUse(parts: DiskParts, files: (() -> Unit)?) {
           }
           ProgressBar({ parts.share(bytes) })
           if (label == R.string.disk_rest && parts.claims.isNotEmpty())
-            Text(stringResource(R.string.disk_rest_claims, parts.claims.joinToString(limit = 3, truncated = "…")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.disk_rest_claims, few(parts.claims, 3)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (open != null) OpensChevron()
       }

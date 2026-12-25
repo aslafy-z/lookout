@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.integrations.IntegrationReads
 import casa.nerds.lookout.integrations.PageObject
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -79,5 +80,5 @@ object RoutedBy {
   /** [host], any when it is null, and [path] unless it is the root. */
   internal fun address(host: String?, path: String?): String = (host ?: ANY) + path?.takeIf { it != "/" }.orEmpty()
 
-  internal fun said(addresses: List<String>) = addresses.distinct().takeIf { it.isNotEmpty() }?.let { raw(it.joinToString(limit = MOST, truncated = "…")) }
+  internal fun said(addresses: List<String>) = addresses.distinct().takeIf { it.isNotEmpty() }?.let { raw(few(it, MOST)) }
 }
