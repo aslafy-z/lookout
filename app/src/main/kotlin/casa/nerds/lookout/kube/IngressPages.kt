@@ -96,6 +96,7 @@ object IngressPages {
       problem = lead?.problem,
       health = lead?.health,
       links = listOfNotNull(named?.takeIf { related.classFound == true }?.let { txt(R.string.link_class) to Ref(CLASS, null, it, GROUP) }),
+      empty = txt(R.string.route_no_service),
       lists = if (certificates.isEmpty()) emptyList() else listOf(EntryList("tls", txt(R.string.list_certificates), certificates.map { it.entry })),
     )
   }
