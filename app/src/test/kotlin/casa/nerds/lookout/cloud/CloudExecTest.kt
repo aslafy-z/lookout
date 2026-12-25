@@ -163,6 +163,11 @@ class CloudExecTest {
     assertEquals("eu-central-1", (CloudExec.parse("aws", listOf("eks", "get-token", "--cluster-name", "c"), mapOf("AWS_REGION" to "eu-central-1"), "u", "https://k") as CloudPlugin.Eks).region)
     assertEquals("us-east-2", (CloudExec.parse("aws", listOf("eks", "get-token", "--cluster-name", "c"), emptyMap(), "arn:aws:eks:us-east-2:123456789012:cluster/c", "https://k") as CloudPlugin.Eks).region)
     assertNull((CloudExec.parse("aws", listOf("eks", "get-token", "--cluster-name", "c"), emptyMap(), "u", "https://k") as CloudPlugin.Eks).region)
+    assertNull((CloudExec.parse("aws", listOf("--region", "example.com/", "eks", "get-token", "--cluster-name", "c"), emptyMap(), "u", "https://k") as CloudPlugin.Eks).region)
+    // A switch of the AWS CLI takes no value, and a cluster on IPv6 has another domain.
+    for ((server, region) in listOf("https://ab.gr7.us-west-2.api.aws" to "us-west-2", "https://ab.gr7.us-east-1.eks.global.api.aws" to "us-east-1", "https://ab.gr7.cn-north-1.eks.amazonaws.com.cn" to "cn-north-1")) {
+      assertEquals(region, (CloudExec.parse("aws", listOf("--no-cli-pager", "eks", "get-token", "--cluster-name", "c"), emptyMap(), "u", server) as CloudPlugin.Eks).region)
+    }
     // A local cluster on Outposts is named by its id in the token.
     assertEquals("0123-abcd", (CloudExec.parse("aws", listOf("eks", "get-token", "--cluster-name", "c", "--cluster-id", "0123-abcd"), emptyMap(), "u", "https://k") as CloudPlugin.Eks).clusterId)
   }

@@ -8,6 +8,7 @@ import casa.nerds.lookout.cloud.CredentialsRefused
 import casa.nerds.lookout.cloud.answer
 import casa.nerds.lookout.cloud.decode
 import casa.nerds.lookout.cloud.failure
+import casa.nerds.lookout.cloud.passing
 import casa.nerds.lookout.oidc.DeviceFlow
 import casa.nerds.lookout.oidc.DeviceGrant
 import casa.nerds.lookout.oidc.DevicePoll
@@ -42,8 +43,8 @@ data class SsoToken(val accessToken: String, val expiresAt: Long, val refreshTok
  */
 class AwsSso(
   private val http: OkHttpClient,
-  private val oidcEndpoint: (String) -> String = { "https://oidc.$it.amazonaws.com" },
-  private val portalEndpoint: (String) -> String = { "https://portal.sso.$it.amazonaws.com" },
+  private val oidcEndpoint: (String) -> String = { AwsHosts.url("oidc", it) },
+  private val portalEndpoint: (String) -> String = { AwsHosts.url("portal.sso", it) },
 ) {
 
   fun register(region: String, now: Long): SsoClient {
@@ -84,7 +85,7 @@ class AwsSso(
       "slow_down" -> DevicePoll.SlowDown
       "expired_token" -> DevicePoll.Expired
       "access_denied" -> DevicePoll.Denied
-      else -> DevicePoll.Failed(oauthFailure(answer, R.string.cloud_what_sso_sign_in).message.orEmpty())
+      else -> if (answer.passing) DevicePoll.Unreachable else DevicePoll.Failed(oauthFailure(answer, R.string.cloud_what_sso_sign_in).message.orEmpty())
     }
   }
 

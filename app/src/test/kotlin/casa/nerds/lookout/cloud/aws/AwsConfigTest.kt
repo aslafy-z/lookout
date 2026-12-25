@@ -57,6 +57,45 @@ class AwsConfigTest {
   }
 
   @Test
+  fun aSectionWithACommentKeepsItsSettingsToItself() {
+    val read = AwsConfig.parse("[default]\naws_access_key_id = AKIDDEFAULT\naws_secret_access_key = one\n[prod]  # careful [here]\naws_access_key_id = AKIDPROD\naws_secret_access_key = two\n")
+    assertEquals(emptyList<Int>(), read.skipped)
+    assertEquals("AKIDDEFAULT", (read.config.way("default") as AwsWay.Keys).keys.accessKeyId)
+    assertEquals("AKIDPROD", (read.config.way("prod") as AwsWay.Keys).keys.accessKeyId)
+    assertEquals(PastedConfig.AWS, PastedConfig.of("[profile prod] ; careful\nregion = eu-west-3\n"))
+  }
+
+  @Test
+  fun theSettingsUnderAnUnreadableSectionGoToNoProfile() {
+    val read = AwsConfig.parse("[profile ok]\nregion = eu-west-3\n[profile broken\nregion = us-east-1\n[]\nregion = us-east-2\n")
+    assertEquals(listOf(3, 4, 5, 6), read.skipped)
+    assertEquals(mapOf("ok" to mapOf("region" to "eu-west-3")), read.config.profiles)
+  }
+
+  @Test
+  fun aNameWithASpaceIsWrittenInQuotesInTheConfigFileOnly() {
+    val read = AwsConfig.parse("[profile 'my team']\nregion = eu-west-3\n[profile \"other team\"]\nregion = eu-west-1\n" + AwsConfig.CREDENTIALS_MARK + "\n[my team]\naws_access_key_id = AKIDTEAM\naws_secret_access_key = one\n").config
+    assertEquals(listOf("my team", "other team"), read.names)
+    assertEquals(AwsWay.Keys("my team", AwsKeys("AKIDTEAM", "one", null), null, "eu-west-3"), read.way("my team"))
+  }
+
+  @Test
+  fun theKeysOfAConfigFileGoWithItWhenItIsImportedAgain() {
+    fun file(key: String) = AwsConfig.parse("[profile dev]\naws_access_key_id = $key\naws_secret_access_key = one\n").config
+    val again = file("AKIDNEW").over(file("AKIDOLD"))
+    assertEquals("AKIDNEW", (again.way("dev") as AwsWay.Keys).keys.accessKeyId)
+    assertEquals(listOf("dev"), again.withKeys)
+    // The credentials file wins, whichever comes last.
+    val credentials = AwsConfig.parse("[dev]\naws_access_key_id = AKIDFILE\naws_secret_access_key = two\n").config
+    assertEquals("AKIDFILE", (credentials.over(again).way("dev") as AwsWay.Keys).keys.accessKeyId)
+    assertEquals("AKIDFILE", (again.over(credentials).way("dev") as AwsWay.Keys).keys.accessKeyId)
+    // Stored by a version that kept those keys with the ones of the credentials file.
+    val older = AwsConfig(profiles = mapOf("dev" to emptyMap()), credentials = mapOf("dev" to mapOf("aws_access_key_id" to "AKIDOLD", "aws_secret_access_key" to "one")), hasConfig = true)
+    assertEquals("AKIDOLD", (older.way("dev") as AwsWay.Keys).keys.accessKeyId)
+    assertEquals("AKIDNEW", (file("AKIDNEW").over(older).way("dev") as AwsWay.Keys).keys.accessKeyId)
+  }
+
+  @Test
   fun anSsoSessionProfileGoesToIdentityCenter() {
     assertEquals(AwsWay.Sso("dev", "https://example.awsapps.com/start", "eu-west-1", "123456789012", "ReadOnly", "us-west-2", null), config.way("dev"))
     // The region the kubeconfig gives wins over the profile's.
@@ -135,6 +174,8 @@ class AwsConfigTest {
       sso_start_url = https://example.awsapps.com/start
       sso_account_id = 123456789012
       sso_role_name = ReadOnly
+      [profile session]
+      login_session = arn:aws:iam::123456789012:user/ada
       """
         .trimIndent()
     val read = AwsConfig.parse(text).config
@@ -144,6 +185,7 @@ class AwsConfigTest {
     assertEquals("Profile far assumes its role with profile elsewhere, which is not in the imported files.", why(read.way("far")))
     assertEquals("Profile web signs in with a web identity token file, which lives on the machine that runs it.", why(read.way("web")))
     assertEquals("Profile ext assumes its role with an external ID, which Lookout does not send.", why(read.way("ext")))
+    assertEquals("Profile session signs in with aws login, whose session stays on the machine that ran it.", why(read.way("session")))
     assertEquals("Profile half lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).", why(read.way("half")))
   }
 

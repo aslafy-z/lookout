@@ -90,6 +90,15 @@ class CloudSignInTest {
   }
 
   @Test
+  fun whatCannotBeSentIsToldAndNotSent() = runTest {
+    // The curly quote a keyboard or a page put around a token: a header does not take it.
+    val token = signIn(CloudPlugin.DigitalOcean("c1")).first.run(CloudInput.DigitalOcean("dop_v1_abc’")).toList().last() as SignInState.Failed
+    assertEquals("A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.", token.message.en())
+    assertNull(stored)
+    assertEquals(0, server.requestCount)
+  }
+
+  @Test
   fun identityCenterShowsTheCodeThenKeepsTheRole() = runTest {
     server.enqueue(MockResponse(body = """{"clientId":"cid","clientSecret":"cs","clientSecretExpiresAt":1900000000}"""))
     server.enqueue(MockResponse(body = """{"deviceCode":"dc","userCode":"ABCD-EFGH","verificationUri":"https://device.sso.eu-west-1.amazonaws.com/","verificationUriComplete":"https://device.sso.eu-west-1.amazonaws.com/?user_code=ABCD-EFGH","expiresIn":600,"interval":1}"""))

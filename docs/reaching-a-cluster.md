@@ -362,7 +362,7 @@ script's **AWS config and access keys** entry or `-W`, or the file itself
 shared or picked. The script's **AWS config** entry leaves out the keys a
 config file may hold; a config file brought another way keeps them, and
 the import sheet says how many profiles hold one before **Add**. A file
-imported alone replaces only what came from that file. Settings, **AWS
+imported alone replaces only what came from that file, its keys included. Settings, **AWS
 profiles**, **Remove** deletes them from the device; the credentials of a
 cluster already signed in stay until its own **Sign out**. The device never
 sees `~/.aws/sso/cache`: each cluster signs in to IAM Identity Center on
