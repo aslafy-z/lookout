@@ -113,7 +113,7 @@ open class TxtIOException(val txt: Txt, cause: Throwable? = null) : java.io.IOEx
 fun Throwable.txt(): Txt = (this as? TxtException)?.txt ?: (this as? TxtIOException)?.txt ?: raw(message ?: this::class.simpleName.orEmpty())
 
 /**
- * Written as the words it stands for at that time, and read back as [Txt.Raw]: resource ids
+ * Written as the words it stands for at that time, and read back as [raw] ones: resource ids
  * change from one build to the next, so they are never stored.
  */
 object TxtSerializer : KSerializer<Txt> {
@@ -121,5 +121,5 @@ object TxtSerializer : KSerializer<Txt> {
 
   override fun serialize(encoder: Encoder, value: Txt) = encoder.encodeString(Words.say(value))
 
-  override fun deserialize(decoder: Decoder): Txt = Txt.Raw(decoder.decodeString())
+  override fun deserialize(decoder: Decoder): Txt = raw(decoder.decodeString())
 }

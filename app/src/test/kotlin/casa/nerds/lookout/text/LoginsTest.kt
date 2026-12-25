@@ -1,6 +1,7 @@
 package casa.nerds.lookout.text
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.ArgoStatus
 import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectMeta
@@ -8,6 +9,7 @@ import casa.nerds.lookout.kube.ObjectReference
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** No text drawn from a cluster shows the login of an address; what only looks like one stays. */
@@ -38,6 +40,8 @@ class LoginsTest {
         "https://git.example:8443/web@v1.2",
         "docker-pullable://docker.io/library/nginx@sha256:abc",
         "see https://docs.example/a or ask ops@example.com",
+        """{"url":"http://metrics:9090","owner":"ops@example.com"}""",
+        "'http://metrics:9090','ops@example.com'",
       )) assertEquals(said, Logins.hidden(said))
   }
 
@@ -48,6 +52,25 @@ class LoginsTest {
     assertEquals(plural(R.plurals.keda_paused_at, 2, shown), plural(R.plurals.keda_paused_at, 2, failed))
     assertEquals(raw("a: ") + shown, raw("a: ") + failed)
     assertEquals(raw(shown), IllegalStateException(failed).txt())
+  }
+
+  @Test
+  fun aTextKeptByAnotherVersionHidesIt() {
+    assertEquals(raw(shown), Json.decodeFromString(TxtSerializer, "\"$failed\""))
+    assertEquals(raw(shown), Json.decodeFromString(TxtSerializer, "\"$shown\""))
+  }
+
+  @Test
+  fun anAppOfArgoCdSaysNoLogin() {
+    val said = """"message":"$failed""""
+    val app =
+      Json.decodeFromString(
+        ArgoStatus.serializer(),
+        """{"health":{$said},"conditions":[{"type":"ComparisonError",$said}],"operationState":{"phase":"Failed",$said,"syncResult":{"resources":[{"kind":"Job","name":"a",$said}]}}}""",
+      )
+    val operation = app.operationState
+    assertEquals(List(4) { shown }, listOf(app.health.message, app.conditions.single().message, operation?.message, operation?.syncResult?.resources?.single()?.message))
+    assertNull(Json.decodeFromString(ArgoStatus.serializer(), """{"health":{"message":null}}""").health.message)
   }
 
   @Test
