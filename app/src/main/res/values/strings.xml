@@ -2629,9 +2629,10 @@
     <string name="node_shell_lasts">Creates this pod. It ends by itself after 1 hour.</string>
     <string name="node_shell_lasts_detail">Leaving the shell offers to delete it. Kept, it stays listed under Safety on the cluster\'s page until it is deleted.</string>
     <string name="node_shell_unlock_create">Unlock and create</string>
+    <string name="shell_wait_again">Wait for it again</string>
     <string name="node_shell_starting">Created as %1$s. Waiting for it to start…</string>
     <string name="node_shell_running">The node shell pod %1$s/%2$s already runs on this node. Its shell opens again; nothing is created.</string>
-    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not start. It ends by itself within 1 hour, or delete it now.</string>
+    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not run. It ends by itself within 1 hour, or delete it now.</string>
     <string name="node_shell_header">node shell</string>
     <string name="node_shell_leave_title">Delete the node shell pod?</string>
     <string name="node_shell_leave_text">%1$s is a privileged pod on %2$s. Kept, it ends within 1 hour of its creation and stays listed under Safety on the cluster\'s page.</string>
@@ -3287,7 +3288,7 @@
     <string name="link_switch_text">The link opens a page of that cluster. Lookout uses %1$s now.</string>
     <string name="link_switch_text_none">The link opens a page of that cluster. Lookout uses no cluster now.</string>
     <string name="link_switch">Switch</string>
-    <string name="shell_switch_text">The shell open beside the list closes: it runs in the cluster in use.</string>
+    <string name="shell_switch_text">The open shell closes: it runs in the cluster in use.</string>
     <string name="shell_close_title">Close the shell?</string>
     <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
     <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
@@ -3876,6 +3877,7 @@
     <string name="object_job_retrying">Waiting to try again</string>
     <string name="object_job_waiting">Waiting for a pod</string>
     <string name="list_jobs">Jobs (%1$d)</string>
+    <string name="list_jobs_unread">Jobs</string>
     <string name="job_took">took %1$s</string>
     <string name="job_past_limit">Stopped at its time limit, %1$s</string>
     <string name="job_failed_indexes">Failed indexes: %1$s</string>
@@ -6584,6 +6586,7 @@
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
     <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_objects_not_ready">%1$s: %2$d not ready</string>
     <string name="now_group_no_address">%1$d load balancers without an address</string>
     <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>

@@ -24,6 +24,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.kube.Kubeconfig
+import casa.nerds.lookout.navigation.LocalClusterSwitch
 import casa.nerds.lookout.store.KubeImport
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
@@ -137,12 +138,13 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
 private fun Imported(clusters: List<StoredCluster>, onClose: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val switch = LocalClusterSwitch.current
   SheetTitle(pluralStringResource(R.plurals.fleet_imported, clusters.size, clusters.size))
   val one = clusters.singleOrNull()
   if (one != null) TriedRow(one, isSelected = one == selected, tried = rememberTried(one), radio = false) {}
   if (one != null && one != selected) {
     MainButton(stringResource(R.string.cluster_use)) {
-      app.clusters.select(one)
+      switch(one)
       onClose()
     }
     TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.oidc_close)) }

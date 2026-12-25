@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeAddress
+import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
@@ -28,11 +29,15 @@ class ViewsTest {
   private val alertmanager = Integration(IntegrationKind.ALERTMANAGER, raw(""), ServiceRef("monitoring", "vmalertmanager", 9093))
   private val certManager = Integration(IntegrationKind.CERT_MANAGER, raw("cert-manager.io"))
 
-  private fun node(name: String, ip: String, cp: Boolean, os: String = "") =
+  private fun node(name: String, ip: String, cp: Boolean, os: String = "", ready: Boolean? = null) =
     KubeNode(
       NodeMeta(name, if (cp) mapOf("node-role.kubernetes.io/control-plane" to "") else emptyMap()),
       NodeSpec(),
-      NodeStatus(addresses = listOf(NodeAddress("InternalIP", ip)), nodeInfo = NodeSystemInfo(osImage = os)),
+      NodeStatus(
+        addresses = listOf(NodeAddress("InternalIP", ip)),
+        conditions = listOfNotNull(ready?.let { NodeCondition("Ready", if (it) "True" else "Unknown") }),
+        nodeInfo = NodeSystemInfo(osImage = os),
+      ),
     )
 
   @Test
@@ -70,6 +75,17 @@ class ViewsTest {
     val nodes = listOf(node("other", "10.0.0.1", cp = true, os = "Debian GNU/Linux 13"), node("talos", "10.0.0.2", cp = true, os = "Talos (v1.14.6)"))
     assertEquals(EtcdKey("10.0.0.2"), Views.etcdKey(true, nodes))
     assertEquals(EtcdKey("10.0.0.1"), Views.etcdKey(true, nodes.take(1)))
+  }
+
+  @Test
+  fun etcdOpensThroughAControlPlaneThatIsReady() {
+    val talos = "Talos (v1.14.6)"
+    val down = node("cp-1", "10.0.0.1", cp = true, os = talos, ready = false)
+    val up = node("cp-2", "10.0.0.2", cp = true, os = talos, ready = true)
+    assertEquals(EtcdKey("10.0.0.2"), Views.etcdKey(true, listOf(down, up)))
+    assertEquals("none is ready: the first", EtcdKey("10.0.0.1"), Views.etcdKey(true, listOf(down, up.copy(status = up.status.copy(conditions = emptyList())))))
+    val other = node("other", "10.0.0.3", cp = true, os = "Debian GNU/Linux 13", ready = true)
+    assertEquals("a ready one without Talos answers nothing", EtcdKey("10.0.0.1"), Views.etcdKey(true, listOf(other, down)))
   }
 
   @Test

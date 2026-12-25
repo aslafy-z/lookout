@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,10 +11,11 @@ import kotlinx.serialization.json.contentOrNull
  * preferred version of its group, or the first one that serves the kind when the preferred one
  * does not; [versions] are every version that serves it, in the group's order of preference;
  * [creates] says the server takes new objects of it; [resizes] that one takes other requests and
- * limits as it runs, a pod since Kubernetes 1.33. [categories] are the names that list it with
+ * limits as it runs, a pod since Kubernetes 1.33; [status] that its controller writes a status
+ * of its own, apart from what a person writes. [categories] are the names that list it with
  * others, as `kubectl get all` does.
  */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false, val categories: List<String> = emptyList()) {
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false, val status: Boolean = true, val categories: List<String> = emptyList()) {
   val kind: String
     get() = type.kind
 
@@ -40,6 +42,9 @@ data class ApiKind(val type: ResourceType, val singular: String, val shortNames:
  * when someone asks for that kind.
  */
 class ApiCatalog(val kinds: List<ApiKind>) {
+  /** The kinds [OtherKinds] has nothing to read of while this catalog stands, by [ApiKind.fullName]. */
+  internal val quiet: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
   private val byWord: Map<String, List<ApiKind>> =
     kinds
       .flatMap { k -> (listOf(k.kind.lowercase(), k.type.plural, k.singular, k.fullName) + k.shortNames).distinct().map { it to k } }
@@ -107,6 +112,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
                 shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 creates = "create" in verbs,
                 resizes = r.arr("subresources").any { (it as? JsonObject)?.str("subresource") == RESIZE },
+                status = r.arr("subresources").any { (it as? JsonObject)?.str("subresource") == STATUS },
                 categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
               )
             }
@@ -134,12 +140,14 @@ class ApiCatalog(val kinds: List<ApiKind>) {
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
           creates = "create" in verbs,
           resizes = "$plural/$RESIZE" in names,
+          status = "$plural/$STATUS" in names,
           categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
         )
       }
     }
 
     private const val RESIZE = "resize"
+    private const val STATUS = "status"
 
     private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
 

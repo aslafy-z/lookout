@@ -44,6 +44,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
     is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
     is AttentionItem.NoAddress -> line("Service", item.namespace)
+    is AttentionItem.NotReadyObject -> line(item.kind, item.namespace)
     is AttentionItem.OfModule ->
       if (item.title != null) null
       else IntegrationModules.of(item.integration).let { m -> listOfNotNull(m?.named(item.kind) ?: raw(item.kind), if (m?.placed == false) null else item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR) }

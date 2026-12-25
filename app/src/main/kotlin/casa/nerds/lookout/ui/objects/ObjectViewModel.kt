@@ -1081,7 +1081,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val moduleLists = async { if (key.builtIn != null || type.group == GatewayPages.GROUP) IntegrationModules.about(pageObject, client, versionOf) else emptyList() }
     val routedBy = async { if (key.builtIn == "Service") RoutedBy.read(client, pageObject, versionOf) else null }
     val servedWith = async { if (key.builtIn == "Secret") ServedWith.read(client, pageObject, versionOf) else null }
-    val jobList = async { if (key.builtIn == "CronJob" && ns != null) runCatching { cronJobRuns(client, ns, objectRead.await()) }.getOrNull() else null }
+    val jobList = async { if (key.builtIn == "CronJob" && ns != null) cronJobRuns(client, ns, objectRead.await()) else null }
     val endpointSlices =
       async {
         if (key.builtIn != "Service" || ns == null) return@async null
@@ -1484,12 +1484,15 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       null
     }
 
-  private suspend fun ofCronJob(client: KubeClient, raw: JsonObject, jobList: Deferred<List<JsonObject>?>): Family {
+  private suspend fun ofCronJob(client: KubeClient, raw: JsonObject, jobList: Deferred<CronJobRuns.Read?>): Family {
     val ns = key.namespace
     return Family(raw(key.kind)).apply {
-      val jobs = jobList.await().orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+      val read = jobList.await()
+      val listed = read?.jobs.orEmpty().sortedByDescending { it.path("metadata", "creationTimestamp")?.str() }
+      page = KindPages.cronJob(raw, listed, failed = read?.failure?.let { app.failure(it) })
+      // With a run not read, the last of the others is not the last: how it went tells nothing of the CronJob.
+      val jobs = listed.takeIf { read?.failure == null }.orEmpty()
       latestRun = jobs.firstOrNull()?.path("metadata", "name")?.str()
-      page = KindPages.cronJob(raw, jobs)
       val runs = data?.pods?.last?.value?.value.orEmpty().filter { it.namespace == ns }.map { it.asPod() }
       blamed = ObjectStates.cronJobBlames(jobs, runs)?.let { line -> whole(client, line) ?: line }
       runFailure = ObjectStates.cronJobWhy(jobs)
@@ -1773,14 +1776,19 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
    * come from the cluster's shared list when it is recent enough, else from a metadata list of
    * the namespace's Jobs, kept until a run may have been added ([CronJobRuns.holdsEveryRun]).
    */
-  private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): List<JsonObject> = coroutineScope {
+  private suspend fun cronJobRuns(client: KubeClient, namespace: String, cronJob: JsonObject): CronJobRuns.Read {
     val shared = data?.jobRuns?.last?.value?.let { l -> l.value?.let { Runs(it.cronJobs, l.fetchedAt) } }
     val owners =
       listOfNotNull(knownRuns, shared).firstOrNull { CronJobRuns.holdsEveryRun(it.owners, it.readAt, namespace, key.name, cronJob) }?.owners
-        ?: client.jobRuns(namespace).cronJobs.also { knownRuns = Runs(it, System.currentTimeMillis()) }
+        ?: try {
+          client.jobRuns(namespace).cronJobs.also { knownRuns = Runs(it, System.currentTimeMillis()) }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          return CronJobRuns.Read(emptyList(), e)
+        }
     val path = "/apis/batch/v1/namespaces/" + java.net.URLEncoder.encode(namespace, "UTF-8") + "/jobs/"
-    // A run the CronJob removed since its owners were listed is simply not found.
-    CronJobRuns.names(owners, namespace, key.name, cronJob).map { name -> async { runCatching { client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }.getOrNull() } }.awaitAll().filterNotNull()
+    return CronJobRuns.read(CronJobRuns.names(owners, namespace, key.name, cronJob)) { name -> client.raw(path + java.net.URLEncoder.encode(name, "UTF-8")) }
   }
 
   /** The HorizontalPodAutoscalers of [namespace]; none where they cannot be listed. */

@@ -24,7 +24,8 @@ closes the pages still open (a shell open beside the list asks first, as
 before a row, a tab or Settings closes it): until its lists have read, they and the pane
 beside them show their skeleton or the page each list offered when that
 cluster was last in use. The rules are in [ui.md](../ui.md), "Large
-screens". A phone, also on its side, keeps one page at a time.
+screens". A phone, also on its side, keeps one page at a time; a cluster
+put in use from the sheet of an import closes it the same way.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet (beside a page, a menu by the pill): a tap on a cluster puts it in use and
 closes the sheet, its pencil opens its page without switching, and "Add a
@@ -239,6 +240,15 @@ It lists a Service of type LoadBalancer that has no address 10 minutes
 after it asks for one, in amber, with what its conditions or the last
 warning about it say; not one with `externalIPs`, nor before Kubernetes
 1.31, which does not pick Services by type.
+It lists an object of a kind Lookout has no page for (a tunnel, an identity
+realm, a cluster of machines) once its own `Ready` condition, or the one that
+stands for it, has been false for 10 minutes, in amber, with how long and
+what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
+done, nor one that another object made, whose maker says it. The objects are
+read every 5 minutes, 80 kinds at most, those whose controller writes a
+status; a kind with more than 500 objects is left out, and so are the
+resources of Crossplane's providers. A kind whose list fails keeps what it
+told: the operator that converts its objects may be what is down.
 It lists an autoscaler that has not read its metrics, or could not scale,
 for 10 minutes, in amber, the oldest first, with why, in the words of its
 page; not one that is off while its workload is at 0 replicas. One that has
@@ -500,7 +510,7 @@ that work under way stays out:
 - with a talosconfig paired: Talos machines with a service that is not
   healthy (the read per machine that Machines makes, shared with it,
   every 5 min while shown and not on a pull), and etcd when it raises an
-  alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
+  alarm (NOSPACE, CORRUPT, as its members tell them) or when its voting
   members leave no margin: two, or one where the cluster has several
   control planes. A cluster built on one control plane is not listed for
   it;
