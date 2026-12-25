@@ -257,7 +257,7 @@ object KindPages {
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
       )
     if (named != null && mountedBy.isNullOrEmpty())
-      return KindPage(stats, rows, txt(R.string.list_named_by), named.workloads, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody })
+      return KindPage(stats, rows, txt(R.string.list_named_by), named.workloads, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
   }
 

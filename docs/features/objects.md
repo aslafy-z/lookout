@@ -399,9 +399,9 @@ page of the pod and says so ("missing secret"), unless it was made since.
 A claim no pod mounts, and a ConfigMap or a Secret no pod reads, list
 the workloads whose template names it under "Named by" (`NamedBy`): a Deployment
 scaled to 0, a CronJob between two runs or suspended, a StatefulSet for the
-claims it made. "No Deployment, StatefulSet, DaemonSet or CronJob names it" is
-said once those four kinds could be read; it is not said of a cluster's
-custom resources, which are not read.
+claims it made. "No Deployment, StatefulSet, DaemonSet or CronJob names it. A
+custom resource may." is said once those four kinds could be read, and not of a
+claim that has an owner (the volume of a database that is hibernated).
 
 A ConfigMap or a Secret lists the workloads that read it ("Read by"), each
 with how: environment, single file (a `subPath` mount), volume or image pull.

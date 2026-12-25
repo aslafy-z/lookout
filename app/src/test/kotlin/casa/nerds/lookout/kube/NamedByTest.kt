@@ -71,8 +71,11 @@ class NamedByTest {
     val named = NamedBy.of(listOf("Deployment" to workload("web", claim, replicas = 0)), Ref("PersistentVolumeClaim", "shop", "data"))
     assertEquals("Named by" to listOf("web"), KindPages.pvc(obj, emptyList(), named).let { it.listTitle?.en() to it.entries.map { e -> e.title } })
     assertEquals(null, KindPages.pvc(obj, emptyList(), named).empty)
-    assertEquals("No Deployment, StatefulSet, DaemonSet or CronJob names it", KindPages.pvc(obj, emptyList(), NamedBy.Found(emptyList(), all = true)).empty?.en())
+    assertEquals("No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", KindPages.pvc(obj, emptyList(), NamedBy.Found(emptyList(), all = true)).empty?.en())
     assertEquals(null, KindPages.pvc(obj, emptyList(), NamedBy.Found(emptyList(), all = false)).empty)
+    // The volume of a database that is hibernated: its owner is on the page.
+    val owned = json("""{"metadata":{"name":"pg-1","namespace":"shop","ownerReferences":[{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","name":"pg","controller":true}]},"spec":{},"status":{"phase":"Bound"}}""")
+    assertEquals(null, KindPages.pvc(owned, emptyList(), NamedBy.Found(emptyList(), all = true)).empty)
   }
 
   @Test
@@ -80,7 +83,7 @@ class NamedByTest {
     val list = Readers.list(json("""{"metadata":{"name":"web","namespace":"shop"},"data":{"a":"1"}}"""), "ConfigMap", emptyList())!!
     val named = NamedBy.of(listOf("Deployment" to workload("web", """{"containers":[{"envFrom":[{"configMapRef":{"name":"web"}}]}]}""", replicas = 0)), Ref("ConfigMap", "shop", "web"))
     assertEquals("Named by" to listOf("web"), Readers.unread(list, named).let { it.title.en() to it.entries.map { e -> e.title } })
-    assertEquals("No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it", Readers.unread(list, NamedBy.Found(emptyList(), all = true)).empty?.en())
+    assertEquals("No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", Readers.unread(list, NamedBy.Found(emptyList(), all = true)).empty?.en())
     assertEquals("No pod reads it now", Readers.unread(list, NamedBy.Found(emptyList(), all = false)).empty?.en())
   }
 }

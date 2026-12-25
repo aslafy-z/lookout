@@ -38,6 +38,8 @@ data class DeleteScope(
   /** Why [mountedBy] is not known: the credentials may not list the pods of the claim's namespace. */
   val mountedByRefused: ReadFailure? = null,
   val namedBy: List<Ref> = emptyList(),
+  /** What made a claim no pod mounts and may start again with it, as `kind/name`. */
+  val owners: List<String> = emptyList(),
   val volume: String? = null,
   val reclaimPolicy: String? = null,
   val module: ModuleDelete? = null,
@@ -217,7 +219,8 @@ object Deletes {
       if (scope.reclaimPolicy !in setOf("Delete", "Retain")) volume?.let { put(Fate.POLICY, listOf(it)) }
       if (scope.volumes?.unread == true) put(Fate.POLICY, listOf(FateRow(raw(VOLUME), txt(R.string.delete_policy_unread))))
       scope.mountedBy?.takeIf { it.isNotEmpty() }?.let { pods -> put(Fate.HOLDS, pods.map { FateRow(raw("pod/$it")) }) }
-      if (scope.namedBy.isNotEmpty()) put(Fate.NAMED, scope.namedBy.map { FateRow(raw("${it.kind.lowercase()}/${it.name}")) })
+      val named = scope.owners.map { FateRow(raw(it), txt(R.string.delete_named_owner)) } + scope.namedBy.map { "${it.kind.lowercase()}/${it.name}" }.filter { it !in scope.owners }.map { FateRow(raw(it)) }
+      if (named.isNotEmpty()) put(Fate.NAMED, named)
       if (!crd && counted) {
         val gaps = scope.unlisted.map { FateRow(raw(it), txt(R.string.delete_gap_denied)) } + (scope.module?.unread.orEmpty() + scope.unread).map { FateRow(raw(it), txt(R.string.delete_gap_unread)) }
         put(Fate.NOT_COUNTED, gaps + FateRow(txt(R.string.delete_gap_custom), txt(R.string.delete_gap_index)))
