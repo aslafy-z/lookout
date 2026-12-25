@@ -162,10 +162,11 @@ object YamlCreate {
    * [obj] as a new object to create: without what the API server wrote ([YamlEdit.clean]), its
    * owners, and what a controller set that would tie the copy to the original (a Service's
    * addresses and node ports, the volume a claim is bound to, the node a pod runs on, the
-   * selector and labels a Job was given, the hash labels a pod got from its workload). Named
-   * `<name>-copy`, so a dry run in the same namespace passes; a name made from `generateName`
-   * is left for the API server to make again. The credentials it holds in clear
-   * ([InlineCredentials.held]) are left out, for the person to set.
+   * selector and labels a Job was given, the hash labels a pod got from its workload). A Service
+   * without an address (headless) stays so. Named `<name>-copy`, so a dry run in the same
+   * namespace passes; a name made from `generateName` is left for the API server to make again.
+   * The credentials it holds in clear ([InlineCredentials.held]) are left out, for the person to
+   * set.
    *
    * [again] is for an object that left the cluster: it takes back its own name, a generated one too.
    */
@@ -194,7 +195,7 @@ object YamlCreate {
       when {
         core && kind == "Service" ->
           JsonObject(
-            (spec - setOf("clusterIP", "clusterIPs")).mapValues { (key, value) ->
+            (spec - (if (spec.text("clusterIP") == "None") emptySet() else setOf("clusterIP", "clusterIPs")) - "healthCheckNodePort").mapValues { (key, value) ->
               if (key == "ports" && value is JsonArray) JsonArray(value.map { port -> (port as? JsonObject)?.let { JsonObject(it - "nodePort") } ?: port }) else value
             }
           )

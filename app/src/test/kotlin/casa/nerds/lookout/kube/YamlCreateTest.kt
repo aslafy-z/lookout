@@ -269,6 +269,17 @@ class YamlCreateTest {
   }
 
   @Test
+  fun aDuplicateOfAServiceStaysHeadlessAndLeavesThePortsOfTheOriginal() {
+    fun copied(spec: String) = YamlCreate.duplicate(obj("""{"apiVersion":"v1","kind":"Service","metadata":{"name":"db"},"spec":$spec}"""))["spec"]
+    val headless = """{"clusterIP":"None","clusterIPs":["None"],"selector":{"app":"db"},"ports":[{"port":5432}]}"""
+    assertEquals(obj(headless), copied(headless))
+    assertEquals(
+      obj("""{"type":"LoadBalancer","externalTrafficPolicy":"Local","ports":[{"port":443}]}"""),
+      copied("""{"type":"LoadBalancer","externalTrafficPolicy":"Local","healthCheckNodePort":31245,"clusterIP":"10.0.0.6","clusterIPs":["10.0.0.6"],"ports":[{"port":443,"nodePort":30443}]}"""),
+    )
+  }
+
+  @Test
   fun aDuplicateOfAPodOrAClaimIsNotTiedToWhereTheOriginalRuns() {
     val pod = obj("""{"apiVersion":"v1","kind":"Pod","metadata":{"name":"p","namespace":"a","labels":{"app":"x","pod-template-hash":"abc"}},"spec":{"nodeName":"n1","containers":[]}}""")
     assertEquals(obj("""{"apiVersion":"v1","kind":"Pod","metadata":{"name":"p-copy","namespace":"a","labels":{"app":"x"}},"spec":{"containers":[]}}"""), YamlCreate.duplicate(pod))

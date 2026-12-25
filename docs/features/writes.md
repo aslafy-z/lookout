@@ -640,11 +640,11 @@ own tool does:
   duplicate is the object without what the API
   server and its controllers wrote: the fields Edit YAML leaves out, its
   owners, the `kubectl apply` copy and the annotations of the deployment,
-  volume and binding controllers, a Service's cluster IPs and node ports, a
-  claim's `volumeName`, a pod's node and the hash labels of its workload, a
-  Job's generated selector and labels (unless `manualSelector`); it is
-  named `<name>-copy`, or keeps its `generateName` for the API server to
-  make a new name. The text opens in the YAML editor of Edit YAML, find
+  volume and binding controllers, a Service's cluster IPs and node ports (a
+  headless one stays headless), a claim's `volumeName`, a pod's node and the
+  hash labels of its workload, a Job's generated selector and labels (unless
+  `manualSelector`); it is named `<name>-copy`, or keeps its `generateName`
+  for the API server to make a new name. The text opens in the YAML editor of Edit YAML, find
   included, and is read as it is typed: each document must be an object
   with `apiVersion`, `kind` and a name (or `generateName`), of a kind the
   cluster serves in that group (Lookout's own kinds, then API discovery),
