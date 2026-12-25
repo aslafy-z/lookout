@@ -188,7 +188,10 @@ resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back; the nodes its pods
 ask for, by a node selector or a required affinity, "Only on
-disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob; on how many
+disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
+so are the rules its pods keep to among themselves and by others, "Placement
+One per node (app=web)", from their required affinity and the spread they
+insist on, never what they only prefer; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -200,8 +203,9 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`, and when some are not among those it asks for, which
-those are, "It asks for disktype=ssd"; the scheduler's message is whole in
-its conditions), or past 2 min that the scheduler it asks for wrote nothing
+those are, "It asks for disktype=ssd"; when some run a pod it keeps from,
+lack the one it stays by or would break its spread, that rule, "One per node
+(app=web)"; the scheduler's message is whole in its conditions), or past 2 min that the scheduler it asks for wrote nothing
 on it ("Its scheduler, volcano, has written nothing on it yet": it is
 down, none has that name, or a volume is being made), or the readiness
 gate that keeps it out of its Services ("Readiness gate

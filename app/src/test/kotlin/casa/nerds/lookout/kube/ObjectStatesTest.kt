@@ -205,6 +205,23 @@ class ObjectStatesTest {
     assertEquals("not what keeps it", "0 of 3 nodes fit: 3 lack cpu", PodTrouble.of(pod("0/3 nodes are available: 3 Insufficient cpu."), emptyList())?.en())
   }
 
+  @Test
+  fun aPodKeptOffByOtherPodsSaysTheRule() {
+    fun said(reason: String) =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"web-4","namespace":"shop","labels":{"app":"web"},"creationTimestamp":"2026-12-22T07:00:00Z"},
+        "spec":{"affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"app":"web"}}}]},
+        "podAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"topology.kubernetes.io/zone","labelSelector":{"matchLabels":{"app":"cache"}}}]}},
+        "topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule","labelSelector":{"matchLabels":{"app":"web"}}}]},
+        "status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"0/3 nodes are available: 3 $reason."}]}}""",
+      ).let { PodTrouble.of(it, emptyList())?.en() }
+    assertEquals("0 of 3 nodes fit: 3 run a pod it stays away from\nOne per node (app=web)", said("node(s) didn't match pod anti-affinity rules"))
+    assertEquals("0 of 3 nodes fit: 3 lack the pod it stays by\nSame zone as app=cache", said("node(s) didn't match pod affinity rules"))
+    assertEquals("0 of 3 nodes fit: 3 would break its spread\nSpread by zone, max skew 1", said("node(s) didn't match pod topology spread constraints"))
+    assertEquals("not what keeps it", "0 of 3 nodes fit: 3 lack cpu", said("Insufficient cpu"))
+  }
+
   private fun web(phase: String, vararg conditions: PodCondition) =
     KubePod(PodMeta(name = "web-1", namespace = "shop", creationTimestamp = "2026-12-22T06:00:00Z"), PodSpec(nodeName = "worker-1"), PodStatus(phase = phase, startTime = "2026-12-22T06:00:00Z", conditions = conditions.toList()))
 

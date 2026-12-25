@@ -5918,6 +5918,18 @@
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_only_on">Only on</string>
+    <!-- Where the pods of a workload may run by the pods that run there already. Its value is one or more of the placed_ texts. -->
+    <string name="label_placement">Placement</string>
+    <!-- %1$s is node, zone, region or the name of a label; %2$s picks pods by their labels: app=web. -->
+    <string name="placed_one_per">One per %1$s (%2$s)</string>
+    <string name="placed_apart">No %1$s shared with %2$s</string>
+    <string name="placed_beside">Same %1$s as %2$s</string>
+    <!-- %2$s is maxSkew: by how many pods two nodes, or two zones, may differ. -->
+    <string name="placed_spread">Spread by %1$s, max skew %2$s</string>
+    <string name="placed_any_pod">any pod</string>
+    <string name="placed_node">node</string>
+    <string name="placed_zone">zone</string>
+    <string name="placed_region">region</string>
     <!-- Two ways to pick nodes, disktype=ssd or zone in (a, b). -->
     <string name="one_or_other">%1$s or %2$s</string>
     <string name="class_reclaim_delete">Delete: the files of a volume go with its claim</string>

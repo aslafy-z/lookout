@@ -70,8 +70,8 @@ sealed interface AttentionItem {
 
   /**
    * Pods of one workload that the scheduler cannot place, or that [unseen], the scheduler they
-   * ask for, wrote nothing on; [asked] are the nodes they may run on, where the message says that
-   * some are not of those. [scaleUp] is what a node autoscaler said last about one of them
+   * ask for, wrote nothing on; [asked] are their rules that the message says nodes were left out
+   * for ([PodTrouble.asked]). [scaleUp] is what a node autoscaler said last about one of them
    * (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
   @Serializable

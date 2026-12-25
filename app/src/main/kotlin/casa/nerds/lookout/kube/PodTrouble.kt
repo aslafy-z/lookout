@@ -115,11 +115,20 @@ object PodTrouble {
     return joined("\n", pod.unschedulableMessage?.let { refused(it, asked(pod)) }, room)
   }
 
-  /** The nodes [pod] asks for, when the scheduler left some out for not being of those. */
-  fun asked(pod: KubePod): Txt? = if (pod.unschedulableMessage?.let(Scheduling::asksOthers) == true) NodeFit.asked(pod.spec.nodeSelector, pod.spec.affinity) else null
+  /** The rules of [pod] that the scheduler left nodes out for, a line each: the nodes it asks for, the pods it keeps from or stays by, its spread. */
+  fun asked(pod: KubePod): Txt? {
+    val message = pod.unschedulableMessage ?: return null
+    val nodes = if (Scheduling.asksOthers(message)) NodeFit.asked(pod.spec.nodeSelector, pod.spec.affinity)?.let { txt(R.string.pod_asks_node, it) } else null
+    val rules =
+      listOfNotNull(nodes) +
+        (if (Scheduling.keepsApart(message)) PodPlacement.apart(pod.spec.affinity, pod.metadata.labels) else emptyList()) +
+        (if (Scheduling.staysBeside(message)) PodPlacement.beside(pod.spec.affinity) else emptyList()) +
+        (if (Scheduling.spreads(message)) PodPlacement.spread(pod.spec.topologySpreadConstraints) else emptyList())
+    return if (rules.isEmpty()) null else rules.joined("\n")
+  }
 
-  /** What the scheduler wrote in [message], then the nodes that are [asked] for. */
-  fun refused(message: String, asked: Txt?): Txt = listOfNotNull(Scheduling.said(message), asked?.let { txt(R.string.pod_asks_node, it) }).joined("\n")
+  /** What the scheduler wrote in [message], then what the pod [asked] for. */
+  fun refused(message: String, asked: Txt?): Txt = listOfNotNull(Scheduling.said(message), asked).joined("\n")
 
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {
     gated(pod)?.let { return it }
