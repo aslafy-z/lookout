@@ -31,7 +31,7 @@ jobs:
       - name: The last edge build
         run: |
           mkdir apk
-          gh release download edge --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir apk
+          gh release download edge --repo "$GITHUB_REPOSITORY" --pattern lookout-edge.apk --dir apk
           ls -l apk
         env:
           GH_TOKEN: ${{ github.token }}
