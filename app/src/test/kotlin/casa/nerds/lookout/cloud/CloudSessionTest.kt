@@ -1,8 +1,10 @@
 package casa.nerds.lookout.cloud
 
+import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.en
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -82,6 +84,14 @@ class CloudSessionTest {
     assertThrows(SignInRequired::class.java) { session.token("rancher-key") }
     assertEquals(OidcStatus.Lapsed("ada"), session.status.value)
     assertThrows(SignInRequired::class.java) { session.token(null) }
+  }
+
+  @Test
+  fun aSignInThatEndedIsNotSaidToBeRefused() {
+    next = { throw CredentialsRefused(casa.nerds.lookout.text.raw("over"), ended = true) }
+    val session = session()
+    repeat(2) { assertEquals(OidcSession.LAPSED.en(), assertThrows(SignInRequired::class.java) { session.token(null) }.en()) }
+    assertEquals(OidcStatus.Lapsed("sammy@example.com", ended = true), session.status.value)
   }
 
   @Test

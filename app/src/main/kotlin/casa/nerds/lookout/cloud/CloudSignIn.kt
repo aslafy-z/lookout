@@ -1,6 +1,7 @@
 package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.aws.AwsCredentials
 import casa.nerds.lookout.oidc.AuthAnswer
 import casa.nerds.lookout.oidc.AuthCode
 import casa.nerds.lookout.oidc.DeviceFlow
@@ -12,6 +13,7 @@ import casa.nerds.lookout.oidc.SignInState
 import casa.nerds.lookout.oidc.txt
 import casa.nerds.lookout.text.txt
 import java.io.IOException
+import java.time.Instant
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -21,12 +23,26 @@ import kotlinx.coroutines.withContext
 
 /** What the person entered or chose in the sheet of a cloud; secrets are never printed. */
 sealed interface CloudInput {
-  data class AwsKeys(val accessKeyId: String, val secretAccessKey: String, val sessionToken: String?, val roleArn: String?, val region: String) : CloudInput {
+  /** An access key, then [roleArn] assumed with it when there is one, with the [externalId] and the [mfa] it asks for. */
+  data class AwsKeys(
+    val accessKeyId: String,
+    val secretAccessKey: String,
+    val sessionToken: String?,
+    val roleArn: String?,
+    val region: String,
+    val externalId: String? = null,
+    val mfa: Mfa? = null,
+  ) : CloudInput {
     override fun toString() = "AwsKeys(<redacted>)"
   }
 
-  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one. */
-  data class AwsSso(val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String, val roleArn: String? = null) : CloudInput
+  /** The [code] the MFA device [serial] shows. */
+  data class Mfa(val serial: String, val code: String) {
+    override fun toString() = "Mfa(<redacted>)"
+  }
+
+  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one, with the [externalId] it asks for. */
+  data class AwsSso(val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String, val roleArn: String? = null, val externalId: String? = null) : CloudInput
 
   data class Google(val clientId: String, val clientSecret: String) : CloudInput {
     override fun toString() = "Google(<redacted>)"
@@ -67,7 +83,7 @@ class CloudSignIn(
     emit(SignInState.Starting)
     try {
       when (input) {
-        is CloudInput.AwsKeys -> keep(CloudCredentials.AwsKeys(input.accessKeyId, input.secretAccessKey, input.sessionToken, input.roleArn, input.region))
+        is CloudInput.AwsKeys -> keys(input)
         is CloudInput.AwsSso -> sso(input)
         is CloudInput.Google -> google(input)
         is CloudInput.AzureUser -> azure(input)
@@ -95,6 +111,14 @@ class CloudSignIn(
     }
   }
 
+  /** An access key. A code of MFA serves once: what is kept then is the session it opens, not the key. */
+  private suspend fun FlowCollector<SignInState>.keys(input: CloudInput.AwsKeys) {
+    val own = AwsCredentials(input.accessKeyId, input.secretAccessKey, input.sessionToken)
+    val session = input.mfa?.let { mfa -> withContext(io) { clients.sts.sessionToken(own, mfa.serial, mfa.code, input.region, Instant.ofEpochSecond(now())) } }
+    val keys = session?.credentials ?: own
+    keep(CloudCredentials.AwsKeys(keys.accessKeyId, keys.secretAccessKey, keys.sessionToken, input.roleArn, input.region, externalId = input.externalId, expiresAt = session?.expiresAt))
+  }
+
   /** AWS credentials: the token they make, and STS saying whose it is. */
   private suspend fun FlowCollector<SignInState>.keep(credentials: CloudCredentials) {
     val mint = withContext(io) { minter.mint(credentials, now()) }
@@ -120,6 +144,7 @@ class CloudSignIn(
         roleName = input.roleName,
         region = input.region,
         roleArn = input.roleArn,
+        externalId = input.externalId,
         clientId = client.clientId,
         clientSecret = client.clientSecret,
         clientExpiresAt = client.expiresAt,

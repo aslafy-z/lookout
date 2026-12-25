@@ -215,15 +215,19 @@ private fun ProfileSignIn(way: AwsWay, submit: (CloudInput) -> Unit) {
       if (given == null) Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
       Kept()
       MainButton(stringResource(R.string.cloud_get_code), enabled = region.isNotBlank()) {
-        submit(CloudInput.AwsSso(way.startUrl, way.ssoRegion, way.accountId, way.roleName, region.trim(), way.roleArn))
+        submit(CloudInput.AwsSso(way.startUrl, way.ssoRegion, way.accountId, way.roleName, region.trim(), way.roleArn, way.externalId))
       }
     }
     is AwsWay.Keys -> {
+      var code by remember { mutableStateOf("") }
       Text(way.roleArn?.let { stringResource(R.string.cloud_method_aws_keys_role, it) } ?: stringResource(R.string.cloud_method_aws_keys), style = MaterialTheme.typography.titleSmall)
       if (given == null) Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
+      way.mfaSerial?.let { MfaField(code, it) { typed -> code = typed } }
       Kept()
-      MainButton(stringResource(R.string.cloud_check), enabled = region.isNotBlank()) {
-        submit(CloudInput.AwsKeys(way.keys.accessKeyId, way.keys.secretAccessKey, way.keys.sessionToken, way.roleArn, region.trim()))
+      MainButton(stringResource(R.string.cloud_check), enabled = region.isNotBlank() && (way.mfaSerial == null || code.length == MFA_DIGITS)) {
+        submit(CloudInput.AwsKeys(way.keys.accessKeyId, way.keys.secretAccessKey, way.keys.sessionToken, way.roleArn, region.trim(), way.externalId, way.mfaSerial?.let { CloudInput.Mfa(it, code) }))
+        // A code serves once.
+        code = ""
       }
     }
     else -> Unit
@@ -269,16 +273,24 @@ private fun EksForm(plugin: CloudPlugin.Eks, way: AwsWay?, submit: (CloudInput) 
     var id by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     var session by remember { mutableStateOf("") }
-    var role by rememberSaveable { mutableStateOf(((way as? AwsWay.MissingKeys)?.roleArn ?: (way as? AwsWay.Keys)?.roleArn ?: plugin.roleArn).orEmpty()) }
+    var code by remember { mutableStateOf("") }
+    val givenRole = (way as? AwsWay.MissingKeys)?.roleArn ?: (way as? AwsWay.Keys)?.roleArn ?: plugin.roleArn
+    var role by rememberSaveable { mutableStateOf(givenRole.orEmpty()) }
+    // The external ID is the one of the profile's role, not of another; the MFA device, the one of the key's user.
+    val externalId = ((way as? AwsWay.MissingKeys)?.externalId ?: (way as? AwsWay.Keys)?.externalId)?.takeIf { role.trim() == givenRole }
+    val serial = (way as? AwsWay.MissingKeys)?.mfaSerial?.takeIf { role.isNotBlank() && session.isBlank() }
     Text(stringResource(R.string.cloud_aws_keys_text), style = MaterialTheme.typography.bodyMedium)
     Field(id, { id = it }, stringResource(R.string.cloud_field_aws_key_id))
     Field(secret, { secret = it }, stringResource(R.string.cloud_field_aws_secret), secret = true)
     Field(session, { session = it }, stringResource(R.string.cloud_field_aws_session), secret = true, hint = stringResource(R.string.cloud_field_optional))
     Field(role, { role = it }, stringResource(R.string.cloud_field_aws_role), hint = stringResource(R.string.cloud_field_aws_role_hint))
     Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
+    serial?.let { MfaField(code, it) { typed -> code = typed } }
     Kept()
-    MainButton(stringResource(R.string.cloud_check), enabled = id.isNotBlank() && secret.isNotBlank() && region.isNotBlank()) {
-      submit(CloudInput.AwsKeys(id.trim(), secret.trim(), session.trim().ifEmpty { null }, role.trim().ifEmpty { null }, region.trim()))
+    MainButton(stringResource(R.string.cloud_check), enabled = id.isNotBlank() && secret.isNotBlank() && region.isNotBlank() && (serial == null || code.length == MFA_DIGITS)) {
+      submit(CloudInput.AwsKeys(id.trim(), secret.trim(), session.trim().ifEmpty { null }, role.trim().ifEmpty { null }, region.trim(), externalId, serial?.let { CloudInput.Mfa(it, code) }))
+      // A code serves once.
+      code = ""
     }
   } else {
     var start by rememberSaveable { mutableStateOf(fromSso?.startUrl.orEmpty()) }
@@ -369,6 +381,18 @@ private fun Field(value: String, onChange: (String) -> Unit, label: String, secr
   )
 }
 
+/** The code the MFA device [serial] shows, which AWS asks for before the role is assumed. */
+@Composable
+private fun MfaField(code: String, serial: String, onChange: (String) -> Unit) =
+  Field(
+    code,
+    { typed -> onChange(typed.filter { it in '0'..'9' }.take(MFA_DIGITS)) },
+    stringResource(R.string.cloud_field_aws_mfa),
+    // The name of a device ends its ARN; a hardware one has a serial number.
+    hint = stringResource(R.string.cloud_field_aws_mfa_hint, serial.substringAfter(":mfa/")),
+    keyboard = KeyboardType.Number,
+  )
+
 /** Where what is entered goes, said before it is sent. */
 @Composable
 private fun Kept() {
@@ -390,6 +414,9 @@ private fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Un
 
 /** The public client of Azure's kubelogin for the device code flow, its default `--client-id`. */
 private const val KUBELOGIN_CLIENT = "80faf920-1908-4b52-b5ef-a8e7bedfc67a"
+
+/** The digits of a code of an MFA device, as STS takes it. */
+private const val MFA_DIGITS = 6
 
 /** The profile the AWS CLI takes when nothing names one. */
 private const val DEFAULT_PROFILE = "default"
