@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleEvent
+import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -60,6 +61,8 @@ object ArgoRolloutsModule : IntegrationModule<List<JsonObject>> {
   override val sensitive = setOf(RUN, TEMPLATE, CLUSTER_TEMPLATE, ROLLOUT, EXPERIMENT)
 
   override fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = if (group == GROUP && kind in sensitive) AnalysisCredentials.paths(obj) else emptyList()
+
+  override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == GROUP && kind == ROLLOUT) ArgoRolloutsWrites.actions(obj, path) else emptyList()
 
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): List<JsonObject> = listed(kube, versionOf, GROUP, ROLLOUT, ROLLOUTS)
 

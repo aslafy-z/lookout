@@ -1961,8 +1961,6 @@
     <string name="stat_rollouts_step">step</string>
     <string name="stat_rollouts_weight">to the new version</string>
     <string name="label_rollouts_until">Goes on</string>
-    <string name="label_rollouts_promote">To go on</string>
-    <string name="label_rollouts_retry">To try again</string>
     <string name="list_rollouts_versions">Versions</string>
     <string name="list_rollouts_analyses">Analyses</string>
     <string name="rollouts_no_version">It has no ReplicaSet now.</string>
@@ -2006,6 +2004,24 @@
     <string name="label_rollouts_success">Good when</string>
     <string name="label_rollouts_failure">Failed when</string>
     <string name="label_rollouts_interval">Measured every</string>
+    <string name="write_rollouts_promote">Promote</string>
+    <string name="write_rollouts_promote_title">Promote this update?</string>
+    <string name="write_rollouts_promote_effect">The update goes on from where it waits.</string>
+    <string name="write_rollouts_promote_last_effect">No step is left: the new version takes all the traffic.</string>
+    <string name="write_rollouts_promote_switch_effect">The traffic switches to the new version.</string>
+    <string name="write_rollouts_promote_full_effect">The new version takes all the traffic as soon as its pods are ready, whatever steps, pauses and analyses are left.</string>
+    <!-- %1$s is a step as the spec names it: setWeight 50% -->
+    <string name="write_rollouts_next">Next step: %1$s</string>
+    <string name="write_rollouts_full">Skip the steps left</string>
+    <string name="write_rollouts_abort">Abort</string>
+    <string name="write_rollouts_abort_title">Abort this update?</string>
+    <string name="write_rollouts_abort_effect">The stable version serves all the traffic. The spec still asks for the new one: Retry starts its update over.</string>
+    <string name="write_rollouts_retry">Retry</string>
+    <string name="write_rollouts_retry_title">Try this update again?</string>
+    <string name="write_rollouts_retry_effect">Its update starts over from the beginning.</string>
+    <string name="write_rollouts_moved_on">The update moved on since this page was read: nothing was sent.</string>
+    <string name="write_rollouts_pause_effect">Holds the rollout where it is until it is resumed. A new version waits, and so does a scale, by hand or by its autoscaler.</string>
+    <string name="write_rollouts_pause_green_effect">The traffic stays on the version it goes to until it is resumed. The pods of a new version still start.</string>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>

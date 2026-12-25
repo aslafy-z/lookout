@@ -830,6 +830,16 @@ own tool does:
   replicas, and that it may have none when no trigger is active. That of the
   Resume of a ScaledJob says in red that a change made while it was paused
   deletes the Jobs started before it, unless its rollout is `gradual`.
+- Rollouts of Argo Rollouts, as `kubectl argo rollouts` writes them: Promote
+  one that waits, which ends its pause (`status.pauseConditions`) and names the
+  step that comes next, or skips all the steps left (`status.promoteFull`), as it
+  does for a blue-green switch that comes by itself after a delay, which the end
+  of its pause would only start again; Abort an update and Retry one that was
+  aborted (`status.abort`); Pause and Resume (`spec.paused`). A promotion is refused when the version, the step or
+  the pause is not the one its page showed, an abort or a retry when the version
+  is not. One paused in its spec offers Resume only: the update of a canary
+  stands still until then. The sheet of a pause says what it does not hold for
+  each strategy.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
