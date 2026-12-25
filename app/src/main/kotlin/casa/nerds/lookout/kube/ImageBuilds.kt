@@ -20,15 +20,17 @@ object ImageBuilds {
    * The containers [entries] of a workload, with the builds of each whose [pods] run several, the
    * most run first. Pods that still have another reference are of another revision and left out.
    * Two machines of [nodes] with different processors may tell different digests of one build: only
-   * those of one processor are compared.
+   * the pods of one processor are compared, those of the one with the most builds are told, and a
+   * machine whose processor is not known is compared with itself alone.
    */
   fun told(entries: List<Entry>, pods: List<KubePod>, nodes: List<KubeNode>): List<Entry> {
     val arch = nodes.associate { it.metadata.name to it.metadata.labels[ARCH] }
     val current = pods.filter { it.metadata.deletionTimestamp == null }
     return entries.map { entry ->
-      val runs = current.mapNotNull { pod -> digest(pod, entry)?.let { it to arch[pod.spec.nodeName] } }
-      if (runs.groupBy({ it.second }, { it.first }).values.none { it.distinct().size > 1 }) return@map entry
-      val builds = runs.groupingBy { it.first }.eachCount().entries.sortedByDescending { it.value }
+      val runs = current.mapNotNull { pod -> digest(pod, entry)?.let { it to (arch[pod.spec.nodeName] ?: pod.spec.nodeName) } }
+      val alike = runs.groupBy({ it.second }, { it.first }).values.maxByOrNull { it.distinct().size }.orEmpty()
+      val builds = alike.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
+      if (builds.size < 2) return@map entry
       val lines = listOf(txt(R.string.builds_of_tag, builds.size)) + builds.map { (digest, count) -> listOf(raw(digest.substringAfter(':').take(SHOWN)), plural(R.plurals.fleet_pods, count, count)).joined(" · ") }
       entry.copy(facts = entry.facts + (txt(R.string.label_builds) to lines.joined("\n")))
     }

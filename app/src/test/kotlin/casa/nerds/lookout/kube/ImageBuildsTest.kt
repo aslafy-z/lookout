@@ -38,5 +38,17 @@ class ImageBuildsTest {
     val nodes = arrayOf(node("n1", "amd64"), node("n2", "arm64"), node("n3", "amd64"))
     assertEquals(emptyList<String>(), builds(listOf(pod(old, "n1"), pod(new, "n2")), *nodes))
     assertEquals(1, builds(listOf(pod(old, "n1"), pod(new, "n3")), *nodes).size)
+    assertEquals(
+      "the digest of the other processor is not a third build",
+      listOf("Builds: 2 for one tag\naaaaaaaaaaaa · 2 pods\nbbbbbbbbbbbb · 1 pod"),
+      builds(listOf(pod(old, "n1"), pod(old, "n3"), pod(new, "n3"), pod("sha256:" + "c".repeat(64), "n2")), *nodes),
+    )
+  }
+
+  @Test
+  fun machinesNotReadAreNotCompared() {
+    assertEquals(emptyList<String>(), builds(listOf(pod(old, "n1"), pod(new, "n2"))))
+    assertEquals("one of them was not", emptyList<String>(), builds(listOf(pod(old, "n1"), pod(new, "n2")), node("n1", "amd64")))
+    assertEquals("a machine has one processor", 1, builds(listOf(pod(old, "n1"), pod(new, "n1"))).size)
   }
 }
