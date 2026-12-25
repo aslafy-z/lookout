@@ -44,11 +44,12 @@ class HelmModuleTest {
           release("going", 2, "uninstalling"),
           release("broken", 4, "failed", now.minusSeconds(30)),
           release("busy", 7, "pending-upgrade", now.minusSeconds(30)),
+          release("leaving", 7, "uninstalling", now.minusSeconds(30)),
         ),
         now,
       )
-    assertEquals(listOf(HelmModule.item("apps", "broken", "failed", 4, null), HelmModule.item("apps", "stuck", "pending-install", 1, now.minusSeconds(900).toString())), items)
-    assertEquals(listOf(Severity.FAIL, Severity.WARN), items.map { it.severity })
+    assertEquals(listOf(HelmModule.item("apps", "broken", "failed", 4, null), HelmModule.item("apps", "stuck", "pending-install", 1, now.minusSeconds(900).toString()), HelmModule.item("apps", "going", "uninstalling", 2, now.minusSeconds(900).toString())), items)
+    assertEquals(listOf(Severity.FAIL, Severity.WARN, Severity.WARN), items.map { it.severity })
     assertEquals("Revision 4 failed", items[0].message.en())
     assertEquals("pending-install", items[1].event?.said?.en())
   }

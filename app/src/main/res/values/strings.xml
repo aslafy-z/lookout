@@ -4996,6 +4996,7 @@
     <string name="helm_stuck_back">Helm stopped half way and refuses every upgrade until this is undone. To go back to revision %1$d, the last one deployed, on a computer:</string>
     <string name="helm_stuck_install">Helm stopped in the middle of the first install and refuses every upgrade until this is undone. To delete what it made, then install again, on a computer:</string>
     <string name="helm_stuck">Helm stopped half way and refuses every upgrade until this is undone. It keeps no revision that was deployed, to go back to.</string>
+    <string name="helm_stuck_uninstall">Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To delete the rest, on a computer:</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>

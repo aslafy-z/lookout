@@ -478,7 +478,7 @@ that work under way stays out:
   composite made are told the same way; the managed resources of other
   providers are not, as they bring hundreds of kinds to list;
 - with Helm found: releases whose latest revision failed, and the ones in
-  a pending status (install, upgrade, rollback) for over 10 min, dated by
+  a pending status (install, upgrade, rollback) or uninstalling for over 10 min, dated by
   the `modifiedAt` label of the revision: Helm was interrupted. An item
   opens the release. A release with the namespace and name of a Flux
   HelmRelease already listed is told by that item alone;

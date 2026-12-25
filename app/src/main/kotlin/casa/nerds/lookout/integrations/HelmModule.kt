@@ -73,8 +73,8 @@ object HelmModule : IntegrationModule<HelmList> {
       .sortedBy { it.severity }
 
   /**
-   * A release whose latest [revision] failed, or has been in a pending [status] [since] longer
-   * than [Helm.PENDING_GRACE]: Helm was interrupted.
+   * A release whose latest [revision] failed, or has been in a pending [status], or uninstalling,
+   * [since] longer than [Helm.PENDING_GRACE]: Helm was interrupted.
    */
   internal fun item(namespace: String, name: String, status: String, revision: Int, since: String?) =
     AttentionItem.OfModule(
