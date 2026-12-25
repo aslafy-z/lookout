@@ -93,26 +93,31 @@ fun NodeMetrics(node: String, navigate: ((NavKey) -> Unit)? = null) {
   val used = stringResource(R.string.metrics_used)
   MetricsPanel(navigate) { window ->
     // CPU and memory always; the rest only where node-exporter (or kube-state-metrics) answers for the machine.
-    NodeLines("node-$node|cpu", stringResource(R.string.metrics_cpu), listOf(Prom.nodeCpu(node) to used, ne.iowait(node) to stringResource(R.string.metrics_iowait)), window, cores, ChartUnit.CORES, cpu, always = true)
-    NodeLines("node-$node|load", stringResource(R.string.metrics_load), listOf(ne.load(node) to null), window, { "%.2f".format(java.util.Locale.ROOT, it) }, ChartUnit.LOAD, loadLevels)
-    NodeLines("node-$node|memory", stringResource(R.string.metrics_memory), listOf(Prom.nodeMemory(node) to used, ne.cache(node) to stringResource(R.string.metrics_cache)), window, ::bytes, ChartUnit.BYTES, memory, always = true)
-    NodeLines("node-$node|pressure", stringResource(R.string.metrics_pressure), listOf(ne.memoryPressure(node) to stringResource(R.string.metrics_pressure_memory), ne.ioPressure(node) to stringResource(R.string.metrics_pressure_io)), window, ::percent, ChartUnit.PERCENT)
-    NodeLines("node-$node|disk", stringResource(R.string.metrics_disk_io), listOf(ne.diskRead(node) to stringResource(R.string.metrics_read), ne.diskWritten(node) to stringResource(R.string.metrics_written)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    LinesChart("node-$node|cpu", stringResource(R.string.metrics_cpu), listOf(Prom.nodeCpu(node) to used, ne.iowait(node) to stringResource(R.string.metrics_iowait)), window, cores, ChartUnit.CORES, cpu, always = true)
+    LinesChart("node-$node|load", stringResource(R.string.metrics_load), listOf(ne.load(node) to null), window, { "%.2f".format(java.util.Locale.ROOT, it) }, ChartUnit.LOAD, loadLevels)
+    LinesChart("node-$node|memory", stringResource(R.string.metrics_memory), listOf(Prom.nodeMemory(node) to used, ne.cache(node) to stringResource(R.string.metrics_cache)), window, ::bytes, ChartUnit.BYTES, memory, always = true)
+    WaitsChart("node-$node|pressure", ne.ioPressure(node), ne.memoryPressure(node), window)
+    LinesChart("node-$node|disk", stringResource(R.string.metrics_disk_io), listOf(ne.diskRead(node) to stringResource(R.string.metrics_read), ne.diskWritten(node) to stringResource(R.string.metrics_written)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
     FilesystemCharts(node, window)
-    NodeLines("node-$node|network", stringResource(R.string.metrics_network), listOf(ne.networkReceive(node) to stringResource(R.string.metrics_receive), ne.networkTransmit(node) to stringResource(R.string.metrics_transmit)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
-    NodeLines("node-$node|pods", stringResource(R.string.metrics_pods), listOf(ne.pods(node) to null), window, { "%.0f".format(java.util.Locale.ROOT, it) }, ChartUnit.COUNT, pods)
-    NodeLines("node-$node|temperature", stringResource(R.string.metrics_temperature), listOf(ne.temperature(node) to null), window, ::celsius, ChartUnit.CELSIUS)
+    LinesChart("node-$node|network", stringResource(R.string.metrics_network), listOf(ne.networkReceive(node) to stringResource(R.string.metrics_receive), ne.networkTransmit(node) to stringResource(R.string.metrics_transmit)), window, ::bytesPerSecond, ChartUnit.BYTES_PER_SECOND)
+    LinesChart("node-$node|pods", stringResource(R.string.metrics_pods), listOf(ne.pods(node) to null), window, { "%.0f".format(java.util.Locale.ROOT, it) }, ChartUnit.COUNT, pods)
+    LinesChart("node-$node|temperature", stringResource(R.string.metrics_temperature), listOf(ne.temperature(node) to null), window, ::celsius, ChartUnit.CELSIUS)
   }
 }
 
+/** The share of the time some process waited for its [disk], and for [memory], as Resources tells it of the last five minutes. */
+@Composable
+private fun WaitsChart(key: String, disk: String, memory: String, window: MetricWindow) =
+  LinesChart(key, stringResource(R.string.res_waits), listOf(disk to stringResource(R.string.metrics_waits_disk), memory to stringResource(R.string.metrics_waits_memory)), window, ::percent, ChartUnit.PERCENT)
+
 /**
- * One or two lines of a machine over [window] in one chart, [lines] each a query and its name in
+ * One or two lines over [window] in one chart, [lines] each a query and its name in
  * the legend (the second in the softer gray). The card's value is the first line's. Unless it is
  * [always] there (CPU and memory, which cAdvisor answers), the chart is one a store may not have
  * the series of ([optionalCard]): a store without node-exporter shows only what it has.
  */
 @Composable
-private fun NodeLines(key: String, title: String, lines: List<Pair<String, String?>>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), always: Boolean = false) {
+private fun LinesChart(key: String, title: String, lines: List<Pair<String, String?>>, window: MetricWindow, format: (Double) -> String, unit: ChartUnit, levels: List<ChartLevel> = emptyList(), always: Boolean = false) {
   val queries = lines.map { window.stretch(it.first) }
   MetricRead(
     "$key|${window.key}|${queries.first()}",
@@ -156,7 +161,7 @@ internal suspend fun readLines(reads: List<suspend () -> List<Point>>): List<Lis
 /**
  * How full each filesystem of the machine that holds data is over [window], as a percent, a card
  * per mount point, fullest first ([fullestMounts]), flagged from [USAGE_WARN]. A chart a store
- * may not have the series of, as [NodeLines]; drawn, its cards follow the panel's rules as
+ * may not have the series of, as [LinesChart]; drawn, its cards follow the panel's rules as
  * [MetricRead] does: they stay as last read while the panel tells a failure, and the first one
  * says why a refresh failed.
  */
@@ -282,6 +287,7 @@ fun PodMetrics(namespace: String, pods: List<KubePod>, navigate: ((NavKey) -> Un
       if (cores.limited) CpuHeldLine(namespace, matcher, window)
     }
     UsageChart("pods|memory", stringResource(R.string.metrics_memory), Prom.memory(namespace, matcher), window, ::bytes, ChartUnit.BYTES, memory)
+    WaitsChart("pods|waits|$namespace|$matcher", Prom.diskWaits(namespace, matcher), Prom.memoryWaits(namespace, matcher), window)
     RestartsChart(namespace, matcher, pods.sumOf { it.restarts }, window)
     NetworkChart(namespace, matcher, window)
     if (claims.isNotEmpty()) VolumeCharts(namespace, claims, window)

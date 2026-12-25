@@ -41,7 +41,8 @@ internal object DemoPodUse {
   /** What the machine that runs [pods] waits for its disk. */
   fun machine(pods: Collection<String>): JsonElement = stalled((pods.maxOfOrNull(::waits) ?: 0.0) * OF_MACHINE)
 
-  private fun waits(pod: String): Double = WAITS.entries.firstOrNull { pod.startsWith(it.key) }?.value ?: 0.0
+  /** The share of the time [pod] waits for its disk. */
+  fun waits(pod: String): Double = WAITS.entries.firstOrNull { pod.startsWith(it.key) }?.value ?: 0.0
 
   private fun stalled(share: Double): JsonObject = buildJsonObject { putJsonObject("psi") { putJsonObject("some") { put("avg300", share) } } }
 }

@@ -3172,9 +3172,9 @@
         <item quantity="other">%1$d CPUs</item>
     </plurals>
     <string name="metrics_cache">cache</string>
-    <string name="metrics_pressure">Pressure stall</string>
-    <string name="metrics_pressure_memory">memory</string>
-    <string name="metrics_pressure_io">IO</string>
+    <!-- The two lines of the chart "Waits". -->
+    <string name="metrics_waits_disk">disk</string>
+    <string name="metrics_waits_memory">memory</string>
     <string name="metrics_disk_io">Disk IO</string>
     <string name="metrics_read">read</string>
     <string name="metrics_written">written</string>
