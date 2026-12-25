@@ -26,6 +26,7 @@ import casa.nerds.lookout.text.txt
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -302,7 +303,7 @@ object ArgoWrites {
   }
 
   /** The first of [resources] by name, and how many more there are. */
-  private fun named(resources: List<JsonObject>): Txt {
+  private fun named(resources: List<JsonElement>): Txt {
     val told = resources.take(NAMED).joinToString { KindName(it.text("kind"), it.text("name").orEmpty()).text }
     return if (resources.size > NAMED) txt(R.string.now_argo_objects, told, resources.size - NAMED) else raw(told)
   }
