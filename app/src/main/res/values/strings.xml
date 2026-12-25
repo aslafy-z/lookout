@@ -5088,6 +5088,16 @@
     <string name="write_range_max">Max %1$d → %2$d</string>
     <string name="write_range_invalid">The minimum must be at least 1 and at most the maximum</string>
 
+    <!-- What a CustomResourceDefinition defines, and the versions the API server keeps its objects in -->
+    <string name="label_defines">Defines</string>
+    <string name="label_short_names">Short names</string>
+    <string name="label_scope">Scope</string>
+    <string name="definition_cluster_wide">Whole cluster</string>
+    <string name="definition_in_namespaces">In namespaces</string>
+    <string name="list_stored_versions">Stored versions</string>
+    <string name="definition_kept_now">Each object written now</string>
+    <string name="definition_kept_before">Maybe objects not written since: an upgrade that drops it is refused</string>
+
     <!-- What a quota counts, what becomes of the volumes of a storage class, what a role allows and who holds it -->
     <string name="label_applies_to">Applies to</string>
     <string name="label_provisioner">Provisioner</string>

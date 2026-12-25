@@ -379,6 +379,9 @@ host have no such control. The host stays text to select and copy.
 A Node has no object page: it opens on the page of its machine (see
 "Machine page").
 `ClusterPages` holds the kinds that set what a cluster allows: a
+CustomResourceDefinition (its kind, its short names, where its objects
+live and, when it once stored them in another version, the versions they may
+still be kept in, as a definition that drops one is refused), a
 ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and of its claims when it caps them, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
 StorageClass (provisioner, reclaim policy, volume binding, whether its

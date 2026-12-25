@@ -30,8 +30,30 @@ object ClusterPages {
       VolumeSnapshots.GROUP to "VolumeSnapshot" -> VolumeSnapshots.snapshot(obj)
       VolumeSnapshots.GROUP to "VolumeSnapshotContent" -> VolumeSnapshots.content(obj)
       SigningRequests.GROUP to "CertificateSigningRequest" -> SigningRequests.page(obj)
+      Deletes.CRD_GROUP to "CustomResourceDefinition" -> definition(obj)
       else -> null
     }
+
+  /**
+   * The kind a CustomResourceDefinition defines, by the names people type for it. The API server
+   * keeps an object in the version it was last written in: a definition that drops one of those
+   * versions is refused, which stops the upgrade of an operator.
+   */
+  private fun definition(obj: JsonObject): KindPage {
+    val names = obj.at("spec", "names")
+    val stored = obj.list("spec", "versions").firstOrNull { it.text("storage") == "true" }?.text("name")
+    val before = obj.list("status", "storedVersions").mapNotNull { it.text() } - listOfNotNull(stored).toSet()
+    val kept = before.map { Entry(it, txt(R.string.definition_kept_before)) } + listOfNotNull(stored?.let { Entry(it, txt(R.string.definition_kept_now)) })
+    return KindPage(
+      rows =
+        listOfNotNull(
+          names.text("kind")?.let { row(R.string.label_defines, it) },
+          names.list("shortNames").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_short_names, it.joinToString()) },
+          row(R.string.label_scope, txt(if (obj.text("spec", "scope") == "Cluster") R.string.definition_cluster_wide else R.string.definition_in_namespaces)),
+        ),
+      lists = if (before.isEmpty()) emptyList() else listOf(EntryList("kept", txt(R.string.list_stored_versions), kept)),
+    )
+  }
 
   /** What a ResourceQuota counts, when its scopes leave pods out. What is used of its caps is read by [Namespaces.quotas], as on the page of its namespace. */
   private fun quota(obj: JsonObject): KindPage {
