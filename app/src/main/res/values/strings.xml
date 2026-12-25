@@ -5133,7 +5133,7 @@
     <string name="host_port_holders">Port held by</string>
     <!-- %1$s: "80, 443"; %2$s: "n1, n2". -->
     <string name="host_port_on">%1$s on %2$s</string>
-    <string name="host_port_older">Its older pod: the strategy Recreate frees the port first</string>
+    <string name="host_port_version">Its pod of another version: maxSurge 0 frees the port first</string>
     <string name="host_port_leaving">Stopping: the port is free once it has ended</string>
     <string name="host_port_copy">Another copy of it: one fits per machine</string>
     <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>

@@ -15,14 +15,14 @@ object HostPorts {
   /** The ports of its machine [pod] asks for, "80, 443", as numbers in order; null when it asks for none. */
   fun asked(pod: KubePod): String? = of(pod).map { it.hostPort }.distinct().sorted().joinToString().ifEmpty { null }
 
-  /** The [others] that hold a port [pod] asks for, those of one workload on one row, the rows that name the most machines first. */
+  /** The [others] that hold a port [pod] asks for, those of one workload on one row: its own workload first, then the rows that name the most machines. */
   fun holders(pod: KubePod, others: List<KubePod>): List<Entry> {
     val asked = of(pod)
     val held = others.filter { it.metadata.uid != pod.metadata.uid && it.status.phase !in OVER }.mapNotNull { o -> of(o).filter { p -> asked.any { clash(it, p) } }.map { it.hostPort }.distinct().sorted().takeIf { it.isNotEmpty() }?.let { o to it } }
     return held
       .groupBy { (o, ports) -> Held(o.workload, o.metadata.labels[HASH], o.metadata.deletionTimestamp != null, ports) }
       .entries
-      .sortedByDescending { it.value.size }
+      .sortedWith(compareBy({ it.key.workload != pod.workload }, { -it.value.size }))
       .take(SHOWN)
       .map { (key, pods) ->
         val (workload, hash, leaving, ports) = key
@@ -32,7 +32,7 @@ object HostPorts {
           when {
             leaving -> txt(R.string.host_port_leaving)
             workload.kind == "Pod" || workload != pod.workload -> null
-            hash != pod.metadata.labels[HASH] -> txt(R.string.host_port_older)
+            hash != pod.metadata.labels[HASH] -> txt(R.string.host_port_version)
             else -> txt(R.string.host_port_copy)
           }
         val one = pods.singleOrNull()?.first

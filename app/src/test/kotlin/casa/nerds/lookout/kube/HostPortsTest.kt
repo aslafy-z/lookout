@@ -33,8 +33,8 @@ class HostPortsTest {
   }
 
   @Test
-  fun itsOwnOlderPodIsToldApartFromAnotherCopyAndFromOneThatStops() {
-    assertEquals(listOf("web-a-n1" to "80 on n1\nIts older pod: the strategy Recreate frees the port first"), rows(waiting, pod("web", "a")))
+  fun itsPodOfAnotherVersionIsToldApartFromAnotherCopyAndFromOneThatStops() {
+    assertEquals(listOf("web-a-n1" to "80 on n1\nIts pod of another version: maxSurge 0 frees the port first"), rows(waiting, pod("web", "a")))
     assertEquals(listOf("web-b-n1" to "80 on n1\nAnother copy of it: one fits per machine"), rows(pod("web", "b")))
     assertEquals(listOf("web-a-n1" to "80 on n1\nStopping: the port is free once it has ended"), rows(pod("web", "a", more = ""","deletionTimestamp":"2026-12-25T08:00:00Z"""")))
     assertEquals(Ref("Pod", "shop", "web-a-n1"), HostPorts.holders(waiting, listOf(pod("web", "a"))).single().target)
@@ -44,6 +44,12 @@ class HostPortsTest {
   fun thePodsOfAnotherWorkloadAreOneRow() {
     assertEquals(listOf("proxy" to "80 on n1, n2, n3 +1", "tv-x-n5" to "80 on n5"), rows(pod("tv", "x", "n5"), *(1..4).map { pod("proxy", "x", "n$it") }.toTypedArray()))
     assertEquals(Ref("Deployment", "shop", "proxy"), HostPorts.holders(waiting, listOf(pod("proxy", "x", "n1"), pod("proxy", "x", "n2"))).single().target)
+  }
+
+  @Test
+  fun itsOwnWorkloadComesFirst() {
+    val others = listOf("a", "b", "c").flatMap { app -> listOf(pod(app, "x", "n1"), pod(app, "x", "n2")) }
+    assertEquals(listOf("web-a-n3", "a", "b"), HostPorts.holders(waiting, others + pod("web", "a", "n3")).map { it.title })
   }
 
   @Test
