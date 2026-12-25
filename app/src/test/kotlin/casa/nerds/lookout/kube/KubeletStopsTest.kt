@@ -39,6 +39,9 @@ class KubeletStopsTest {
     assertEquals("Stopped by its liveness probe: HTTP probe failed with statuscode: 500", said(ready, answer, stopped))
     assertEquals("without its answer", "Stopped by its liveness probe", said(ready, stopped))
     assertEquals("Stopped by its startup probe", said(event("Killing", "Container web failed startup probe, will be restarted", "10:02:00Z")))
+    fun of(container: String) = answer.copy(involvedObject = answer.involvedObject.copy(fieldPath = "spec.containers{$container}"))
+    assertEquals("the answer of the other container", "Stopped by its liveness probe", said(of("proxy"), stopped))
+    assertEquals("Stopped by its liveness probe: HTTP probe failed with statuscode: 500", said(of("web"), stopped))
   }
 
   /** The events of a hook that fails 4 s after the start of a run, and the pod whose run [ended] with [code] then. */
@@ -58,7 +61,7 @@ class KubeletStopsTest {
   @Test
   fun aHookThatFailedIsWhatStoppedItsContainer() {
     assertEquals("Stopped as its postStart hook failed", hooked(0, "10:00:05Z"))
-    assertEquals("killed at once", "Stopped as its postStart hook failed", hooked(137, "10:00:04Z"))
+    assertEquals("over in the same second: by the stop, or by itself", "Its postStart hook failed", hooked(0, "10:00:04Z"))
     assertEquals("an app that ends in error when it is told to stop", "Stopped as its postStart hook failed", hooked(1, "10:00:06Z"))
     assertEquals("a crash takes its hook with it", null, hooked(1, "10:00:04Z"))
     assertEquals("a crash before the kubelet saw the hook fail", null, hooked(1, "10:00:03Z"))
@@ -67,10 +70,20 @@ class KubeletStopsTest {
 
   @Test
   fun nowNamesWhatStoppedTheContainerOfAFailingWorkload() {
-    val stops = KubeletStops.byPod(listOf(stopped, event("Pulled", "Container image already present", "10:02:31Z"), stopped.copy(involvedObject = ObjectReference(kind = "Node", name = "n1", uid = "n1"))))
-    assertEquals(mapOf("p1" to listOf(stopped)), stops)
+    val answer = event("Unhealthy", "Liveness probe failed: HTTP probe failed with statuscode: 500", "10:02:00Z")
+    val noise =
+      listOf(
+        event("Pulled", "Container image already present", "10:02:31Z"),
+        event("Unhealthy", "Readiness probe failed: connection refused", "10:02:20Z"),
+        event("Killing", "Stopping container web", "10:02:00Z"),
+        event("Unhealthy", "Liveness probe failed: once, and nothing was stopped", "10:02:00Z", uid = "p2"),
+        stopped.copy(involvedObject = ObjectReference(kind = "Node", name = "n1", uid = "n1")),
+      )
+    assertEquals(emptyMap<String, List<KubeEvent>>(), KubeletStops.byPod(noise))
+    val stops = KubeletStops.byPod(noise + answer + stopped)
+    assertEquals(mapOf("p1" to listOf(answer, stopped)), stops)
     fun stop(told: Map<String, List<KubeEvent>>) = Attention.items(listOf(pod), emptyList(), Instant.parse("2026-12-24T10:03:00Z"), stops = told).filterIsInstance<AttentionItem.FailingWorkload>().map { it.stop?.en() }
-    assertEquals(listOf<String?>("Stopped by its liveness probe"), stop(stops))
+    assertEquals(listOf<String?>("Stopped by its liveness probe: HTTP probe failed with statuscode: 500"), stop(stops))
     assertEquals(listOf<String?>(null), stop(emptyMap()))
   }
 

@@ -180,6 +180,8 @@
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
     <string name="pod_stopped_hook">Stopped as its postStart hook failed</string>
+    <!-- When either may have come first: the end of the container, or the hook that fails. -->
+    <string name="pod_hook_failed">Its postStart hook failed</string>
     <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
     <string name="pod_was_not_ready">Was not ready until %1$s</string>
     <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>

@@ -21,16 +21,23 @@ object KubeletStops {
   /** What the output of a command that failed follows, in what the kubelet says of a hook. */
   private const val OUTPUT = ", message: \""
 
-  /** The reasons of the events that tell of a stop. */
-  private val REASONS = setOf("Killing", "Unhealthy", "FailedPostStartHook")
+  private const val HOOK_FAILED = "FailedPostStartHook"
+
+  /** What the message of a probe that can stop its container starts with. */
+  private val STOPPING = listOf("Liveness probe failed: ", "Startup probe failed: ")
 
   /** The probe or the hook that ended the last run of the container each of [pods] fails by, by the name of the pod, as the [events] about them tell. */
   fun of(pods: Collection<KubePod>, events: Collection<KubeEvent>): Map<String, Txt> =
     pods.mapNotNull { pod -> of(pod, EventFold.about(events, pod.metadata.uid))?.let { pod.metadata.name to it } }.toMap()
 
-  /** Those of [events] that may tell of a stop, by the uid of their pod. */
+  /** Those of [events] that tell of a stop, with what the probes answered, by the uid of their pod: a pod with no stop is left out. */
   fun byPod(events: Collection<KubeEvent>): Map<String, List<KubeEvent>> =
-    events.filter { it.reason in REASONS && it.involvedObject.kind == "Pod" && !it.involvedObject.uid.isNullOrEmpty() }.groupBy { it.involvedObject.uid.orEmpty() }
+    events
+      .filter { it.involvedObject.kind == "Pod" && !it.involvedObject.uid.isNullOrEmpty() && (tells(it) || it.reason == "Unhealthy" && STOPPING.any(it.said::startsWith)) }
+      .groupBy { it.involvedObject.uid.orEmpty() }
+      .filterValues { it.any(::tells) }
+
+  private fun tells(event: KubeEvent): Boolean = event.reason == HOOK_FAILED || event.reason == "Killing" && STOPPED.containsMatchIn(event.said)
 
   /** The probe or the hook that ended the last run of the container [pod] fails by, as the events [about] it tell. */
   fun of(pod: KubePod, about: List<KubeEvent>): Txt? {
@@ -47,19 +54,23 @@ object KubeletStops {
   private fun probe(recent: List<KubeEvent>, container: String): Txt? {
     val probe = recent.filter { it.reason == "Killing" }.firstNotNullOfOrNull { e -> STOPPED.find(e.said)?.takeIf { it.groupValues[1] == container } }?.groupValues?.get(2) ?: return null
     val failed = "$probe probe failed: "
-    val answer = recent.firstOrNull { it.reason == "Unhealthy" && it.said.startsWith(failed, ignoreCase = true) }?.said?.drop(failed.length)?.lineSequence()?.first()?.trim()
+    val answer = recent.firstOrNull { it.reason == "Unhealthy" && it.said.startsWith(failed, ignoreCase = true) && about(it, container) }?.said?.drop(failed.length)?.lineSequence()?.first()?.trim()
     return told(txt(if (probe == "startup") R.string.pod_stopped_startup else R.string.pod_stopped_liveness), answer)
   }
 
+  /** Whether [event] is about [container], or does not say which it is about. */
+  private fun about(event: KubeEvent, container: String): Boolean = event.involvedObject.fieldPath?.endsWith("{$container}") != false
+
   /**
    * The hook of a container that ends by itself fails too, as nothing is left to run it in: the
-   * event of one that stopped its container comes before the end, or in the same second as an
-   * end that a stop explains.
+   * event of one that stopped its container comes before the end. In the same second as an end
+   * that a stop explains, either may have come first: only that the hook failed is told.
    */
   private fun hook(recent: List<KubeEvent>, status: ContainerStatus, code: Int, over: Instant?): Txt? {
-    val failed = recent.firstOrNull { it.reason == "FailedPostStartHook" && it.involvedObject.fieldPath?.endsWith("{${status.name}}") != false } ?: return null
-    if (code !in STOP_CODES && failed.lastSeen == over) return null
-    return told(txt(R.string.pod_stopped_hook), status.state.waiting?.takeIf { it.reason == KubePod.HOOK_FAILED }?.message?.let(::answer))
+    val failed = recent.firstOrNull { it.reason == HOOK_FAILED && about(it, status.name) } ?: return null
+    val together = failed.lastSeen == over
+    if (together && code !in STOP_CODES) return null
+    return told(txt(if (together) R.string.pod_hook_failed else R.string.pod_stopped_hook), status.state.waiting?.takeIf { it.reason == KubePod.HOOK_FAILED }?.message?.let(::answer))
   }
 
   /** What a hook answered, out of what the kubelet [says] of it: the last line its command wrote, else the error. */
