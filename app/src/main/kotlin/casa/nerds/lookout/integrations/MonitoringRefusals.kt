@@ -41,10 +41,10 @@ object MonitoringRefusals {
   /** What refused [obj]; null when each server that picks it took it, and while the operator has yet to read its last change. */
   fun of(obj: JsonObject, now: Instant): MonitoringRefusal? {
     val answers = (bindings(obj) + conditions(obj)).filter { (_, c) -> current(obj, c) }
-    if (answers.isEmpty()) return unread(obj)
     val held = answers.filter { (_, c) -> Conditions.time(c.at("lastUpdateTime")).let { it == null || Duration.between(it, now) < HOLDS } }
-    val refused = held.filter { (_, c) -> c.at("status")?.text() == "False" }
-    val (by, c) = refused.firstOrNull() ?: return null
+    val refused = held.filter { refuses(it.second) }
+    // A failure told beside the refusal of a server that is gone comes from it.
+    val (by, c) = refused.firstOrNull() ?: return if (answers.any { refuses(it.second) }) null else unread(obj)
     return MonitoringRefusal(raw(c.at("message")?.text()?.trim().orEmpty()), by, everywhere = refused.size == held.size)
   }
 
@@ -85,6 +85,8 @@ object MonitoringRefusals {
       val server = c.at("type")?.text()?.takeIf { it.endsWith(APPLIED) }?.removeSuffix(APPLIED) ?: return@mapNotNull null
       "${server.substringAfterLast('.')} ${server.substringBeforeLast('.').substringBeforeLast('.')}" to c
     }
+
+  private fun refuses(answer: JsonElement): Boolean = answer.at("status")?.text() == "False"
 
   /** Whether [answer] is to [obj] as it is now, not to what it was before its last change. */
   private fun current(obj: JsonObject, answer: JsonElement): Boolean {

@@ -78,6 +78,12 @@ class MonitoringRefusalsTest {
   }
 
   @Test
+  fun aRuleANewOperatorNoLongerReadsIsRefusedThoughItsServersTookItBefore() {
+    fun of(at: String) = obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[${applied("main.mon.vmalert", ok = true, at = at)}]}""")
+    listOf("2026-12-25T03:10:00Z", "2026-12-24T10:00:00Z").forEach { assertEquals("None of its rules runs. $error", said(of(it), "VMRule")) }
+  }
+
+  @Test
   fun aSpecTheOperatorCannotReadIsRefusedForAll() {
     assertEquals("Nothing of it is scraped. cannot parse", said(obj("VMServiceScrape", """{"updateStatus":"failed","reason":"cannot parse"}"""), "VMServiceScrape"))
     assertEquals("Nothing of it is scraped. The operator failed to apply it.", said(obj("VMServiceScrape", """{"updateStatus":"failed"}"""), "VMServiceScrape"))
