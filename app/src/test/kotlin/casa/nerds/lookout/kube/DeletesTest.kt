@@ -46,13 +46,15 @@ class DeletesTest {
 
   @Test
   fun theSheetOfAPodSaysWhatFollows() {
-    fun after(owner: String?, phase: String = "Running") =
-      PodAfter.of(KubePod(metadata = PodMeta(name = "web", ownerReferences = listOfNotNull(owner?.let { OwnerReference(kind = it, name = "o") })), status = PodStatus(phase = phase)))
+    fun after(owner: String?, phase: String = "Running", labels: Map<String, String> = emptyMap()) =
+      PodAfter.of(KubePod(metadata = PodMeta(name = "web", labels = labels, ownerReferences = listOfNotNull(owner?.let { OwnerReference(kind = it, name = "o") })), status = PodStatus(phase = phase)))
     assertEquals(PodAfter.REPLACED, after("ReplicaSet"))
     assertEquals(PodAfter.BARE, after(null))
     assertEquals("the kubelet puts its entry back", PodAfter.STATIC, after("Node"))
     assertEquals("an evicted pod has its replacement already", PodAfter.ENDED, after("ReplicaSet", "Failed"))
-    assertEquals(PodAfter.ENDED, after("Job", "Succeeded"))
+    assertEquals(PodAfter.ENDED, after("Job", "Succeeded", mapOf("job-name" to "o")))
+    assertEquals("its Job counts it as a failed try", PodAfter.TRY, after("Job", labels = mapOf("job-name" to "o")))
+    assertEquals("a Job of another API", PodAfter.REPLACED, after("Job"))
   }
 
   @Test
