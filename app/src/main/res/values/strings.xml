@@ -3595,6 +3595,7 @@
     <string name="now_lh_store">Longhorn backup store %1$s</string>
     <string name="delete_lh_volume">Its data goes with every copy of it, whatever the reclaim policy of its PersistentVolume.</string>
     <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
+    <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
     <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->

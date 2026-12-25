@@ -50,6 +50,9 @@ object Longhorn {
   const val BACKUP = "Backup"
   const val BACKUP_VOLUME = "BackupVolume"
 
+  /** The label under which Longhorn deletes a backup in the cluster alone, and leaves it in its store. */
+  const val KEPT_IN_STORE = "longhorn.io/delete-custom-resource-only"
+
   /** The label by which a Replica or an Engine names its Volume. */
   const val OF_VOLUME = "longhornvolume"
 

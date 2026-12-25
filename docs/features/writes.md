@@ -302,7 +302,8 @@ own tool does:
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
   A Volume of Longhorn says in red that its data goes with every copy, and a
-  Backup or a BackupVolume that the store loses it too.
+  Backup or a BackupVolume that the store loses it too, or that it stays there
+  when the label `longhorn.io/delete-custom-resource-only` says so.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of

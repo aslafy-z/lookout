@@ -153,6 +153,13 @@ object LonghornModule : IntegrationModule<LonghornLists> {
         else -> null
       }
 
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? {
+    val said = deletes(kind, group)
+    if (said == null || kind == VOLUME) return said
+    val kept = kube.raw(path).at("metadata", "labels", Longhorn.KEPT_IN_STORE) != null
+    return if (kept) ModuleDelete(note = txt(R.string.delete_lh_kept)) else said
+  }
+
   override fun groupTitle(trouble: String): Int =
     when (trouble) {
       Reason.FAILING -> R.string.now_group_lh_lost

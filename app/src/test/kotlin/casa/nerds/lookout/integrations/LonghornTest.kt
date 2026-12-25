@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.en
@@ -179,5 +180,21 @@ class LonghornTest {
     assertEquals(true to "Every backup of this volume is also deleted from its store", warned("BackupVolume"))
     assertNull(warned("Node"))
     assertNull("the backup of another tool", warned("Backup", "velero.io"))
+  }
+
+  @Test
+  fun aBackupLabeledToStayInItsStoreIsNotToldAsLost() {
+    fun sheet(kind: String, labels: String): ModuleDelete? {
+      server.dispatcher = { MockResponse(body = """{"metadata":{"name":"b","labels":{$labels}}}""") }
+      val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+      return runBlocking { withTimeout(10_000) { LonghornModule.deleted(kube, kind, Longhorn.GROUP, "u", "/apis/longhorn.io/v1beta2/namespaces/longhorn-system/x/b") } }
+    }
+    val label = """"longhorn.io/delete-custom-resource-only":"true""""
+    for (kind in listOf("Backup", "BackupVolume")) {
+      assertEquals(LonghornModule.deletes(kind, Longhorn.GROUP), sheet(kind, ""))
+      val kept = sheet(kind, label)
+      assertEquals(listOf(null, "It stays in its store: a label asks Longhorn to delete this object only.", false), listOf(kept?.warning, kept?.note?.en(), kept?.typed))
+    }
+    assertEquals("a volume has no copy in a store", LonghornModule.deletes("Volume", Longhorn.GROUP), sheet("Volume", label))
   }
 }
