@@ -24,6 +24,9 @@ object MonitoringReads {
   /** How long a scraper has to answer for its targets. */
   private const val TIMEOUT_MS = 10_000L
 
+  /** Past any Prometheus in use: each shard is a request, and what its object asks for is any number. */
+  private const val MAX_SHARDS = 100
+
   /** The plural of each kind read here, by kind. */
   val PLURALS =
     mapOf(
@@ -95,7 +98,7 @@ object MonitoringReads {
   fun shards(obj: JsonObject, pods: String, title: String): List<Scraper> {
     val ns = obj.str("metadata", "namespace") ?: return emptyList()
     val name = obj.str("metadata", "name") ?: return emptyList()
-    val count = obj.str("spec", "shards")?.toIntOrNull() ?: 1
+    val count = (obj.str("spec", "shards")?.toIntOrNull() ?: 1).coerceAtMost(MAX_SHARDS)
     val scheme = if (Operated.https(obj)) "https:" else ""
     return (0 until count).map { s ->
       val pod = if (s == 0) "$pods-$name-0" else "$pods-$name-shard-$s-0"

@@ -35,11 +35,13 @@ import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
@@ -102,8 +104,36 @@ class SparsePagesTest {
     assertEquals("", broken.toString())
   }
 
+  /** A value no schema refuses: the zero time of Go, a count past an Int, a number for an IntOrString, a text of another language. */
+  @Test
+  fun anObjectOpensWithAnyOneOfItsValuesStrange() {
+    val broken = Broken()
+    for ((id, obj) in samples()) {
+      val (group, kind) = id
+      for (path in places(obj)) for (value in strange(at(obj, path))) {
+        open(group, kind, put(obj, path, value) as JsonObject)?.takeIf { it !is SerializationException }?.let { broken.add(it, "$kind.$group ${path.joinToString("/")} = $value") }
+      }
+    }
+    assertEquals("", broken.toString())
+  }
+
   @Test
   fun whatNowReadsHoldsWithoutAnyOneOfItsFields() {
+    val (broken, leftOut) = nowWith { obj, path -> lessThan(obj, path).filter { it == null || it is JsonNull } }
+    assertEquals("what stops a read, then what is left out of one for a field its controller may not have written", "\n", "$broken\n${leftOut.joinToString("\n")}")
+  }
+
+  @Test
+  fun whatNowReadsHoldsWithAnyOneOfItsValuesStrange() {
+    val (broken) = nowWith(refused = { it is SerializationException }) { obj, path -> strange(at(obj, path)) }
+    assertEquals("what stops a read", "", broken.toString())
+  }
+
+  /**
+   * What stops a read of Now, then what is left out of one, when an object has at a place one of the
+   * [values], null for none. What is [refused] is left aside: the schema of the kind has no such value.
+   */
+  private fun nowWith(refused: (Throwable) -> Boolean = { false }, values: (JsonObject, List<String>) -> List<JsonElement?>): Pair<Broken, Set<String>> {
     val objects = samples()
     val listed = objects.entries.associate { (id, obj) -> listOfKind(id.first, id.second) to obj }
     var changed: Pair<String, JsonElement>? = null
@@ -127,15 +157,15 @@ class SparsePagesTest {
       val obj = objects[known.group to known.kind] ?: continue
       changed = null
       val before = runCatching { read(module, client) }.getOrNull()?.unread ?: 0
-      for (path in places(obj)) for (value in lessThan(obj, path).filter { it == null || it is JsonNull }) {
+      for (path in places(obj)) for (value in values(obj, path)) {
         changed = listOfKind(known.group, known.kind) to put(obj, path, value)
         val told = runCatching { read(module, client) }
         val what = "${known.kind}.${known.group} ${path.joinToString("/")}"
-        told.exceptionOrNull()?.let { broken.add(it, "$what = $value") }
+        told.exceptionOrNull()?.takeIf { !refused(it) }?.let { broken.add(it, "$what = $value") }
         if (path.first() != "spec" && (told.getOrNull()?.unread ?: 0) > before) leftOut += "$what${if (value == null) "" else " null"}"
       }
     }
-    assertEquals("what stops a read, then what is left out of one for a field its controller may not have written", "\n", "$broken\n${leftOut.joinToString("\n")}")
+    return broken to leftOut
   }
 
   private fun <R> read(module: IntegrationModule<R>, client: KubeClient): ModuleRead =
@@ -259,6 +289,14 @@ class SparsePagesTest {
       is JsonObject -> if (path.last() == "0") listOf(null, JsonObject(emptyMap())) else listOf(null, JsonObject(emptyMap()), JsonNull)
       is JsonArray -> listOf(null, JsonArray(emptyList()), JsonNull)
       is JsonPrimitive -> if (value.isString) listOf(null, JsonPrimitive("")) else listOf(null)
+    }
+
+  private fun strange(value: JsonElement): List<JsonElement> =
+    when {
+      value !is JsonPrimitive || value is JsonNull -> emptyList()
+      !value.isString -> if (value.booleanOrNull != null) emptyList() else listOf(-1, 0, Int.MAX_VALUE, Long.MAX_VALUE).map { JsonPrimitive(it) } + JsonPrimitive("25%")
+      runCatching { Instant.parse(value.content) }.isSuccess -> listOf("0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "yesterday").map { JsonPrimitive(it) }
+      else -> listOf(JsonPrimitive("%1\$s / é ? \n\\"), JsonPrimitive("-"), JsonPrimitive("99999999999999999999Gi"), JsonPrimitive(8080))
     }
 
   private fun at(doc: JsonElement, path: List<String>): JsonElement = path.fold(doc) { held, key -> if (held is JsonArray) held[key.toInt()] else (held as JsonObject).getValue(key) }
