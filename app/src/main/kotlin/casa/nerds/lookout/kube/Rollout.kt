@@ -34,12 +34,12 @@ data class RolloutSide(val label: Txt, val name: String?, val detail: Txt?, val 
 /**
  * The rollout of a Deployment, a StatefulSet or a DaemonSet, read from its JSON: [summary] and
  * [done] of [total] are how far it is ([total] null while the controller has not picked up the
- * spec), [sides] the new pods against the old ones, [notes] what holds it, and [said] what its
+ * spec, [summary] while every pod is a new one, which the headline of the page counts), [sides] the new pods against the old ones, [notes] what holds it, and [said] what its
  * conditions say when it is not as expected.
  */
 data class Rollout(
   val phase: RolloutPhase,
-  val summary: Txt,
+  val summary: Txt?,
   val done: Int,
   val total: Int?,
   val sides: List<RolloutSide> = emptyList(),
@@ -128,7 +128,7 @@ object Rollouts {
     val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = refused, scope = Scope.SECTION) }
     return Rollout(
       phase,
-      txt(R.string.rollout_new_ready, ready, desired),
+      txt(R.string.rollout_new_ready, ready, desired).takeUnless { observed && old.isEmpty() && (obj.int("status", "replicas") ?: 0) <= updated },
       ready,
       desired.takeIf { observed },
       listOfNotNull(new?.let { rs -> (rs.int("spec", "replicas") ?: 0).let { side(R.string.rollout_side_new, rs, it, counted = old.isEmpty() && it == desired) } }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
