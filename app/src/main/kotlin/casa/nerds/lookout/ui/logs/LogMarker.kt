@@ -23,6 +23,9 @@ sealed interface LogMarker {
   /** The [count] lines after it were skipped, and come from the log store [store]. */
   data class FromStore(val store: String, val count: Int) : LogMarker
 
+  /** The log store [store] has no line of the pod from here on, though the pod wrote some ([StoreLag]). */
+  data class StoreEnds(val store: String) : LogMarker
+
   /** Whether lines of the source may be missing here, which a read back looks for. */
   val hole: Boolean
     get() = this == Skipped || this == Replayed

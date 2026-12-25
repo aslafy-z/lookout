@@ -667,6 +667,9 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
   /** A read back of a live log or a previous run on its way. */
   private var olderJob: Job? = null
 
+  /** The look for where the store stops, once a history's newest lines are shown. */
+  private var endsJob: Job? = null
+
   /** How many lines the last read back asked for: a retry asks for them again. */
   private var olderWant = ReadBack.PAGE
 
@@ -849,6 +852,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     watchJob?.cancel()
     loadJob?.cancel()
     olderJob?.cancel()
+    endsJob?.cancel()
     readStreams = emptyList()
     val end = _state.value.window.endAt()
     stored = emptyList()
@@ -1014,6 +1018,7 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
     val s = _state.value
     val until = before ?: return
     val subject = LogSubject(key.kind, key.namespace, key.name, s.shownContainer)
+    val newest = stored.isEmpty()
     try {
       val answer = d.logHistory(subject, windowStart, until)
       val (step, lines, pods, containers) =
@@ -1037,11 +1042,24 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
           older = if (step.before == null) Older.START else if (step.lines.size >= HISTORY_LINES) Older.CAP else Older.MORE,
         )
       }
+      // Apart from the read of the page, which does not wait for it.
+      if (newest && s.window.last && s.store != null) endsJob = viewModelScope.launch { markStoreEnds(d, s.store, s.shownContainer) }
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
     } catch (e: Exception) {
       _state.update { it.copy(loading = false, error = app.failure(e), older = Older.FAILED) }
     }
+  }
+
+  /** Says where the store stops for the pods that run, when their own log goes on ([StoreLag]). */
+  private suspend fun markStoreEnds(d: ClusterData, store: String, container: String?) {
+    val sources =
+      order.take(StoreLag.SOURCES).flatMap { pod ->
+        val held = lastRead[pod]?.spec?.containers.orEmpty().map { it.name }
+        (if (container != null) held.filter { it == container } else held).map { LogStream(pod, it) }
+      }
+    val marks = StoreLag.marks(sources, stored, tagged, before ?: windowStart, store, Instant.now()) { source, since -> d.call { c -> c.logsFrom(key.namespace, source.pod, source.container, since, StoreLag.BYTES) } }
+    if (marks.isNotEmpty()) _state.update { if (it.history) it.copy(lines = LogLine.insertAll(it.lines, marks)) else it }
   }
 
   private data class Loaded(val step: LogPaging.Step, val lines: List<LogLine>, val pods: List<String>, val containers: List<String>)

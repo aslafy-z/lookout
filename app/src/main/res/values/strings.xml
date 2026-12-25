@@ -1174,6 +1174,8 @@
         <item quantity="one">%2$,d line of %1$s after %4$s comes from %3$s</item>
         <item quantity="other">%2$,d lines of %1$s after %4$s come from %3$s</item>
     </plurals>
+    <string name="logs_marker_store_ends">⋯ %1$s · not in %2$s from here on</string>
+    <string name="logs_marker_store_ends_described">%1$s has no line of %2$s from %3$s on, though the pod wrote some: its collector may be stopped or late</string>
     <string name="logs_marker_deleted">deleted</string>
     <string name="logs_marker_ended">stream ended</string>
     <string name="logs_marker_exited">exited</string>
