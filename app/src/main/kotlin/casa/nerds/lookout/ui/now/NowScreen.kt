@@ -832,12 +832,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         open()
       }
     }
-    is AttentionItem.FailingCronJob -> {
-      val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }
-      SimpleRow(health, nested, where, item.name, pluralStringResource(R.plurals.now_cronjob_detail, item.failedRuns, item.failedRuns, item.reason, agoPhrase(last, now)), note = note, onSnooze = onSnooze) {
-        open()
-      }
-    }
+    is AttentionItem.FailingCronJob -> SimpleRow(health, nested, where, item.name, FailingWords.runs(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.MissedRuns -> SimpleRow(health, nested, where, item.name, MissedRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.EndlessRuns -> SimpleRow(health, nested, where, item.name, EndlessRuns.words(item, now).text(), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.NodeNotReady -> SimpleRow(health, nested, where, item.node.metadata.name, NodeWords.notReady(item, now).text(), note = note, onSnooze = onSnooze) { open() }

@@ -171,10 +171,13 @@
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
     <string name="now_job_failed_undated">Failed</string>
-    <plurals name="now_cronjob_detail">
-        <item quantity="one">%1$d failed run · %2$s, %3$s</item>
-        <item quantity="other">%1$d failed runs · %2$s, last %3$s</item>
+    <plurals name="now_cronjob_runs">
+        <item quantity="one">%1$d failed run</item>
+        <item quantity="other">%1$d failed runs</item>
     </plurals>
+    <!-- When the last of several failed runs failed: "last 10 min ago". -->
+    <string name="now_cronjob_last">last %1$s</string>
+    <string name="now_run_killed_memory">Killed for memory</string>
     <string name="now_node_pressure">Node under %1$s</string>
     <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
     <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
