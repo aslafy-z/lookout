@@ -206,21 +206,24 @@ object Vpas {
 
   /**
    * The row of [vpa] on the page of its workload: its name, its mode and the biggest gap between
-   * what the [pods] request and what it targets. One that fights an HPA of [hpas] needs a look.
+   * what the [pods] request and what it targets. One that fights an HPA of [hpas] needs a look;
+   * one with no recommendation yet has no verdict.
    */
   fun row(vpa: JsonObject, pods: List<KubePod>, hpas: List<JsonObject>): Entry {
     val name = vpa.at("metadata", "name")?.text().orEmpty()
     val gap = gaps(vpa, pods).firstOrNull()
+    val waits = recommendations(vpa).isEmpty()
     val state =
       when {
         gap != null -> said(gap)
-        recommendations(vpa).isEmpty() -> txt(R.string.vpa_row_waiting)
+        waits -> txt(R.string.vpa_row_waiting)
         else -> null
       }
     val fights = fights(vpa, hpas, pods.firstOrNull()?.spec?.containers?.map { it.name })
     return Entry(
       name,
       detail = txt(R.string.guard_row, txt(R.string.guard_vpa), state?.let { txt(R.string.vpa_row, mode(vpa), it) } ?: raw(mode(vpa))),
+      ok = true.takeUnless { waits || fights.isNotEmpty() },
       target = Ref(KIND, vpa.at("metadata", "namespace")?.text(), name, GROUP),
       facts = if (fights.isEmpty()) emptyList() else listOf(txt(R.string.label_hpa) to fightSaid(fights)),
       look = fights.isNotEmpty(),
