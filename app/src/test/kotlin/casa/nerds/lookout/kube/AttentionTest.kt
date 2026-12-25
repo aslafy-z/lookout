@@ -243,6 +243,30 @@ class AttentionTest {
   }
 
   @Test
+  fun whatANodeReportsAgainstItselfIsTold() {
+    fun reports(name: String, vararg conditions: Pair<String, String>, ago: Duration = Duration.ofMinutes(20), ready: Boolean = true, pressures: List<String> = emptyList()) =
+      node(name, ready = ready, pressures = pressures).let { n ->
+        n.copy(status = n.status.copy(conditions = n.status.conditions + conditions.map { (type, status) -> NodeCondition(type, status, (now - ago).toString(), message = "$type of $name") }))
+      }
+    fun told(vararg nodes: KubeNode) = Attention.items(emptyList(), nodes.toList(), now)
+    // The node problem detector names a problem, the agent of a cloud and k3s name what works.
+    assertEquals(
+      listOf(AttentionItem.NodePressure("a", emptyList(), problems = listOf("KernelDeadlock", "ReadonlyFilesystem"), said = "KernelDeadlock of a")),
+      told(reports("a", "KernelDeadlock" to "True", "ReadonlyFilesystem" to "True", "NTPProblem" to "False")),
+    )
+    assertEquals(listOf("EtcdIsVoter=False", "StorageReady=False"), (told(reports("b", "StorageReady" to "False", "EtcdIsVoter" to "False", "KernelReady" to "True")).single() as AttentionItem.NodePressure).problems)
+    // A detector that stopped says nothing, nor does what the cloud or a person has under way.
+    assertEquals(emptyList<AttentionItem>(), told(reports("c", "KernelDeadlock" to "Unknown", "StorageReady" to "Unknown", "VMEventScheduled" to "True", "MaintenanceInProgress" to "True", "Drained" to "True")))
+    assertEquals("one named after what works", emptyList<AttentionItem>(), told(reports("i", "GPUHealthy" to "True", "NetworkAvailable" to "True")))
+    assertEquals(listOf("ContainerRuntimeUnhealthy", "GPUHealthy=False"), (told(reports("j", "GPUHealthy" to "False", "ContainerRuntimeUnhealthy" to "True")).single() as AttentionItem.NodePressure).problems.sorted())
+    assertEquals("one that may be over soon", emptyList<AttentionItem>(), told(reports("d", "KernelDeadlock" to "True", ago = Duration.ofMinutes(2))))
+    assertEquals("one item with its pressures", listOf(AttentionItem.NodePressure("e", listOf("DiskPressure"), problems = listOf("KernelDeadlock"), said = "KernelDeadlock of e")), told(reports("e", "KernelDeadlock" to "True", pressures = listOf("DiskPressure"))))
+    assertEquals("one that is down has an item already", listOf(AttentionItem.NodeNotReady::class), told(reports("f", "KernelDeadlock" to "True", ready = false)).map { it::class })
+    val leaving = reports("g", "KernelDeadlock" to "True").let { it.copy(spec = NodeSpec(taints = listOf(NodeTaint("karpenter.sh/disrupted", "NoSchedule")))) }
+    assertEquals("one its autoscaler takes away", emptyList<AttentionItem>(), told(leaving))
+  }
+
+  @Test
   fun aNodeThatJustJoinedIsNoItemWhileItsNetworkStarts() {
     fun joined(ago: Duration) =
       (now - ago).toString().let { made -> KubeNode(NodeMeta("new", creationTimestamp = made), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "False", made)))) }

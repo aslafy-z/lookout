@@ -157,7 +157,8 @@ fields of its spec (its own fields for a kind without one, such as a
 PriorityClass), its conditions, labels, events and YAML. A field is a row,
 as on the page of a Talos resource: what is nested folds and says how much
 it holds, and one named as a credential (`password`, `apiToken`) is hidden
-until Show. In a sentence, a condition or an event of any object, the login of an
+until Show. Under what folds, and in a text it holds, the word `<hidden>` stands for
+such a value, as it does in the YAML of a kind without a page. In a sentence, a condition or an event of any object, the login of an
 address reads `<hidden>`: `https://<hidden>@git.example.com/web`. It does in the
 YAML too until Show, and a value that holds one (of a ConfigMap, a label, an
 annotation) is hidden until Show. So is, in the YAML of an object of any kind, the
@@ -168,7 +169,8 @@ named as a credential, whose value alone is hidden: so are the items of a list n
 (`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a
 Secret, or its `value`, all that is under `stringData` or the `data` of a Secret, and a private key
 under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
-same way, and so are comments. What names where
+same way, and so are comments. A line may set several: the arguments of a command, a connection
+string, the query of an address. Each value named as a credential is hidden alone. What names where
 it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
@@ -676,7 +678,8 @@ alone when there is one gateway, the reason
 of a refusal once, in the card under the headline, each rule to
 its backends with their weights, a gRPC rule by service and method, a rule
 with no backend by where it redirects or what it answers; a parent that
-never answered is named, "publlic has not answered"; a
+never answered is named, "publlic has not answered", and one that cannot
+be read has a row with why; a
 backend in another namespace that no ReferenceGrant there allows is
 amber on its row, "Refused: no ReferenceGrant in media allows GRPCRoutes
 of home", with RefNotPermitted when the gateway said it); ReferenceGrants

@@ -17,7 +17,7 @@ internal object NodeWords {
   /**
    * Since when it is not ready and, when it was set aside, since when it is cordoned: one cordoned
    * first was switched off by someone. Then why the first to look at of the Talos services of its
-   * machine is not healthy, or their names when none says; the workloads that wait for a person to
+   * machine is not healthy, or their names when none says; what else the node reports against itself; the workloads that wait for a person to
    * delete a pod on it, and the others it holds pods of.
    */
   fun notReady(item: AttentionItem.NodeNotReady, now: Instant): Txt {
@@ -25,7 +25,8 @@ internal object NodeWords {
     val state = node.notReadySince?.let { txt(R.string.now_node_not_ready_for, lasted(it, now)) } ?: txt(R.string.now_node_not_ready)
     val cordon = if (node.spec.unschedulable) node.cordonedSince?.let { txt(R.string.now_cordoned_for, lasted(it, now)) } ?: txt(R.string.now_cordoned) else null
     val services = item.talosWhy?.let { txt(R.string.now_talos_service_why, it) } ?: item.talosServices.takeIf { it.isNotEmpty() }?.let { TalosItems.told(it, null) }
-    return (listOfNotNull(listOfNotNull(state, cordon).joined(" · "), services) + held(item.held)).joined("\n")
+    val reports = PressureWords.reports(node.problems(now).map { it.told })
+    return (listOfNotNull(listOfNotNull(state, cordon).joined(" · "), services, reports) + held(item.held)).joined("\n")
   }
 
   /** A line on the workloads of [held] that are blocked, then one on the others: a DaemonSet, which has a pod on every machine, last. */
