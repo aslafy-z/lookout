@@ -145,6 +145,10 @@ interface IntegrationModule<R> {
   val stateSecret: String?
     get() = null
 
+  /** The annotation of a Secret whose certificate an object of this integration renews: that object knows when it is due, and tells when it is late. */
+  val renews: String?
+    get() = null
+
   /** The screen [item] opens, for one told on a screen and not on the page of an object. */
   fun target(item: AttentionItem.OfModule): NavKey? = null
 
@@ -425,6 +429,9 @@ object IntegrationModules {
 
   /** Whether a Secret of [type] holds the state of an integration ([IntegrationModule.stateSecret]). */
   fun keepsState(type: String): Boolean = all.any { it.stateSecret == type }
+
+  /** Whether an object of an integration renews the certificate of the Secret with [annotations] ([IntegrationModule.renews]). */
+  fun renews(annotations: Set<String>): Boolean = all.any { it.renews in annotations }
 
   /** The short names of the kinds of every module ([IntegrationModule.words]). */
   val words: Map<String, String> by lazy { all.fold(emptyMap()) { words, module -> module.words + words } }

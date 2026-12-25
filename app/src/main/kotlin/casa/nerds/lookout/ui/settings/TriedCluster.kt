@@ -112,7 +112,7 @@ internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?
   Column {
     ClusterPickRow(cluster, isSelected, radio = radio, answer = tried?.answer, onSelect = onSelect)
     if (tried?.failure != null) NoticeView(tried.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to tried.retry))
-    if (tried?.access?.let(::asksNamespace) == true) FirstNamespace(app, cluster)
+    tried?.access?.takeIf(::asksNamespace)?.let { FirstNamespace(app, cluster, it) }
     if (tried?.failure?.kind in ELSEWHERE && !cluster.demo) TextButton(onClick = { moving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_change)) }
   }
   if (moving) AddressDialog(app, cluster) { moving = false }

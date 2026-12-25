@@ -81,9 +81,10 @@ import casa.nerds.lookout.ui.components.OnCluster
  * is read first and again right before the call, which is refused when it would harm etcd, and
  * takes one more tick when the machine goes down with etcd's only member. [drainNode] names
  * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
- * the call then waits for every evicted pod to be gone. [onSent] gets what the machine answered
- * once it took the call; [onDone] how the drain ended when only the drain ran (with the
- * PodDisruptionBudget that holds what it left, when one does), or null when nothing was sent.
+ * the call then waits for every evicted pod to be gone. The sheet closes on the machine's answer,
+ * which [onSent] gets; it stays for what was not sent, or not answered. [onDone] gets how the
+ * drain ended when only the drain ran (with the PodDisruptionBudget that holds what it left, when
+ * one does), or null when nothing was sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,18 +180,18 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
         }
       }
   }
-  // What lasts is only accepted yet.
-  val lasts = TalosAfter.lasts(op)
-  val close = {
-    val sent = attempt.result
-    if (sent != null) onSent(if (lasts) ActionNotices.info(sent) else ActionNotices.done(sent))
-    else drained().let { onDone(it?.notice, it?.budget) }
+  val tell by rememberUpdatedState(onSent)
+  LaunchedEffect(attempt.taken, running) {
+    val answer = attempt.result?.takeIf { attempt.taken && !running } ?: return@LaunchedEffect
+    // What lasts is only accepted yet.
+    tell(if (TalosAfter.lasts(op)) ActionNotices.info(answer) else ActionNotices.done(answer))
   }
+  val close = { drained().let { onDone(it?.notice, it?.budget) } }
 
-  // Once a drain started or the machine answered, the sheet closes with its button only.
-  val pinned by rememberUpdatedState(running || attempt.drainStarted || attempt.result != null)
+  // Once a drain started, the sheet closes with its button only.
+  val pinned by rememberUpdatedState(running || attempt.drainStarted)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
-  Sheet(onDismissRequest = { if (!running && !attempt.drainStarted && attempt.result == null) close() }, sheetState = sheet, marked = cluster) {
+  Sheet(onDismissRequest = { if (!running && !attempt.drainStarted) close() }, sheetState = sheet, marked = cluster) {
     // The buttons stay in view under the part that scrolls: a long plan never hides Stop.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
@@ -229,12 +230,11 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       }
       if (attempt.sending) Text(stringResource(if (op.patient) R.string.talos_op_works else R.string.talos_op_sending), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       attempt.error?.let { AnswerError(it.text()) }
-      if (attempt.stopped && !running && attempt.result == null) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
-      attempt.result?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = if (lasts) MaterialTheme.colorScheme.onSurface else LookoutTheme.colors.healthOk) }
+      if (attempt.stopped && !running) Text(stringResource(R.string.talos_op_stopped), style = MaterialTheme.typography.bodyMedium)
       val quorumOk = !guarded || attempt.verdict?.lets(allDown) == true
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
       when {
-        attempt.result != null || attempt.unanswered -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        attempt.unanswered -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
         running && attempt.drainStarted && !attempt.sending -> {
           DrainFar(drainState, withBare)
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -246,7 +246,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
           }
         }
         else -> {
-          Button(enabled = !running && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+          Button(enabled = !running && !attempt.taken && quorumOk && drainOk, onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Text(stringResource(if (attempt.drainStarted) R.string.drain_continue else unlockOf(op)))
           }
           TextButton(onClick = close, enabled = !running, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (attempt.drainStarted) R.string.drain_close else R.string.write_cancel)) }

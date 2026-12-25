@@ -51,7 +51,11 @@ internal data class TalosOpState(
   val failure: Txt? = null,
   val stopped: Boolean = false,
   val unanswered: Boolean = false,
-)
+) {
+  /** Whether the machine took the call: its sheet closes then, and the page tells the [result]. */
+  val taken: Boolean
+    get() = result != null && !sending
+}
 
 /** Whether the call may go on, [allDown] when the person accepted that the whole cluster stops. */
 internal fun QuorumVerdict.lets(allDown: Boolean): Boolean =

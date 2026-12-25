@@ -63,6 +63,7 @@ import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.Link
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -224,9 +225,8 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
 private fun inhibitedBy(alert: AmAlert, alerts: List<AmAlert>): String? {
   if (!alert.inhibited) return null
   val by = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
-  val first = by.firstOrNull() ?: return null
-  val name = listOfNotNull(first.name, first.target).joinToString(" · ")
-  return if (by.size == 1) stringResource(R.string.alerts_inhibited_by, name) else stringResource(R.string.alerts_inhibited_by_more, name, by.size - 1)
+  if (by.isEmpty()) return null
+  return stringResource(R.string.alerts_inhibited_by, few(by.map { listOfNotNull(it.name, it.target).joinToString(" · ") }, 1))
 }
 
 /** The glyph of a severity: critical, page and error fail, a warning warns; the others only inform and have none. */

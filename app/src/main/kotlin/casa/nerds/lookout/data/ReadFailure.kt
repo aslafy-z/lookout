@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.kube.ListRefusedException
+import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
@@ -148,7 +149,8 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
       // Its words say what to allow; the API server's are kept as said.
       chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
       chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.ACT_AS_INVALID, it.txt, it.txt) }
-      val said = e.txt()
+      val refusedList = chain.firstNotNullOfOrNull { it as? ListRefusedException }
+      val said = refusedList?.cause?.txt() ?: e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE
       if (kind == FailureKind.CREDENTIALS && signIn) kind = FailureKind.SIGN_IN
@@ -163,6 +165,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
           // Lookout's own words for this way to the server already say what to do.
           e is SaysNextStep -> said
           talosRefused -> txt(R.string.talos_api_role)
+          kind == FailureKind.FORBIDDEN -> refusedList?.txt ?: chain.firstNotNullOfOrNull { (it as? KubeApiException)?.message?.let(RoleRefusal::told) } ?: txt(R.string.read_forbidden)
           kind == FailureKind.KUBELET -> chain.firstNotNullOfOrNull { (it as? KubeApiException)?.message?.let(KubeletWay::said) } ?: said
           hereItself != null -> txt(R.string.read_here, hereItself)
           withoutVpn != null -> txt(withoutVpn)

@@ -814,13 +814,7 @@ object Attention {
    * whatever it holds: [listed] tells it on the item of that pressure.
    */
   fun disks(use: VolumeUse, now: Instant): List<AttentionItem> =
-    use.disks.entries
-      .filter { (_, disks) -> disks.pressed || disks.main.tellsAt(now) || disks.images?.tellsAt(now) == true }
-      .sortedBy { it.key }
-      .map { (node, disks) ->
-        val disk = disks.fullest
-        AttentionItem.NodePressure(node, emptyList(), disk = DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === disks.images, back = disks.spaceIsBack, nearlyFull = disk.nearlyFull))
-      }
+    use.disks.entries.sortedBy { it.key }.mapNotNull { (node, disks) -> disks.toldAt(now)?.let { AttentionItem.NodePressure(node, emptyList(), disk = it) } }
 
   /** [items] with the disk of a machine ([disks]) on the item of its pressure; one whose pressure is over stays only while the disk is nearly full. */
   private fun withDisks(items: List<AttentionItem>): List<AttentionItem> {

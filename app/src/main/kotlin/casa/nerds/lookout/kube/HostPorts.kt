@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 
@@ -27,7 +28,7 @@ object HostPorts {
       .map { (key, pods) ->
         val (workload, hash, leaving, ports) = key
         val machines = pods.mapNotNull { (o, _) -> o.spec.nodeName }.distinct().sorted()
-        val named = machines.take(SHOWN).joinToString(", ") + if (machines.size > SHOWN) " +${machines.size - SHOWN}" else ""
+        val named = few(machines, SHOWN)
         val kin: Txt? =
           when {
             leaving -> txt(R.string.host_port_leaving)

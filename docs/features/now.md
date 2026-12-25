@@ -378,7 +378,7 @@ that work under way stays out:
   Terminating, a finalizer), one item per workload. These, the pods that do
   not start and the ones not ready have no item of their own when every
   machine they are on is silent (its kubelet stopped answering): the item of
-  the machine names their workloads ("Holds pods of api, web and 4 more",
+  the machine names their workloads ("Holds pods of api, web +4",
   DaemonSets last), and takes the alerts about them. A StatefulSet whose pod
   does not go comes first ("db waits for its pod to be deleted"), as it makes
   no other one until a person deletes it. On a machine that is NotReady while
@@ -471,7 +471,7 @@ that work under way stays out:
   created yet is no item: it is under way;
 - Argo CD apps that wait for a person's approval, at once: a sync stopped
   before it prunes an object with `Prune=confirm` ("The sync waits for
-  approval to delete pvc/data and 1 more"), or a deleted app with an object
+  approval to delete pvc/data +1"), or a deleted app with an object
   that has `Delete=confirm` or `Prune=confirm`;
 - with Flux found: Kustomizations and HelmReleases whose reconciliation
   failed (Ready is False, not in their first 5 min), and which stay

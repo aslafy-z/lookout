@@ -5,6 +5,7 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -281,10 +282,7 @@ object NetworkPolicyPages {
       else -> emptyList()
     }
 
-  private fun names(pods: List<PodInfo>, ns: String?): Txt {
-    val shown = pods.take(NAMES).joinToString(", ") { if (ns == it.namespace) it.name else "${it.namespace}/${it.name}" }
-    return if (pods.size > NAMES) txt(R.string.netpol_and_more, shown, pods.size - NAMES) else raw(shown)
-  }
+  private fun names(pods: List<PodInfo>, ns: String?): Txt = raw(few(pods.map { if (ns == it.namespace) it.name else "${it.namespace}/${it.name}" }, NAMES))
 
   private const val NAMES = 3
 

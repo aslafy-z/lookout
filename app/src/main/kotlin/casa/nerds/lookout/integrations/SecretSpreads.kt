@@ -20,6 +20,7 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -84,9 +85,7 @@ object SecretSpreads {
     val failures = failures(obj)
     if (failures.isEmpty()) return null
     failures.singleOrNull { it.namespace == NO_NAMESPACE }?.let { return txt(R.string.ess_no_namespaces, it.why) }
-    val more = failures.size - NAMED
-    val names = failures.take(NAMED).joinToString { it.namespace } + if (more > 0) " +$more" else ""
-    val said = plural(R.plurals.ess_failed, failures.size, made(kind), failures.size, names)
+    val said = plural(R.plurals.ess_failed, failures.size, made(kind), failures.size, few(failures.map { it.namespace }, NAMED))
     // The reason is told when it is the same everywhere: the page has that of each.
     return failures.map { it.why }.distinct().singleOrNull()?.ifEmpty { null }?.let { said + ": " + it } ?: said
   }

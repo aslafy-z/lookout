@@ -21,9 +21,10 @@ import kotlinx.serialization.json.putJsonObject
  * A revision a workload can go back to: what keeps it ([holder], a ReplicaSet of a Deployment or
  * a ControllerRevision of a StatefulSet or a DaemonSet), the images it runs, when it was
  * [created], what its pod template [changes] from the one that runs now (null when that cannot be
- * told, empty when nothing differs) and the [cause] its change was given.
+ * told, empty when nothing differs), the [cause] its change was given, and the images that go
+ * back, as [moved] (`image 1.5 → 1.4`).
  */
-data class RollbackTarget(val holder: String, val revision: Long, val images: List<String>, val created: String? = null, val changes: List<String>? = null, val cause: String? = null)
+data class RollbackTarget(val holder: String, val revision: Long, val images: List<String>, val created: String? = null, val changes: List<String>? = null, val cause: String? = null, val moved: List<String> = emptyList())
 
 /**
  * The changes Lookout makes to nodes, CronJobs and workloads, each as kubectl sends it: cordon
@@ -52,7 +53,7 @@ object WorkloadWrites {
       group == "apps" && kind in Rollouts.KINDS ->
         listOfNotNull(
           history(kind, obj, revisions)?.let { (current, earlier) ->
-            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier, TemplateReach.of(obj)) }
+            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, it.revision, it.images, kind, earlier, PodTurns.of(kind, obj)) }
           },
           WriteAction.RolloutPause(namespace, name, pause = obj.text("spec", "paused") != "true").takeIf { kind == "Deployment" },
         )
@@ -156,7 +157,7 @@ object WorkloadWrites {
         .mapNotNull { (revision, h) ->
           val template = Revisions.template(kind, h)
           h.text("metadata", "name")?.let {
-            RollbackTarget(it, revision, images(template), Revisions.made(revision, h, owned)?.toString(), Revisions.changes(running, template), h.text("metadata", "annotations", Revisions.CAUSE)?.ifBlank { null }?.take(ObjectFacts.READABLE))
+            RollbackTarget(it, revision, images(template), Revisions.made(revision, h, owned)?.toString(), Revisions.changes(running, template), h.text("metadata", "annotations", Revisions.CAUSE)?.ifBlank { null }?.take(ObjectFacts.READABLE), Revisions.moves(running, template))
           }
         }
   }

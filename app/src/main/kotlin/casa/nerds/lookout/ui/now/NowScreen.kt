@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
@@ -1119,8 +1120,8 @@ private fun groupTitle(group: AttentionEntry.Group): String {
 private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, divider: Boolean, onSnooze: (() -> Unit)?, onToggle: () -> Unit) {
   val namespaces = group.namespaces
   val where =
-    if (namespaces.isEmpty()) group.items.joinToString(limit = SHOWN_IN_GROUP) { it.id.name }
-    else listOfNotNull(group.machine?.let { stringResource(R.string.now_group_on, it) }, stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))).joinToString(" · ")
+    if (namespaces.isEmpty()) few(group.items.map { it.id.name }, SHOWN_IN_GROUP)
+    else listOfNotNull(group.machine?.let { stringResource(R.string.now_group_on, it) }, stringResource(R.string.now_group_in, few(namespaces, SHOWN_IN_GROUP))).joinToString(" · ")
   val state = stringResource(if (open) R.string.now_group_open else R.string.now_group_closed)
   val checking = LocalNowChecking.current
   CompositionLocalProvider(LocalChecked provides checkedShare(group.items.any(checking::of))) { GroupLines(group, title, where, state, divider, onSnooze, open, onToggle) }

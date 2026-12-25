@@ -78,9 +78,9 @@ object Revisions {
   private fun moved(from: String, to: String): String {
     val (a, b) = ImageRef.parse(from) to ImageRef.parse(to)
     return when {
-      a.name != b.name -> "image ${KindPages.shortImage(from)} → ${KindPages.shortImage(to)}"
-      a.tag != b.tag -> "image ${a.tag ?: LATEST} → ${b.tag ?: LATEST}"
-      a.digest != null && b.digest != null -> "image @${short(a.digest)} → @${short(b.digest)}"
+      a.name != b.name -> IMAGE + " " + KindPages.shortImage(from) + ARROW + KindPages.shortImage(to)
+      a.tag != b.tag -> IMAGE + " " + (a.tag ?: LATEST) + ARROW + (b.tag ?: LATEST)
+      a.digest != null && b.digest != null -> IMAGE + " @" + short(a.digest) + ARROW + "@" + short(b.digest)
       else -> IMAGE
     }
   }
@@ -103,6 +103,9 @@ object Revisions {
     val b = bare(then ?: return null) as? JsonObject ?: return null
     return (containers(a, b, image) + podFields(a, b) + metadata(a, b)).distinct()
   }
+
+  /** The images of the pod template [now] that [then] has another of, each with what it is and what it was, in the names of [changes]. */
+  fun moves(now: JsonElement?, then: JsonElement?): List<String> = changes(now, then, ::moved).orEmpty().filter { ARROW in it }
 
   private fun containers(a: JsonObject, b: JsonObject, image: (String, String) -> String): List<String> {
     fun of(template: JsonObject) = CONTAINERS.flatMap { (template.at("spec", it) as? JsonArray).orEmpty() }.mapNotNull { c -> (c as? JsonObject)?.let { it.text("name").orEmpty() to it } }.toMap()
@@ -166,6 +169,7 @@ object Revisions {
   private const val DEPLOYMENT = "Deployment"
   private val CONTAINERS = setOf("initContainers", "containers")
   private const val IMAGE = "image"
+  private const val ARROW = " → "
 
   /** The tag of an image whose reference names none. */
   private const val LATEST = "latest"

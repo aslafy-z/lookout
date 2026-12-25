@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonElement
@@ -75,10 +76,7 @@ object NodeResources {
     if (counted(line.resource)) {
       val broken = room.broken(line.resource).takeIf { it > 0 }?.let { txt(R.string.res_cannot_give, ContainerResources.show(line.resource, it), ContainerResources.show(line.resource, room.capacity.getValue(line.resource))) }
       val asked =
-        asks?.holders?.get(line.resource)?.let { holders ->
-          val named = holders.take(NAMED).joinToString(", ")
-          if (holders.size > NAMED) txt(R.string.res_asked_by_more, named, holders.size - NAMED) else txt(R.string.res_asked_by, named)
-        }
+        asks?.holders?.get(line.resource)?.let { txt(R.string.res_asked_by, few(it, NAMED)) }
       return listOfNotNull(broken, asked).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
     }
     val limit = line.limit ?: return null
