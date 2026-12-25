@@ -61,25 +61,35 @@ data class AwsConfig(
 
   /** A profile that assumes [role] with the credentials of its source. */
   private fun assumed(name: String, settings: Map<String, String>, role: String, region: String?): AwsWay {
-    settings["mfa_serial"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_mfa, name)) }
-    settings["external_id"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_external_id, name)) }
     settings["credential_source"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_credential_source, name, it)) }
     settings["web_identity_token_file"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_web_identity, name)) }
     val source = settings["source_profile"] ?: return AwsWay.Unusable(name, txt(R.string.aws_profile_role_no_source, name))
+    val externalId = settings["external_id"]
+    val mfa = settings["mfa_serial"]
     // A profile may name itself as its source: its own access key assumes its role.
-    if (source == name) return keys(name)?.let { AwsWay.Keys(name, it, role, region) } ?: missingKeys(name, name, role, region)
+    if (source == name) return asked(keys(name)?.let { AwsWay.Keys(name, it, role, region) } ?: missingKeys(name, name, role, region), externalId, mfa)
     if (source !in names) return AwsWay.Unusable(name, txt(R.string.aws_profile_source_missing, name, source))
     val sourceSettings = settings(source)
     sourceSettings["role_arn"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_role_chain, name, source)) }
     val sourceRegion = region ?: sourceSettings["region"]
-    return when (val from = base(source, sourceSettings, sourceRegion, role)) {
-      // The way is the asked profile's, whatever its source.
+    // The way is the asked profile's, whatever its source.
+    return when (val from = asked(base(source, sourceSettings, sourceRegion, role), externalId, mfa)) {
       is AwsWay.Unusable -> from.copy(profile = name)
-      is AwsWay.Sso -> from.copy(profile = name)
+      is AwsWay.Sso -> if (mfa == null) from.copy(profile = name) else AwsWay.Unusable(name, txt(R.string.aws_profile_mfa_sso, name, source))
       is AwsWay.Keys -> from.copy(profile = name)
       is AwsWay.MissingKeys -> from.copy(profile = name)
     }
   }
+
+  /** [way] with what its role asks for: the [externalId] of who set it up, and a code of the MFA device [mfa] of the key's user. */
+  private fun asked(way: AwsWay, externalId: String?, mfa: String?): AwsWay =
+    when (way) {
+      is AwsWay.Unusable -> way
+      is AwsWay.Sso -> way.copy(externalId = externalId)
+      // AWS takes a code with a lasting key only; a temporary one may hold what a code gave.
+      is AwsWay.Keys -> way.copy(externalId = externalId, mfaSerial = mfa.takeIf { way.keys.sessionToken == null })
+      is AwsWay.MissingKeys -> way.copy(externalId = externalId, mfaSerial = mfa)
+    }
 
   /** A profile's own credentials, with [role] assumed on top when there is one. */
   private fun base(name: String, settings: Map<String, String>, region: String?, role: String?): AwsWay {
@@ -216,16 +226,25 @@ data class AwsKeys(val accessKeyId: String, val secretAccessKey: String, val ses
 sealed interface AwsWay {
   val profile: String
 
-  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one. */
-  data class Sso(override val profile: String, val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String?, val roleArn: String?) : AwsWay
+  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one, with the [externalId] it asks for. */
+  data class Sso(
+    override val profile: String,
+    val startUrl: String,
+    val ssoRegion: String,
+    val accountId: String,
+    val roleName: String,
+    val region: String?,
+    val roleArn: String?,
+    val externalId: String? = null,
+  ) : AwsWay
 
-  /** An access key, then [roleArn] assumed with it when there is one. */
-  data class Keys(override val profile: String, val keys: AwsKeys, val roleArn: String?, val region: String?) : AwsWay {
+  /** An access key, then [roleArn] assumed with it when there is one, with the [externalId] and a code of the MFA device [mfaSerial] it asks for. */
+  data class Keys(override val profile: String, val keys: AwsKeys, val roleArn: String?, val region: String?, val externalId: String? = null, val mfaSerial: String? = null) : AwsWay {
     override fun toString() = "Keys(profile=$profile, <redacted>)"
   }
 
-  /** An access key that is in the credentials file of [keysProfile], which was not imported; [roleArn] is assumed with it. */
-  data class MissingKeys(override val profile: String, val keysProfile: String, val roleArn: String?, val region: String?) : AwsWay
+  /** An access key that is in the credentials file of [keysProfile], which was not imported; [roleArn] is assumed with it, as [Keys] does. */
+  data class MissingKeys(override val profile: String, val keysProfile: String, val roleArn: String?, val region: String?, val externalId: String? = null, val mfaSerial: String? = null) : AwsWay
 
   /** A way Lookout cannot take on a phone, and [why]. */
   data class Unusable(override val profile: String, val why: Txt) : AwsWay

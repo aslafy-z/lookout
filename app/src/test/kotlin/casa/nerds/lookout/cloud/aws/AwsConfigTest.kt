@@ -142,7 +142,6 @@ class AwsConfigTest {
       "Profile ec2 assumes its role with the credentials of the machine it runs on (credential_source Ec2InstanceMetadata), which this device does not have.",
       why(config.way("ec2")),
     )
-    assertEquals("Profile mfa asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.", why(config.way("mfa")))
     assertEquals("Profile chain assumes its role with profile ci, which assumes a role itself. Lookout assumes one role only.", why(config.way("chain")))
     assertEquals("Profile lost names the sso-session nowhere, which is not in the imported config.", why(config.way("lost")))
     assertEquals("Profile login-only names no account and role of IAM Identity Center (sso_account_id, sso_role_name).", why(config.way("login-only")))
@@ -184,9 +183,53 @@ class AwsConfigTest {
     assertEquals("Profile orphan has a role_arn but no source_profile to assume it with.", why(read.way("orphan")))
     assertEquals("Profile far assumes its role with profile elsewhere, which is not in the imported files.", why(read.way("far")))
     assertEquals("Profile web signs in with a web identity token file, which lives on the machine that runs it.", why(read.way("web")))
-    assertEquals("Profile ext assumes its role with an external ID, which Lookout does not send.", why(read.way("ext")))
+    assertEquals(AwsWay.Keys("ext", AwsKeys("AKIDEXAMPLE", "secret", null), "arn:aws:iam::123456789012:role/ext", null, externalId = "abc"), read.way("ext"))
     assertEquals("Profile session signs in with aws login, whose session stays on the machine that ran it.", why(read.way("session")))
     assertEquals("Profile half lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).", why(read.way("half")))
+  }
+
+  @Test
+  fun aRoleAsksForACodeOfTheKeysUserAndForItsExternalId() {
+    val serial = "arn:aws:iam::123456789012:mfa/ada"
+    val role = "arn:aws:iam::123456789012:role/needs-mfa"
+    assertEquals(AwsWay.MissingKeys("mfa", "keys", role, "eu-central-1", mfaSerial = serial), config.way("mfa"))
+    // A temporary key opens no session with a code: it is used as it is.
+    assertEquals(AwsWay.Keys("mfa", keysKey, role, "eu-central-1"), both.way("mfa"))
+    val text =
+      """
+      [profile own]
+      role_arn = $role
+      source_profile = own
+      mfa_serial = $serial
+      external_id = abc
+      aws_access_key_id = AKIDEXAMPLE
+      aws_secret_access_key = secret
+      [profile portal]
+      sso_start_url = https://example.awsapps.com/start
+      sso_region = eu-west-1
+      sso_account_id = 123456789012
+      sso_role_name = ReadOnly
+      [profile given]
+      role_arn = $role
+      source_profile = portal
+      external_id = abc
+      [profile coded]
+      role_arn = $role
+      source_profile = portal
+      mfa_serial = $serial
+      [profile serial-only]
+      mfa_serial = $serial
+      aws_access_key_id = AKIDEXAMPLE
+      aws_secret_access_key = secret
+      """
+        .trimIndent()
+    val read = AwsConfig.parse(text).config
+    val key = AwsKeys("AKIDEXAMPLE", "secret", null)
+    assertEquals(AwsWay.Keys("own", key, role, null, externalId = "abc", mfaSerial = serial), read.way("own"))
+    assertEquals("abc", (read.way("given") as AwsWay.Sso).externalId)
+    assertEquals("Profile coded asks for an MFA code (mfa_serial) with profile portal, which signs in at IAM Identity Center: AWS takes a code with an access key only.", why(read.way("coded")))
+    // Without a role the AWS CLI asks for no code.
+    assertEquals(AwsWay.Keys("serial-only", key, null, null), read.way("serial-only"))
   }
 
   @Test

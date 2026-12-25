@@ -54,6 +54,18 @@ class CloudMinterTest {
   }
 
   @Test
+  fun theSessionOfAnMfaCodeEndsAndIsNotSentOnceOver() {
+    server.enqueue(MockResponse(body = assumed("ASIAROLE", now + 3600)))
+    val minter = CloudMinter(eks, clients())
+    val session = CloudCredentials.AwsKeys("ASIASESSION", "secret", "st", roleArn = "arn:aws:iam::111122223333:role/eks-viewer", region = "us-west-2", expiresAt = now + 600)
+    assertTrue(url(minter.mint(session, now).token.token).contains("X-Amz-Credential=ASIAROLE%2F"))
+    // The role outlives the session it was assumed with.
+    assertTrue(url(minter.mint(session, now + 1200).token.token).contains("X-Amz-Credential=ASIAROLE%2F"))
+    assertTrue(assertThrows(CredentialsRefused::class.java) { minter.mint(session, now + 3000) }.ended)
+    assertEquals(1, server.requestCount)
+  }
+
+  @Test
   fun anotherRoleOrAnotherKeyIsAskedForAtOnce() {
     server.enqueue(MockResponse(body = assumed("ASIAADMIN", now + 3600)))
     server.enqueue(MockResponse(body = assumed("ASIAVIEWER", now + 3600)))

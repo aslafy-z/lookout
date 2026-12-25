@@ -120,6 +120,34 @@ class StsTest {
     assertTrue(request.headers["authorization"]!!.startsWith("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261207/us-east-1/sts/aws4_request, SignedHeaders=content-type;host;x-amz-date, Signature="))
   }
 
+  private fun temporary(call: String) =
+    "<${call}Response><${call}Result><Credentials><AccessKeyId>ASIAEXAMPLE</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>st</SessionToken>" +
+      "<Expiration>2026-12-07T22:00:00Z</Expiration></Credentials></${call}Result></${call}Response>"
+
+  @Test
+  fun aRoleIsAssumedWithTheExternalIdItAsksFor() {
+    server.enqueue(MockResponse(body = temporary("AssumeRole")))
+    val _ = sts.assumeRole(keys, "arn:aws:iam::123456789012:role/demo", "us-east-1", at, externalId = "a/b=c")
+    assertTrue(take().body!!.utf8().endsWith("&DurationSeconds=3600&ExternalId=a%2Fb%3Dc"))
+  }
+
+  @Test
+  fun aCodeOfMfaOpensASessionOfTwelveHours() {
+    server.enqueue(MockResponse(body = temporary("GetSessionToken")))
+    val session = sts.sessionToken(keys, "arn:aws:iam::123456789012:mfa/ada", "123456", "us-east-1", at)
+    assertEquals(Expiring(AwsCredentials("ASIAEXAMPLE", "s", "st"), Instant.parse("2026-12-07T22:00:00Z").epochSecond), session)
+    val request = take()
+    assertEquals("Action=GetSessionToken&Version=2011-06-15&DurationSeconds=43200&SerialNumber=arn%3Aaws%3Aiam%3A%3A123456789012%3Amfa%2Fada&TokenCode=123456", request.body?.utf8())
+    assertTrue(request.headers["authorization"]!!.contains("Credential=AKIDEXAMPLE/"))
+  }
+
+  @Test
+  fun aWrongCodeIsToldWithoutIt() {
+    server.enqueue(MockResponse(code = 403, body = "<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>MultiFactorAuthentication failed with invalid MFA one time pass code.</Message></Error></ErrorResponse>"))
+    val e = assertThrows(CredentialsRefused::class.java) { sts.sessionToken(keys, "arn:aws:iam::123456789012:mfa/ada", "123456", "us-east-1", at) }
+    assertEquals("The check of the MFA code was refused: AccessDenied: MultiFactorAuthentication failed with invalid MFA one time pass code.", e.message)
+  }
+
   @Test
   fun aRoleItMayNotAssumeIsRefused() {
     server.enqueue(MockResponse(code = 403, body = "<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>not authorized to perform: sts:AssumeRole</Message></Error></ErrorResponse>"))

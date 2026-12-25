@@ -349,7 +349,9 @@ it again once the file is added.
 | `role_arn` with a `source_profile` that has an access key | The key, then the role assumed with it, when the credentials file was imported too |
 | An access key in `~/.aws/credentials` (or in the config file) | **Check and keep** with that key, when the credentials file was imported; else the form, its role filled in, and a way to import it |
 | `credential_process`, `credential_source`, `web_identity_token_file` | Said in the sheet: a program, the machine's own identity or a token file on the laptop cannot come to a device. Enter a key or IAM Identity Center values instead |
-| `mfa_serial`, `external_id`, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, without an MFA code or an external ID |
+| `external_id` of a role | Sent when the role is assumed |
+| `mfa_serial` of a role assumed with an access key | The sheet asks for the code, which opens a session of 12 hours: the role is assumed again over them without asking, then the cluster asks to sign in again. The cluster keeps the session, not the key, which stays with the imported credentials file |
+| `mfa_serial` with a `source_profile` that uses IAM Identity Center, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, and AWS takes a code with an access key only |
 
 The region of the kubeconfig wins over the profile's `region`. With no
 profile named, the `default` profile is used when it was imported.

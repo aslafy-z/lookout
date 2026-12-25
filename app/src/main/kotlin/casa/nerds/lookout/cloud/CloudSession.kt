@@ -2,6 +2,7 @@ package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Bearer
+import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.Txt
@@ -56,6 +57,8 @@ class CloudSession(
   private var minted: MintedToken? = null
   private var mintedAt: Long? = null
   private var lapsed = false
+  /** Whether [lapsed] credentials had their time, where the others were refused. */
+  private var ended = false
 
   /** Held for each write of [store], and by nothing that waits for the network. */
   private val writing = Any()
@@ -83,7 +86,7 @@ class CloudSession(
   override fun token(rejected: String?): String {
     load()
     val current = credentials ?: throw SignInRequired(NOT_SIGNED_IN)
-    if (lapsed) throw SignInRequired(LAPSED)
+    if (lapsed) throw SignInRequired(why())
     val cached = minted
     val fresh = mintedAt?.let { now() - it < MARGIN_SECONDS } == true
     // A token made a moment ago and refused all the same is not made again in a loop: the 401 is the answer.
@@ -94,7 +97,7 @@ class CloudSession(
       try {
         minter.mint(current, now())
       } catch (e: CredentialsRefused) {
-        throw lapse()
+        throw lapse(e.ended)
       } catch (e: IOException) {
         if (cached != null && !refused && cached.expiresAt?.let { it > now() } != false) return cached.token
         throw TxtIOException(txt(R.string.cloud_renewal_failed, e.message.orEmpty()), e)
@@ -144,19 +147,22 @@ class CloudSession(
   private fun expiring(token: MintedToken) = token.expiresAt != null && token.expiresAt - now() <= MARGIN_SECONDS
 
   /** The credentials no longer make a token: they stay stored until the person signs in again or out. */
-  private fun lapse(): SignInRequired {
+  private fun lapse(ended: Boolean = false): SignInRequired {
     lapsed = true
+    this.ended = ended
     minted = null
     tell()
-    return SignInRequired(LAPSED)
+    return SignInRequired(why())
   }
+
+  private fun why(): Txt = if (ended) OidcSession.LAPSED else LAPSED
 
   private fun tell() {
     val current = credentials
     _status.value =
       when {
         current == null -> OidcStatus.SignedOut
-        lapsed -> OidcStatus.Lapsed(current.who)
+        lapsed -> OidcStatus.Lapsed(current.who, ended)
         else -> OidcStatus.SignedIn(current.who, minted?.expiresAt, renews = true)
       }
   }

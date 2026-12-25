@@ -1081,8 +1081,7 @@
     <string name="aws_way_missing_keys">Access key of profile %1$s, in ~/.aws/credentials, not imported</string>
     <string name="aws_way_missing_keys_role">Access key of profile %1$s, in ~/.aws/credentials, not imported, assuming %2$s</string>
     <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
-    <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
-    <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
+    <string name="aws_profile_mfa_sso">Profile %1$s asks for an MFA code (mfa_serial) with profile %2$s, which signs in at IAM Identity Center: AWS takes a code with an access key only.</string>
     <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which this device does not have.</string>
     <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
     <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
@@ -5283,6 +5282,7 @@
     <string name="cloud_http">%1$s failed with HTTP %2$d</string>
     <string name="cloud_what_aws_identity">The AWS identity check</string>
     <string name="cloud_what_aws_assume_role">Assuming the AWS role</string>
+    <string name="cloud_what_aws_mfa">The check of the MFA code</string>
     <string name="cloud_what_sso_register">Registering Lookout at IAM Identity Center</string>
     <string name="cloud_what_sso_start">Starting the IAM Identity Center sign-in</string>
     <string name="cloud_what_sso_sign_in">The IAM Identity Center sign-in</string>
@@ -5335,6 +5335,8 @@
     <string name="cloud_field_aws_secret">Secret access key</string>
     <string name="cloud_field_aws_session">Session token</string>
     <string name="cloud_field_optional">Optional</string>
+    <string name="cloud_field_aws_mfa">MFA code</string>
+    <string name="cloud_field_aws_mfa_hint">6 digits, from the MFA device %1$s. Asked again after 12 hours.</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
     <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>
@@ -5387,6 +5389,7 @@
     <string name="cloud_short_digitalocean">DigitalOcean</string>
     <string name="cloud_short_rancher">Rancher</string>
     <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
+    <string name="cloud_card_ended">The sign-in at %1$s ended. Sign in again to reach this cluster</string>
     <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
     <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the token itself, from credentials it keeps encrypted on this device.</string>
     <string name="cloud_sheet_title">Sign in to %1$s</string>

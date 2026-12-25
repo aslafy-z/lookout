@@ -19,8 +19,8 @@ sealed interface OidcStatus {
   /** [expiresAt] is the `exp` of the ID token in epoch seconds; [renews] when a refresh token will renew it. */
   data class SignedIn(val who: String?, val expiresAt: Long?, val renews: Boolean) : OidcStatus
 
-  /** The tokens are no longer enough: expired without a refresh token, or the refresh was refused. */
-  data class Lapsed(val who: String?) : OidcStatus
+  /** The tokens are no longer enough: expired without a refresh token, or the refresh was refused. For a cloud's credentials, [ended] tells the first from the second. */
+  data class Lapsed(val who: String?, val ended: Boolean = false) : OidcStatus
 }
 
 /** Where the tokens of one cluster are kept. */
