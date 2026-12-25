@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
@@ -104,6 +105,7 @@ import casa.nerds.lookout.ui.components.rememberToday
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.NotSelectable
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.Dispatchers
@@ -121,6 +123,7 @@ import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.text.dayOf
 import casa.nerds.lookout.text.txt
+import kotlin.math.abs
 
 /**
  * How the lines of several sources are told apart: [label] names a line's pod, container or both,
@@ -166,6 +169,10 @@ internal fun olderFailure(error: ReadFailure?, older: Older, hasLines: Boolean):
  * pausing a followed log as a scroll does, and stays there while [older] reads back to the start
  * of the source ([LogOlder.toStart]); a log that is not followed (a previous run, a history) has
  * a square to its newest line while the reader is away from it.
+ *
+ * Other filters leave the line in the middle of the screen where it was. While they hide lines, a
+ * tap on a line offers the ones around it: the filters are put aside and the line stands in the
+ * middle of the log, marked, with the way back to them over the tools.
  *
  * In the dock the page has no header of its own: [head] (a [DockTitle]) starts the row of the
  * dock's controls, the row the dock is dragged by.
@@ -214,11 +221,26 @@ fun LogPane(
   // last result until the next one is there.
   val reader = remember { LogReader() }
   // The log and the filters the view shown was worked out for, set with it: what is laid out is theirs once it changes.
-  var viewFor by remember { mutableStateOf<Any?>(null) }
-  val logNow by rememberUpdatedState(listOf(exportName, followEnabled))
+  var viewFor by remember { mutableStateOf<List<Any?>?>(null) }
+  val thisLog = listOf(exportName, followEnabled)
+  val logNow by rememberUpdatedState(thisLog)
+  val list = rememberLazyListState()
+  // The filters the reader left to see the lines around one, until they set others or follow the log again.
+  var aside by remember(thisLog) { mutableStateOf<PutAside?>(null) }
+  // The line to show in the middle once the view is of these filters, and the line picked while they hide others.
+  var goal by remember(thisLog) { mutableStateOf<PutAside?>(null) }
+  var picked by remember(thisLog) { mutableStateOf<Long?>(null) }
+  // The line whose place other filters keep, and how far its foot is from the newest edge.
+  var kept by remember { mutableStateOf<Pair<Long, Int>?>(null) }
   val view by produceState(LogView.EMPTY, given, filter, raw, errorsOnly, sources) {
     val worked = withContext(Dispatchers.Default) { reader.view(given, filter, raw, errorsOnly, runKey = sources?.label) }
-    viewFor = listOf(filter, raw, errorsOnly, logNow)
+    val next = listOf(filter, raw, errorsOnly, logNow)
+    val wanted = goal?.takeIf { it.filter == filter && it.errorsOnly == errorsOnly }
+    if (wanted != null) {
+      kept = wanted.seq to list.layoutInfo.let { (it.viewportStartOffset + it.viewportEndOffset) / 2 }
+      goal = null
+    } else if (goal == null && viewFor != next && viewFor?.last() == logNow && list.canScrollBackward) kept = middleLine(list, value)
+    viewFor = next
     value = worked
   }
   val structured = view.structured
@@ -253,16 +275,23 @@ fun LogPane(
   LaunchedEffect(wrap) { opened.clear() }
   val sideways = rememberScrollableState { reach.scrollBy(it) }
   val charPx = monoAdvance()
-  val list = rememberLazyListState()
   // A line that opens or folds away from the newest one grows or shrinks downward: the list scrolls by its change. At the newest line, it stays there.
   val scope = rememberCoroutineScope()
   val keepTop: (Int) -> Unit = { change -> if (change != 0 && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)) scope.launch { list.scrollBy(change.toFloat()) } }
   // The list is laid out from the bottom, so item 0 is the newest line. Lines coming in while
   // the reader is scrolled up shift the indexes by as many: the position is moved with them.
   val newest = remember { mutableStateOf<LogLine?>(null) }
-  LaunchedEffect(shown) {
+  val afterNewest = if (tail != null) 1 else 0
+  LaunchedEffect(shown, kept) {
     val before = newest.value
     newest.value = shown.lastOrNull()
+    val place = kept
+    if (place != null) {
+      val row = rowOf(place.first, view.source, shown)
+      if (row != null) list.scrollToItem(afterNewest + shown.lastIndex - row, -place.second)
+      kept = null
+      return@LaunchedEffect
+    }
     if (before == null || list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) return@LaunchedEffect
     val at = shown.lastIndexOf(before)
     val added = if (at < 0) 0 else shown.lastIndex - at
@@ -277,7 +306,10 @@ fun LogPane(
   var readSeen by remember { mutableStateOf(false) }
   LaunchedEffect(follow) {
     cause = pauseCause(cause, follow)
-    if (follow) atOldest = false
+    if (follow) {
+      atOldest = false
+      aside = null
+    }
     if (follow && shown.isNotEmpty()) list.scrollToItem(0)
   }
   LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) atOldest = false } }
@@ -396,6 +428,24 @@ fun LogPane(
     awaitRead = older?.toStart?.invoke() == true
     atOldest = true
   }
+  // The filters the reader sets take the place of the ones put aside.
+  val filterBy = { text: String, errors: Boolean ->
+    aside = null
+    goal = null
+    picked = null
+    onFilter(text)
+    errorsOnly = errors
+  }
+  // The lines around one the filters left: a followed log pauses as a scroll pauses it, and the line stands in the middle.
+  val toAround = { line: LogLine ->
+    cause = pauseOnJump(follow && following, cause)
+    if (follow && following) pause?.invoke()
+    val left = PutAside(filter, errorsOnly, line.seq)
+    filterBy("", false)
+    aside = left
+    goal = PutAside("", false, line.seq)
+  }
+  val around = toAround.takeIf { filter.isNotBlank() || errorsOnly }
   // Lines read at a marker push the ones above it up: the log pauses as a scroll pauses it.
   val fill: ((LogLine) -> Unit)? =
     onFill?.let { ask ->
@@ -408,7 +458,7 @@ fun LogPane(
   val long = maxWidth >= LONG_ERRORS_FROM
   val field =
     @Composable { m: Modifier ->
-      InsetField(filter, onFilter, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
+      InsetField(filter, { filterBy(it, errorsOnly) }, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
     }
   val menu =
     @Composable {
@@ -445,7 +495,7 @@ fun LogPane(
   val toolRow =
     @Composable { fieldModifier: Modifier ->
       field(fieldModifier)
-      ErrorsChip(errors, errorsOnly, { errorsOnly = !errorsOnly }, long)
+      ErrorsChip(errors, errorsOnly, { filterBy(filter, !errorsOnly) }, long)
       pauseButton()
       menu()
     }
@@ -454,8 +504,14 @@ fun LogPane(
   val newestEdge = if (LocalPane.current.large) Alignment.TopStart else Alignment.BottomStart
   // What the filters hide is said by the filter: at the foot, but at the top in the dock, whose tools are above the lines.
   val filterEdge = if (dock != null) Alignment.TopStart else Alignment.BottomStart
-  // What the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
+  // The way back to the filters put aside, and what the last share or save answered, for a few seconds by the menu that did it: over the bar, under the dock's header.
   val notice: @Composable () -> Unit = {
+    aside?.let { left ->
+      TextButton({
+        filterBy(left.filter, left.errorsOnly)
+        goal = left
+      }, Modifier.padding(horizontal = 4.dp)) { Text(stringResource(R.string.logs_around_back)) }
+    }
     exported?.let { (text, failed) ->
       LaunchedEffect(exported) {
         delay(NOTICE_MS)
@@ -498,8 +554,7 @@ fun LogPane(
           Box(Modifier.fillMaxSize(), contentAlignment = filterEdge) {
             Column {
               EmptyNote(stringResource(if (remember(filter) { Match(filter).unread }) R.string.logs_none_match_plain else R.string.logs_none_match), Modifier.padding(16.dp), action = stringResource(R.string.clear_filters)) {
-                onFilter("")
-                errorsOnly = false
+                filterBy("", false)
               }
               older?.failed?.let { OlderFailed(it, fixes, older.retry, Modifier.padding(horizontal = 16.dp)) }
               tail?.invoke()
@@ -526,7 +581,7 @@ fun LogPane(
               if (tail != null) item(key = "tail") { NotSelectable { tail() } }
               // Keyed on the line: as lines come, a row keeps its line, and its fade runs on.
               // Only the newest restart of a container opens its run before: the kubelet keeps that one alone.
-              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, today, keepTop, holes[line.seq], fill) }
+              itemsIndexed(newestFirst, key = { i, _ -> keys[keys.lastIndex - i] }) { i, line -> LogRow(line, looks[looks.lastIndex - i], frame, sources, arrived, noWrap, colors, opened, onRestart?.takeIf { line.seq in newestRestarts }, today, keepTop, holes[line.seq], fill, around, picked == line.seq, aside?.seq == line.seq) { picked = if (it) line.seq else null } }
               // Laid out from the bottom, so this comes above the oldest line.
               if (older != null) {
                 item(key = "older") {
@@ -560,6 +615,14 @@ fun LogPane(
     }
   }
   }
+}
+
+/** The line of [view] in the middle of the screen, and how far its foot is from the newest edge; null when none shows. */
+private fun middleLine(list: LazyListState, view: LogView): Pair<Long, Int>? {
+  val info = list.layoutInfo
+  val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+  val item = info.visibleItemsInfo.filter { it.key in view.rows }.minByOrNull { abs(it.offset + it.size / 2 - middle) } ?: return null
+  return view.shown[view.rows.getValue(item.key)].seq to item.offset
 }
 
 /** From this width, wider than a phone's, the errors chip says what it counts. */

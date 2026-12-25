@@ -1272,6 +1272,9 @@
     <string name="logs_structured">Structured</string>
     <string name="logs_line_whole">Show the whole line</string>
     <string name="logs_line_fold">Fold the line</string>
+    <!-- On a line of a filtered log: shows the lines written before and after it, without the filter. Then the way back to the filtered lines. -->
+    <string name="logs_around">Lines around it</string>
+    <string name="logs_around_back">Back to the filtered lines</string>
     <string name="logs_menu">Log options</string>
     <string name="logs_wrap">Wrap long lines</string>
     <string name="logs_colors">Colors from the log</string>

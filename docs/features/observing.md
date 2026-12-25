@@ -21,7 +21,11 @@ it says as a regular expression when it is one, in RE2's syntax, whose
 time grows with the line and no more (`text/Expressions.kt`). A `!` in
 front hides the lines the rest matches (`!healthz`; `\!` looks for a `!`).
 An expression that does not read is looked for as typed, and when no line
-matches the log says so. Oldest line goes to the top from anywhere, pausing a
+matches the log says so. Another filter keeps the line in the middle of the
+screen where it was. While the filter or the errors chip hides lines, a tap on
+a line offers **Lines around it**: the log without the filters, paused, with
+that line marked in the middle, and "Back to the filtered lines" over the bar,
+which puts the filters and the place back. Oldest line goes to the top from anywhere, pausing a
 followed log, and reads the log back to the start of what the node, the
 machine, the kernel's buffer or the store gives, 5,000 lines at most, then
 says that nothing is older or that the limit is reached; a scroll near the
