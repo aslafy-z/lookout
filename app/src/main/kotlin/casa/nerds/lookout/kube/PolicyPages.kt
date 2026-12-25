@@ -195,7 +195,8 @@ object Autoscalers {
   /**
    * How often, over how long and between which counts the [events] about an autoscaler say that it
    * scaled, when it goes back and forth: [MANY_SCALES] times or more, four an hour at least, and
-   * more often than there are counts it set. Null when it follows its load, or stopped an hour ago.
+   * over twice as often as there are counts it set: a load that rises then falls sets each one
+   * twice. Null when it follows its load, or stopped an hour ago.
    */
   private fun backAndForth(events: List<KubeEvent>, now: Instant): Txt? {
     val scales = events.filter { it.reason == "SuccessfulRescale" }.mapNotNull { e -> NEW_SIZE.find(e.message.orEmpty())?.let { it.groupValues[1].toInt() to e } }
@@ -204,7 +205,7 @@ object Autoscalers {
     val first = scales.mapNotNull { it.second.firstSeen }.minOrNull() ?: return null
     val last = scales.mapNotNull { it.second.lastSeen }.maxOrNull() ?: return null
     val over = Duration.between(first, last)
-    if (times < MANY_SCALES || sizes.size < 2 || times <= sizes.size || over > Duration.ofMinutes(15L * times) || Duration.between(last, now) > Duration.ofHours(1)) return null
+    if (times < MANY_SCALES || sizes.size < 2 || times <= 2 * sizes.size || over > Duration.ofMinutes(15L * times) || Duration.between(last, now) > Duration.ofHours(1)) return null
     return plural(R.plurals.hpa_moves, times, times, ObjectFacts.age(over), sizes.first(), sizes.last())
   }
 

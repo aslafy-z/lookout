@@ -113,6 +113,7 @@ class PolicyPagesTest {
     val flapping = arrayOf(scaled(9, 5, "00:12:00", "00:50:00"), scaled(3, 6, "00:10:00", "00:55:00"))
     assertEquals("11 times in 45 min, 3 to 9 pods", moves(*flapping))
     assertNull("a load that rises", moves(*(3..9).map { scaled(it, 1, "00:4$it:00", "00:4$it:00") }.toTypedArray()))
+    assertNull("a load that rises, then falls", moves(*(3..9).map { scaled(it, 2, "00:4$it:00", "00:5${9 - it}:00") }.toTypedArray()))
     assertNull("a few times", moves(scaled(9, 2, "00:12:00", "00:50:00"), scaled(3, 3, "00:10:00", "00:55:00")))
     assertNull("a scale now and then", moves(scaled(9, 4, "00:00:00", "00:50:00").copy(firstTimestamp = "2026-12-06T00:00:00Z"), scaled(3, 4, "00:10:00", "00:55:00")))
     assertNull("over", moves(*flapping, at = now.plusSeconds(7_200)))
