@@ -94,6 +94,12 @@ class ConditionReadingTest {
   }
 
   @Test
+  fun aVolumeGivenAnotherClassIsUnderWayAndOneThatCannotBeNeedsALook() {
+    assertEquals(Verdict.WAITING, read("ModifyingVolume", "True").verdict)
+    assertEquals(Verdict.LOOK, read("ModifyVolumeError", "True").verdict)
+  }
+
+  @Test
   fun aResizeNoMachineCanHoldNeedsALook() {
     assertEquals(Verdict.LOOK, read("PodResizePending", "True", "Infeasible").verdict)
     assertEquals(Verdict.WAITING, read("PodResizePending", "True", "Deferred").verdict)
