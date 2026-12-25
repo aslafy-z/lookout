@@ -59,9 +59,9 @@ class DeletesTest {
 
   @Test
   fun ownedFollowsOwnersDownAndCountsByKind() {
-    assertEquals(listOf(KindCount("Pod", 2), KindCount("ReplicaSet", 2)), Deletes.owned(index, "d1"))
-    assertEquals(emptyList<KindCount>(), Deletes.owned(index, "s1"))
-    assertEquals(emptyList<KindCount>(), Deletes.owned(index, ""))
+    assertEquals(listOf(KindCount("Pod", 2), KindCount("ReplicaSet", 2)), Deletes.owned(index, setOf("d1")))
+    assertEquals(emptyList<KindCount>(), Deletes.owned(index, setOf("s1")))
+    assertEquals(emptyList<KindCount>(), Deletes.owned(index, setOf("")))
   }
 
   @Test
@@ -112,7 +112,7 @@ class DeletesTest {
 
   @Test
   fun whatAnObjectOwnsAndANamespaceHoldsGoesWithIt() {
-    assertEquals(listOf("Pod 2", "ReplicaSet 2"), said("Deployment", "apps", DeleteScope(owned = Deletes.owned(index, "d1")))[Fate.DELETED])
+    assertEquals(listOf("Pod 2", "ReplicaSet 2"), said("Deployment", "apps", DeleteScope(owned = Deletes.owned(index, setOf("d1"))))[Fate.DELETED])
     assertEquals("nothing counted is told as such", emptyList<String>(), said("Service", null, DeleteScope())[Fate.DELETED])
     assertEquals(listOf("Pod 3", "ReplicaSet 2", "Deployment 1", "Service 1"), said("Namespace", null, DeleteScope(held = Deletes.held(index, "shop")))[Fate.DELETED])
   }
@@ -121,8 +121,19 @@ class DeletesTest {
   fun whatTheIndexLacksIsToldAsNotCounted() {
     val said = said("Deployment", "apps", DeleteScope(unlisted = listOf("Secret"), unread = listOf("Service")))
     assertEquals(listOf("Secret may not be listed", "Service not read", "Custom kinds not indexed"), said[Fate.NOT_COUNTED])
-    // The objects of a CRD are counted by a list of their own.
+    // The objects of a CRD are counted by a list of their own, what they own from the index.
+    fun ofCrd(custom: Int) = said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = custom, customKind = "Widget", unlisted = listOf("Secret")))[Fate.NOT_COUNTED]
+    assertEquals(listOf("Secret may not be listed"), ofCrd(1))
+    assertNull("nothing owns anything", ofCrd(0))
     assertNull(said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = 1, customKind = "Widget"))[Fate.NOT_COUNTED])
+  }
+
+  @Test
+  fun aCrdTakesWhatItsObjectsOwn() {
+    val owned = Deletes.owned(index, setOf("d1", "r1"))
+    assertEquals("one of them owned by another is not counted twice", Deletes.owned(index, setOf("d1")).sumOf { it.count } - 1, owned.sumOf { it.count })
+    val said = said("CustomResourceDefinition", Deletes.CRD_GROUP, DeleteScope(custom = 2, customKind = "Database", owned = listOf(KindCount("Pod", 4), KindCount("PersistentVolumeClaim", 2)), volumes = VolumesGone(lost = 2)))
+    assertEquals(listOf("Database 2", "Pod 4", "PersistentVolumeClaim 2", "PersistentVolume 2"), said[Fate.DELETED])
   }
 
   @Test
@@ -171,9 +182,9 @@ class DeletesTest {
 
   @Test
   fun theClaimsThatGoAreThoseItOwnsOrItsNamespaceHolds() {
-    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1"), Deletes.claims(claimed, "s2"))
-    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1", "shop" to "films"), Deletes.claims(claimed, "n1", held = "shop"))
-    assertEquals(emptySet<Pair<String, String>>(), Deletes.claims(claimed, "d1"))
+    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1"), Deletes.claims(claimed, setOf("s2")))
+    assertEquals(setOf("shop" to "data-db-0", "shop" to "data-db-1", "shop" to "films"), Deletes.claims(claimed, setOf("n1"), held = "shop"))
+    assertEquals(emptySet<Pair<String, String>>(), Deletes.claims(claimed, setOf("d1")))
   }
 
   @Test
@@ -181,8 +192,8 @@ class DeletesTest {
     fun volume(name: String, claim: String, policy: String, namespace: String = "shop", phase: String = "Bound") =
       """{"metadata":{"name":"$name"},"spec":{"persistentVolumeReclaimPolicy":"$policy","claimRef":{"namespace":"$namespace","name":"$claim"}},"status":{"phase":"$phase"}}"""
     val volumes = json("""{"items":[${volume("a", "data-db-0", "Delete")},${volume("b", "data-db-1", "Delete")},${volume("c", "films", "Retain")},${volume("d", "films", "Delete", "media")},{"metadata":{"name":"free"},"spec":{}}]}""")
-    assertEquals(VolumesGone(lost = 2, kept = 1), Deletes.volumes(volumes, Deletes.claims(claimed, "n1", held = "shop")))
-    assertEquals(VolumesGone(lost = 2), Deletes.volumes(volumes, Deletes.claims(claimed, "s2")))
+    assertEquals(VolumesGone(lost = 2, kept = 1), Deletes.volumes(volumes, Deletes.claims(claimed, setOf("n1"), held = "shop")))
+    assertEquals(VolumesGone(lost = 2), Deletes.volumes(volumes, Deletes.claims(claimed, setOf("s2"))))
     assertNull("a claim that waits for its volume", Deletes.volumes(volumes, setOf("shop" to "new")))
     val earlier = json("""{"items":[${volume("a", "data-db-0", "Delete")},${volume("e", "data-db-0", "Retain", phase = "Released")}]}""")
     assertEquals("the volume of an earlier claim of that name", VolumesGone(lost = 1), Deletes.volumes(earlier, setOf("shop" to "data-db-0")))

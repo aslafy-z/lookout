@@ -240,7 +240,7 @@ own tool does:
   kind with their count, from the index Search follows `of:` through (read
   again when the sheet opens); for a Namespace what it holds; for a
   CustomResourceDefinition how many objects of its kind go too (listed in
-  its stored version, `> 500` past that). "Not counted": custom kinds,
+  its stored version, `> 500` past that), and what these own. "Not counted": custom kinds,
   which are not in the index, and the kinds the credentials may not list or
   whose read failed. When claims go with it (a namespace, a database whose
   operator owns its claims), their volumes are counted by reclaim policy:

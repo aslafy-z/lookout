@@ -69,7 +69,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
             val crd = kube.raw(path)
             val made = Deletes.customKind(crd)
             val objects = Deletes.customPath(crd)?.let { kube.raw(it) }
-            KindScope(made, objects?.let(Deletes::customCount), objects?.let { Reaches.ofKind(kube, crd.text("spec", "group").orEmpty(), made.orEmpty(), it.list("items").filterIsInstance<JsonObject>()) })
+            val items = objects?.list("items").orEmpty().filterIsInstance<JsonObject>()
+            KindScope(made, objects?.let(Deletes::customCount), items.mapNotNull { it.text("metadata", "uid") }.toSet(), Reaches.ofKind(kube, crd.text("spec", "group").orEmpty(), made.orEmpty(), items))
           }
         }
         .getOrNull()
@@ -91,20 +92,22 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   refresh(pods, metadata)
   val index = withContext(Dispatchers.Default) { deleteIndex(pods.state.value, metadata.state.value) }
   val whole = kind == "Namespace" && builtIn
-  val unlisted = countable(whole, deleteUnlisted(pods.state.value, metadata.state.value))
+  val defined = custom.await()
+  val roots = defined?.uids ?: setOf(uid)
+  val any = whole || defined != null
+  val unlisted = countable(any, deleteUnlisted(pods.state.value, metadata.state.value))
   val read = claim.await()
-  val made = custom.await()
-  val going = index?.let { withContext(Dispatchers.Default) { Deletes.claims(it, uid, held = name.takeIf { whole }) } }.orEmpty()
+  val going = index?.let { withContext(Dispatchers.Default) { Deletes.claims(it, roots, held = name.takeIf { whole }) } }.orEmpty()
   // Volumes these credentials may not list are told as such: their data may be lost.
   val volumes = if (going.isEmpty()) null else runCatching { call(Priority.USER) { kube -> kube.raw("/api/v1/persistentvolumes?resourceVersion=0") } }.fold({ Deletes.volumes(it, going) }, { VolumesGone(unread = true) })
   val left = set.await()?.let { made -> SetClaims.namesOf(made, index.orEmpty().filter { it.kind == "PersistentVolumeClaim" && it.namespace == made.text("metadata", "namespace") && (it.namespace.orEmpty() to it.name) !in going }.map { it.name }) }
   val named = read?.named ?: (users + naming.await())
   DeleteScope(
-    owned = index?.let { Deletes.owned(it, uid) }.orEmpty(),
+    owned = index?.let { Deletes.owned(it, roots) }.orEmpty(),
     held = if (whole) index?.let { Deletes.held(it, name) } else null,
-    custom = made?.count?.first,
-    customKind = made?.kind,
-    customExact = made?.count?.second ?: true,
+    custom = defined?.count?.first,
+    customKind = defined?.kind,
+    customExact = defined?.count?.second ?: true,
     mountedBy = read?.users?.pods,
     mountedByRefused = read?.users?.refused,
     namespace = namespace,
@@ -113,11 +116,11 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     owners = read?.owners.orEmpty(),
     volume = read?.volume,
     reclaimPolicy = read?.policy,
-    module = module.await() ?: made?.reach,
+    module = module.await() ?: defined?.reach,
     volumes = volumes,
     left = left?.size ?: 0,
     unlisted = unlisted.takeIf { index != null }.orEmpty(),
-    unread = countable(whole, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
+    unread = countable(any, metadata.state.value.value?.unread.orEmpty().sorted()).takeIf { index != null }.orEmpty(),
     uncounted = if (index == null) deleteUncounted(pods.state.value, metadata.state.value) else null,
   )
 }
@@ -125,8 +128,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
 /** The kinds pods read as they start, by name. */
 private val READ_BY_PODS = setOf("ConfigMap", "Secret")
 
-/** What the sheet of a CustomResourceDefinition's delete says of its [kind]: how many objects it has, whether that is all of them, and what these take with them. */
-private data class KindScope(val kind: String?, val count: Pair<Int, Boolean>?, val reach: ModuleDelete?)
+/** What the sheet of a CustomResourceDefinition's delete says of its [kind]: how many objects it has and whether that is all of them, their [uids], and what these take with them. */
+private data class KindScope(val kind: String?, val count: Pair<Int, Boolean>?, val uids: Set<String>, val reach: ModuleDelete?)
 
 /** What the sheet of a claim's delete says of it: its volume, the volume's reclaim policy, the pods that mount it, and without any the workloads that name it and its owners. */
 private data class ClaimScope(val volume: String?, val policy: String?, val users: ClaimUsers, val named: NamedBy.Found, val owners: List<String>)
@@ -151,9 +154,9 @@ internal suspend fun claimUsers(claim: String, list: suspend () -> List<KubePod>
 /** The kinds objects own (a workload's pods, ReplicaSets, Jobs): what a delete other than a Namespace's can take with it. */
 private val OWNED_KINDS = setOf("Pod", "ReplicaSet", "Job")
 
-/** Of [kinds] the index lacks, those this delete could take with it: any namespaced kind for a [namespace], else a kind objects own. */
-internal fun countable(namespace: Boolean, kinds: List<String>): List<String> =
-  kinds.filter { if (namespace) ResourceTypes.forKind(it)?.namespaced != false else it in OWNED_KINDS }
+/** Of [kinds] the index lacks, those this delete could take with it: [any] namespaced kind for a Namespace or a custom kind, else a kind objects own. */
+internal fun countable(any: Boolean, kinds: List<String>): List<String> =
+  kinds.filter { if (any) ResourceTypes.forKind(it)?.namespaced != false else it in OWNED_KINDS }
 
 /** The kinds a delete's sheet could not count because the credentials may not list them. */
 internal fun deleteUnlisted(pods: Loaded<List<PodSummary>>, metadata: Loaded<MetadataIndex>): List<String> =
