@@ -4,6 +4,7 @@ import casa.nerds.lookout.cloud.aws.AwsSso
 import casa.nerds.lookout.cloud.aws.EksToken
 import casa.nerds.lookout.cloud.aws.Sts
 import casa.nerds.lookout.testing.FakeServer
+import java.io.IOException
 import java.util.Base64
 import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
@@ -50,6 +51,63 @@ class CloudMinterTest {
     server.enqueue(MockResponse(body = assumed("ASIAROLE2", now + 7200)))
     assertTrue(url(minter.mint(keys, now + 2700).token.token).contains("X-Amz-Credential=ASIAROLE2%2F"))
     assertEquals(2, server.requestCount)
+  }
+
+  @Test
+  fun anotherRoleOrAnotherKeyIsAskedForAtOnce() {
+    server.enqueue(MockResponse(body = assumed("ASIAADMIN", now + 3600)))
+    server.enqueue(MockResponse(body = assumed("ASIAVIEWER", now + 3600)))
+    server.enqueue(MockResponse(body = assumed("ASIAOTHER", now + 3600)))
+    val minter = CloudMinter(eks, clients())
+    val admin = CloudCredentials.AwsKeys("AKIDEXAMPLE", "secret", roleArn = "arn:aws:iam::111122223333:role/eks-admin", region = "us-west-2")
+    val viewer = admin.copy(roleArn = "arn:aws:iam::111122223333:role/eks-viewer")
+    assertTrue(url(minter.mint(admin, now).token.token).contains("X-Amz-Credential=ASIAADMIN%2F"))
+    assertTrue(url(minter.mint(viewer, now + 1).token.token).contains("X-Amz-Credential=ASIAVIEWER%2F"))
+    // Once checked they are stored with whose they are: the same sign-in.
+    assertTrue(url(minter.mint(viewer.copy(who = "arn:aws:sts::111122223333:assumed-role/eks-viewer/ada"), now + 2).token.token).contains("X-Amz-Credential=ASIAVIEWER%2F"))
+    assertEquals(2, server.requestCount)
+    assertTrue(url(minter.mint(viewer.copy(accessKeyId = "AKIDOTHER"), now + 3).token.token).contains("X-Amz-Credential=ASIAOTHER%2F"))
+    // No role: the key signs by itself.
+    assertTrue(url(minter.mint(viewer.copy(roleArn = null), now + 4).token.token).contains("X-Amz-Credential=AKIDEXAMPLE%2F"))
+    assertEquals(3, server.requestCount)
+  }
+
+  @Test
+  fun anotherIdentityCenterRoleIsAskedForAndARenewedTokenIsTheSameSignIn() {
+    fun role(id: String) = MockResponse(body = """{"roleCredentials":{"accessKeyId":"$id","secretAccessKey":"s","sessionToken":"st","expiration":${(now + 3600) * 1000}}}""")
+    server.enqueue(role("ASIAADMIN"))
+    server.enqueue(role("ASIAREADER"))
+    val minter = CloudMinter(eks, clients())
+    val admin = CloudCredentials.AwsSso("https://example.awsapps.com/start", "eu-west-1", "111122223333", "Admin", "us-west-2", "cid", "csecret", now + 86400, "at1", now + 7200, "rt1")
+    val reader = admin.copy(roleName = "ReadOnly")
+    assertTrue(url(minter.mint(admin, now).token.token).contains("X-Amz-Credential=ASIAADMIN%2F"))
+    assertTrue(url(minter.mint(reader, now).token.token).contains("X-Amz-Credential=ASIAREADER%2F"))
+    assertTrue(url(minter.mint(reader.copy(accessToken = "at2", refreshToken = "rt2"), now).token.token).contains("X-Amz-Credential=ASIAREADER%2F"))
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
+  fun whatWasKeptOfARoleIsForgotten() {
+    server.enqueue(MockResponse(body = assumed("ASIAROLE", now + 3600)))
+    server.enqueue(MockResponse(body = assumed("ASIAROLE2", now + 3600)))
+    val minter = CloudMinter(eks, clients())
+    val keys = CloudCredentials.AwsKeys("AKIDEXAMPLE", "secret", roleArn = "arn:aws:iam::111122223333:role/eks-viewer", region = "us-west-2")
+    minter.mint(keys, now)
+    minter.forget()
+    assertTrue(url(minter.mint(keys, now).token.token).contains("X-Amz-Credential=ASIAROLE2%2F"))
+  }
+
+  @Test
+  fun aRenewedIdentityCenterTokenIsGivenBackByTheNextMintWhenTheRoleCouldNotBeRead() {
+    server.enqueue(MockResponse(body = """{"accessToken":"at2","tokenType":"Bearer","expiresIn":28800,"refreshToken":"rt2"}"""))
+    server.enqueue(MockResponse(code = 500, body = "{}"))
+    server.enqueue(MockResponse(body = """{"roleCredentials":{"accessKeyId":"ASIASSO","secretAccessKey":"s","sessionToken":"st","expiration":${(now + 3600) * 1000}}}"""))
+    val minter = CloudMinter(eks, clients())
+    val sso = CloudCredentials.AwsSso("https://example.awsapps.com/start", "eu-west-1", "111122223333", "ReadOnly", "us-west-2", "cid", "csecret", now + 86400, "at1", now - 1, "rt1")
+    assertThrows(IOException::class.java) { minter.mint(sso, now) }
+    // The refresh token is not used a second time.
+    assertEquals(sso.copy(accessToken = "at2", accessTokenExpiresAt = now + 28800, refreshToken = "rt2"), minter.mint(sso, now + 5).renewed)
+    assertEquals(3, server.requestCount)
   }
 
   @Test

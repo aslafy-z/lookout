@@ -92,6 +92,7 @@ import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.PathApp
 import casa.nerds.lookout.kube.PathReads
 import casa.nerds.lookout.kube.PathReport
@@ -296,6 +297,9 @@ class ClusterData(
       if (action is VeleroWrites.Download && !dryRun) velero.download(action, proof)
       else gate.write(dryRun, proof) { kube().writes.apply(action, dryRun, ::versionOf) }.also { if (!dryRun) wrote(action) }
     } catch (e: CancellationException) {
+      throw e
+    } catch (e: PartlyDoneException) {
+      wrote(action)
       throw e
     } catch (e: Exception) {
       throw writeFailure(e, failure(e))

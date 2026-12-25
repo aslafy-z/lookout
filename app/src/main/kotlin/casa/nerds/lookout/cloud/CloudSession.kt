@@ -27,6 +27,9 @@ data class Mint(val token: MintedToken, val renewed: CloudCredentials? = null)
  */
 fun interface Minter {
   fun mint(credentials: CloudCredentials, now: Long): Mint
+
+  /** Drops what was kept of the credentials used so far. */
+  fun forget() {}
 }
 
 /** Where the credentials of one cluster are kept. */
@@ -49,19 +52,23 @@ class CloudSession(
   private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : Bearer {
   private var loaded = false
-  private var credentials: CloudCredentials? = null
+  @Volatile private var credentials: CloudCredentials? = null
   private var minted: MintedToken? = null
   private var mintedAt: Long? = null
   private var lapsed = false
+
+  /** Held for each write of [store], and by nothing that waits for the network. */
+  private val writing = Any()
+  private var removed = false
 
   private val _status = MutableStateFlow<OidcStatus>(OidcStatus.SignedOut)
 
   /** Signed out, signed in until the token's expiry (renewed on its own), or lapsed. */
   val status: StateFlow<OidcStatus> = _status.asStateFlow()
 
-  /** Which kind of credentials are stored, for the page to name; null when none. */
+  /** Which kind of credentials are stored, for the page to name; null when none. Read without the lock, which [token] holds while it waits for the cloud. */
   val method: CloudCredentials?
-    @Synchronized get() = credentials
+    get() = credentials
 
   /** Reads the stored credentials once; those of another provider are ignored. */
   @Synchronized
@@ -96,7 +103,7 @@ class CloudSession(
     if (refused && mint.token.token == rejected) throw lapse()
     mint.renewed?.let {
       credentials = it
-      store.write(it)
+      keep(it)
     }
     minted = mint.token
     mintedAt = now()
@@ -112,7 +119,7 @@ class CloudSession(
     minted = token
     mintedAt = token?.let { now() }
     lapsed = false
-    store.write(fresh)
+    keep(fresh)
     tell()
   }
 
@@ -124,9 +131,15 @@ class CloudSession(
     minted = null
     mintedAt = null
     lapsed = false
-    store.write(null)
+    minter.forget()
+    keep(null)
     tell()
   }
+
+  /** The cluster leaves the device: a renewal on its way stores nothing any more. Does not wait for it. */
+  fun remove() = synchronized(writing) { removed = true }
+
+  private fun keep(credentials: CloudCredentials?) = synchronized(writing) { if (!removed) store.write(credentials) }
 
   private fun expiring(token: MintedToken) = token.expiresAt != null && token.expiresAt - now() <= MARGIN_SECONDS
 

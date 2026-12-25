@@ -169,17 +169,17 @@ object SetClaims {
     override suspend fun send(api: WriteApi): Sent {
       val edit = ObjectEdit.Size(to)
       val claims = behind.map { h -> h.claim to api.get(path(h.claim)) }
-      // One that got as much since its page was read is left as it is.
-      val taking = claims.filter { (_, c) -> ObjectEdits.refusal(c, edit) == null }
-      if (taking.isEmpty()) throw TxtException(claims.firstNotNullOf { (_, c) -> ObjectEdits.refusal(c, edit) })
+      // One that asks for as much or more since its page was read is left as it is: while it grows, it could be asked for less.
+      val taking = claims.filter { (_, c) -> bytes(ObjectEdits.size(c)) < bytes(to) && ObjectEdits.refusal(c, edit) == null }
+      if (taking.isEmpty()) throw TxtException(claims.firstNotNullOfOrNull { (_, c) -> ObjectEdits.refusal(c, edit) } ?: txt(R.string.edit_refused_size_same, ObjectEdits.size(claims.first().second).orEmpty()))
       val caution = api.growable(taking.first().second.text("spec", "storageClassName"))
       val sent = mutableListOf<Sent>()
       for ((claim, held) in taking) {
         try {
           sent += api.patch(path(claim), ObjectEdits.patch(held, edit).body)
         } catch (e: IOException) {
-          if (sent.isEmpty()) throw e
-          throw TxtException(txt(R.string.write_set_grow_partly, claim, e.message.orEmpty(), taking.take(sent.size).joinToString { it.first }), e)
+          if (sent.isEmpty() || api.checking) throw e
+          throw PartlyDoneException(txt(R.string.write_set_grow_partly, claim, e.message.orEmpty(), taking.take(sent.size).joinToString { it.first }), e)
         }
       }
       return sent.last().copy(ahead = sent.dropLast(1), caution = caution)

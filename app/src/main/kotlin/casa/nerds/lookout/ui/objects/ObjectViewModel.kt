@@ -1597,6 +1597,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         page = it
         it.headline?.let { h -> headline = h }
         problem = it.problem
+        found = it.found
         health = it.health
         links += it.links.map(::linkOf)
       }
@@ -1693,6 +1694,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           problem = state.problem
           health = state.health
         }
+        found = joined("\n", found, it.found)
         facts = facts + it.details
         links += it.links.map(::linkOf)
         it.pods?.let { running -> pods = ObjectLists.pods(running) }

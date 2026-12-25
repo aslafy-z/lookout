@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.TxtException
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -91,6 +92,12 @@ interface ModuleWrite : WriteAction {
   fun instead(e: Throwable): ModuleWrite? = null
 }
 
+/**
+ * A change of several objects that stopped midway: [txt] names the one it stopped at, why, and
+ * those that took it. Asked for again, it leaves out those.
+ */
+class PartlyDoneException(txt: Txt, cause: Throwable) : TxtException(txt, cause)
+
 /** An object a change creates: its page, what is [said] of it by name once it is there, and the word on the button that opens it. */
 data class Made(val key: ObjectKey, @StringRes val said: Int, @StringRes val open: Int)
 
@@ -147,6 +154,10 @@ sealed interface WritePart {
 /** What a [ModuleWrite] reads and sends its request with. While the change is only checked, what it sends is a server-side dry run. */
 interface WriteApi {
   val versionOf: VersionOf
+
+  /** Whether the change is only checked. */
+  val checking: Boolean
+    get() = false
 
   suspend fun get(path: String): JsonObject
 

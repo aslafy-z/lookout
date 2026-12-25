@@ -312,7 +312,8 @@ own tool does:
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
   A Volume of Longhorn says in red that its data goes with every copy, and a
   Backup or a BackupVolume that the store loses it too, or that it stays there
-  when the label `longhorn.io/delete-custom-resource-only` says so.
+  when the label `longhorn.io/delete-custom-resource-only` says so. A RecurringJob
+  says that what it made stays, with no job left to delete the old ones.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
@@ -366,7 +367,12 @@ own tool does:
     one container, set or removed. The card of a workload whose container is
     killed for memory, or not ready with its memory at the limit, opens it on
     that limit ("Raise memory limit"), when the
-    container sets one and no operator owns the workload.
+    container sets one and no operator owns the workload. With a metrics store
+    known to answer for this cluster alone (`SharedStore.own`), the form says
+    what a pod's container used of it in the last 7 days, on average and at
+    most (a CPU over 5 minutes), the pods of earlier rollouts included; a
+    memory limit under that peak is told before it is sent
+    (`integrations/WeekUse.kt`).
   - Requests and limits of a running pod, where the cluster takes them
     (Kubernetes 1.33 or later, seen from `pods/resize` in its discovery):
     this one pod changes in place, so a process short of memory gets more

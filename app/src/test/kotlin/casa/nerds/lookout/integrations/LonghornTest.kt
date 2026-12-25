@@ -115,7 +115,73 @@ class LonghornTest {
     assertEquals("It has no copy.", copies(Longhorn.volume(samples.getValue("Volume"), now, replicas = emptyList())).empty?.en())
   }
 
-  private fun copies(page: KindPage): EntryList = page.lists.single()
+  private fun copies(page: KindPage): EntryList = page.lists.first { it.key == "copies" }
+
+  private fun taken(name: String, label: String, value: String = "enabled", backup: String = "", state: String = "attached") =
+    json("""{"metadata":{"namespace":"longhorn-system","name":"$name","labels":{"$label":"$value"}},"status":{"state":"$state","lastBackupAt":"$backup"}}""")
+
+  @Test
+  fun aRecurringJobTellsWhatItDoesAndTheVolumesItTakes() {
+    val job = samples.getValue("RecurringJob")
+    val volumes =
+      listOf(
+        samples.getValue("Volume"),
+        taken("other", "recurring-job.longhorn.io/weekly"),
+        taken("off", "recurring-job.longhorn.io/daily", value = "disabled"),
+        taken("new", "recurring-job.longhorn.io/daily", state = "detached"),
+        taken("old", "recurring-job-group.longhorn.io/default", backup = "2026-12-20T00:00:00Z"),
+      )
+    val page = Longhorn.job(job, now, volumes)
+    assertEquals(listOf("Task" to "Backup", "Schedule" to "Every day at 03:00 UTC · 0 3 * * *", "Keeps" to "The last 7", "Groups" to "default"), page.rows.map { (label, value) -> label.en() to value.en() })
+    assertEquals(listOf(Ref("CronJob", "longhorn-system", "daily")), page.links.map { it.second })
+    assertEquals(
+      listOf("new" to "No backup yet · Not in use", "old" to "Last backup 5 d ago", "shop/data-db-0" to "Last backup 21 h ago"),
+      page.lists.single().entries.map { it.title to it.detail?.en() },
+    )
+    assertEquals(Ref("Volume", "longhorn-system", "pvc-0d2f7f0e", Longhorn.GROUP), page.lists.single().entries.last().target)
+    assertEquals("No volume has it, nor one of its groups.", Longhorn.job(job, now, emptyList()).lists.single().empty?.en())
+    assertEquals("not read is not none", listOf("Volume") to null, Longhorn.job(job, now).lists.single().let { it.unread to it.empty })
+  }
+
+  @Test
+  fun aJobThatTakesNoBackupSaysNothingOfThem() {
+    fun job(spec: String, vararg volumes: JsonObject) = Longhorn.job(json("""{"metadata":{"namespace":"longhorn-system","name":"j"},"spec":{$spec}}"""), now, volumes.toList())
+    fun words(page: KindPage) = page.rows.map { it.second.en() }
+    val trim = job(""""task":"filesystem-trim","cron":"0 4 * * 0","retain":3""", taken("v", "recurring-job.longhorn.io/j"))
+    assertEquals(listOf("Gives unused space back", "Every Sunday at 04:00 UTC · 0 4 * * 0"), words(trim))
+    assertEquals(listOf("v" to null), trim.lists.single().entries.map { it.title to it.detail })
+    assertEquals(listOf("Snapshot", "Those under 30 d old"), words(job(""""task":"snapshot","retain":0,"retentionPolicy":"age-based","retainAge":"720h0m0s"""")))
+    val system = job(""""task":"system-backup","retain":1""", taken("v", "recurring-job.longhorn.io/j"))
+    assertEquals(listOf("Backup of Longhorn itself", "The last one") to 0, words(system) to system.lists.size)
+    assertEquals("a task of a later version", listOf("snapshot-group"), words(job(""""task":"snapshot-group"""")))
+  }
+
+  @Test
+  fun aVolumeListsTheRecurringJobsThatTakeIt() {
+    fun jobs(volume: JsonObject, jobs: List<JsonObject>?) = Longhorn.volume(volume, now, emptyList(), jobs = jobs).lists.first { it.key == "jobs" }
+    val all = listOf(samples.getValue("RecurringJob"), json("""{"metadata":{"namespace":"longhorn-system","name":"weekly"},"spec":{"task":"snapshot-delete","cron":"5 4 1,15 * *"}}"""))
+    val entry = jobs(samples.getValue("Volume"), all).entries.single()
+    assertEquals(listOf("daily", "Backup · Every day at 03:00 UTC", Ref("RecurringJob", "longhorn-system", "daily", Longhorn.GROUP)), listOf(entry.title, entry.detail?.en(), entry.target))
+    assertEquals("a schedule with no short words is as written", listOf("Deletes old snapshots · 5 4 1,15 * *"), jobs(taken("v", "recurring-job.longhorn.io/weekly"), all).entries.map { it.detail?.en() })
+    assertEquals("No recurring job takes it.", jobs(volume("healthy"), all).empty?.en())
+    assertEquals(listOf("RecurringJob") to null, jobs(volume("healthy"), null).let { it.unread to it.empty })
+  }
+
+  @Test
+  fun thePageOfARecurringJobReadsTheVolumesOfItsNamespace() {
+    val paths = CopyOnWriteArrayList<String>()
+    server.dispatcher = { request ->
+      paths += request.url.encodedPath
+      MockResponse(body = """{"items":[${samples.getValue("Volume")}]}""")
+    }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val of = PageObject(Longhorn.GROUP, "RecurringJob", "longhorn-system", "daily", emptyList()) { samples.getValue("RecurringJob") }
+    fun page() = runBlocking { withTimeout(10_000) { LonghornModule.page(of, kube) { _, _ -> "v1beta2" } } }?.lists?.single()
+    assertEquals(listOf("shop/data-db-0"), page()?.entries?.map { it.title })
+    assertEquals(listOf("/apis/longhorn.io/v1beta2/namespaces/longhorn-system/volumes"), paths.toList())
+    server.dispatcher = { MockResponse(code = 403, body = "{}") }
+    assertEquals(listOf("Volume") to null, page()?.let { it.unread to it.empty })
+  }
 
   @Test
   fun aMachineTellsWhatEachDiskHasLeft() {
@@ -206,6 +272,9 @@ class LonghornTest {
     assertEquals(true to "The backup is also deleted from its store", warned("Backup"))
     assertEquals(true to "Every backup of this volume is also deleted from its store", warned("BackupVolume"))
     assertNull(warned("Node"))
+    val job = LonghornModule.deletes("RecurringJob", Longhorn.GROUP)
+    assertEquals("Longhorn takes it off its volumes. The snapshots and backups it made stay, and no job deletes the old ones any more.", job?.note?.en())
+    assertEquals(null to false, job?.warning to job?.typed)
     assertNull("the backup of another tool", warned("Backup", "velero.io"))
   }
 

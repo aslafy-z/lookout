@@ -161,7 +161,7 @@ object Helm {
   private const val PENDING = "pending-"
   private const val PENDING_INSTALL = "pending-install"
 
-  /** An install, upgrade or rollback that has not ended after this long has stopped: Helm was interrupted. */
+  /** An install, upgrade, rollback or uninstall that has not ended after this long has stopped: Helm was interrupted. */
   val PENDING_GRACE: Duration = Duration.ofMinutes(10)
 
   /** A payload is at most a Secret, 1 MiB, of gzip: past this once unpacked it is not a release. */
@@ -234,23 +234,24 @@ object Helm {
       }
       .sortedWith(compareBy({ it.namespace }, { it.name }))
 
-  fun isPending(status: String): Boolean = status.startsWith(PENDING)
+  /** Whether Helm leaves [status] only for as long as it works on the release. */
+  fun underWay(status: String): Boolean = status.startsWith(PENDING) || status == UNINSTALLING
 
-  /** Since when [release] has been in a pending status for longer than [PENDING_GRACE], or null. */
+  /** Since when [release] has been in a pending status, or uninstalling, for longer than [PENDING_GRACE], or null. */
   fun stuckSince(release: HelmRelease, now: Instant): Instant? =
-    release.latest.modifiedAt?.takeIf { isPending(release.latest.status) && Duration.between(it, now) > PENDING_GRACE }
+    release.latest.modifiedAt?.takeIf { underWay(release.latest.status) && Duration.between(it, now) > PENDING_GRACE }
 
   /**
    * The state of a revision of [status] when it is not as expected, for the page of its
-   * release and the glyph of its row: failed is broken, a pending one under way until it is
-   * [stuck], then a look, as one that uninstalls; deployed, superseded and uninstalled are as
+   * release and the glyph of its row: failed is broken, a pending one or one that uninstalls
+   * under way until it is [stuck], then a look; deployed, superseded and uninstalled are as
    * expected (null).
    */
   fun pageHealth(status: String, stuck: Boolean): PageHealth? =
     when {
       status == DEPLOYED || status == SUPERSEDED || status == UNINSTALLED -> null
       status == FAILED -> PageHealth.FAIL
-      (isPending(status) && stuck) || status == UNINSTALLING -> PageHealth.WARN
+      underWay(status) && stuck -> PageHealth.WARN
       else -> PageHealth.PENDING
     }
 
@@ -324,19 +325,23 @@ object Helm {
   /**
    * The way out for [release], null when it needs none or when Lookout knows none. Helm takes an upgrade over a
    * revision that failed, but refuses any over one left pending ("another operation (install/upgrade/rollback)
-   * is in progress"): a rollback clears it, or an uninstall when that was the first install.
+   * is in progress"): a rollback clears it, or an uninstall when that was the first install. One left uninstalling
+   * takes no install under its name, and a second uninstall takes up the first.
    */
   fun wayOut(release: HelmRelease, now: Instant): HelmWayOut? {
     val stuck = stuckSince(release, now) != null
     val good = lastDeployed(release)
     return when {
       !troubled(release, now) -> null
+      release.latest.status == UNINSTALLING -> HelmWayOut(txt(R.string.helm_stuck_uninstall), uninstall(release))
       good != null -> HelmWayOut(txt(if (stuck) R.string.helm_stuck_back else R.string.helm_back_to, good.revision), rollback(release, good))
       !stuck -> null
-      release.latest.status == PENDING_INSTALL -> HelmWayOut(txt(R.string.helm_stuck_install), driver(release.latest) + "helm uninstall ${release.name} -n ${release.namespace}")
+      release.latest.status == PENDING_INSTALL -> HelmWayOut(txt(R.string.helm_stuck_install), uninstall(release))
       else -> HelmWayOut(txt(R.string.helm_stuck), null)
     }
   }
+
+  private fun uninstall(release: HelmRelease): String = driver(release.latest) + "helm uninstall ${release.name} -n ${release.namespace}"
 
   /** Whether [release] needs a person: its latest revision failed, or has stopped half way. */
   fun troubled(release: HelmRelease, now: Instant): Boolean = release.latest.status == FAILED || stuckSince(release, now) != null
@@ -361,7 +366,7 @@ object Helm {
 
   /** The releases as Search lists them. */
   fun indexed(releases: List<HelmRelease>): List<IndexedObject> =
-    releases.map { r -> IndexedObject(KIND, r.namespace, r.name, group = GROUP, problem = r.latest.status.takeIf { it == FAILED || isPending(it) }) }
+    releases.map { r -> IndexedObject(KIND, r.namespace, r.name, group = GROUP, problem = r.latest.status.takeIf { it == FAILED || underWay(it) }) }
 
   /**
    * What the storage object [stored] holds of its revision. Only an object Helm wrote is read: a

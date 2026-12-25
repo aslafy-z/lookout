@@ -1113,7 +1113,7 @@ internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit
 
 /**
  * The same for [obj] when an operator made it from an object of its own and keeps it so: the
- * autoscaler of a KEDA ScaledObject, the StatefulSet of a Prometheus. Null without one. The
+ * autoscaler of a ScaledObject, the StatefulSet of a Prometheus. Null without one. The
  * controllers of Kubernetes make what they own again, and leave a change to it as it is.
  */
 internal fun makerCaution(obj: JsonObject): Notice? {

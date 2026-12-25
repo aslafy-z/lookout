@@ -272,6 +272,11 @@
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
     </plurals>
+    <!-- %2$s is a time like "3 h": how long it has been firing, the oldest of several. -->
+    <plurals name="now_alert_firing_for">
+        <item quantity="one">Critical alert firing for %2$s</item>
+        <item quantity="other">%1$d critical alerts firing, the first for %2$s</item>
+    </plurals>
     <plurals name="now_alerts_on_item">
         <item quantity="one">Alert %1$s firing</item>
         <item quantity="other">Alerts %1$s firing</item>
@@ -346,6 +351,10 @@
     <string name="now_group_lh_short">%1$d Longhorn volumes short of copies</string>
     <string name="now_group_lh_disks">%1$d machines with a disk Longhorn cannot use</string>
     <string name="now_group_lh_stores">%1$d Longhorn backup stores that do not answer</string>
+    <string name="now_group_keda_jobs">%1$d ScaledJobs that cannot create their Jobs</string>
+    <string name="now_group_keda_unread">%1$d objects of KEDA with a trigger that cannot be read</string>
+    <string name="now_group_keda_fallback">%1$d ScaledObjects on their fallback</string>
+    <string name="now_group_keda_stuck">%1$d objects of KEDA that cannot scale</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
@@ -515,6 +524,8 @@
     <string name="notice_op_rejected">Change rejected</string>
     <string name="notice_op_rejected_check">Change rejected by the dry run</string>
     <string name="notice_op_failed">Change failed</string>
+    <!-- A change of several objects: some took it, one did not. -->
+    <string name="notice_op_partly">Partly done</string>
     <string name="notice_op_check_failed">Check failed</string>
     <string name="notice_op_unknown_look">No answer came back: the change may or may not have been applied. Look at what the cluster holds before sending it again.</string>
     <string name="notice_op_changed">The object changed since the check</string>
@@ -2342,6 +2353,9 @@
     <string name="edit_field_quantity">Quantity</string>
     <string name="edit_remove">Remove it</string>
     <string name="edit_existing">On the object now</string>
+    <!-- What the container used, under the form's field: %1$s is a length of time ("7 d"), %2$s and %3$s quantities ("120Mi", "12m"). -->
+    <string name="edit_resource_week">Used in %1$s, per pod: %2$s average, %3$s peak</string>
+    <string name="edit_resource_under_peak">Under that peak: a pod may be killed for memory.</string>
     <string name="edit_resource_unset">Not set now</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>
@@ -3642,7 +3656,91 @@
     <string name="delete_lh_volume">Its data goes with every copy of it, whatever the reclaim policy of its PersistentVolume.</string>
     <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
     <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
+    <!-- A recurring job: what it does, then when -->
+    <string name="lh_job_backup">Backup</string>
+    <string name="lh_job_snapshot">Snapshot</string>
+    <string name="lh_job_cleanup">Clears removed snapshots</string>
+    <string name="lh_job_delete">Deletes old snapshots</string>
+    <string name="lh_job_trim">Gives unused space back</string>
+    <string name="lh_job_system">Backup of Longhorn itself</string>
+    <string name="label_lh_task">Task</string>
+    <string name="label_lh_groups">Groups</string>
+    <plurals name="lh_keeps">
+        <item quantity="one">The last one</item>
+        <item quantity="other">The last %1$d</item>
+    </plurals>
+    <!-- %1$s is an age: 30 d -->
+    <string name="lh_keeps_age">Those under %1$s old</string>
+    <string name="lh_no_volume">No volume has it, nor one of its groups.</string>
+    <!-- %1$s is how long ago: 3 h ago -->
+    <string name="lh_last_backup">Last backup %1$s</string>
+    <string name="lh_never_backed_up">No backup yet</string>
+    <string name="list_lh_jobs">Recurring jobs</string>
+    <string name="lh_no_job">No recurring job takes it.</string>
+    <string name="delete_lh_job">Longhorn takes it off its volumes. The snapshots and backups it made stay, and no job deletes the old ones any more.</string>
     <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
+
+    <!-- KEDA: workloads that follow what waits for them. A trigger is what it looks at: a queue, a query, the hour -->
+    <string name="keda_active">Active</string>
+    <!-- Its triggers ask for nothing any more, and it waits before it takes the last replicas away -->
+    <string name="keda_cooling">Cooling down</string>
+    <string name="keda_rest">No trigger is active</string>
+    <!-- Stopped by a person, and held at this many replicas -->
+    <plurals name="keda_paused_at">
+        <item quantity="one">Paused at %1$d replica</item>
+        <item quantity="other">Paused at %1$d replicas</item>
+    </plurals>
+    <string name="keda_unread">A trigger cannot be read</string>
+    <string name="keda_some_unread">Some triggers cannot be read</string>
+    <!-- KEDAScalerFailed is the reason of an event -->
+    <string name="keda_unread_why">Its KEDAScalerFailed events say which one and why</string>
+    <string name="keda_metrics_unread">Its autoscaler cannot read its metrics</string>
+    <string name="keda_no_job">Cannot create its Jobs</string>
+    <string name="keda_fallback">On its fallback</string>
+    <!-- %1$s names one or several triggers -->
+    <string name="keda_fallback_why">Cannot be read: %1$s</string>
+    <string name="list_keda_triggers">Triggers</string>
+    <string name="list_keda_jobs">Jobs</string>
+    <string name="keda_no_jobs">It has no Job now.</string>
+    <!-- What a workload goes down to once nothing waits for it: 0 replicas after 5 min -->
+    <string name="label_keda_rest">With no work</string>
+    <string name="keda_after">%1$s after %2$s</string>
+    <string name="label_keda_polled">Triggers read</string>
+    <string name="label_keda_last">Last active</string>
+    <string name="label_keda_fallback">Fallback</string>
+    <plurals name="keda_fallback_after">
+        <item quantity="one">after more than %1$d failed read in a row</item>
+        <item quantity="other">after more than %1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_fallback_stays">stays at the replicas it has</string>
+    <string name="keda_fallback_least">the replicas it has, at least %1$d</string>
+    <string name="keda_fallback_most">the replicas it has, at most %1$d</string>
+    <string name="keda_fallback_formula">what its formula says</string>
+    <string name="label_keda_held">Held</string>
+    <string name="keda_not_down">not scaled down, by an annotation</string>
+    <string name="keda_not_up">not scaled up, by an annotation</string>
+    <string name="label_keda_activation">Activation</string>
+    <string name="keda_forced">forced by an annotation</string>
+    <!-- What a trigger says in its row, beside what it looks at -->
+    <string name="keda_trigger_active">active</string>
+    <string name="keda_trigger_rest">not active</string>
+    <plurals name="keda_failures">
+        <item quantity="one">%1$d failed read</item>
+        <item quantity="other">%1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_target">target %1$s</string>
+    <string name="label_keda_from">From</string>
+    <string name="label_keda_until">Until</string>
+    <string name="label_keda_query">Query</string>
+    <!-- The first replica starts once the figure of the trigger is over this one -->
+    <string name="label_keda_wakes">Starts above</string>
+    <string name="link_keda_auth">authentication</string>
+    <string name="label_keda_identity">Pod identity</string>
+    <string name="label_keda_vault">Vault</string>
+    <!-- %1$s is the name of an environment variable of the workload -->
+    <string name="keda_variable">variable %1$s of the workload</string>
+    <!-- %1$s is the name of a ServiceAccount -->
+    <string name="keda_token_of">token of ServiceAccount %1$s</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>
@@ -4562,7 +4660,7 @@
     <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
     <string name="write_set_grow_effect">Grows the volume of each replica, which cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
     <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. For new replicas to get this size too: change it in the manifest, run kubectl delete statefulset --cascade=orphan (pods and volumes stay), then apply it again.</string>
-    <string name="write_set_grow_partly">%1$s did not take it: %2$s. Taken by: %3$s.</string>
+    <string name="write_set_grow_partly">%1$s: %2$s. Grown: %3$s.</string>
     <string name="write_cnpg_grow_effect">The operator asks for this size for every instance, and the StorageClass grows the volumes. It cannot be undone: a volume never shrinks back.</string>
     <string name="write_grow_volume">The volumes sized by:</string>
     <string name="write_grow_size">Size now: %1$s. New size:</string>
@@ -5079,6 +5177,7 @@
     <string name="helm_stuck_back">Helm stopped half way and refuses every upgrade until this is undone. To go back to revision %1$d, the last one deployed, on a computer:</string>
     <string name="helm_stuck_install">Helm stopped in the middle of the first install and refuses every upgrade until this is undone. To delete what it made, then install again, on a computer:</string>
     <string name="helm_stuck">Helm stopped half way and refuses every upgrade until this is undone. It keeps no revision that was deployed, to go back to.</string>
+    <string name="helm_stuck_uninstall">Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To try again, on a computer:</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>
@@ -5504,6 +5603,21 @@
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
     </plurals>
+    <!-- Why an autoscaler sets nothing. %1$s is a container, %2$s "CPU" or "memory". -->
+    <string name="hpa_why_request">Container %1$s has no %2$s request, which the target is a percentage of</string>
+    <string name="hpa_why_request_pods">Its pods have no %1$s request, which the target is a percentage of</string>
+    <!-- %1$s is the name of an API: metrics.k8s.io. -->
+    <string name="hpa_why_no_server">No metrics-server in this cluster (%1$s)</string>
+    <string name="hpa_why_no_adapter">No metrics adapter in this cluster (%1$s)</string>
+    <string name="hpa_why_api_down">%1$s does not answer</string>
+    <string name="hpa_why_no_figure">metrics-server has no figures of its pods</string>
+    <string name="hpa_why_not_ready">No figures of its pods, which may not be ready</string>
+    <string name="hpa_why_no_pod">Its workload has no pod</string>
+    <!-- %1$s is the name of a metric. -->
+    <string name="hpa_why_no_value">No value for %1$s</string>
+    <string name="hpa_why_gone">Its workload %1$s does not exist</string>
+    <!-- %1$s are the names of the autoscalers. -->
+    <string name="hpa_why_shared">Several autoscalers target its pods, so none scales them: %1$s</string>
     <string name="hpa_metric_of">%1$s of %2$s</string>
     <string name="hpa_metric_unknown">not read</string>
     <string name="hpa_metric_per_pod">per pod</string>

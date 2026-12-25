@@ -168,8 +168,10 @@ class ConditionReadingTest {
     assertEquals(setOf(Verdict.WAITING), verdicts("v1", *upkeep.map { it to "True" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", *upkeep.map { it to "False" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", "Drained" to "True", "MaintenancePlanned" to "True").values.toSet())
-    // The Node of a storage system has conditions of its own.
+    // The Node of a storage system has conditions of its own, and its job leaves a volume being rebuilt for the next run.
     assertEquals(mapOf("Schedulable" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "Schedulable" to "True"))
+    assertEquals(mapOf("VolumesSkipped" to Verdict.WAITING), verdicts("longhorn.io/v1beta2", "VolumesSkipped" to "True"))
+    assertEquals(mapOf("VolumesSkipped" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "VolumesSkipped" to "False"))
   }
 
   @Test
