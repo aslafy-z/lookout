@@ -4194,6 +4194,8 @@
     <string name="label_runs_as">Runs as</string>
     <string name="runs_as_user">user %1$s</string>
     <string name="runs_as_group">group %1$s</string>
+    <!-- A pod with a user namespace of its own (hostUsers: false), after the user: "root · own user namespace". -->
+    <string name="runs_as_own_users">own user namespace</string>
     <string name="runs_as_not_root">not root</string>
     <string name="label_privileges">Privileges</string>
     <string name="privileges_added">adds %1$s</string>
@@ -6033,6 +6035,7 @@
     <string name="label_only_from">Only from</string>
     <string name="label_only_on">Only on</string>
     <string name="label_shares_machine">Shares with its machine</string>
+    <string name="label_containers_share">Its containers share</string>
     <string name="pod_shares_network">network</string>
     <string name="pod_shares_processes">processes</string>
     <string name="label_pod_dns">DNS</string>
@@ -6105,6 +6108,8 @@
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>
     <string name="link_account">account</string>
+    <string name="link_priority">priority</string>
+    <string name="link_runtime">runtime</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>

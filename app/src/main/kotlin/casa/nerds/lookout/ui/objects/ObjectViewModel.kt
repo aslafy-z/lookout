@@ -258,7 +258,7 @@ fun changedFirst(changed: Set<Ref>, links: List<Link>): List<Link> {
   return marked.map { it.copy(label = txt(R.string.link_changed, it.label)) } + rest
 }
 
-/** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, and the account its pods run as, as links to their pages. */
+/** The ConfigMaps, Secrets and claims the pod spec of [obj] reads, the account its pods run as and the classes they name, as links to their pages. */
 private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): List<Link> {
   if (namespace == null) return emptyList()
   val spec = TemplateRefs.podSpec(obj, kind)
@@ -267,7 +267,9 @@ private fun templateLinks(obj: JsonObject, kind: String, namespace: String?): Li
       val label = when (r.kind) { "ConfigMap" -> R.string.link_cm; "Secret" -> R.string.link_secret; else -> R.string.link_pvc }
       Link(txt(label), r.name, ObjectKey(r.kind, r.namespace, r.name))
     }
-  return read + listOfNotNull(TemplateRefs.account(spec)?.let { Link(txt(R.string.link_account), it, ObjectKey("ServiceAccount", namespace, it)) })
+  val account = TemplateRefs.account(spec)?.let { Link(txt(R.string.link_account), it, ObjectKey("ServiceAccount", namespace, it)) }
+  val classes = TemplateRefs.classes(spec).map { linkOf(txt(if (it.kind == "PriorityClass") R.string.link_priority else R.string.link_runtime) to it) }
+  return read + listOfNotNull(account) + classes
 }
 
 data class ObjectDetail(
