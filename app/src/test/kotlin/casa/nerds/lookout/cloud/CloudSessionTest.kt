@@ -1,8 +1,10 @@
 package casa.nerds.lookout.cloud
 
+import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.en
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -52,6 +54,25 @@ class CloudSessionTest {
   }
 
   @Test
+  fun credentialsAlreadyReadAreToldWhileTheCloudIsAsked() {
+    val asked = CompletableFuture<Unit>()
+    val answer = CompletableFuture<Unit>()
+    val session = session()
+    session.load()
+    next = {
+      asked.complete(Unit)
+      answer.get(10, TimeUnit.SECONDS)
+      Mint(MintedToken("t0", null))
+    }
+    val token = CompletableFuture.supplyAsync { session.token(null) }
+    asked.get(10, TimeUnit.SECONDS)
+    CompletableFuture.runAsync { session.load() }.get(5, TimeUnit.SECONDS)
+    assertEquals(stored, session.method)
+    answer.complete(Unit)
+    assertEquals("t0", token.get(10, TimeUnit.SECONDS))
+  }
+
+  @Test
   fun aTokenWithoutExpiryIsKeptUntilRefused() {
     next = { Mint(MintedToken("key-$mints", null)) }
     val session = session()
@@ -82,6 +103,14 @@ class CloudSessionTest {
     assertThrows(SignInRequired::class.java) { session.token("rancher-key") }
     assertEquals(OidcStatus.Lapsed("ada"), session.status.value)
     assertThrows(SignInRequired::class.java) { session.token(null) }
+  }
+
+  @Test
+  fun aSignInThatEndedIsNotSaidToBeRefused() {
+    next = { throw CredentialsRefused(casa.nerds.lookout.text.raw("over"), ended = true) }
+    val session = session()
+    repeat(2) { assertEquals(OidcSession.LAPSED.en(), assertThrows(SignInRequired::class.java) { session.token(null) }.en()) }
+    assertEquals(OidcStatus.Lapsed("sammy@example.com", ended = true), session.status.value)
   }
 
   @Test

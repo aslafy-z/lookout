@@ -18,6 +18,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +77,43 @@ class CloudSignInTest {
     assertTrue(session.status.value is OidcStatus.SignedIn)
     assertTrue(session.token(null).startsWith("k8s-aws-v1."))
     assertEquals(1, server.requestCount)
+  }
+
+  @Test
+  fun aCodeOfMfaLeavesTheSessionNotTheKey() = runTest {
+    fun temporary(call: String, id: String) =
+      "<${call}Response><${call}Result><Credentials><AccessKeyId>$id</AccessKeyId><SecretAccessKey>s</SecretAccessKey><SessionToken>st</SessionToken><Expiration>2030-01-01T00:00:00Z</Expiration></Credentials></${call}Result></${call}Response>"
+    val role = "arn:aws:iam::111122223333:role/viewer"
+    server.enqueue(MockResponse(body = temporary("GetSessionToken", "ASIASESSION")))
+    server.enqueue(MockResponse(body = temporary("AssumeRole", "ASIAROLE")))
+    server.enqueue(MockResponse(body = arn))
+    val input = CloudInput.AwsKeys("AKIDEXAMPLE", "secret", null, role, "us-west-2", externalId = "abc", mfa = CloudInput.Mfa("arn:aws:iam::111122223333:mfa/ada", "123456"))
+    assertFalse("123456" in input.toString() || "123456" in input.mfa.toString())
+    assertTrue(signIn(CloudPlugin.Eks("my-cluster", "us-west-2")).first.run(input).toList().last() is SignInState.Done)
+    assertEquals(CloudCredentials.AwsKeys("ASIASESSION", "s", "st", role, "us-west-2", who = "arn:aws:iam::111122223333:user/ada", externalId = "abc", expiresAt = 1893456000, mfa = MfaUser("AKIDEXAMPLE", "arn:aws:iam::111122223333:mfa/ada")), stored)
+    assertTrue(server.takeRequest().headers["authorization"]!!.contains("Credential=AKIDEXAMPLE/"))
+    val assumed = server.takeRequest()
+    assertTrue(assumed.headers["authorization"]!!.contains("Credential=ASIASESSION/"))
+    assertTrue(assumed.body!!.utf8().endsWith("&ExternalId=abc"))
+  }
+
+  @Test
+  fun aSessionAlreadyOpenedServesWithoutACode() = runTest {
+    val user = MfaUser("AKIDEXAMPLE", "arn:aws:iam::111122223333:mfa/ada")
+    val other = CloudCredentials.AwsKeys("ASIASESSION", "s", "st", "arn:aws:iam::111122223333:role/other", "eu-west-3", who = "ada", expiresAt = 1893456000, mfa = user)
+    val input = CloudInput.AwsKeys("AKIDEXAMPLE", "secret", null, null, "us-west-2", mfa = CloudInput.Mfa(user.serial, null))
+    val clients = clients()
+    val plugin = CloudPlugin.Eks("my-cluster", "us-west-2")
+    val minter = CloudMinter(plugin, clients)
+    fun signIn(opened: CloudCredentials.AwsKeys?) = CloudSignIn(CloudSession(plugin, minter, store), minter, clients, "lookout-test:/back", opened = { asked -> opened.takeIf { asked == user } })
+    // It ended since the sheet offered it: nothing is asked, nothing is kept.
+    assertEquals("The session of that MFA code is over, or about to be. Enter a new code.", (signIn(null).run(input).toList().last() as SignInState.Failed).message.en())
+    assertNull(stored)
+    assertEquals(0, server.requestCount)
+    // The session of the other cluster, with the role and the region of this one.
+    server.enqueue(MockResponse(body = arn))
+    assertTrue(signIn(other).run(input).toList().last() is SignInState.Done)
+    assertEquals(CloudCredentials.AwsKeys("ASIASESSION", "s", "st", null, "us-west-2", who = "arn:aws:iam::111122223333:user/ada", expiresAt = 1893456000, mfa = user), stored)
   }
 
   @Test

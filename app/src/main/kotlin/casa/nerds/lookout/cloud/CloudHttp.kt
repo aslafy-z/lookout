@@ -14,8 +14,8 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** The cloud answered and said no to the credentials: they are wrong, revoked or spent, and the person signs in again. */
-class CredentialsRefused(txt: Txt) : TxtIOException(txt)
+/** The cloud answered and said no to the credentials: they are wrong, revoked or spent, and the person signs in again. [ended] when nothing refused them: their time is over. */
+class CredentialsRefused(txt: Txt, val ended: Boolean = false) : TxtIOException(txt)
 
 /** The status and the body of one call. Neither is ever logged: a body may hold a token. */
 internal data class Answer(val code: Int, val body: String) {

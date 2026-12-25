@@ -49,6 +49,7 @@ object ConditionReadings {
     val yes = c.status == "True"
     return when {
       c.neutral || c.type.substringAfterLast('/') in FACTS || (!yes && c.reason in AT_REST) -> Verdict.FINE
+      !yes && c.reason in ON_ITS_WAY -> Verdict.WAITING
       // Over because it failed, or under way for good as what it waits for failed.
       c.type in PASSING -> if (stopped(c)) Verdict.LOOK else if (yes) Verdict.WAITING else Verdict.FINE
       c.type in ALARMS -> if (yes) Verdict.LOOK else Verdict.FINE
@@ -120,6 +121,9 @@ object ConditionReadings {
 
   /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
   private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
+
+  /** What a controller gives as the reason both ways, where False only says that an update is not over. */
+  private val ON_ITS_WAY = setOf("RolloutCompleted", "RolloutHealthy")
 
   /** Why a condition is False on an object whose turn has not come: a Job its queue has no room for yet. */
   private val NOT_YET = setOf("Pending", "Waiting", "InProgress", "Progressing")
