@@ -241,6 +241,33 @@ class KubeWritesTest {
   }
 
   @Test
+  fun theCheckOfACopySaysWhichServicesSendItTraffic() = runTest {
+    fun service(name: String, selector: String) = """{"metadata":{"name":"$name"},"spec":{"selector":{$selector}}}"""
+    val services = listOf(service("web-canary", """"app":"web""""), service("web", """"app":"web""""), service("db", """"app":"db""""), service("web-v2", """"app":"web","v":"2""""), service("outside", "")).joinToString()
+    val asked = mutableListOf<String>()
+    suspend fun said(labels: String, running: Boolean = true, kind: String = "Deployment", dryRun: Boolean = true): String? {
+      server.dispatcher = { r ->
+        asked += r.target
+        when {
+          r.method == "POST" -> MockResponse(body = "{}")
+          "/pods" in r.target -> MockResponse(body = if (running) """{"items":[{"metadata":{"name":"web-1"}}]}""" else """{"items":[]}""")
+          else -> MockResponse(body = """{"items":[$services]}""")
+        }
+      }
+      val obj = """{"kind":"$kind","metadata":{"name":"web-copy","labels":{$labels}},"spec":{"template":{"metadata":{"labels":{$labels}}}}}"""
+      val create = WriteAction.Create("/apis/apps/v1/namespaces/shop/deployments", "shop", "web-copy", kind, KubeClient.json.decodeFromString(JsonObject.serializer(), obj))
+      return writes().apply(create, dryRun).caution?.en()
+    }
+    assertEquals("The Services web, web-canary already lead to other pods. The new ones get a share of their traffic: they have the labels these Services select.", said(""""app":"web""""))
+    assertEquals("one read for two Services that select alike", listOf("/api/v1/namespaces/shop/pods?limit=1&fieldSelector=status.phase%3DRunning&labelSelector=app%3Dweb"), asked.filter { "/pods" in it })
+    assertEquals("The Service db already leads to other pods. The new ones get a share of its traffic: they have the labels it selects.", said(""""app":"db"""", kind = "Pod"))
+    assertNull("a Service made before its app leads to no pod yet", said(""""app":"web"""", running = false))
+    assertNull(said(""""app":"other""""))
+    assertNull("a machine is no pod", said(""""app":"web"""", kind = "NodePool"))
+    assertNull(said(""""app":"web"""", dryRun = false))
+  }
+
+  @Test
   fun createShowsASecretWithoutItsValues() = runTest {
     server.enqueue(MockResponse(body = "{}"))
     val obj = KubeClient.json.decodeFromString(JsonObject.serializer(), """{"apiVersion":"v1","kind":"Secret","metadata":{"name":"s","namespace":"shop"},"stringData":{"password":"hunter2"}}""")

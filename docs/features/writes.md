@@ -664,7 +664,10 @@ own tool does:
   with a server-side dry run first, one after the other, each with its line
   (accepted, or refused in the API server's words) and its request (the
   body under Details when there are several); Confirm stays off until all of
-  them pass. One screen lock, then the requests go in the order of the
+  them pass. For a Pod or a workload whose labels a Service of its namespace
+  selects while other pods run behind that Service, as a duplicate has those of
+  its original, the check names the Service in amber: the new pods get a share
+  of its traffic. One screen lock, then the requests go in the order of the
   text, each with its result: created (with the name the API server gave,
   and Open), failed with the API server's words, or not sent. The first
   that fails stops the rest, and nothing created is deleted again: the

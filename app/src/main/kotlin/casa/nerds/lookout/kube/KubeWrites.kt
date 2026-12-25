@@ -8,6 +8,7 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.TxtException
 import java.io.IOException
+import java.net.URLEncoder
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -253,7 +254,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       is WriteAction.Create -> {
         val answer = exchange("POST", action.path, YamlCreate.body(action.obj), JSON, dryRun, strict = true)
         val created = runCatching { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }.getOrNull()?.let { ((it["metadata"] as? JsonObject)?.get("name") as? JsonPrimitive)?.content }
-        Sent("POST", action.path, YamlCreate.shown(action.obj), created = created)
+        Sent("POST", action.path, YamlCreate.shown(action.obj), created = created, caution = if (dryRun) shared(action) else null)
       }
     }
 
@@ -363,6 +364,24 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     } catch (_: IOException) {
       emptyList()
     }
+
+  /**
+   * That Services of its namespace send traffic to the pods [action] makes, as they carry the labels
+   * these select, where other pods run behind them already: those of the object it was copied from.
+   */
+  private suspend fun shared(action: WriteAction.Create): Txt? {
+    val labels = Services.podLabels(action.obj, action.kind).ifEmpty { return null }
+    val beside =
+      listed(action.namespace, "services")
+        .filter { Services.picks(it, labels) }
+        .groupBy { ForwardPorts.selector(it) }
+        .filterKeys { it != null && listed(action.namespace, "pods?limit=1&fieldSelector=status.phase%3DRunning&labelSelector=" + URLEncoder.encode(it, "UTF-8")).isNotEmpty() }
+        .values
+        .flatten()
+        .mapNotNull { it.text("metadata", "name") }
+        .sorted()
+    return if (beside.isEmpty()) null else plural(R.plurals.create_shares_traffic, beside.size, beside.joinToString())
+  }
 
   /** What the quotas of [namespace] have no room for when the workload at [path] goes [from] so many pods [to] more, those it is still short of included. */
   private suspend fun scaleRoom(namespace: String, path: String, from: Int, to: Int): Txt? {

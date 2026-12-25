@@ -41,6 +41,20 @@ object Services {
   fun selector(service: JsonObject): Map<String, String> =
     (service.at("spec", "selector") as? JsonObject).orEmpty().mapNotNull { (key, value) -> value.text()?.let { key to it } }.toMap()
 
+  /** Whether [service] sends its traffic to a pod with [labels]. */
+  fun picks(service: JsonObject, labels: Map<String, String>): Boolean = selector(service).let { wanted -> wanted.isNotEmpty() && wanted.all { (key, value) -> labels[key] == value } }
+
+  /** The labels of the pods [obj] of [kind] makes, its own for a Pod; empty for a kind Kubernetes makes no pod for. */
+  fun podLabels(obj: JsonObject, kind: String): Map<String, String> =
+    when (kind) {
+      "Pod" -> (obj.at("metadata", "labels") as? JsonObject).orEmpty().mapValues { (_, value) -> value.text().orEmpty() }
+      in MAKERS -> TemplateRefs.podLabels(obj, kind)
+      else -> emptyMap()
+    }
+
+  /** The kinds whose controller makes pods from a template. */
+  private val MAKERS = setOf("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "ReplicationController", "Job", "CronJob")
+
   /** How many workloads [workloads] names at most: a selector that picks more is told by the pods. */
   private const val MOST = 5
 
