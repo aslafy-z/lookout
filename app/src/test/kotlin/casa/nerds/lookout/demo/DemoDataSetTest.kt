@@ -250,12 +250,12 @@ class DemoDataSetTest {
       PageObject("apps", "Deployment", namespace, name, listOf(Integration(IntegrationKind.POLICY_REPORTS, raw("")))) { kube.raw("/apis/apps/v1/namespaces/$namespace/deployments/$name") }
         .let { PolicyReportsModule.about(it, kube, versionOf)!! }
     val broken = checks("home", "frigate")
-    assertEquals("Policy checks · 3 pass", broken.title.en())
+    assertEquals("Policy checks · 3 pass · checked 1 min ago", broken.title.en())
     assertEquals(listOf("require-pod-probes" to false, "require-run-as-nonroot" to null), broken.entries.map { it.title to it.ok })
     for (entry in broken.entries) entry.target!!.let { policy -> kube.raw(catalog.find(policy.kind, policy.group)!!.type.path(null, policy.name)) }
     val followed = checks("media", "immich-machine-learning")
     assertEquals(0, followed.entries.size)
-    assertEquals("5 pass", followed.empty?.en())
+    assertEquals("5 pass · checked 1 min ago", followed.empty?.en())
   }
 
   @Test

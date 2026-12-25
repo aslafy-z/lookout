@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -12,6 +13,7 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -34,6 +36,9 @@ object PolicyReports {
       Kind(OPEN, "Report", "reports", "v1alpha1", namespaced = true),
       Kind(OPEN, "ClusterReport", "clusterreports", "v1alpha1", namespaced = false),
     )
+
+  /** The objects of a result named on its line. */
+  private const val NAMED = 3
 
   private const val FAIL = "fail"
   private const val ERROR = "error"
@@ -68,30 +73,56 @@ object PolicyReports {
     return Ref(kind, report.text("scope", "namespace")?.ifEmpty { null }, name, report.text("scope", "apiVersion").orEmpty().substringBefore('/', "").ifEmpty { null })
   }
 
-  /** The policies an object does not follow, by its [reports], and how many it does; [unread] are the kinds of report that could not be read. Null when no engine reported on it. */
-  fun checks(reports: List<JsonObject>, unread: List<String> = emptyList()): EntryList? {
+  /**
+   * The policies an object does not follow, by its [reports], how many it does and when they were
+   * tried, as an object put right since is still told as it was; [unread] are the kinds of report
+   * that could not be read. Null when no engine reported on it.
+   */
+  fun checks(reports: List<JsonObject>, now: Instant, unread: List<String> = emptyList()): EntryList? {
     if (reports.isEmpty() && unread.isEmpty()) return null
-    val told = reports.flatMap { it.list("results") }.filter { it.text("result") in TOLD }
-    val entries = told.sortedWith(compareBy({ TOLD.indexOf(it.text("result")) }, { severity(it) }, { it.text("policy") }, { it.text("rule") })).map(::entry)
+    val results = reports.flatMap { report -> report.list("results").map { Result(it, objects(report, it)) } }
+    val told = results.filter { it.json.text("result") in TOLD }
+    val entries = told.sortedWith(compareBy({ TOLD.indexOf(it.json.text("result")) }, { severity(it.json) }, { it.json.text("policy") }, { it.json.text("rule") })).map(::entry)
     val passed = reports.sumOf { count(it, "pass") }
     // Kubewarden counts a policy it could not run without naming it.
-    val unnamed = reports.sumOf { count(it, ERROR) } - told.count { it.text("result") == ERROR }
-    val counts = listOfNotNull(plural(R.plurals.policy_checks_pass, passed, passed).takeIf { passed > 0 }, txt(R.string.policy_checks_unnamed, unnamed).takeIf { unnamed > 0 })
+    val unnamed = reports.sumOf { count(it, ERROR) } - told.count { it.json.text("result") == ERROR }
+    val tried = told.ifEmpty { results }.mapNotNull { it.json.text("timestamp", "seconds")?.toLongOrNull() }.minOrNull()?.takeIf { it > 0 }?.let { ObjectFacts.ago(Instant.ofEpochSecond(it), now) }
+    val counts =
+      listOfNotNull(
+        plural(R.plurals.policy_checks_pass, passed, passed).takeIf { passed > 0 },
+        txt(R.string.policy_checks_unnamed, unnamed).takeIf { unnamed > 0 },
+        tried?.let { txt(R.string.policy_checks_tried, it) },
+      )
     val title = txt(R.string.list_policy_checks)
     return EntryList(
       "policy-checks",
       if (entries.isEmpty() || counts.isEmpty()) title else (listOf(title) + counts).joined(" · "),
       entries,
-      empty = if (counts.isNotEmpty()) counts.joined(" · ") else txt(R.string.policy_checks_none).takeIf { reports.isNotEmpty() },
+      empty = (listOfNotNull(txt(R.string.policy_checks_none).takeIf { passed == 0 && unnamed <= 0 }) + counts).joined(" · ").takeIf { reports.isNotEmpty() && entries.isEmpty() },
       unread = unread,
     )
   }
 
-  private fun count(report: JsonObject, result: String): Int = report.text("summary", result)?.toIntOrNull() ?: 0
+  /** One result of a report, with the [objects] it is about when the report does not say. */
+  private class Result(val json: JsonElement, val objects: List<String>)
+
+  /** The objects [result] names, for a [report] on several: `Deployment web`, with their namespace when it is not that of the report. */
+  private fun objects(report: JsonObject, result: JsonElement): List<String> =
+    if (about(report) != null) emptyList()
+    else
+      result.list("resources").mapNotNull { of ->
+        val name = of.text("name")?.ifEmpty { null } ?: return@mapNotNull null
+        val namespace = of.text("namespace")?.takeIf { it.isNotEmpty() && it != report.text("metadata", "namespace") }
+        listOfNotNull(of.text("kind"), listOfNotNull(namespace, name).joinToString("/")).joinToString(" ")
+      }
+
+  /** How many of [result] the summary of [report] tells, which its engine may leave out: those it lists then. */
+  private fun count(report: JsonObject, result: String): Int = report.text("summary", result)?.toIntOrNull() ?: report.list("results").count { it.text("result") == result }
 
   private fun severity(result: JsonElement): Int = SEVERITIES.indexOf(result.text("severity")).let { if (it < 0) SEVERITIES.size else it }
 
-  private fun entry(result: JsonElement): Entry {
+  private fun entry(of: Result): Entry {
+    val result = of.json
     val (name, opens) = policy(result)
     val message = result.text("message")?.trim().orEmpty()
     // The message of Kyverno mostly names the rule already.
@@ -100,6 +131,7 @@ object PolicyReports {
     val state = result.text("result")
     val detail: List<Txt> =
       listOfNotNull(
+        of.objects.ifEmpty { null }?.let { raw(it.take(NAMED).joinToString() + if (it.size > NAMED) "…" else "") },
         txt(R.string.policy_not_evaluated).takeIf { state == ERROR },
         result.text("severity")?.ifEmpty { null }?.let { txt(R.string.policy_severity, it) },
         said.ifEmpty { null }?.let(::raw),

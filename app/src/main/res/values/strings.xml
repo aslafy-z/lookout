@@ -4477,6 +4477,8 @@
     </plurals>
     <!-- Policies the engine could not run, which it does not name. -->
     <string name="policy_checks_unnamed">%1$d not evaluated</string>
+    <!-- %1$s is "40 min ago": when the policies were tried on the object. -->
+    <string name="policy_checks_tried">checked %1$s</string>
     <string name="policy_checks_none">No policy applies</string>
     <string name="policy_not_evaluated">Not evaluated</string>
     <!-- %1$s is a word of the policy: critical, high, medium, low, info. -->

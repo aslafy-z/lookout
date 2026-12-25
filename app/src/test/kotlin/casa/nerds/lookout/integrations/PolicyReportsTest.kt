@@ -32,7 +32,11 @@ class PolicyReportsTest {
 
   private fun EntryList.said() = entries.map { it.title to it.detail?.en() }
 
-  private fun only(result: String): Entry = PolicyReports.checks(listOf(report(result)))!!.entries.single()
+  private val now = Instant.parse("2026-12-25T08:00:00Z")
+
+  private fun only(result: String): Entry = PolicyReports.checks(listOf(report(result)), now)!!.entries.single()
+
+  private fun triedAt(ago: Long) = """"timestamp":{"seconds":${now.epochSecond - ago},"nanos":0}"""
 
   @Test
   fun thoseItDoesNotFollowComeFirstTheWorstFirst() {
@@ -48,7 +52,8 @@ class PolicyReportsTest {
             result("other-kinds", "skip"),
             summary = "\"pass\":8,\"fail\":2,\"warn\":1,\"error\":1,\"skip\":1",
           )
-        )
+        ),
+        now,
       )!!
     assertEquals("Policy checks · 8 pass", list.title.en())
     assertEquals(
@@ -65,13 +70,30 @@ class PolicyReportsTest {
 
   @Test
   fun anObjectThatFollowsThemAllSaysHowMany() {
-    fun said(report: JsonObject) = PolicyReports.checks(listOf(report))!!.let { listOf(it.title.en(), it.empty?.en()) + it.said() }
+    fun said(report: JsonObject) = PolicyReports.checks(listOf(report), now)!!.let { listOf(it.title.en(), it.empty?.en()) + it.said() }
     assertEquals(listOf("Policy checks", "3 pass"), said(report(result("a", "pass"), summary = "\"pass\":3")))
     assertEquals(listOf("Policy checks", "1 passes"), said(report(result("a", "pass"), summary = "\"pass\":1")))
     assertEquals(listOf("Policy checks", "No policy applies"), said(report(summary = "\"skip\":4")))
     // Kubewarden counts a policy it could not run and names it nowhere.
     assertEquals(listOf("Policy checks", "3 pass · 2 not evaluated"), said(report(result("a", "pass"), summary = "\"pass\":3,\"error\":2")))
-    assertNull(PolicyReports.checks(emptyList()))
+    assertEquals("no figure in its summary", listOf("Policy checks", "2 pass"), said(report(result("a", "pass"), result("b", "pass"), summary = "")))
+    assertNull(PolicyReports.checks(emptyList(), now))
+  }
+
+  @Test
+  fun theLinesSayWhenTheyWereTried() {
+    fun title(vararg results: String) = PolicyReports.checks(listOf(report(*results)), now)!!.let { if (it.entries.isEmpty()) it.empty?.en() else it.title.en() }
+    assertEquals("Policy checks · checked 40 min ago", title(result("a", "fail", triedAt(600)), result("b", "warn", triedAt(2_400)), result("c", "pass", triedAt(9_000))))
+    assertEquals("No policy applies · checked 10 min ago", title(result("a", "skip", triedAt(600))))
+    assertEquals("Policy checks", title(result("a", "fail", """"timestamp":{"seconds":0,"nanos":0}""")))
+  }
+
+  @Test
+  fun aReportOnSeveralObjectsNamesThemOnItsLines() {
+    val of = """"message":"too old","resources":[{"kind":"Deployment","namespace":"shop","name":"web"},{"kind":"Deployment","namespace":"lab","name":"api"}]"""
+    val alone = PolicyReports.checks(listOf(report(result("age", "fail", of), scope = "{}")), now)!!
+    assertEquals(listOf("age" to "Deployment web, Deployment lab/api · too old"), alone.said())
+    assertEquals("its report says which", listOf("age" to "too old"), PolicyReports.checks(listOf(report(result("age", "fail", of))), now)!!.said())
   }
 
   @Test

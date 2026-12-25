@@ -41,7 +41,7 @@ object PolicyReportsModule : IntegrationModule<Unit> {
     if (of.found.none { it.kind == kind && !it.unread }) return@coroutineScope null
     val uid = of.json().text("metadata", "uid")?.ifEmpty { null } ?: return@coroutineScope null
     val reads = PolicyReports.KINDS.filter { it.namespaced == (of.namespace != null) }.map { async { it to report(kube, versionOf, it, of.namespace, uid) } }.awaitAll()
-    PolicyReports.checks(reads.mapNotNull { it.second.getOrNull() }, reads.filter { it.second.isFailure }.map { it.first.name })
+    PolicyReports.checks(reads.mapNotNull { it.second.getOrNull() }, Instant.now(), reads.filter { it.second.isFailure }.map { it.first.name })
   }
 
   /** The report of [kind] on the object of [uid]: null when there is none or the cluster does not serve the kind, a failure when it could not be read. */
@@ -56,5 +56,5 @@ object PolicyReportsModule : IntegrationModule<Unit> {
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     if (PolicyReports.KINDS.none { it.group == group && it.name == kind }) null
-    else KindPage(links = listOfNotNull(PolicyReports.about(obj)?.let { raw(it.kind) to it }), lists = listOfNotNull(PolicyReports.checks(listOf(obj))))
+    else KindPage(links = listOfNotNull(PolicyReports.about(obj)?.let { raw(it.kind) to it }), lists = listOfNotNull(PolicyReports.checks(listOf(obj), now)))
 }
