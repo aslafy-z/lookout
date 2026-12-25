@@ -23,7 +23,8 @@ object PersistentVolumes {
    * What [volume] holds, where it is and what becomes of it when its claim is deleted. The claim
    * is a chip while it is bound: a released volume still names the one that is gone. [holds] are the
    * machines it is attached to. One whose storage should be gone ([VolumesLeft]) says so, with the
-   * last [warning] about it.
+   * last [warning] about it; one kept with its files says what lets a claim take it again, as it
+   * waits for the very claim that is gone, by its uid.
    */
   fun page(volume: JsonObject, holds: List<VolumeHold> = emptyList(), now: Instant = Instant.now(), warning: String? = null): KindPage {
     val left = VolumesLeft.since(volume, now)
@@ -36,9 +37,11 @@ object PersistentVolumes {
         "Available" -> R.string.volume_kept_for
         else -> null
       }
+    val kept = phase == "Released" && volume.text("spec", "persistentVolumeReclaimPolicy") == "Retain" && volume.text("spec", "claimRef", "uid") != null
     val rows =
       listOfNotNull(
         held?.let { row(R.string.label_claim, txt(it, listOfNotNull(namespace, claim).joinToString("/"))) },
+        if (kept) row(R.string.label_use_again, txt(R.string.volume_use_again, listOfNotNull(namespace, claim).joinToString("/"))) else null,
         volume.text("spec", "persistentVolumeReclaimPolicy")?.let { row(R.string.label_reclaim_policy, reclaim(it)) },
         volume.list("spec", "accessModes").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_access, it.joinToString()) },
         volume.text("spec", "volumeMode")?.let { row(R.string.label_volume_mode, it) },
