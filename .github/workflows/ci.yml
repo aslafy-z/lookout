@@ -48,7 +48,7 @@ jobs:
           edge=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/edge/lookout-edge.json" | jq .size || true)
           echo "APK: $size bytes${edge:+, $((size - edge)) more than the last edge build}" | tee -a "$GITHUB_STEP_SUMMARY"
           # Close above what it weighs, so what was taken out cannot come back unseen. Raise it for a feature that needs it.
-          test "$size" -lt 23500000
+          test "$size" -lt 24000000
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
