@@ -88,7 +88,8 @@ class DemoDown {
       for (j in 0 until list.servicesCount) {
         val service = list.getServices(j)
         if (service.id != SERVICE) continue
-        list.setServices(j, service.toBuilder().setState("Failed").setHealth(service.health.toBuilder().setUnknown(false).setHealthy(false).setLastMessage(FAILURE)))
+        val event = Machine.ServiceEvent.newBuilder().setState("Failed").setMsg(FAILURE)
+        list.setServices(j, service.toBuilder().setState("Failed").setEvents(service.events.toBuilder().addEvents(event)).setHealth(service.health.toBuilder().setUnknown(false).setHealthy(false).setLastMessage(FAILURE)))
       }
       response.setMessages(i, list)
     }

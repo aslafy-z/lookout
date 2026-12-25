@@ -51,12 +51,14 @@ enum class ClusterPart {
   SIGN_IN_ROW,
   OIDC_FACTS,
 
+  /** What the credentials may not read, when there is something: where "See access" leads, so it is in view as the page opens. */
+  ACCESS,
+
   /** Who every call acts as (`kubectl --as`): a setting of any cluster but the demo, signed in or not. */
   ACT_AS,
 
   /** Whether a talosconfig is paired: right after how the cluster is reached, since it is the other way in. */
   TALOS,
-  ACCESS,
   VERSIONS,
   INTEGRATIONS,
 

@@ -17,14 +17,14 @@ import org.junit.Test
 class NodeWordsTest {
   private val now = Instant.parse("2026-12-24T21:00:00Z")
 
-  private fun said(since: String?, cordoned: Boolean = false, cordonedAt: String = "", services: List<String> = emptyList()): String {
+  private fun said(since: String?, cordoned: Boolean = false, cordonedAt: String = "", services: List<String> = emptyList(), why: String? = null): String {
     val node =
       KubeNode(
         NodeMeta(name = "n1", writes = NodeWrites(unschedulable = cordonedAt)),
         NodeSpec(unschedulable = cordoned),
         NodeStatus(conditions = listOf(NodeCondition("DiskPressure", "Unknown", "2026-12-24T01:00:00Z"), NodeCondition("Ready", "Unknown", since))),
       )
-    return NodeWords.notReady(AttentionItem.NodeNotReady(node, services), now).en()
+    return NodeWords.notReady(AttentionItem.NodeNotReady(node, services, talosWhy = why), now).en()
   }
 
   @Test
@@ -57,5 +57,7 @@ class NodeWordsTest {
   @Test
   fun itsTalosServicesKeepTheirLine() {
     assertEquals("Node NotReady for 5 min\nTalos services not healthy: etcd, kubelet", said("2026-12-24T20:55:00Z", services = listOf("etcd", "kubelet")))
+    // The one that holds the others says enough: a row has three lines.
+    assertEquals("Node NotReady for 5 min\nTalos service etcd: Failed to run", said("2026-12-24T20:55:00Z", services = listOf("etcd", "kubelet"), why = "etcd: Failed to run"))
   }
 }

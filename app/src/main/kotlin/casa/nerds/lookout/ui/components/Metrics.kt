@@ -786,7 +786,3 @@ private val CHART_LINE = Modifier.padding(top = 8.dp)
 
 /** A panel is one part of a page: it gives up sooner than a screen of its own would. */
 internal const val PANEL_TIMEOUT = 8_000L
-
-/** Whether a metrics store or metrics-server answers, so screens can offer their metrics tab. */
-@Composable
-fun hasMetrics(): Boolean = metricsSource() != MetricsSource.NONE

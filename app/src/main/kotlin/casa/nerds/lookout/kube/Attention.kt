@@ -87,10 +87,10 @@ sealed interface AttentionItem {
 
   /**
    * A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that
-   * are not healthy, [held] what would be an item of its own if its pods were not all on such nodes.
+   * are not healthy, [talosWhy] why the first to look at is not, [held] what would be an item of its own if its pods were not all on such nodes.
    */
   @Serializable
-  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList(), val held: List<HeldPods> = emptyList()) : AttentionItem {
+  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList(), val held: List<HeldPods> = emptyList(), val talosWhy: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }

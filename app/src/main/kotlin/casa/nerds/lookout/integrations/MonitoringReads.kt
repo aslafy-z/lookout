@@ -1,15 +1,16 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.VersionOf
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -85,9 +86,9 @@ object MonitoringReads {
 
   /** The vmagent of [obj], a VMAgent, at the port it names: its text goes into a path, so only a port number is taken, else the default one. */
   fun vmagent(obj: JsonObject): Scraper? {
-    val ns = obj.str("metadata", "namespace") ?: return null
-    val name = obj.str("metadata", "name") ?: return null
-    val port = obj.str("spec", "port")?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 8429
+    val ns = obj.text("metadata", "namespace") ?: return null
+    val name = obj.text("metadata", "name") ?: return null
+    val port = obj.text("spec", "port")?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 8429
     return Scraper("vmagent $name", "/api/v1/namespaces/$ns/services/vmagent-$name:$port/proxy", vm = true)
   }
 
@@ -96,9 +97,9 @@ object MonitoringReads {
    * operator names after [pods], asked at the prefix and over the scheme its object gives.
    */
   fun shards(obj: JsonObject, pods: String, title: String): List<Scraper> {
-    val ns = obj.str("metadata", "namespace") ?: return emptyList()
-    val name = obj.str("metadata", "name") ?: return emptyList()
-    val count = (obj.str("spec", "shards")?.toIntOrNull() ?: 1).coerceAtMost(MAX_SHARDS)
+    val ns = obj.text("metadata", "namespace") ?: return emptyList()
+    val name = obj.text("metadata", "name") ?: return emptyList()
+    val count = (obj.text("spec", "shards")?.toIntOrNull() ?: 1).coerceAtMost(MAX_SHARDS)
     val scheme = if (Operated.https(obj)) "https:" else ""
     return (0 until count).map { s ->
       val pod = if (s == 0) "$pods-$name-0" else "$pods-$name-shard-$s-0"
@@ -119,13 +120,5 @@ object MonitoringReads {
       answers.flatMap { it.second.getOrDefault(emptyList()) },
       answers.mapNotNull { (s, r) -> r.exceptionOrNull()?.let { e -> s.name to if (e is kotlinx.coroutines.TimeoutCancellationException) txt(casa.nerds.lookout.R.string.mon_scraper_timeout) else casa.nerds.lookout.text.raw(e.message ?: e::class.simpleName.orEmpty()) } },
     )
-  }
-
-  private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-
-  private fun JsonObject.str(vararg keys: String): String? {
-    var current: kotlinx.serialization.json.JsonElement = this
-    for (k in keys) current = (current as? JsonObject)?.get(k) ?: return null
-    return (current as? JsonPrimitive)?.contentOrNull
   }
 }

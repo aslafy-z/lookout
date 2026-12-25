@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.condition
+import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -9,6 +11,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.Search
 import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -74,7 +77,7 @@ object CrossplanePages {
       ready.isTrue() && responsive.isFalse() -> State(txt(R.string.state_ready), why(responsive), PageHealth.WARN)
       ready.isTrue() -> State(txt(R.string.state_ready), null, null)
       else -> {
-        val since = ready?.at("lastTransitionTime")?.text()?.let(::time) ?: obj.at("metadata", "creationTimestamp")?.text()?.let(::time)
+        val since = ready?.at("lastTransitionTime")?.text()?.let(::instant) ?: obj.at("metadata", "creationTimestamp")?.text()?.let(::instant)
         val young = since != null && Duration.between(since, now) < GRACE
         State(txt(R.string.state_not_ready), why(ready), if (young || !ready.isFalse()) PageHealth.PENDING else PageHealth.FAIL)
       }
@@ -88,7 +91,7 @@ object CrossplanePages {
    */
   fun trouble(obj: JsonObject, now: Instant): Trouble? {
     if (Crossplane.paused(obj)) {
-      val since = obj.condition("Synced")?.takeIf { it.at("reason")?.text() == PAUSED }?.at("lastTransitionTime")?.text()?.let(::time) ?: return null
+      val since = obj.condition("Synced")?.takeIf { it.at("reason")?.text() == PAUSED }?.at("lastTransitionTime")?.text()?.let(::instant) ?: return null
       return Trouble(txt(R.string.crossplane_paused_for, ObjectFacts.age(Duration.between(since, now))), failing = false).takeIf { Duration.between(since, now) > PAUSE_GRACE }
     }
     val state = state(obj, now) ?: return null
@@ -106,7 +109,7 @@ object CrossplanePages {
   }
 
   /** Whether [condition] has said the same for longer than [GRACE]; a retry that fails now and then is not told. */
-  private fun old(condition: JsonElement?, now: Instant): Boolean = condition?.at("lastTransitionTime")?.text()?.let(::time)?.let { Duration.between(it, now) >= GRACE } ?: true
+  private fun old(condition: JsonElement?, now: Instant): Boolean = condition?.at("lastTransitionTime")?.text()?.let(::instant)?.let { Duration.between(it, now) >= GRACE } ?: true
 
   /** A composite, or the claim that asks for one: its state and the composition it follows. What it is made of is in its Resources tab. */
   private fun composite(obj: JsonObject, now: Instant): KindPage {
@@ -215,12 +218,6 @@ object CrossplanePages {
     val message = condition?.at("message")?.text().orEmpty()
     return listOf(reason.takeIf { it != "Creating" || message.isEmpty() }.orEmpty(), message).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }?.let(::raw)
   }
-
-  private fun time(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
-
-  private fun JsonObject.condition(type: String): JsonElement? = list("status", "conditions").firstOrNull { it.at("type")?.text() == type }
-
-  private fun JsonElement?.isTrue(): Boolean = this?.at("status")?.text() == "True"
 
   private fun JsonElement?.isFalse(): Boolean = this?.at("status")?.text() == "False"
 }

@@ -687,7 +687,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
             // What an earlier run showed stays until every machine answered, or failed.
             .filter { all -> all.none { it.third.value == null && it.third.error == null } }
-            .map { all -> TalosItems.services(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
+            .map { all -> TalosItems.services(all.map { (name, address, read) -> TalosItems.answered(name, address, read.value) }) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .collect { items -> update { it.copy(talos = items).read(NowPart.OfTalos(TalosRead.SERVICES)) } }

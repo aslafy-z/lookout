@@ -107,5 +107,5 @@ object Leases {
       false
     }
 
-  private fun time(obj: JsonObject, field: String): Instant? = obj.text("spec", field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  private fun time(obj: JsonObject, field: String): Instant? = instant(obj.text("spec", field))
 }

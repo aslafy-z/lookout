@@ -547,11 +547,9 @@ object GatewayPages {
 
   /** Whether the [condition] of [obj] has said the same for [GRACE]. It counts from the creation of [obj] when it has no date or an older one: the conditions a Gateway is created with are dated 1970. */
   internal fun lasting(obj: JsonObject, condition: JsonElement?, now: Instant): Boolean {
-    val since = listOfNotNull(time(condition?.at("lastTransitionTime")), time(obj.at("metadata", "creationTimestamp"))).maxOrNull() ?: return true
+    val since = listOfNotNull(instant(condition.text("lastTransitionTime")), instant(obj.text("metadata", "creationTimestamp"))).maxOrNull() ?: return true
     return Duration.between(since, now) >= GRACE
   }
-
-  private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** Whether [obj] is being deleted. */
   internal fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null

@@ -56,8 +56,6 @@ object MissedRuns {
   /** When a person or a tool last wrote [cronJob], from its managed fields; the controller only writes its status. */
   internal fun editedAt(cronJob: JsonObject): Instant? = cronJob.list("metadata", "managedFields").filter { it.text("subresource") == null }.mapNotNull { instant(it.text("time")) }.maxOrNull()
 
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   /** The CronJobs of the cluster of [kube] that missed a run, the first due first, then those whose runs do not end ([EndlessRuns]); none where the credentials may not list them. */
   suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem> =
     try {

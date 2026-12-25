@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.navigation.IconShortcut
 import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
 import casa.nerds.lookout.oidc.OidcConfig
@@ -466,6 +467,7 @@ class LookoutApplication : Application() {
     updates = UpdateSettings(this, testSource)
     updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online, appId = packageName) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online, appId = packageName))
     updater.start()
+    appScope.launch(Dispatchers.IO) { val _ = runCatching { IconShortcut.publish(this@LookoutApplication) } }
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
     // A copy of a machine file may remain from a download or a share the process did not see the end of.
@@ -687,7 +689,7 @@ class LookoutApplication : Application() {
         is Auth.Cloud -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, auth.plugin) }
         else -> null
       }
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build()) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build(), unnamed = context.namespace == null) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
   }
 
   companion object {

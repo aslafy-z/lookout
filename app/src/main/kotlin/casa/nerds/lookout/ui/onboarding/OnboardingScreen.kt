@@ -244,7 +244,7 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
     Hairline()
     SectionTitle(stringResource(R.string.config_optional), Modifier.padding(top = 16.dp))
     // Nothing is known of a cluster that waits for a sign-in, Talos included.
-    if (inUse != null && tried != null) TalosRow(inUse)
+    if (inUse != null && tried != null) TalosRow(inUse, nodesRefused = tried.access?.nodes == false)
     LockSettings()
     Hairline()
     UpdatesRow()
@@ -253,16 +253,17 @@ private fun AddedPage(vm: FirstRunViewModel, onDone: () -> Unit) {
 
 /**
  * The talosconfig of [cluster], offered once it may run Talos (a node reports it, or the nodes
- * cannot be read), or the context paired with it.
+ * cannot be read), or the context paired with it. Who may not list the nodes ([nodesRefused]) seldom
+ * holds the keys of the machines: the page of the cluster takes a talosconfig all the same.
  */
 @Composable
-private fun TalosRow(cluster: StoredCluster) {
+private fun TalosRow(cluster: StoredCluster, nodesRefused: Boolean) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val pairs by app.talos.pairs.collectAsStateWithLifecycle()
   val configs by app.talos.configs.collectAsStateWithLifecycle()
   val known by app.integrations.known.collectAsStateWithLifecycle()
   val paired = configs.firstOrNull { it.key == pairs[cluster.key] }
-  if (paired == null && !ClusterIntegrations.of(cluster.key, cluster.key, known).mayRunTalos) return
+  if (paired == null && (nodesRefused || !ClusterIntegrations.of(cluster.key, cluster.key, known).mayRunTalos)) return
   var notice by remember { mutableStateOf<String?>(null) }
   val imports = rememberConfigImports { notice = it }
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

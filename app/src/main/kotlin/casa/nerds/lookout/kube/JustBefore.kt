@@ -53,6 +53,4 @@ object JustBefore {
       is AttentionItem.NoControl -> listOfNotNull(instant(item.since))
       else -> emptyList()
     }
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 }

@@ -161,8 +161,6 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
     return LeftClosed(taint.key, since).takeIf { Duration.between(since, now) > Attention.TAINT_GRACE }
   }
 
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   companion object {
     /** How long the network and the drivers of a new node take to start, their images to pull included. */
     private val JOINING = Duration.ofMinutes(5)

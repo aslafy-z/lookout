@@ -43,12 +43,13 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug], node shell pods are created through [nodeShell].
- * [namespaces] are the ones read when the credentials cannot list across the cluster.
+ * [namespaces] are the ones read when the credentials cannot list across the cluster, after
+ * `default` when the kubeconfig context is [unnamed]: it names none.
  */
-class KubeClient(private val server: String, private val http: OkHttpClient, namespaces: suspend () -> List<String> = { emptyList() }) {
+class KubeClient(private val server: String, private val http: OkHttpClient, unnamed: Boolean = false, namespaces: suspend () -> List<String> = { emptyList() }) {
 
   /** What these credentials may list, learned on this connection and kept with it. */
-  val access = Access(server, http, namespaces = namespaces)
+  val access = Access(server, http, unnamed = unnamed, namespaces = namespaces)
 
   val writes = KubeWrites(server, http)
 

@@ -13,6 +13,7 @@ import casa.nerds.lookout.text.raw
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,12 +36,48 @@ class AttentionTalosTest {
           ),
       )
     assertEquals(listOf("kubelet", "etcd"), info.unhealthyServices)
+    assertEquals("etcd does not say why", "kubelet: connection refused", info.cause)
+  }
+
+  @Test
+  fun aServiceThatIsNotUpSaysWhatItWaitsForOrHowItFailed() {
+    fun service(id: String, state: String, event: String?, healthy: Boolean? = null, lastMessage: String = "") = TalosService(id, state, healthy, lastMessage, event)
+    assertEquals("Waiting for TPM to be locked", service("cri", "Waiting", "Waiting for TPM to be locked").why)
+    assertEquals("what its health check met before is over", "Failed to run", service("etcd", "Failed", "Failed to run", healthy = false, lastMessage = "connection refused").why)
+    assertEquals("no event is kept", "connection refused", service("etcd", "Failed", null, healthy = false, lastMessage = "connection refused").why)
+    assertEquals("connection refused", service("kubelet", "Running", "Started task kubelet", healthy = false, lastMessage = "connection refused").why)
+    assertNull(service("kubelet", "Running", "Health check successful", healthy = true).why)
+    assertNull(service("ext-init", "Finished", "Service finished successfully").why)
+    assertNull(service("etcd", "Preparing", " ").why)
+  }
+
+  @Test
+  fun theServiceThatHoldsTheOthersIsTheCause() {
+    fun cause(vararg waits: Pair<String, String?>) = TalosNodeInfo("cp0", "v1.15.0", "amd64", "metal", runsEtcd = true, services = waits.map { (id, event) -> TalosService(id, "Waiting", null, "", event) }).cause
+    val follows = "Waiting for service \"cri\" to be \"up\""
+    assertEquals("cri: Waiting for TPM to be locked", cause("etcd" to follows, "kubelet" to follows, "cri" to "Waiting for TPM to be locked"))
+    assertEquals("none but followers", "etcd: $follows", cause("etcd" to follows, "kubelet" to follows))
+    assertNull(cause("etcd" to null))
+    assertNull(cause())
+  }
+
+  @Test
+  fun aMachineTellsItsServicesAndWhyOnce() {
+    fun said(vararg services: String, why: String?) = TalosItem.Services("w1", null, services.toList(), why).message(null).en()
+    assertEquals("Talos service not healthy: etcd", said("etcd", why = null))
+    assertEquals("Talos service etcd: Failed to run", said("etcd", why = "etcd: Failed to run"))
+    assertEquals("Talos services not healthy: cri, kubelet\ncri: Waiting for TPM to be locked", said("cri", "kubelet", why = "cri: Waiting for TPM to be locked"))
+  }
+
+  @Test
+  fun anItemSavedBeforeItsReasonWasKeptIsStillRead() {
+    assertEquals(TalosItem.Services("w1", null, listOf("etcd")), Json.decodeFromString<TalosItem.Services>("""{"machine":"w1","node":null,"services":["etcd"]}"""))
   }
 
   @Test
   fun oneItemPerMachineWithAnUnhealthyService() {
-    val items = TalosItems.services(listOf(Triple("w2", "10.0.0.12", listOf("kubelet", "containerd")), Triple("cp0", "10.0.0.1", emptyList()), Triple("w1", null, listOf("kubelet"))))
-    assertEquals(listOf(TalosItem.Services("w1", null, listOf("kubelet")), TalosItem.Services("w2", "10.0.0.12", listOf("containerd", "kubelet"))), items)
+    val items = TalosItems.services(listOf(TalosItem.Services("w2", "10.0.0.12", listOf("kubelet", "containerd"), "kubelet: refused"), TalosItem.Services("cp0", "10.0.0.1", emptyList()), TalosItem.Services("w1", null, listOf("kubelet"))))
+    assertEquals(listOf(TalosItem.Services("w1", null, listOf("kubelet")), TalosItem.Services("w2", "10.0.0.12", listOf("containerd", "kubelet"), "kubelet: refused")), items)
     assertEquals(listOf("Machine||w1|talos-service", "Machine||w2|talos-service"), items.map { it.id.key })
     assertEquals(listOf("kubelet", "containerd+kubelet"), items.map { it.trouble })
     assertEquals(Severity.WARN, items.first().severity)

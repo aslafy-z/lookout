@@ -207,9 +207,10 @@ shown only when it has something:
 - **Overview**: the state of the machine, worst first (a critical alert about
   it comes before a load that only asks for a look). What Talos tells of the
   machine itself is there as on Now and the Machines tab, a line each under the
-  card or the headline: its unhealthy services by name, a stage that is not
+  card or the headline: its unhealthy services by name with what the first to
+  look at waits for or how it failed, a stage that is not
   running, what keeps it from being ready, a clock out of sync, a disk that
-  fails, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
+  fails, a volume that Talos cannot bring up and why, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
   answers, the endpoint is asked too: when it answers, the card says that the
   machine is off, or cut from the network, else that the way from this device
   may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
@@ -258,7 +259,8 @@ shown only when it has something:
   "Search these pods" opens Search on
   `on:<machine>` to narrow them.
 - **System**, with Talos only: services (a row opens its log and has
-  Restart), disks, mounts, processes, network connections and the Talos
+  Restart; one that is not up says what it waits for or how it failed, in the
+  words of its last event, and how long ago Talos wrote it), disks, mounts, processes, network connections and the Talos
   resources. Its reads start when the tab comes near. From Talos 1.15, a disk
   says what its SMART check does (`talos/DiskHealth.kt`): in amber why it
   fails (the critical warnings of an NVMe disk, the attributes of a SATA one

@@ -77,9 +77,11 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetricsServer
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
@@ -346,6 +348,8 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val retryProcesses = rememberPull(processesRead)
   val retrySockets = rememberPull(socketsRead)
 
+  val now = rememberNow()
+
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { SectionTitle(stringResource(R.string.machine_services)) }
     if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services), fixes = talosFixes(retryInfo)) }
@@ -362,9 +366,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         HealthGlyph(if (ok) Health.OK else Health.WARN)
         Column(Modifier.weight(1f)) {
           Text(s.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          if (s.lastMessage.isNotEmpty()) Text(s.lastMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+          (s.why ?: s.lastMessage.ifEmpty { null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4) }
         }
-        Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Since Talos last wrote about one that is not up: a service that waits writes again each time a part of what it waits for comes.
+        val lasts = s.eventAt?.takeIf { !s.settled }?.let { ago(it, now) }
+        Text(listOfNotNull(s.state, lasts).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A row control: it acts on this service, not on the page.
         val restart = stringResource(R.string.talos_restart)
         TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp).saidOf(restart, s.id)) { Text(restart) }

@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.TalosRead
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
@@ -1037,9 +1038,6 @@ private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, ope
     }
   }
 }
-
-/** A time an item carries as text, null when it does not read. */
-private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /** What the items of [group] have in common, as the title of its card. */
 @Composable

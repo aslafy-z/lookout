@@ -532,7 +532,8 @@ that work under way stays out:
   opens the release. A release with the namespace and name of a Flux
   HelmRelease already listed is told by that item alone;
 - with a talosconfig paired: Talos machines with a service that is not
-  healthy (the read per machine that Machines makes, shared with it,
+  healthy, with what the first to look at waits for or how it failed (one
+  that waits for another service only follows it; the read per machine that Machines makes, shared with it,
   every 5 min while shown and not on a pull), and etcd when it raises an
   alarm (NOSPACE, CORRUPT, as its members tell them) or when its voting
   members leave no margin: two, or one where the cluster has several
@@ -543,7 +544,9 @@ that work under way stays out:
   a pull): a machine whose clock is not in sync for over 5 min (a machine
   told not to sync, a container, is left out), a machine with a disk that
   fails its own check (amber, red once an NVMe disk is read-only; Talos 1.15
-  with a `DiskSMARTConfig`), a machine out of the
+  with a `DiskSMARTConfig`), a machine with a volume that Talos has not
+  brought up for over 10 min, with its reason (no disk matches, a key that
+  does not unlock it), a machine out of the
   `running` stage for over 10 min, dated by when its MachineStatus last
   changed, and Talos versions that differ while nothing is being upgraded:
   every machine runs, none has an upgrade staged, and none changed state in

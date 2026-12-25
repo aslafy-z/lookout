@@ -66,5 +66,5 @@ object ControlPlane {
   fun said(item: AttentionItem.NoControl, now: Instant): Txt =
     txt(if (item.part == SCHEDULER) R.string.now_scheduler_down else R.string.now_controllers_down, ObjectFacts.age(Duration.between(Instant.parse(item.since), now)))
 
-  private fun renewed(lease: JsonObject): Instant? = lease.text("spec", "renewTime")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  private fun renewed(lease: JsonObject): Instant? = instant(lease.text("spec", "renewTime"))
 }

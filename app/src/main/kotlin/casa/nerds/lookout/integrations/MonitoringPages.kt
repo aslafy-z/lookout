@@ -1,6 +1,9 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.integrations.Conditions.int
+import casa.nerds.lookout.integrations.Conditions.namespace
+import casa.nerds.lookout.integrations.Conditions.why
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -748,15 +751,9 @@ object MonitoringPages {
     return raw(state.replaceFirstChar { it.uppercase() }) to (if (failed) (obj.at("status", "reason")?.text()?.let(::raw) ?: txt(R.string.intg_operator_failed)) else null)
   }
 
-  private fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
-
   private fun JsonObject.isEmptySelector(): Boolean = (this["matchLabels"] as? JsonObject).isNullOrEmpty() && (this["matchExpressions"] as? JsonArray).isNullOrEmpty()
-
-  private fun JsonObject.namespace(): String? = at("metadata", "namespace")?.text()
 
   private fun JsonObject.name(): String = at("metadata", "name")?.text().orEmpty()
 
   private fun JsonObject.labels(): Map<String, String> = (at("metadata", "labels") as? JsonObject).orEmpty().mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() }
-
-  private fun JsonElement?.int(key: String): Int? = this?.at(key)?.text()?.toIntOrNull()
 }
