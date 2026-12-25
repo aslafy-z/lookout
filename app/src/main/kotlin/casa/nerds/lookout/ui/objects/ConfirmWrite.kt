@@ -56,6 +56,7 @@ import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.TemplateReach
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -471,7 +472,7 @@ private fun detailOf(a: WriteAction): Int? =
 internal fun effectOf(a: WriteAction) =
   when (a) {
     is ModuleWrite -> a.effect
-    is WriteAction.Restart -> R.string.write_restart_effect
+    is WriteAction.Restart -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_restart_on_delete_effect else R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
@@ -480,7 +481,7 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.Evict -> R.string.write_evict_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
-    is WriteAction.Rollback -> R.string.write_rollback_effect
+    is WriteAction.Rollback -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_rollback_on_delete_effect else R.string.write_rollback_effect
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Create -> R.string.create_effect
@@ -490,7 +491,15 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Data -> R.string.write_edit_data_effect
         is ObjectEdit.Field -> R.string.write_edit_field_effect
         is ObjectEdit.Size -> R.string.write_edit_size_effect
-        is ObjectEdit.Image, is ObjectEdit.Env -> R.string.write_edit_template_effect
-        is ObjectEdit.Resources -> if (a.resizes) R.string.write_edit_resize_effect else R.string.write_edit_template_effect
+        is ObjectEdit.Image, is ObjectEdit.Env -> templateEffect(a.reach)
+        is ObjectEdit.Resources -> if (a.resizes) R.string.write_edit_resize_effect else templateEffect(a.reach)
       }
+  }
+
+@StringRes
+private fun templateEffect(reach: TemplateReach): Int =
+  when (reach) {
+    TemplateReach.ROLLOUT -> R.string.write_edit_template_effect
+    TemplateReach.ONCE_RESUMED -> R.string.write_edit_template_paused_effect
+    TemplateReach.ONCE_DELETED -> R.string.write_edit_template_on_delete_effect
   }

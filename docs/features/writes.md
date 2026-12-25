@@ -172,7 +172,10 @@ own tool does:
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
-  template until it is resumed; its page says Paused in the rollout block.
+  template until it is resumed; its page says Paused in the rollout block, and
+  the sheet of such a change says that no pod moves until then. Under the
+  `OnDelete` update strategy the sheets of a change to the template, a restart
+  and a roll back say that each pod takes it once deleted (`TemplateReach`).
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those

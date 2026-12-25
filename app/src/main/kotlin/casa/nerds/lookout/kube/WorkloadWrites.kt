@@ -51,7 +51,7 @@ object WorkloadWrites {
       group == "apps" && kind in Rollouts.KINDS ->
         listOfNotNull(
           history(kind, obj, revisions)?.let { (current, earlier) ->
-            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier) }
+            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier, TemplateReach.of(obj)) }
           },
           WriteAction.RolloutPause(namespace, name, pause = obj.text("spec", "paused") != "true").takeIf { kind == "Deployment" },
         )

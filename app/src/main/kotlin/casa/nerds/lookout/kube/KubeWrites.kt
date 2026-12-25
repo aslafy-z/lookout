@@ -29,7 +29,7 @@ sealed interface WriteAction {
   val namespace: String
   val name: String
 
-  data class Restart(val kind: String, override val namespace: String, override val name: String) : WriteAction
+  data class Restart(val kind: String, override val namespace: String, override val name: String, val reach: TemplateReach = TemplateReach.ROLLOUT) : WriteAction
 
   /**
    * Sets the replicas of a workload from [from] to [to]. [autoscaler] names the
@@ -95,6 +95,7 @@ sealed interface WriteAction {
     val images: List<String>,
     val kind: String = "Deployment",
     val history: List<RollbackTarget> = emptyList(),
+    val reach: TemplateReach = TemplateReach.ROLLOUT,
   ) : WriteAction
 
   /** Holds the rollout of a Deployment where it is, or lets it go on (`spec.paused`). */
@@ -105,7 +106,14 @@ sealed interface WriteAction {
    * the page read any more, whose [ObjectEdits.mark] is [held]: a status that moved or a change
    * elsewhere in the object is no conflict.
    */
-  data class Edit(val path: String, override val namespace: String, override val name: String, val held: String, val edit: ObjectEdit) : WriteAction {
+  data class Edit(
+    val path: String,
+    override val namespace: String,
+    override val name: String,
+    val held: String,
+    val edit: ObjectEdit,
+    val reach: TemplateReach = TemplateReach.ROLLOUT,
+  ) : WriteAction {
     /** Whether it changes what the containers of a running pod get. A pod takes nothing else of its `spec`, and this through its `resize`. */
     val resizes: Boolean
       get() = edit is ObjectEdit.Resources && path.startsWith("/api/v1/") && path.substringBeforeLast('/').endsWith("/pods")
