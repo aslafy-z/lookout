@@ -1,0 +1,6 @@
+HSPLcasa/nerds/lookout/**->**(**)**
+Lcasa/nerds/lookout/**;
+HPLkotlinx/serialization/**->**(**)**
+HPLkotlinx/coroutines/**->**(**)**
+HPLokhttp3/**->**(**)**
+HPLokio/**->**(**)**
