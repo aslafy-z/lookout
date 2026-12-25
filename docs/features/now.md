@@ -84,7 +84,10 @@ with the object it failed on. Then Argo CD apps whose
 health is Unknown (not in the first 2 min of an app that dates its
 creation), ApplicationSets on which Argo CD reports an error (`ErrorOccurred`:
 their apps run on but no longer follow them; one listed stays while they
-cannot be read), Ceph health (an item per CephCluster, named when the cluster
+cannot be read; an app that is only out of sync because its set, which syncs
+step by step (`RollingSync`), has not come to it is not listed: the app that
+holds the step says how many wait for it, and while the step goes on, under
+30 min, the set is under way, "Step 2 of 4"), Ceph health (an item per CephCluster, named when the cluster
 has several) and a CephCluster that Rook cannot configure, in its words,
 amber even while Ceph is healthy: what was asked of it is not applied,
 cert-manager Issuers and ClusterIssuers that are not Ready, each with the
