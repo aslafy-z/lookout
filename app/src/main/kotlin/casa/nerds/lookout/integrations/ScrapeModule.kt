@@ -162,7 +162,7 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {
       group == Monitoring.VM && kind in SERVERS -> MetricsPages.metricsComponent(obj, kind)
-      (group == Monitoring.VM && kind == "VMRule") || (group == Monitoring.PROMETHEUS && kind == "PrometheusRule") -> MetricsPages.rules(obj)
+      (group == Monitoring.VM && kind == "VMRule") || (group == Monitoring.PROMETHEUS && kind == "PrometheusRule") -> MetricsPages.rules(obj, now)
       else -> null
     }
 
