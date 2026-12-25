@@ -3,6 +3,7 @@ package casa.nerds.lookout.integrations
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.at
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -127,14 +128,14 @@ object Monitoring {
     ((body["data"] as? JsonObject)?.get("activeTargets") as? JsonArray).orEmpty().mapNotNull { e ->
       val t = e as? JsonObject ?: return@mapNotNull null
       ScrapeTarget(
-        pool = t.str("scrapePool") ?: return@mapNotNull null,
+        pool = t.text("scrapePool") ?: return@mapNotNull null,
         scraper = scraper,
         vm = vm,
-        url = t.str("scrapeUrl").orEmpty(),
-        health = t.str("health").orEmpty(),
-        lastError = t.str("lastError").orEmpty(),
+        url = t.text("scrapeUrl").orEmpty(),
+        health = t.text("health").orEmpty(),
+        lastError = t.text("lastError").orEmpty(),
         labels = (t["labels"] as? JsonObject).orEmpty().mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() },
-        lastScrape = t.str("lastScrape")?.let { runCatching { Instant.parse(it) }.getOrNull() },
+        lastScrape = t.text("lastScrape")?.let { runCatching { Instant.parse(it) }.getOrNull() },
       )
     }
 
@@ -146,9 +147,9 @@ object Monitoring {
 
   /** The namespaces a ServiceMonitor, PodMonitor or VM scrape looks in: `namespaceSelector` with `any` or `matchNames`, else its own. */
   fun scope(obj: JsonObject): NamespaceScope {
-    val own = obj.at("metadata", "namespace")?.str()
+    val own = obj.at("metadata", "namespace")?.text()
     val selector = obj.at("spec", "namespaceSelector") as? JsonObject ?: return NamespaceScope.Own(own)
-    if (selector.str("any") == "true") return NamespaceScope.Any
+    if (selector.text("any") == "true") return NamespaceScope.Any
     val names = (selector["matchNames"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
     return if (names.isEmpty()) NamespaceScope.Own(own) else NamespaceScope.Named(names)
   }
@@ -192,8 +193,4 @@ object Monitoring {
 
   /** What a target's row says of its error: Lookout's plain words, or the scraper's. */
   fun errorText(error: String): Txt = plainError(error) ?: raw(error)
-
-  private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonElement.str(): String? = (this as? JsonPrimitive)?.contentOrNull
 }

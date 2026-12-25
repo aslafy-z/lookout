@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.page.Causes
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
@@ -146,8 +147,6 @@ object Argo {
     val written = if (who.by == ArgoSyncOff.LOOKOUT) instant(app.metadata.annotations[ArgoWrites.AUTO_SYNC_OFF_AT]) else null
     return SyncOff(written ?: changed, least = written == null)
   }
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** The apps [filter] keeps, the ones that need a look first. */
   fun filter(apps: List<ArgoApp>, filter: ArgoAppFilter): List<ArgoApp> =

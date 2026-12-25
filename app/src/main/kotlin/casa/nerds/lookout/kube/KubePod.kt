@@ -52,8 +52,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   /** When its last container ended, else when it stopped being ready; null while it says neither. */
   val endedAt: Instant?
     get() =
-      (status.containerStatuses.mapNotNull { it.state.terminated?.finishedAt }.maxOrNull() ?: status.conditions.firstOrNull { it.type == "Ready" && it.status == "False" }?.lastTransitionTime)
-        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      instant(status.containerStatuses.mapNotNull { it.state.terminated?.finishedAt }.maxOrNull() ?: status.conditions.firstOrNull { it.type == "Ready" && it.status == "False" }?.lastTransitionTime)
 
   /**
    * On a node and not asked to go, but with containers not started yet and nothing failing:
@@ -74,7 +73,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     get() {
       if (status.phase != "Running" || problem != null || metadata.deletionTimestamp != null) return null
       val ready = status.conditions.firstOrNull { it.type == "Ready" }?.takeIf { it.status == "False" } ?: return null
-      return ready.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      return instant(ready.lastTransitionTime)
     }
 
   /** Whether its scheduler found no node for it, or failed as it looked for one. */
@@ -158,7 +157,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     get() = readinessStatuses.filter { it.state.running != null }.map { it.name }
 
   val startedAt: Instant?
-    get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    get() = instant(status.startTime ?: metadata.creationTimestamp)
 
   /**
    * About when its containers started to fail, to compare pods in trouble by; it is told nowhere. The API says when a
@@ -167,7 +166,6 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
    */
   val failingSince: Instant?
     get() {
-      fun instant(text: String?) = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
       val made = instant(metadata.creationTimestamp)
       val last = (status.containerStatuses + status.initContainerStatuses).mapNotNull { instant((it.state.terminated ?: it.lastState.terminated)?.finishedAt) }.maxOrNull() ?: return made
       val first = last - pauses(restarts)

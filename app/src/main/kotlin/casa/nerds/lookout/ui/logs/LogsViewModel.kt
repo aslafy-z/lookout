@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import android.os.SystemClock
+import casa.nerds.lookout.kube.instant
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlinx.coroutines.flow.collectLatest
@@ -1452,8 +1453,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
    * run reads the same lines.
    */
   private fun readFrom(pod: KubePod): Instant? = pod.status.startTime?.let(::instant) ?: pod.metadata.creationTimestamp?.let(::instant)?.minusSeconds(60)
-
-  private fun instant(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 
   /** When the container of [status] started its run now, if it runs. */
   private fun startOf(status: ContainerStatus?): Instant? = status?.state?.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }

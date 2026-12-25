@@ -14,8 +14,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -134,21 +132,19 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
     /** The debug container of [pod] that Lookout added for [target], or for any without a target, and that runs now: the first the pod lists, if several do. */
     fun running(pod: JsonObject, target: String?): String? =
       list(pod["spec"], "ephemeralContainers")
-        .filter { text(it, "name")?.startsWith(NAME_PREFIX) == true && (target == null || text(it, "targetContainerName") == target) }
-        .mapNotNull { text(it, "name") }
+        .filter { it.text("name")?.startsWith(NAME_PREFIX) == true && (target == null || it.text("targetContainerName") == target) }
+        .mapNotNull { it.text("name") }
         .firstOrNull { state(pod, it).running }
 
     /** Where the ephemeral container [name] of [pod] stands, as the kubelet reports it. */
     fun state(pod: JsonObject, name: String): DebugState {
-      val state = list(pod["status"], "ephemeralContainerStatuses").firstOrNull { text(it, "name") == name }?.get("state") as? JsonObject ?: return DebugState(running = false)
+      val state = list(pod["status"], "ephemeralContainerStatuses").firstOrNull { it.text("name") == name }?.get("state") as? JsonObject ?: return DebugState(running = false)
       if (state["running"] is JsonObject) return DebugState(running = true)
       val terminated = state["terminated"] as? JsonObject
       val detail = terminated ?: state["waiting"] as? JsonObject
-      return DebugState(running = false, terminated = terminated != null, reason = detail?.let { text(it, "reason") }, message = detail?.let { text(it, "message") })
+      return DebugState(running = false, terminated = terminated != null, reason = detail?.let { it.text("reason") }, message = detail?.let { it.text("message") })
     }
 
     private fun list(parent: Any?, field: String): List<JsonObject> = ((parent as? JsonObject)?.get(field) as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-
-    private fun text(obj: JsonObject, field: String): String? = runCatching { obj[field]?.jsonPrimitive?.contentOrNull }.getOrNull()
   }
 }
