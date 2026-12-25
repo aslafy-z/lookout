@@ -26,19 +26,24 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.store.StoredCluster
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
+import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.deviceFixes
+import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import kotlinx.coroutines.launch
 
-/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]) and how to [retry]. */
-class Tried(val answer: ClusterAnswer?, val failure: ReadFailure?, val retry: () -> Unit)
+/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]), whether it waits for a namespace to read ([asksNamespace]) and how to [retry]. */
+class Tried(val answer: ClusterAnswer?, val failure: ReadFailure?, val asksNamespace: Boolean, val retry: () -> Unit)
 
-/** What [cluster] says when it is tried: its version and how many nodes, or why it does not answer. Null while it waits for a sign-in. */
+/** What [cluster] says when it is tried: its version, how many nodes and the namespaces read when it is not read whole, or why it does not answer. Null while it waits for a sign-in. */
 @Composable
 fun rememberTried(cluster: StoredCluster): Tried? {
   val app = LocalContext.current.applicationContext as LookoutApplication
@@ -48,23 +53,38 @@ fun rememberTried(cluster: StoredCluster): Tried? {
     val data = app.data(cluster)
     val version by data.version.collectOnPage()
     val nodes by data.nodes.collectOnPage()
+    val access by data.access.collectOnPage()
     val scope = rememberCoroutineScope()
     // What was read before now may have been with other credentials: it is asked again.
     val since = remember { System.currentTimeMillis() }
-    LaunchedEffect(Unit) { data.refresh(data.version, data.nodes) }
+    LaunchedEffect(Unit) { data.refresh(data.version, data.nodes, data.access) }
     val told = tried(version, since)
+    val read = access.value?.takeIf { access.fetchedAt >= since }
+    val asks = told == TryState.ANSWERS && read != null && asksNamespace(read)
     Tried(
       answer =
         when (told) {
-          TryState.ANSWERS -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, version.value.orEmpty()), nodes.value?.takeIf { nodes.fetchedAt >= since }?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }).joinToString(" · "))
+          TryState.ANSWERS -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, version.value.orEmpty()), nodes.value?.takeIf { nodes.fetchedAt >= since }?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }, read?.let(::readsOnly)?.text()).joinToString(" · "), if (asks) Health.WARN else Health.OK)
           TryState.TRYING -> ClusterAnswer.Trying
           TryState.FAILED -> null
         },
       failure = version.error.takeIf { told == TryState.FAILED },
-      retry = { scope.launch { data.refresh(data.version, data.nodes) } },
+      asksNamespace = asks,
+      retry = { scope.launch { data.refresh(data.version, data.nodes, data.access) } },
     )
   }
 }
+
+/** Whether [access] reads nothing with namespaces until the person names one. */
+internal fun asksNamespace(access: AccessView): Boolean = !access.everyNamespace && access.namespaces.isEmpty()
+
+/** What of the cluster is read, when that is not all of it. */
+internal fun readsOnly(access: AccessView): Txt? =
+  when {
+    access.everyNamespace -> null
+    access.namespaces.isEmpty() -> txt(R.string.first_run_reads_none)
+    else -> txt(R.string.first_run_reads, access.namespaces.joinToString(", "))
+  }
 
 internal enum class TryState {
   TRYING,
@@ -80,7 +100,8 @@ internal fun tried(read: Loaded<*>, since: Long): TryState {
 
 /**
  * The row of [cluster] among those just added ([ClusterPickRow]) and, once it was [tried] in vain,
- * why, with what helps: another address, when nothing of the cluster answers at this one.
+ * why, with what helps: another address, when nothing of the cluster answers at this one. One that
+ * answers but lists nothing across the cluster asks for the namespace to read.
  */
 @Composable
 internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?, radio: Boolean, onSelect: () -> Unit) {
@@ -89,6 +110,7 @@ internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?
   Column {
     ClusterPickRow(cluster, isSelected, radio = radio, answer = tried?.answer, onSelect = onSelect)
     if (tried?.failure != null) NoticeView(tried.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to tried.retry))
+    if (tried?.asksNamespace == true) FirstNamespace(app, cluster)
     if (tried?.failure?.kind in ELSEWHERE && !cluster.demo) TextButton(onClick = { moving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_change)) }
   }
   if (moving) AddressDialog(app, cluster) { moving = false }

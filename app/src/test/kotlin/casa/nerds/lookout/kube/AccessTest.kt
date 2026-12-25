@@ -319,6 +319,70 @@ class AccessTest {
     assertEquals(AccessView(everyNamespace = false, namespaces = emptyList(), nodes = false, refused = Listed.ASKED_FIRST.toSet()), kube.access.view())
   }
 
+  /**
+   * An API server for an account that lists nothing across the cluster: [rules] are those of
+   * `default`, whose pods [listsDefault] lets list, and the namespace `shop` is read whole.
+   */
+  private fun serveDefault(rules: String, listsDefault: Boolean) {
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse {
+          val target = request.target
+          val inDefault = request.body?.utf8().orEmpty().contains("\"namespace\":\"default\"")
+          return when {
+            target.endsWith("selfsubjectaccessreviews") -> MockResponse(body = """{"status":{"allowed":${inDefault && listsDefault}}}""").also { if (inDefault) reviews += "pods of default" }
+            target.endsWith("selfsubjectrulesreviews") -> MockResponse(body = if (inDefault) """{"status":$rules}""" else """{"status":{"incomplete":false,"resourceRules":[$reads]}}""")
+            target.startsWith("/api/v1/namespaces/default/pods?") && listsDefault -> MockResponse(body = podTable("default-a"))
+            target.startsWith("/api/v1/namespaces/shop/pods?") -> MockResponse(body = podTable("shop-b"))
+            else -> forbidden
+          }
+        }
+      }
+  }
+
+  private fun unnamed(vararg added: String) = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient(), unnamed = true) { added.toList() }
+
+  private suspend fun KubeClient.podNames(): List<String> = access.list(Listed.PODS) { podSummaries(namespace = it) }.map { it.name }
+
+  @Test
+  fun aContextThatNamesNoNamespaceReadsDefaultAsKubectlDoes() = runTest {
+    serveDefault("""{"incomplete":false,"resourceRules":[$reads]}""", listsDefault = true)
+    val kube = unnamed("shop")
+    assertEquals(listOf("default-a", "shop-b"), kube.podNames())
+    val view = kube.access.view()
+    assertEquals(listOf("default", "shop"), view.namespaces)
+    assertTrue(view.byDefault)
+  }
+
+  @Test
+  fun defaultIsLeftOutWhereNothingOfItMayBeRead() = runTest {
+    // What every account may do in every namespace: ask about itself, and list the projects of OpenShift.
+    serveDefault("""{"incomplete":false,"resourceRules":[$reviewsItself,{"verbs":["list"],"apiGroups":["project.openshift.io"],"resources":["projects"]}]}""", listsDefault = false)
+    assertEquals(emptyList<String>(), unnamed().access.view().namespaces)
+    val kube = unnamed("shop")
+    assertEquals(listOf("shop-b"), kube.podNames())
+    assertFalse("not a refusal in part: default was not to be read", Listed.PODS in kube.access.view().inPart)
+    assertFalse(kube.access.view().byDefault)
+  }
+
+  @Test
+  fun rulesNotAllToldHaveThePodsOfDefaultAskedAboutOnce() = runTest {
+    val open = """{"incomplete":true,"resourceRules":[$reviewsItself]}"""
+    serveDefault(open, listsDefault = false)
+    val refused = unnamed()
+    assertEquals(emptyList<String>(), refused.access.view().namespaces)
+    assertEquals(emptyList<String>(), refused.access.view().namespaces)
+    assertEquals(listOf("pods of default"), reviews.toList())
+    serveDefault(open, listsDefault = true)
+    assertEquals(listOf("default"), unnamed().access.view().namespaces)
+  }
+
+  @Test
+  fun aContextThatNamesItsNamespaceIsNotGivenDefault() = runTest {
+    serveDefault("""{"incomplete":false,"resourceRules":[$reads]}""", listsDefault = true)
+    assertEquals(listOf("shop"), client("shop").access.view().namespaces)
+  }
+
   @Test
   fun anAnonymousRefusalLearnedFromAReviewIsStillACredentialsProblem() = runTest {
     // The review says no, so no list across the cluster is sent: each namespace answers that no credentials reached it.
