@@ -275,16 +275,28 @@ object KindPages {
         if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
+        classChange(obj)?.let { row(R.string.label_attributes_class, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
     val links =
       listOfNotNull(
         storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
+        (obj.at("status", "currentVolumeAttributesClassName") ?: obj.at("spec", "volumeAttributesClassName"))?.text()?.ifEmpty { null }?.let { txt(R.string.link_attributes_class) to Ref("VolumeAttributesClass", null, it, "storage.k8s.io") },
       )
     if (named != null && mountedBy.isNullOrEmpty())
       return KindPage(stats, rows, txt(R.string.list_named_by), named.entries, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
+  }
+
+  /** The VolumeAttributesClass a [claim] asks for in place of the one its volume has, and how far that is; null while none is asked. */
+  private fun classChange(claim: JsonObject): Txt? {
+    val asked = claim.at("status", "modifyVolumeStatus", "targetVolumeAttributesClassName")?.text()?.ifEmpty { null } ?: return null
+    return when (claim.at("status", "modifyVolumeStatus", "status")?.text()) {
+      "InProgress" -> txt(R.string.claim_class_changing, asked)
+      "Infeasible" -> txt(R.string.claim_class_refused, asked)
+      else -> txt(R.string.claim_class_waits, asked)
+    }
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */
@@ -375,6 +387,7 @@ object KindPages {
       )
     val rows =
       listOfNotNull(
+        Jobs.runBy(obj)?.let { row(R.string.label_job_run_by, it) },
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         JobRules.tries(obj)?.let { row(R.string.label_retries_allowed, it) },
         obj.text("spec", "backoffLimitPerIndex")?.let { row(R.string.label_retries_per_index, it) },
