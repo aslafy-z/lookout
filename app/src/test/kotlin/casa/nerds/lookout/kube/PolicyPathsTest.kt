@@ -281,7 +281,7 @@ class PolicyPathsTest {
     assertEquals(listOf(Ref("Service", "netpol-shop", "api")), out("10.96.0.12:8080").there.map { it.target })
     fun served(report: PathReport) = report.there.filter { it.title != "DNS" }.map { it.target?.kind to it.title }
     assertEquals("a name of the cluster itself", listOf("HTTPRoute" to "netpol-shop/shop"), served(out("shop.example.com")))
-    assertEquals("under a wildcard", listOf("Ingress" to "netpol-shop/site"), served(out("www.example.com")))
+    assertEquals("under a wildcard, it may be elsewhere", listOf("Ingress" to "netpol-shop/site", null to "TCP 443"), served(out("www.example.com")).map { (kind, title) -> kind.takeIf { title != "TCP 443" } to title })
     assertEquals("a part of a name is another", listOf("TCP 443"), served(out("example.com")).map { it.second })
     refused.set(true)
     assertTrue(runCatching { PathReads.read(client, listOf(type), emptyList(), app("prometheus"), app("api")) }.exceptionOrNull() is KubeApiException)

@@ -79,12 +79,15 @@ object PathReads {
     val from = read.ends.single()
     val name = app.workload.name
     val named = PolicyPaths.nameRow(from, name, address, read.resolver, read.policies)
-    Carriers.serving(hosts.await(), to.host)?.let { route ->
+    val outside = PolicyPaths.rows(listOf(PolicyPaths.toOutside(from, address, read.policies)), name, to.host) + listOfNotNull(named)
+    Carriers.serving(hosts.await(), to.host)?.let { found ->
+      val route = found.obj
       val served = Entry(listOfNotNull(route.namespace, route.name).joinToString("/"), txt(R.string.netpath_served), target = Ref(route.kind, route.namespace, route.name, route.group), look = true)
-      // Without the answer of the DNS there is no connection at all.
-      return@coroutineScope PathReport(listOfNotNull(served, named?.takeIf { it.ok == false }), emptyList(), emptyList(), read.admin)
+      // A name under a wildcard may well be served elsewhere. Of the others only the DNS counts: without its answer there is no connection.
+      val rest = if (found.via.orEmpty().startsWith("*")) outside else listOfNotNull(named?.takeIf { it.ok == false })
+      return@coroutineScope PathReport(listOf(served) + rest, emptyList(), emptyList(), read.admin)
     }
-    PathReport(PolicyPaths.rows(listOf(PolicyPaths.toOutside(from, address, read.policies)), name, to.host) + listOfNotNull(named), emptyList(), emptyList(), read.admin)
+    PathReport(outside, emptyList(), emptyList(), read.admin)
   }
 
   /** The [policies] that may hold the [ends], which are the pods of the apps asked for, a pod that answers the names of the cluster, and whether its administrators have policies of their own. */
