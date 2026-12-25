@@ -65,7 +65,7 @@ class TalosKeyTest {
   /** SEC1, as Go's `x509.MarshalECPrivateKey` writes it. */
   private fun sec1(key: PrivateKey): String = StringWriter().also { out -> JcaPEMWriter(out).use { it.writeObject(key) } }.toString()
 
-  /** A call to a server whose certificate, and the client's, come from one authority: all three keys of [algorithm]. */
+  /** A call over HTTP/2 to a server whose certificate, and the client's, come from one authority: all three keys of [algorithm]. */
   private suspend fun signsIn(algorithm: String, bits: Int?, signature: String, pem: (KeyPair) -> String) {
     val ca = issued("talos", algorithm, bits, signature)
     val apid = issued("apid", algorithm, bits, signature, ca)
@@ -73,7 +73,7 @@ class TalosKeyTest {
     server.useHttps(HandshakeCertificates.Builder().heldCertificate(apid).addTrustedCertificate(ca.certificate).build().sslSocketFactory())
     server.requireClientAuth()
     server.start()
-    server.enqueue(MockResponse.Builder().chunkedBody(Buffer().write(Grpc.frame(byteArrayOf(7))), 1024).trailers(Headers.headersOf("grpc-status", "0")).build())
+    server.enqueue(MockResponse.Builder().body(Buffer().write(Grpc.frame(byteArrayOf(7)))).trailers(Headers.headersOf("grpc-status", "0")).build())
     val context = ResolvedTalosContext("lab", listOf("127.0.0.1:${server.port}"), emptyList(), ca.certificatePem(), admin.certificatePem(), pem(admin.keyPair))
     assertArrayEquals(byteArrayOf(7), TalosClient.grpc(context).unary("machine.MachineService/Version", byteArrayOf()))
     assertEquals(admin.certificate, server.takeRequest().handshake?.peerCertificates?.first())
