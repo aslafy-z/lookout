@@ -230,7 +230,7 @@ object NowWidgetModels {
     when (item) {
       is AttentionItem.OfModule -> item.title ?: raw(item.name)
       is TalosItem -> item.title ?: raw(item.id.name)
-      is AttentionItem.AlertRules -> txt(if (item.lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title)
+      is AttentionItem.AlertRules -> item.title
       is AttentionItem.KubeconfigCertificate -> txt(if (item.token) R.string.now_kubeconfig_token_title else R.string.now_kubeconfig_certificate_title)
       is AttentionItem.ServerCertificate -> txt(R.string.now_server_certificate_title)
       is AttentionItem.ClocksApart -> txt(R.string.now_clock_title)

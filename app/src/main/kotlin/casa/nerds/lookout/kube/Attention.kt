@@ -261,6 +261,19 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?, val lost: Int? = null, val down: Boolean = false) : AttentionItem {
+    val title: Txt
+      get() = txt(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title)
+
+    /** How many rules fail or alerts are lost, and where. */
+    val said: Txt
+      get() =
+        when {
+          down -> txt(R.string.now_alerts_unsent, engine)
+          lost != null -> plural(R.plurals.now_alerts_lost, lost, lost, engine)
+          total == 0 -> txt(R.string.now_rules_down, engine)
+          else -> plural(R.plurals.now_rules_failing, total, failing, total, engine)
+        }
+
     /** No rule is evaluated, or no alert is sent: every alert is silent. */
     val blind: Boolean
       get() = total == 0 || failing == total
