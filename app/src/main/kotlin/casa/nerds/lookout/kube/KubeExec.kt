@@ -183,6 +183,7 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
   private val lock = Any()
   private var socket: WebSocket? = null
   private var closesStdin = false
+  private var opened = false
   private var size: Pair<Int, Int>? = null
 
   /**
@@ -190,26 +191,30 @@ class ExecTty internal constructor(private val sockets: OkHttpClient, private va
    * and the size last given to [resize] is sent first. The flow fails as [KubeExec.run] does.
    * Cancelling it closes stdin where the protocol has a message for that
    * (`v5.channel.k8s.io`), then the socket. Neither ends a shell that has a terminal: [hangUp]
-   * first for that.
+   * first for that. A connection that is not open yet is dropped, so that no shell starts for
+   * nobody.
    */
   override val events: Flow<ExecEvent> = callbackFlow {
-    val opened =
+    val connection =
       sockets.newWebSocket(
         request,
         listener(onEnd = { synchronized(lock) { socket = null } }) { webSocket, protocol ->
           synchronized(lock) {
             socket = webSocket
+            opened = true
             closesStdin = protocol == ExecChannel.V5
             size?.let { (columns, rows) -> webSocket.send(ExecChannel.resize(columns, rows).toByteString()) }
           }
         },
       )
     awaitClose {
-      synchronized(lock) {
-        if (closesStdin) socket?.send(ExecChannel.close(ExecChannel.STDIN).toByteString())
-        socket = null
-      }
-      opened.close(1000, null)
+      val wasOpen =
+        synchronized(lock) {
+          if (closesStdin) socket?.send(ExecChannel.close(ExecChannel.STDIN).toByteString())
+          socket = null
+          opened
+        }
+      if (wasOpen) connection.close(1000, null) else connection.cancel()
     }
   }
 

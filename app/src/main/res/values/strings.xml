@@ -2628,9 +2628,10 @@
     <string name="node_shell_lasts">Creates this pod. It ends by itself after 1 hour.</string>
     <string name="node_shell_lasts_detail">Leaving the shell offers to delete it. Kept, it stays listed under Safety on the cluster\'s page until it is deleted.</string>
     <string name="node_shell_unlock_create">Unlock and create</string>
+    <string name="shell_wait_again">Wait for it again</string>
     <string name="node_shell_starting">Created as %1$s. Waiting for it to start…</string>
     <string name="node_shell_running">The node shell pod %1$s/%2$s already runs on this node. Its shell opens again; nothing is created.</string>
-    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not start. It ends by itself within 1 hour, or delete it now.</string>
+    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not run. It ends by itself within 1 hour, or delete it now.</string>
     <string name="node_shell_header">node shell</string>
     <string name="node_shell_leave_title">Delete the node shell pod?</string>
     <string name="node_shell_leave_text">%1$s is a privileged pod on %2$s. Kept, it ends within 1 hour of its creation and stays listed under Safety on the cluster\'s page.</string>
