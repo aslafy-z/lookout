@@ -73,4 +73,4 @@ jobs:
       - name: Walk through the demo
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          dev/measure.py apk/libraries.apk apk/libraries-art.apk apk/own-art.apk
+          dev/measure.py apk/built.apk
