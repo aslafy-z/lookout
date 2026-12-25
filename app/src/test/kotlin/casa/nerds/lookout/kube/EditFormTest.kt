@@ -51,6 +51,16 @@ class EditFormTest {
   }
 
   @Test
+  fun theRoleOfABindingIsSetOnce() {
+    val text = GZIPInputStream(File("src/main/assets/demo/schemas/openapi/apis__rbac.authorization.k8s.io__v1.json.gz").inputStream()).bufferedReader().use { it.readText() }
+    val group = "rbac.authorization.k8s.io"
+    val binding = """{"metadata":{"name":"anna-edits"},"roleRef":{"apiGroup":"$group","kind":"Role","name":"edit"},"subjects":[{"apiGroup":"$group","kind":"User","name":"anna"}]}"""
+    val form = EditForm.of(ResourceType("RoleBinding", group, "v1", "rolebindings", true), KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, group, "v1", "RoleBinding")!!, Json.parseToJsonElement(binding).jsonObject)!!
+    assertEquals("anna", form.typed["subjects.[0].name"])
+    assertTrue(form.typed.keys.none { it.startsWith("roleRef") })
+  }
+
+  @Test
   fun aDefaultIsLeftOutAndCanBeSet() {
     val more = Json.parseToJsonElement(web.toString().replace("\"paused\":false", "\"paused\":false,\"revisionHistoryLimit\":10,\"progressDeadlineSeconds\":30")).jsonObject
     val form = EditForm.of(type, schema, more)!!

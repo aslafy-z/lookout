@@ -32,7 +32,7 @@ class CreateFormTest {
     return SchemaSkeleton.fromOpenApi(resource("/openapi/$file.json"), type.group, type.version, type.kind)!!
   }
 
-  private fun type(kind: String) = ResourceTypes.forKind(kind)!!
+  private fun type(kind: String) = ResourceTypes.forKind(kind) ?: ResourceType(kind, "rbac.authorization.k8s.io", "v1", kind.lowercase() + "s", true)
 
   private fun fields(kind: String) = CreateForm.of(type(kind), body(type(kind)))
 
@@ -85,8 +85,34 @@ class CreateFormTest {
   }
 
   @Test
+  fun aBindingAsksForTheRoleAndForWhoGetsIt() {
+    assertEquals(listOf("name", "roleRef.kind", "roleRef.name", "subjects.kind", "subjects.name"), fields("RoleBinding").map { it.label })
+    assertEquals(listOf(listOf("ClusterRole", "Role"), listOf("User", "Group", "ServiceAccount")), fields("RoleBinding").map { it.choices }.filter { it.isNotEmpty() })
+    val role = CreateForm.Field(listOf("roleRef", "kind"), "kind", ValueType.TEXT)
+    assertEquals("one for the whole cluster gives no Role of a namespace", listOf("ClusterRole"), FormCustoms.fit(type("ClusterRoleBinding"), role).choices)
+    assertEquals(
+      """
+      |apiVersion: rbac.authorization.k8s.io/v1
+      |kind: RoleBinding
+      |metadata:
+      |  name: anna-edits
+      |  namespace: shop
+      |roleRef:
+      |  apiGroup: rbac.authorization.k8s.io
+      |  kind: ClusterRole
+      |  name: edit
+      |subjects:
+      |- kind: User
+      |  name: anna
+      |"""
+        .trimMargin(),
+      text("RoleBinding", "name" to "anna-edits", "roleRef.kind" to "ClusterRole", "roleRef.name" to "edit", "subjects.kind" to "User", "subjects.name" to "anna"),
+    )
+  }
+
+  @Test
   fun everyFieldOfAFormHasALabelOfItsOwn() {
-    for (kind in listOf("Deployment", "StatefulSet", "DaemonSet", "Pod", "Service", "PersistentVolumeClaim", "Job", "CronJob", "Ingress")) {
+    for (kind in listOf("Deployment", "StatefulSet", "DaemonSet", "Pod", "Service", "PersistentVolumeClaim", "Job", "CronJob", "Ingress", "RoleBinding")) {
       val labels = fields(kind).map { it.label }
       assertEquals("$kind: $labels", labels.distinct(), labels)
       assertTrue("$kind: $labels", labels.none { it.isEmpty() })

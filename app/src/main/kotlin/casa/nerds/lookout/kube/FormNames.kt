@@ -19,6 +19,8 @@ data class Named(val kind: String, val group: String = "", val reach: Reach = Re
     SAME,
     /** In any, which the `namespace` beside the name says when it is another. */
     ACROSS,
+    /** In any, which the `namespace` beside the name always says. */
+    STATED,
     /** In the one its controller reads, whatever the namespace of the new object. */
     ANY,
   }
@@ -51,10 +53,16 @@ object FormNames {
   fun offers(named: Named, found: List<IndexedObject>, namespace: String): List<Offer> =
     found
       .filter { it.namespace == null || named.reach != Named.Reach.SAME || it.namespace == namespace }
-      .sortedWith(compareBy({ it.namespace != null && it.namespace != namespace }, { it.name }, { it.namespace }))
+      // The roles of the control plane are many, and seldom the one to give.
+      .sortedWith(compareBy({ it.namespace != null && it.namespace != namespace }, { it.name.startsWith("system:") }, { it.name }, { it.namespace }))
       .map { o ->
         val elsewhere = o.namespace?.takeIf { it != namespace }
-        val across = if (named.reach == Named.Reach.ACROSS) mapOf("namespace" to elsewhere.orEmpty()) else emptyMap()
+        val across =
+          when (named.reach) {
+            Named.Reach.ACROSS -> mapOf("namespace" to elsewhere.orEmpty())
+            Named.Reach.STATED -> mapOf("namespace" to o.namespace.orEmpty())
+            Named.Reach.SAME, Named.Reach.ANY -> emptyMap()
+          }
         Offer(o.name, elsewhere ?: named.sets["kind"].orEmpty(), named.sets + across)
       }
 

@@ -127,6 +127,28 @@ object FormCustoms {
     override fun field(field: Field) = if (field.path.first() in setOf("data", "stringData") && !field.isKey) field.copy(long = true) else field
   }
 
+  /** What gives a role, of the kinds [roles], to a user, a group or a ServiceAccount. */
+  private class Grant(private vararg val roles: String) : FormCustom {
+    private val who = listOf("User", "Group", ACCOUNT)
+
+    // Without a subject it gives the role to nobody.
+    override val optional = listOf(Field(listOf("subjects", "[0]", "kind"), "", ValueType.CHOICE, who), Field(listOf("subjects", "[0]", "name"), "", ValueType.TEXT))
+
+    override fun field(field: Field): Field {
+      val choices = mapOf("roleRef.kind" to roles.toList(), "subjects.kind" to who)[field.keys.joinToString(".")] ?: return field
+      return field.copy(type = ValueType.CHOICE, choices = choices)
+    }
+
+    override fun names(field: Field): List<Named> =
+      when (field.keys.joinToString(".")) {
+        "roleRef.name" -> roles.map { Named(it, RBAC, sets = mapOf("kind" to it)) }
+        "subjects.name" -> listOf(Named(ACCOUNT, reach = Named.Reach.STATED, sets = mapOf("kind" to ACCOUNT)))
+        else -> emptyList()
+      }
+  }
+
+  private const val ACCOUNT = "ServiceAccount"
+  private const val RBAC = "rbac.authorization.k8s.io"
   private const val GATEWAYS = "gateway.networking.k8s.io"
 
   private val ROUTE = Naming("parentRefs.name" to listOf(Named("Gateway", GATEWAYS, Named.Reach.ACROSS)), "backendRefs.name" to listOf(Named("Service", reach = Named.Reach.ACROSS)))
@@ -145,6 +167,8 @@ object FormCustoms {
       "/ConfigMap" to Values("data", "binaryData", "immutable"),
       "/Secret" to Values("stringData", "data", "type", "immutable"),
       "autoscaling/HorizontalPodAutoscaler" to SCALED,
+      "$RBAC/RoleBinding" to Grant("ClusterRole", "Role"),
+      "$RBAC/ClusterRoleBinding" to Grant("ClusterRole"),
       "$GATEWAYS/HTTPRoute" to ROUTE,
       "$GATEWAYS/GRPCRoute" to ROUTE,
       "$GATEWAYS/TLSRoute" to ROUTE,
