@@ -28,7 +28,7 @@ object AutoscalerWords {
 
   /**
    * The metric asked for, whose name can hold colons, as that of a recording rule. The object it is
-   * of comes right after it since Kubernetes 1.38, after the cause before; an external one comes
+   * of comes right after it since Kubernetes 1.37, after the cause before; an external one comes
    * after its namespace and before its selector.
    */
   private val METRIC = Regex("""unable to get (?:metric (\S+)(?: on \S+ [^\s/]*/\S+)?: |external metric [^\s/]+/([^\s/]+))""")

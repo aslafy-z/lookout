@@ -56,7 +56,7 @@ class AutoscalerWordsTest {
     val metric = "FailedGetObjectMetric: ${computing}failed to get object metric value: unable to get metric job:requests:rate5m"
     val none = "no metrics returned from custom metrics API"
     val down = "unable to fetch metrics from custom metrics API: the server is currently unable to handle the request (get ingresses.custom.metrics.k8s.io web)"
-    // Before Kubernetes 1.38 the object comes after the cause.
+    // Before Kubernetes 1.37 the object comes after the cause.
     for (words in listOf("$metric: $none on Ingress shop/web", "$metric on Ingress shop/web: $none")) assertEquals(words, "No value for job:requests:rate5m", of(words))
     for (words in listOf("$metric: $down on Ingress shop/web", "$metric on Ingress shop/web: $down")) assertEquals(words, "custom.metrics.k8s.io does not answer", of(words))
   }
