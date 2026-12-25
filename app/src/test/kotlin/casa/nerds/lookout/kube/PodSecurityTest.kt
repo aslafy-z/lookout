@@ -30,12 +30,25 @@ class PodSecurityTest {
   }
 
   @Test
+  fun whatIsForbiddenStaysBesideWhatIsMissing() {
+    val both =
+      """"restricted:latest": unrestricted capabilities (container "vpn" must set securityContext.capabilities.drop=["ALL"]; container "vpn" must not include "NET_ADMIN" in securityContext.capabilities.add), """ +
+        """seccompProfile (container "vpn" must not set securityContext.seccompProfile.type to "Unconfined"), procMount (container "vpn" must not set securityContext.procMount to "Unmasked")"""
+    val said =
+      """PodSecurity restricted: unrestricted capabilities (container "vpn" must not include "NET_ADMIN" in securityContext.capabilities.add), """ +
+        """seccompProfile (container "vpn" must not set securityContext.seccompProfile.type to "Unconfined"), procMount (container "vpn" must not set securityContext.procMount to "Unmasked")"""
+    assertEquals(said, cause(both))
+  }
+
+  @Test
   fun aNamespaceTellsTheLevelsOfItsLabels() {
     fun of(vararg labels: Pair<String, String>) =
       PodSecurity.levels(Json.parseToJsonElement("""{"metadata": {"labels": {${labels.joinToString { (k, v) -> "\"pod-security.kubernetes.io/$k\": \"$v\"" }}}}}""").jsonObject)?.en()
     assertEquals("baseline · warns of restricted", of("enforce" to "baseline", "warn" to "restricted", "audit" to "restricted"))
     assertEquals("restricted v1.30", of("enforce" to "restricted", "enforce-version" to "v1.30", "warn" to "restricted", "warn-version" to "v1.30"))
     assertEquals("warns of baseline", of("warn" to "baseline", "warn-version" to "latest"))
+    assertEquals("a level that asks for less warns of nothing", "restricted", of("enforce" to "restricted", "warn" to "baseline"))
+    assertEquals("restricted v1.30 · warns of restricted", of("enforce" to "restricted", "enforce-version" to "v1.30", "warn" to "restricted"))
     assertEquals("the default of the API server holds", null, of())
   }
 }
