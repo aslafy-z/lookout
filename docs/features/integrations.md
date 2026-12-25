@@ -327,7 +327,8 @@ Helm is found when a metadata-only list with that label returns an object.
   revision that was deployed, right under what went wrong; for any
   earlier revision that was deployed, on a tap on its row. A release left
   pending says that Helm refuses every upgrade until this is undone, and a
-  first install that never ended gives `helm uninstall`. Not for a
+  first install that never ended gives `helm uninstall`, as does an uninstall
+  that never ended. Not for a
   release that Flux manages, which is reconciled from its HelmRelease.
 
 ## Rook Ceph

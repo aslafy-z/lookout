@@ -200,11 +200,15 @@ class HelmTest {
     val stuck = releases(stored("b", "2", "pending-upgrade", now.minusSeconds(11 * 60))).single()
     val rollback = releases(stored("c", "5", "pending-rollback", now.minusSeconds(3600))).single()
     val undated = releases(stored("d", "1", "pending-install")).single()
+    val going = releases(stored("e", "2", "uninstalling", now.minusSeconds(9 * 60))).single()
+    val left = releases(stored("f", "2", "uninstalling", now.minusSeconds(3600))).single()
     val deployed = releases(stored("e", "1", "deployed", now.minusSeconds(3600))).single()
     assertNull(Helm.stuckSince(fresh, now))
     assertEquals(now.minusSeconds(11 * 60), Helm.stuckSince(stuck, now))
     assertEquals(now.minusSeconds(3600), Helm.stuckSince(rollback, now))
     assertNull(Helm.stuckSince(undated, now))
+    assertNull(Helm.stuckSince(going, now))
+    assertEquals(now.minusSeconds(3600), Helm.stuckSince(left, now))
     assertNull(Helm.stuckSince(deployed, now))
   }
 
@@ -232,9 +236,9 @@ class HelmTest {
 
   @Test
   fun searchListsReleasesUnderTheirOwnKind() {
-    val indexed = Helm.indexed(releases(stored("shop", "3", "deployed"), stored("broken", "1", "failed")))
-    assertEquals(listOf("Release" to "helm.sh", "Release" to "helm.sh"), indexed.map { it.kind to it.group })
-    assertEquals(listOf("failed", null), indexed.map { it.problem })
+    val indexed = Helm.indexed(releases(stored("shop", "3", "deployed"), stored("broken", "1", "failed"), stored("going", "2", "uninstalling")))
+    assertEquals(setOf("Release" to "helm.sh"), indexed.map { it.kind to it.group }.toSet())
+    assertEquals(listOf("failed", "uninstalling", null), indexed.map { it.problem })
   }
 
   @Test
@@ -325,6 +329,10 @@ class HelmTest {
     val refuses = "refuses every upgrade until this is undone."
     assertEquals("Helm stopped half way and $refuses To go back to revision 1, the last one deployed, on a computer:" to "helm rollback shop 1 -n apps", way(stored("shop", "1", "deployed"), stored("shop", "2", "pending-upgrade", long)))
     assertEquals("Helm stopped in the middle of the first install and $refuses To delete what it made, then install again, on a computer:" to "helm uninstall shop -n apps", way(stored("shop", "1", "pending-install", long)))
+    assertEquals(
+      "Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To try again, on a computer:" to "helm uninstall shop -n apps",
+      way(stored("shop", "1", "superseded"), stored("shop", "2", "uninstalling", long)),
+    )
     assertEquals("Helm stopped half way and $refuses It keeps no revision that was deployed, to go back to." to null, way(stored("shop", "1", "failed"), stored("shop", "2", "pending-upgrade", long)))
     // An upgrade goes over a revision that failed.
     assertEquals("Revision 1 was the last one deployed. To go back to it, on a computer:" to "helm rollback shop 1 -n apps", way(stored("shop", "1", "deployed"), stored("shop", "2", "failed", long)))
@@ -449,7 +457,8 @@ class HelmTest {
     assertEquals(PageHealth.FAIL, Helm.pageHealth("failed", stuck = false))
     assertEquals(PageHealth.PENDING, Helm.pageHealth("pending-upgrade", stuck = false))
     assertEquals(PageHealth.WARN, Helm.pageHealth("pending-upgrade", stuck = true))
-    assertEquals(PageHealth.WARN, Helm.pageHealth("uninstalling", stuck = false))
+    assertEquals(PageHealth.PENDING, Helm.pageHealth("uninstalling", stuck = false))
+    assertEquals(PageHealth.WARN, Helm.pageHealth("uninstalling", stuck = true))
     assertEquals(PageHealth.PENDING, Helm.pageHealth("unknown", stuck = false))
   }
 
