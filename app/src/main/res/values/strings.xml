@@ -4141,7 +4141,7 @@
     <string name="etcd_terms_differ">Raft terms differ between members: a recent election, or a member cut off.</string>
     <string name="etcd_raises_alarm">%1$s raises %2$s: writes are refused until it is resolved and disarmed.</string>
     <string name="etcd_raises_alarm_unlisted">A member not listed here raises %1$s: writes are refused until it is resolved and disarmed.</string>
-    <string name="etcd_nospace_steps">To clear NOSPACE: make room (delete objects, or raise quota-backend-bytes in the machine configuration), defragment each member, then disarm the alarm.</string>
+    <string name="etcd_nospace_steps">To clear NOSPACE: defragment each member, then disarm the alarm. If that gives no room back, raise quota-backend-bytes in the machine configuration first. The room of deleted objects comes back only after that, once the API server has compacted etcd.</string>
     <string name="etcd_applies_behind">%1$s applies %2$d entries behind its log.</string>
     <string name="etcd_fragmented">%1$s: %2$s of the database is free pages; a defragment would give the space back.</string>
     <string name="etcd_even_voters">%1$d voting members tolerate no more failures than %2$d; an odd count is the usual choice.</string>
