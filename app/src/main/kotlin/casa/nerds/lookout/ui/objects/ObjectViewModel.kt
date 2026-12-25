@@ -118,6 +118,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.NodePorts
 import casa.nerds.lookout.kube.PodInfo
 import casa.nerds.lookout.kube.PodMachine
 import casa.nerds.lookout.kube.PodPolicies
@@ -1458,7 +1459,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private suspend fun ofService(client: KubeClient, raw: JsonObject, endpointSlices: Deferred<Result<JsonObject?>?>, workloadPods: Deferred<WorkloadPods?>, eventRead: Deferred<Result<List<KubeEvent>>>): Family =
     Family(raw(key.kind)).apply {
-      urls = ObjectFacts.serviceUrls(raw)
       forwardBlock = ForwardPorts.serviceBlock(raw)
       val read = endpointSlices.await()
       val slices = read?.getOrNull()
@@ -1466,7 +1466,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val picked = workloadPods.await()
       podsRefused = picked?.refused
       picksPods = ObjectLists.pods(picked?.pods.orEmpty())
-      facts = ObjectFacts.service(raw, picksPods)
+      val machines = NodePorts.urls(raw, picksPods, data?.nodes?.last?.value?.value.orEmpty())
+      urls = ObjectFacts.serviceUrls(raw) + machines
+      facts = ObjectFacts.service(raw, picksPods, machines.keys)
       Services.workloads(picksPods).forEach { w -> links += Link(raw(w.kind.lowercase()), w.name, ObjectKey(w.kind, w.namespace, w.name)) }
       Services.state(raw, slices, picked?.pods).let { state ->
         headline = state.headline ?: headline
