@@ -95,9 +95,11 @@ class ListCredentialsTest {
   }
 
   @Test
-  fun aWordWithoutAnItemIsTheOneOfItsPlace() {
-    val edited = ok(text(typed("orders", "<hidden>"), typed("invoices", "<hidden>")))
-    assertEquals(base, edited)
+  fun aWordWithoutItsItemIsRefusedInAList() {
+    assertEquals("it may be that of the item taken out", YamlRead.Bad(12, YamlProblem.Hidden), YamlEdit.read(text(typed("invoices", "<hidden>")), base))
+    assertEquals("copied from the changes", YamlRead.Bad(12, YamlProblem.Hidden), YamlEdit.read(text(typed("orders", "<hidden, new value>"), typed("invoices", "<hidden, item 2>")), base))
+    val braces = text("  - {type: rabbitmq, metadata: {queueName: invoices, host: <hidden, item 2>}}\n")
+    assertEquals("cut at its comma", YamlRead.Bad(9, YamlProblem.Hidden), YamlEdit.read(braces, base))
   }
 
   @Test

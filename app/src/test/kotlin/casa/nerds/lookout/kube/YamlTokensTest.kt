@@ -33,6 +33,7 @@ class YamlTokensTest {
   fun hiddenSecretsAndEmptyCollections() {
     assertEquals(listOf("data" to YamlToken.KEY, "token" to YamlToken.KEY, "<hidden>" to YamlToken.HIDDEN, "labels" to YamlToken.KEY, "{}" to YamlToken.PUNCT), tokens("data:\n  token: <hidden>\nlabels: {}"))
     assertEquals(listOf("host" to YamlToken.KEY, "<hidden, item 2>" to YamlToken.HIDDEN), tokens("host: <hidden, item 2>"))
+    assertEquals(listOf("host" to YamlToken.KEY, "<hidden, new value>" to YamlToken.HIDDEN), tokens("host: <hidden, new value>"))
   }
 
   @Test

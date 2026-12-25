@@ -142,6 +142,7 @@ class KedaTest {
       Keda.credentials(json("""{"spec":{"triggers":[{"type":"cpu"},{"type":"any","metadata":{${fields.joinToString { (key, value) -> "\"$key\":\"$value\"" }}}}]}}""")).map { it.joinToString(".").removePrefix("spec.triggers.1.metadata.") }
     val secret = listOf("password", "connection", "connectionString", "apiKey", "clientSecret", "credentials", "personalAccessToken", "key", "customHeaders", "licence", "activationCode")
     assertEquals(secret, hidden(*secret.map { it to "example" }.toTypedArray()))
+    assertEquals("no figure", listOf("value", "activationValue"), hidden("value" to "example", "activationValue" to "example", "threshold" to "1.5", "queueLength" to "100Mi", "targetValue" to "70%"))
     val plain = listOf("queueName" to "orders", "value" to "20", "query" to "up", "activationValue" to "5", "username" to "shop", "timezone" to "Europe/Paris", "passwordFromEnv" to "BROKER", "password" to "")
     assertEquals(emptyList<String>(), hidden(*plain.toTypedArray()))
     for (address in listOf("broker.shop:5672", "http://metrics.monitoring:9090/prometheus", "a:6379,b:6379", "http://broker:15672/%2F")) assertEquals(address, emptyList<String>(), hidden("host" to address))
@@ -150,6 +151,14 @@ class KedaTest {
       assertEquals("$kind that signs in by reference", emptyList<List<String>>(), InlineCredentials.paths(samples.getValue(kind)))
       assertTrue(InlineCredentials.named("kind: $kind"))
     }
+  }
+
+  @Test
+  fun thePageShowsNoFieldThatMayBeACredential() {
+    val page = Keda.scaledObject(json("""{"spec":{"scaleTargetRef":{"name":"a"},"triggers":[{"type":"external","metadata":{"topic":"orders","value":"example-1","activationCode":"example-2","queueURL":"https://a:example-3@b/c"}}]}}"""), now)
+    val entry = page.entries.single()
+    assertEquals("orders", entry.detail?.en())
+    assertTrue(entry.more.isEmpty())
   }
 
   @Test

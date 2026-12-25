@@ -79,17 +79,18 @@ object InlineCredentials {
   /**
    * What the word [value] stands for at [path] of a text written from [obj], sent to change [now];
    * null when it is no such word, or for a value [now] does not hold. The place of an item is the
-   * one it had in [obj]: in a newer object another may have taken it.
+   * one it had in [obj]: in a newer object another may have taken it. In a list the word has to
+   * name its item, as the one at [path] may have come from another place.
    */
   fun meant(obj: JsonObject, now: JsonObject, path: List<String>, value: JsonElement): JsonElement? {
     val place = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
-    val depth = listDepth(obj, path) ?: return if (place.isEmpty()) at(now, path) else null
-    val own = if (place.isEmpty()) path else ofItem(path, depth, place.toInt() - 1)
+    if (place.isEmpty()) return if (listDepth(obj, path) == null && listDepth(now, path) == null) at(now, path) else null
+    val own = ofItem(path, listDepth(obj, path) ?: return null, place.toInt() - 1)
     return if (own in paths(obj)) at(obj, own)?.takeIf { word(now, path, it) != null } else null
   }
 
-  /** Whether [text] is the word a text shown here has in place of a credential. */
-  fun isWord(text: String): Boolean = WORD.matches(text)
+  /** Whether [text] is a word a text shown here has in place of a credential, or the start of one: YAML ends a value at its comma within braces. */
+  fun isWord(text: String): Boolean = text.startsWith("<hidden")
 
   /**
    * The path of the first field of [obj] left with the word for a credential, when its kind may
