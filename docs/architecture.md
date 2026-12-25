@@ -488,7 +488,8 @@ package `casa.nerds.lookout`).
   moment the machine took it (`Drains.reboot`), but runs in the app's scope,
   as nothing on screen has to last until the machine is back.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
-  Ed25519, which Android's TLS stack cannot sign with, so this connection uses
+  Ed25519 up to Talos 1.14, which Android's TLS stack cannot sign with, and
+  EC on a cluster made with 1.15, so this connection uses
   Bouncy Castle's TLS provider, and gRPC calls are plain HTTP/2 requests through
   OkHttp: unary, server-streaming, and one bidirectional call (a duplex
   request body whose frames are written and flushed as they come) for the

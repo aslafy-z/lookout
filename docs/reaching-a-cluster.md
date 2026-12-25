@@ -305,6 +305,12 @@ machine, keys and the machine configuration included, each behind the
 unlock of the device, every time; with the reader role it lists them and
 reads none.
 
+The key of a talosconfig is of the type of the cluster's Talos authority:
+Ed25519 for a cluster made with Talos 1.14 or older, EC from 1.15. Lookout
+signs in with both. It does not with the post-quantum key (ML-DSA) of
+`talosctl gen config --with-pqc` or `talosctl rotate-ca --with-pqc`, and
+says so.
+
 ## Clouds
 
 EKS, GKE, AKS, DigitalOcean and Rancher write kubeconfigs that run a

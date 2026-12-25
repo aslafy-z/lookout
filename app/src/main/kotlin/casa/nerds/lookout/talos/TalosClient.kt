@@ -34,9 +34,11 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers
 import org.bouncycastle.asn1.pkcs.PrivateKeyInfo
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.jsse.provider.BouncyCastleJsseProvider
+import org.bouncycastle.openssl.PEMKeyPair
 import org.bouncycastle.openssl.PEMParser
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 
@@ -495,8 +497,8 @@ class TalosClient(private val grpc: Grpc) {
     private const val WATCH_API = 1
 
     /**
-     * Talos client keys are Ed25519, which Android's own TLS stack cannot sign with, so the
-     * Talos connection uses Bouncy Castle for keys, certificates and TLS.
+     * Talos client keys are Ed25519 up to Talos 1.14, which Android's own TLS stack cannot sign
+     * with, so the Talos connection uses Bouncy Castle for keys, certificates and TLS.
      */
     private val bc = BouncyCastleProvider()
     private val bcJsse = BouncyCastleJsseProvider(bc)
@@ -552,13 +554,23 @@ class TalosClient(private val grpc: Grpc) {
       }
     }
 
-    /** Talos writes Ed25519 keys as PKCS#8 under a non-standard PEM label. */
+    /**
+     * The key is of the type of the cluster's Talos authority: Ed25519, which Talos writes as PKCS#8
+     * under a PEM label of its own, or EC, written as SEC1, the default from Talos 1.15.
+     */
     fun parseTalosKey(pem: String): PrivateKey {
       val info =
-        PEMParser(StringReader(pem.replace("ED25519 PRIVATE KEY", "PRIVATE KEY"))).use { it.readObject() } as? PrivateKeyInfo
-          ?: throw TalosconfigException(txt(R.string.talosconfig_key_format))
+        when (val read = PEMParser(StringReader(pem.replace("ED25519 PRIVATE KEY", "PRIVATE KEY"))).use { it.readObject() }) {
+          is PEMKeyPair -> read.privateKeyInfo
+          is PrivateKeyInfo -> read
+          else -> throw TalosconfigException(txt(R.string.talosconfig_key_format))
+        }
+      if (info.privateKeyAlgorithm.algorithm in postQuantum) throw TalosconfigException(txt(R.string.talosconfig_key_post_quantum))
       return JcaPEMKeyConverter().setProvider(bc).getPrivateKey(info)
     }
+
+    /** The keys of `talosctl gen config --with-pqc`, which the TLS connection does not sign with. */
+    private val postQuantum = setOf(NISTObjectIdentifiers.id_ml_dsa_44, NISTObjectIdentifiers.id_ml_dsa_65, NISTObjectIdentifiers.id_ml_dsa_87)
 
     private fun certificates(pem: String): List<X509Certificate> =
       CertificateFactory.getInstance("X.509", bc).generateCertificates(pem.byteInputStream()).map { it as X509Certificate }.also {
