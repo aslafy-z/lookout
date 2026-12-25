@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
@@ -41,6 +42,9 @@ import casa.nerds.lookout.kube.KubeWay
 import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.cloud.short
 import casa.nerds.lookout.ui.components.AddressField
@@ -62,8 +66,11 @@ import casa.nerds.lookout.ui.theme.Mono
  */
 @Composable
 internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, ticks: Boolean = true, told: List<Txt> = emptyList(), cautions: List<Txt> = emptyList(), shared: List<KubeWay.Open> = emptyList(), onEdit: () -> Unit) {
-  val colors by (LocalContext.current.applicationContext as LookoutApplication).clusters.colors.collectAsStateWithLifecycle()
+  val clusters = (LocalContext.current.applicationContext as LookoutApplication).clusters
+  val colors by clusters.colors.collectAsStateWithLifecycle()
   val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+  // Those one already on this device reads: the row says what it gains.
+  val read = if (stored == null) emptyList() else clusters.namespaces.collectAsStateWithLifecycle().value[stored.key].orEmpty() + listOfNotNull(cluster.namespace)
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
     val tick = if (ticks) Modifier.clip(Corners.inset).toggleable(value = cluster.ticked, enabled = cluster.opens, role = Role.Checkbox) { cluster.ticked = it } else Modifier
     Row(
@@ -87,6 +94,8 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
           auth is Auth.Oidc -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
           else -> (stored?.server ?: cluster.address)?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
         }
+        val names = cluster.namespaces - read.toSet()
+        if (cluster.ticked && names.isNotEmpty()) Text(namespacesLine(names, more = stored != null).text(), style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (cluster.ticked) {
           (listOfNotNull(cluster.here?.takeIf { stored == null }?.let { txt(R.string.cluster_here, it) }) + cautions + cluster.line.way?.open.orEmpty().map { txt(if (it in shared) it.tag else it.means) }).forEach { Caution(it) }
           (told + cluster.line.way?.told.orEmpty()).forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
@@ -99,6 +108,9 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
   }
 }
 
+/** The namespaces a row brings together, counted and named; [more] for a cluster that reads others already. */
+internal fun namespacesLine(names: List<String>, more: Boolean): Txt = listOf(plural(if (more) R.plurals.first_run_more_namespaces else R.plurals.first_run_namespaces, names.size, names.size), raw(names.joinToString(", "))).joined(" · ")
+
 /** What the ticked clusters of [found] leave open in more than one row. */
 internal fun sharedOf(found: List<FoundCluster>): List<KubeWay.Open> = KubeWay.shared(found.filter { it.ticked }.mapNotNull { it.line.way })
 
@@ -106,9 +118,9 @@ internal fun sharedOf(found: List<FoundCluster>): List<KubeWay.Open> = KubeWay.s
 @Composable
 internal fun SharedCautions(shared: List<KubeWay.Open>) = shared.forEach { Caution(txt(it.means)) }
 
-/** The name, the address and the color [cluster] takes once added. An empty name goes back to the context's. */
+/** The name, the address and the color [cluster] takes once added. An empty name goes back to the context's. A row of several contexts can be told apart again ([onSplit]). */
 @Composable
-internal fun EditDialog(cluster: FoundCluster, onDismiss: () -> Unit) {
+internal fun EditDialog(cluster: FoundCluster, onSplit: () -> Unit, onDismiss: () -> Unit) {
   var name by remember { mutableStateOf(cluster.name) }
   var color by remember { mutableStateOf(cluster.color) }
   var address by remember { mutableStateOf(cluster.address.orEmpty()) }
@@ -139,6 +151,17 @@ internal fun EditDialog(cluster: FoundCluster, onDismiss: () -> Unit) {
         )
         AddressField(address, { address = it }) { save() }
         ClusterColorChoice(color) { color = it }
+        val contexts = cluster.contexts.size
+        if (contexts > 0)
+          TextButton(
+            onClick = {
+              onSplit()
+              onDismiss()
+            },
+            modifier = Modifier.heightIn(min = 48.dp),
+          ) {
+            Text(pluralStringResource(R.plurals.first_run_split, contexts, contexts))
+          }
       }
     },
     confirmButton = { TextButton(onClick = save, enabled = typed != null) { Text(stringResource(R.string.cluster_pool_label_save)) } },

@@ -378,8 +378,15 @@ in Settings.
 - **Add a cluster**: a kubeconfig from a file, the clipboard or QR codes,
   or shared from another app.
 - **Clusters found**: every cluster of the kubeconfig, ticked. What is
-  unticked is not stored, credentials included. The pencil gives a name
-  (a cloud's long context starts with the cluster's own) and a color. One
+  unticked is not stored, credentials included. Contexts that differ by
+  their namespace only (the same server, reached the same way with the same
+  credentials) are one row, "prod" with "3 namespaces · shop, billing, ops":
+  one cluster is stored, under the context already on this device, else the
+  one without a namespace, else the one in use, and the others' namespaces
+  are read with its own when the credentials may not list across the
+  cluster. The pencil gives a name (a cloud's long context starts with the
+  cluster's own; two rows never start with the same one) and a color, and
+  keeps the contexts of a row apart, a cluster each. One
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its

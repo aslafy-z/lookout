@@ -722,6 +722,18 @@
         <item quantity="one">%1$d cluster found</item>
         <item quantity="other">%1$d clusters found</item>
     </plurals>
+    <plurals name="first_run_namespaces">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
+    <plurals name="first_run_more_namespaces">
+        <item quantity="one">%1$d more namespace</item>
+        <item quantity="other">%1$d more namespaces</item>
+    </plurals>
+    <plurals name="first_run_split">
+        <item quantity="one">Keep its %1$d context apart</item>
+        <item quantity="other">Keep its %1$d contexts apart</item>
+    </plurals>
     <string name="first_run_not_added">Not added</string>
     <string name="first_run_read_only">Start read-only</string>
     <string name="first_run_read_only_text">Lookout sends no change and opens no shell. Turn it off per cluster in its settings.</string>

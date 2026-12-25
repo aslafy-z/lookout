@@ -219,7 +219,7 @@ private fun FoundPage(vm: FirstRunViewModel) {
     StartReadOnly(vm.readOnly, Modifier.padding(vertical = 16.dp)) { vm.readOnly = it }
     vm.failure?.let { AnswerError(it.text(), Modifier.padding(bottom = 16.dp)) }
   }
-  editing?.let { cluster -> EditDialog(cluster) { editing = null } }
+  editing?.let { cluster -> EditDialog(cluster, onSplit = { vm.split(cluster) }) { editing = null } }
 }
 
 /** The clusters added, the one in use tried, and what can be set now or never. */
