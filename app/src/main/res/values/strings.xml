@@ -2391,6 +2391,11 @@
     <string name="create_effect_many">Each is checked with a dry run, and all must pass. They are created in this order: the first that fails stops the rest, and what was created stays.</string>
     <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
     <string name="create_document">Document %1$d · line %2$d</string>
+    <!-- %1$s is the name of a Service, or several. -->
+    <plurals name="create_shares_traffic">
+        <item quantity="one">The Service %1$s already leads to other pods. The new ones get a share of its traffic: they have the labels it selects.</item>
+        <item quantity="other">The Services %1$s already lead to other pods. The new ones get a share of their traffic: they have the labels these Services select.</item>
+    </plurals>
     <string name="create_step_checking">Checking with a dry run…</string>
     <string name="create_step_accepted">Accepted by the dry run</string>
     <string name="create_step_later">Checked once its namespace is created</string>
