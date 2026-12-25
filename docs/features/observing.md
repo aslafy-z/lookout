@@ -197,7 +197,8 @@ makes one row of the events of one type about one service, task or
 sequence of one machine. It also makes one row of what is said in the same
 words of three objects of a kind or more, each at most 5 minutes from the
 next (`EventBursts`): every pod of a machine that went, every route a
-controller read again. The row says the kind and how many, and a tap
+controller read again. The row says the kind, how many, and how long it
+took past 5 minutes, and a tap
 unfolds the objects under it, each opening its page; the same words later
 are a row of their own. They come from one `Events` stream per machine
 (the first 12 machines; a line says so beyond), open only while the tab
