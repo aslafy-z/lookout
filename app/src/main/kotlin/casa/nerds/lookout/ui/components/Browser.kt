@@ -14,14 +14,18 @@ fun browserIntent(url: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(ur
  * Opens [url] in a Custom Tab of the phone's browser, so the page opens in the app's own task
  * and closing it comes back here. False when no browser takes it.
  */
-fun openBrowser(context: Context, url: String): Boolean =
-  try {
+fun openBrowser(context: Context, url: String): Boolean {
+  val lock = (context.applicationContext as LookoutApplication).lock
+  return try {
     // A trip of the app's own: coming back from the browser must not lock the app.
-    (context.applicationContext as LookoutApplication).lock.ownTrip()
+    lock.ownTrip()
     context.startActivity(browserIntent(url))
     true
   } catch (e: ActivityNotFoundException) {
+    // Nothing was left for: the next absence is one of the person's.
+    lock.tripOver(confirmed = false)
     false
   }
+}
 
 private const val EXTRA_CUSTOM_TAB_SESSION = "android.support.customtabs.extra.SESSION"

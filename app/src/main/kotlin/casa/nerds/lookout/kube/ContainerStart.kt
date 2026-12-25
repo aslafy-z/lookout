@@ -29,6 +29,10 @@ object ContainerStart {
   /** The user and the password of an address, `postgres://web:s3cret@db`, or the token that stands for both: a user's name is shorter. */
   private val IN_ADDRESS = Regex("""(?<=://)(?:[^/\s@]*:[^/\s@]+|[^/\s@:]{20,})(?=@)""")
 
+  /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
+  private val HEADER = Regex("""((?i:authorization)["']?\s*[=:]\s*["']?(?i:(?:basic|bearer|digest|token)(?:\s+|%20))?+)(?!\$)[^\s,;"']+""")
+  private val SCHEME = Regex("""(\b(?i:basic|bearer)(?:\s+|%20))(?!\$)(?=[^\s,;"']*[A-Z0-9=])[^\s,;"']{6,}""")
+
   /** What the [container] of a pod spec sets, a row each; what it leaves to its image has none. */
   fun rows(container: JsonElement?): List<Pair<Txt, Txt>> =
     listOfNotNull(command(container)?.let { row(R.string.label_command, it) }, environment(container)?.let { row(R.string.label_environment, it) })
@@ -82,7 +86,8 @@ object ContainerStart {
   private fun shown(text: String, most: Int): String {
     val line = text.replace('\n', ' ').replace(IN_ADDRESS, HIDDEN)
     val cut = if (line.length > most) line.take(most) + "…" else line
-    return ASSIGNED.replace(cut) { if (secret(it.groupValues[1])) it.groupValues[1] + it.groupValues[2] + HIDDEN else it.value }
+    val named = ASSIGNED.replace(cut) { if (secret(it.groupValues[1])) it.groupValues[1] + it.groupValues[2] + HIDDEN else it.value }
+    return listOf(HEADER, SCHEME).fold(named) { said, header -> header.replace(said) { it.groupValues[1] + HIDDEN } }
   }
 
   private fun JsonElement?.words(key: String): List<String> = list(key).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

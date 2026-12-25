@@ -21,6 +21,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ class PortForwardService : Service() {
     super.onCreate()
     notifications.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.forwards_title), NotificationManager.IMPORTANCE_LOW))
     // Connections come and go: only a forward started or stopped, or one that leads nowhere, changes what is shown.
-    scope.launch { app.forwards.running.map { list -> list.map { it.copy(open = 0, served = 0, problem = it.problem.takeIf { _ -> it.lost }) } }.distinctUntilChanged().collect(::show) }
+    scope.launch { app.forwards.running.map { list -> list.map { it.copy(open = 0, served = 0, problem = it.problem.takeIf { _ -> it.lost }) } }.distinctUntilChanged().combine(app.lock.enabled) { forwards, _ -> forwards }.collect(::show) }
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -118,9 +119,12 @@ class PortForwardService : Service() {
     val immutable = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     val stop = Intent(this, PortForwardService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_ID, forward.id)
     val copy = Intent(this, PortForwardService::class.java).setAction(ACTION_COPY).putExtra(EXTRA_ID, forward.id)
+    // With the app lock on, no object is named, as on the widget: both are seen without the unlock.
+    val unnamed = app.lock.enabled.value
+    val cluster = app.clusters.names.value[forward.clusterKey] ?: forward.cluster
     return builder()
-      .setContentTitle(getString(R.string.forwards_notify_title, forward.address, forward.name))
-      .setContentText(forward.problem?.takeIf { forward.lost } ?: getString(R.string.write_target, forward.target.namespace, (application as LookoutApplication).clusters.names.value[forward.clusterKey] ?: forward.cluster))
+      .setContentTitle(if (unnamed) forward.address else getString(R.string.forwards_notify_title, forward.address, forward.name))
+      .setContentText(if (unnamed) cluster else forward.problem?.takeIf { forward.lost } ?: getString(R.string.write_target, forward.target.namespace, cluster))
       .setContentIntent(PendingIntent.getActivity(this, requestCode(forward.id, LIST), listIntent(this), immutable))
       .apply {
         forward.url?.let { url ->
