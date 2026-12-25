@@ -301,10 +301,12 @@ own tool does:
   at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
+  A Volume of Longhorn says in red that its data goes with every copy, and a
+  Backup or a BackupVolume that the store loses it too.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of
-  Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
+  Crossplane, one of these of Longhorn, or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

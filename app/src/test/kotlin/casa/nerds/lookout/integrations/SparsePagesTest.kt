@@ -318,7 +318,7 @@ class SparsePagesTest {
 
   private companion object {
     /** What Lookout asks Velero through, gone once answered, and what tells who announces an address, read for the page of its Service: their own page is that of any kind. */
-    val PLAIN = setOf("DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP")
+    val PLAIN = setOf("Replica", "Engine", "BackupVolume", "DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP")
 
     /** Past this an object is mostly data: a CRD, a dashboard. */
     const val LARGEST = 20_000

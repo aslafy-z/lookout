@@ -1,0 +1,183 @@
+package casa.nerds.lookout.integrations
+
+import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.KindPage
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.Reason
+import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.en
+import casa.nerds.lookout.kube.text
+import casa.nerds.lookout.page.PageHealth
+import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
+import java.io.File
+import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import mockwebserver3.MockResponse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LonghornTest {
+  private val now = Instant.parse("2026-12-25T00:00:00Z")
+
+  private val samples = Json.parseToJsonElement(File("src/test/resources/longhorn/objects.json").readText()).jsonArray.map { it.jsonObject }.associateBy { it.text("kind").orEmpty() }
+
+  private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
+
+  private fun condition(type: String, status: String, reason: String = "", message: String = "", since: String = "2026-12-24T20:00:00Z") =
+    """{"type":"$type","status":"$status","reason":"$reason","message":"$message","lastTransitionTime":"$since"}"""
+
+  private fun volume(robustness: String, vararg conditions: String, state: String = "attached", degraded: String = "", made: String = "2026-12-01T09:00:00Z", more: String = "") =
+    json(
+      """{"metadata":{"namespace":"longhorn-system","name":"pvc-1","creationTimestamp":"$made"$more},"spec":{"numberOfReplicas":2},""" +
+        """"status":{"state":"$state","robustness":"$robustness","lastDegradedAt":"$degraded","conditions":[${conditions.joinToString()}]}}"""
+    )
+
+  private fun said(volume: JsonObject) = Longhorn.standing(volume, now).let { listOf(it.said?.en(), it.why?.en(), it.health, it.trouble) }
+
+  @Test
+  fun aVolumeSaysHowItsDataIs() {
+    val full = condition("Scheduled", "False", "ReplicaSchedulingFailure", "insufficient storage")
+    assertEquals(listOf("Healthy", null, PageHealth.OK, null), said(volume("healthy", condition("Scheduled", "True"))))
+    assertEquals(listOf("Not in use", null, null, null), said(volume("unknown", state = "detached")))
+    assertEquals(listOf(null, null, null, null), said(volume("unknown", state = "attaching")))
+    assertEquals(listOf("Its data cannot be read", "No copy of it works, or its engine stopped", PageHealth.FAIL, Reason.FAILING), said(volume("faulted", full, state = "detached")))
+    assertEquals("Its restore from a backup failed", said(volume("faulted", condition("Restore", "False", "RestoreFailure")))[1])
+    assertEquals(listOf("Being restored from a backup", null, PageHealth.PENDING, null), said(volume("degraded", condition("Restore", "True", "RestoreInProgress"))))
+    assertEquals(listOf("Its copies have no place yet", "No disk takes a new copy: insufficient storage", PageHealth.WARN, Reason.DEGRADED), said(volume("unknown", full, state = "detached")))
+  }
+
+  @Test
+  fun aVolumeShortOfACopyIsGivenTheTimeToGetItBack() {
+    val full = condition("Scheduled", "False", "ReplicaSchedulingFailure", "insufficient storage")
+    assertEquals(listOf("Fewer copies than asked for (2)", null, PageHealth.PENDING, null), said(volume("degraded", degraded = "2026-12-24T23:40:00Z")))
+    assertEquals(listOf("Fewer copies than asked for (2)", null, PageHealth.WARN, Reason.DEGRADED), said(volume("degraded", degraded = "2026-12-24T23:20:00Z")))
+    assertEquals("no disk will do, so waiting is no use", Reason.DEGRADED, said(volume("degraded", full, degraded = "2026-12-24T23:40:00Z"))[3])
+    assertNull("just made", said(volume("degraded", full, degraded = "2026-12-24T23:58:00Z", made = "2026-12-24T23:57:00Z"))[3])
+  }
+
+  private fun replica(name: String, node: String, healthy: String = "2026-12-01T09:01:00Z", failed: String = "") =
+    json(
+      """{"metadata":{"namespace":"longhorn-system","name":"pvc-0d2f7f0e-r-$name"},"spec":{"volumeName":"pvc-0d2f7f0e","nodeID":"$node","diskPath":"/var/lib/longhorn/","healthyAt":"$healthy","failedAt":"$failed"}}"""
+    )
+
+  @Test
+  fun aVolumeListsItsCopies() {
+    val replicas = listOf(replica("bbbb", "worker-2", healthy = ""), replica("aaaa", "worker-1"), replica("cccc", "worker-3", failed = "2026-12-24T22:00:00Z"), replica("dddd", "", healthy = ""))
+    val page = Longhorn.volume(samples.getValue("Volume"), now, replicas, samples.getValue("Engine"))
+    assertEquals(listOf("1 of 3" to "copies up to date", "10.0 GiB" to "size"), page.en().stats.map { it.value to it.label })
+    assertEquals(
+      listOf(
+        Triple("pvc-0d2f7f0e-r-dddd", "No disk can take it", null),
+        Triple("worker-1", "/var/lib/longhorn/", true),
+        Triple("worker-2", "Being rebuilt, 43% · /var/lib/longhorn/", null),
+        Triple("worker-3", "Failed 2 h ago · /var/lib/longhorn/", false),
+      ),
+      copies(page).entries.map { Triple(it.title, it.detail?.en(), it.ok) },
+    )
+    assertEquals("Each copy takes" to "3.0 GiB", page.rows.first().let { (label, value) -> label.en() to value.en() })
+    assertEquals(listOf(Ref("PersistentVolumeClaim", "shop", "data-db-0"), Ref("Node", null, "worker-1")), page.links.map { it.second })
+    assertEquals(listOf("Replica"), copies(Longhorn.volume(samples.getValue("Volume"), now, replicas = null)).unread)
+  }
+
+  private fun copies(page: KindPage): EntryList = page.lists.single()
+
+  @Test
+  fun aMachineTellsWhatEachDiskHasLeft() {
+    val page = Longhorn.node(samples.getValue("Node"))
+    assertEquals("A disk that cannot be used" to PageHealth.WARN, page.headline?.en() to page.health)
+    assertEquals(
+      listOf(
+        listOf("/mnt/ssd", null, "failed to get disk config: no such file or directory", false, false),
+        listOf("/mnt/usb", "50.0 GiB free of 100.0 GiB · closed to new copies", null, true, false),
+        listOf("/var/lib/longhorn/", "20.0 GiB free of 100.0 GiB · 2 copies · too full for new copies", null, true, true),
+      ),
+      page.entries.map { listOf(it.title, it.detail?.en(), it.lines?.en(), it.ok, it.look) },
+    )
+    val down = Longhorn.node(json("""{"metadata":{"name":"w"},"spec":{"allowScheduling":false},"status":{"conditions":[${condition("Ready", "False", "ManagerPodMissing", "Manager pod is missing")}]}}"""))
+    assertEquals(listOf("Longhorn does not run here", "Manager pod is missing", "Closed to new copies"), listOf(down.headline, down.problem, down.stopped).map { it?.en() })
+  }
+
+  @Test
+  fun aStoreAndABackupSayWhetherTheyCanBeUsed() {
+    val out = Longhorn.target(samples.getValue("BackupTarget"), now)
+    assertEquals(listOf("Does not answer", "failed to list system backups in s3://backups@eu-west-1/: timeout"), listOf(out.headline?.en(), out.problem?.en()))
+    assertEquals(listOf(Ref("Secret", "longhorn-system", "backup-key")), out.links.map { it.second })
+    val none = Longhorn.target(json("""{"spec":{"backupTargetURL":""},"status":{"conditions":[${condition("Unavailable", "True", "Unavailable", "backup target URL is empty")}]}}"""), now)
+    assertEquals(listOf("No address: nothing can be backed up", null, null), listOf(none.headline?.en(), none.problem, none.health))
+    val done = Longhorn.backup(samples.getValue("Backup"), now)
+    assertEquals(listOf("Complete", PageHealth.OK), listOf(done.headline?.en(), done.health))
+    assertEquals(listOf("3.0 GiB" to "size", "100 MiB" to "sent"), done.en().stats.map { it.value to it.label })
+    val failed = Longhorn.backup(json("""{"status":{"state":"Error","error":"no space left in the bucket"}}"""), now)
+    assertEquals(listOf("Failed", "no space left in the bucket", PageHealth.FAIL), listOf(failed.headline?.en(), failed.problem?.en(), failed.health))
+  }
+
+  @Test
+  fun nowTellsWhatAPersonShouldLookAt() {
+    val volumes = listOf(samples.getValue("Volume"), volume("faulted", state = "detached"), volume("healthy"), volume("faulted", more = ""","deletionTimestamp":"2026-12-24T23:00:00Z""""))
+    val items = LonghornModule.problems(LonghornLists(volumes, listOf(samples.getValue("Node")), listOf(samples.getValue("BackupTarget"))), now)
+    assertEquals(
+      listOf(
+        listOf("pvc-1", null, "Its data cannot be read\nNo copy of it works, or its engine stopped", true),
+        listOf("default", "Longhorn backup store default", "failed to list system backups in s3://backups@eu-west-1/: timeout", false),
+        listOf("worker-1", null, "Longhorn cannot use the disk at /mnt/ssd: failed to get disk config: no such file or directory", false),
+        listOf("pvc-0d2f7f0e", "shop/data-db-0", "Fewer copies than asked for (3)\nNo disk takes a new copy: insufficient storage", false),
+      ),
+      items.map { listOf(it.name, it.title?.en(), it.message.en(), it.failing) },
+    )
+    assertEquals("Degraded" to "2026-12-24T22:00:00Z", items.last().event?.let { it.said.en() to it.at })
+    val young = json("""{"metadata":{"name":"w"},"spec":{},"status":{"conditions":[${condition("Ready", "True")}],"diskStatus":{"d":{"diskPath":"/d","conditions":[${condition("Ready", "False", since = "2026-12-24T23:58:00Z")}]}}}}""")
+    val behind = json("""{"metadata":{"name":"w"},"spec":{},"status":{"conditions":[${condition("Ready", "False")}],"diskStatus":{"d":{"diskPath":"/d","conditions":[${condition("Ready", "False")}]}}}}""")
+    assertTrue("a machine that is down has its own item", LonghornModule.problems(LonghornLists(emptyList(), listOf(young, behind)), now).isEmpty())
+  }
+
+  private val asked = CopyOnWriteArrayList<String>()
+  private val server =
+    FakeServer().apply {
+      dispatcher = { request ->
+        asked += "${request.url.encodedPath} ${request.url.queryParameter("fieldSelector")}"
+        MockResponse(body = JsonObject(mapOf("items" to JsonArray(listOf(samples.getValue("Volume"))))).toString())
+      }
+    }
+
+  private fun about(kind: String, obj: String, vararg found: IntegrationKind): EntryList? {
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val of = PageObject("", kind, "shop".takeIf { kind == "PersistentVolumeClaim" }, "data", found.map { Integration(it, raw("")) }) { json(obj) }
+    return runBlocking { withTimeout(10_000) { LonghornModule.about(of, kube) { _, _ -> "v1beta2" } } }
+  }
+
+  @Test
+  fun aClaimSaysHowItsVolumeIs() {
+    fun claim(driver: String) = """{"metadata":{"annotations":{"volume.kubernetes.io/storage-provisioner":"$driver"}},"spec":{"volumeName":"pvc-0d2f7f0e"}}"""
+    val volume = """{"spec":{"csi":{"driver":"driver.longhorn.io","volumeHandle":"pvc-0d2f7f0e"}}}"""
+    assertNull("Longhorn is not in the cluster", about("PersistentVolumeClaim", claim(Longhorn.DRIVER)))
+    assertNull("another driver made it", about("PersistentVolumeClaim", claim("ebs.csi.aws.com"), IntegrationKind.LONGHORN))
+    assertNull("not bound yet", about("PersistentVolumeClaim", claim(Longhorn.DRIVER).replace("pvc-0d2f7f0e", ""), IntegrationKind.LONGHORN))
+    assertTrue(asked.isEmpty())
+    for (entry in listOf(about("PersistentVolumeClaim", claim(Longhorn.DRIVER), IntegrationKind.LONGHORN), about("PersistentVolume", volume, IntegrationKind.LONGHORN)).map { it?.entries?.single() }) {
+      assertEquals("Fewer copies than asked for (3) · No disk takes a new copy: insufficient storage", entry?.detail?.en())
+      assertEquals(Ref("Volume", "longhorn-system", "pvc-0d2f7f0e", Longhorn.GROUP) to true, entry?.target to entry?.look)
+    }
+    assertEquals(setOf("/apis/longhorn.io/v1beta2/volumes metadata.name=pvc-0d2f7f0e"), asked.toSet())
+  }
+
+  @Test
+  fun theDeleteOfAVolumeOrABackupSaysWhatGoes() {
+    fun warned(kind: String, group: String = Longhorn.GROUP) = LonghornModule.deletes(kind, group)?.let { it.typed to it.warning?.en().orEmpty().substringBefore(",") }
+    assertEquals(true to "Its data goes with every copy of it", warned("Volume"))
+    assertEquals(true to "The backup is also deleted from its store", warned("Backup"))
+    assertEquals(true to "Every backup of this volume is also deleted from its store", warned("BackupVolume"))
+    assertNull(warned("Node"))
+    assertNull("the backup of another tool", warned("Backup", "velero.io"))
+  }
+}
