@@ -21,6 +21,17 @@ object IpRange {
     return BigInteger(1, address) in BigInteger(1, from)..BigInteger(1, to)
   }
 
+  /** Whether [a] and [b] are one address, however each is written: `2001:db8:0:0::5` is `2001:db8::5`. */
+  fun same(a: String, b: String): Boolean = a == b || (':' in a && ':' in b && '/' !in a && '/' !in b && holds(a, b) == true)
+
+  /**
+   * [text] with the IPv4 address it holds written as such: a server that listens on both families
+   * logs a client of the first as `::ffff:10.0.0.7`.
+   */
+  fun plain(text: String): String = MAPPED.replace(text, "")
+
+  private val MAPPED = Regex("""(?<![0-9a-f:])::ffff:(?=\d{1,3}\.\d)""")
+
   private fun bytes(text: String): ByteArray? = if (':' in text) v6(text) else v4(text)
 
   private fun v4(text: String): ByteArray? {

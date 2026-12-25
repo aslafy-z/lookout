@@ -1311,7 +1311,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
         }
       }
-      facts = facts + PodNetwork.rows(raw.path("spec")) + listOfNotNull(ContainerHooks.timeToStop(raw.path("spec")))
+      facts = facts + listOfNotNull(PodNetwork.address(raw)) + PodNetwork.rows(raw.path("spec")) + listOfNotNull(ContainerHooks.timeToStop(raw.path("spec")))
       val now = Instant.now()
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
