@@ -70,11 +70,13 @@ fun rememberConfigImports(onResult: (String) -> Unit): ConfigImports {
         asked?.value = span
         // Read only on a tap, never on its own: the clipboard may hold anything.
         val text = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-        val incoming = Incoming.ofText(text, cluster)
-        if (PastedConfig.of(incoming.text.orEmpty()) == PastedConfig.UNKNOWN) {
-          asked?.value = null
-          result(context.getString(R.string.fleet_paste_unknown))
-        } else app.intake.pending.value = incoming
+        scope.launch {
+          val incoming = withContext(Dispatchers.Default) { Incoming.ofText(text, cluster).takeIf { PastedConfig.of(it.text.orEmpty()) != PastedConfig.UNKNOWN } }
+          if (incoming == null) {
+            asked?.value = null
+            result(context.getString(R.string.fleet_paste_unknown))
+          } else app.intake.pending.value = incoming
+        }
       },
       scan = { cluster ->
         asked?.value = span

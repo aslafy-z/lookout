@@ -47,6 +47,20 @@ class PastedConfigTest {
     for (text in listOf("hello world", "", "kind: Secret\ndata:\n  password: ${base64("hunter2")}\n", "kind: Secret\ndata: [", "kind: ConfigMap\ndata:\n  value: ${base64(kubeconfig)}\n")) assertEquals(text, PastedConfig.held(text))
   }
 
+  /** Each of these takes minutes when a pattern reads the rest of the text again from each of its lines. */
+  @Test(timeout = 20_000)
+  fun aLongTextOfAnotherAppIsReadOnce() {
+    val size = 1 shl 20
+    val texts = listOf("\n".repeat(size), "[a]\n".repeat(size / 4), "[profile a\n".repeat(size / 11), "[profile" + " ".repeat(size), "[a]" + " ".repeat(size) + "x", "contexts:" + "\n".repeat(size), " \n".repeat(size / 2))
+    for (text in texts) assertEquals(text.take(12).trim(), PastedConfig.UNKNOWN, PastedConfig.of(PastedConfig.held(text)))
+  }
+
+  @Test
+  fun theFilesOfTheAwsCliAreTold() {
+    for (text in listOf("[default]\nregion = eu-west-3\n", "# mine\n\n  [ profile dev ] # work\nregion = eu-west-3\n", "[sso-session work]\r\nsso_region = eu-west-3\r\n", "\n[work]\n\naws_access_key_id = AKIDEXAMPLE\n", "[a]\n[b]\n  aws_access_key_id=AKIDEXAMPLE\n")) assertEquals(text, PastedConfig.AWS, PastedConfig.of(text))
+    for (text in listOf("[work]\nname = x\n", "aws_access_key_id = AKIDEXAMPLE\n", "[profile]\n")) assertEquals(text, PastedConfig.UNKNOWN, PastedConfig.of(text))
+  }
+
   @Test
   fun aValueIsAKubeconfigWhenItHasContexts() {
     assertTrue(PastedConfig.isKubeconfig(kubeconfig))

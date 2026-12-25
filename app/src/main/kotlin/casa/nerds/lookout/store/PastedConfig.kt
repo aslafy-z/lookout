@@ -16,7 +16,7 @@ enum class PastedConfig {
     private val kubeconfig = Regex("""^(kind:\s*Config\b|clusters:)""", RegexOption.MULTILINE)
     private val clustersKey = Regex(""""clusters"\s*:""")
     private val talosconfig = Regex("""^contexts:""", RegexOption.MULTILINE)
-    private val endpoints = Regex("""^\s+endpoints:""", RegexOption.MULTILINE)
+    private val endpoints = Regex("""^[ \t]+endpoints:""", RegexOption.MULTILINE)
     private val contexts = Regex("""^contexts:|"contexts"\s*:""", RegexOption.MULTILINE)
     private val secret = Regex("""\bkind"?\s*:\s*"?Secret\b""")
 
