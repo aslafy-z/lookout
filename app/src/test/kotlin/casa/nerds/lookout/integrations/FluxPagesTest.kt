@@ -119,6 +119,15 @@ class FluxPagesTest {
   }
 
   @Test
+  fun aRevisionTheChangesHaveIsNoRow() {
+    fun rows(applied: String, attempted: String) =
+      FluxPages.kustomization(json("""{"spec":{},"status":{"lastAppliedRevision":"main@sha1:$applied","lastAttemptedRevision":"main@sha1:$attempted","history":[${kept("11", "20T12:00", "24T11:58", a)}]}}"""), now = now).en().rows
+    assertEquals(emptyList<Any>(), rows(a, a))
+    assertEquals(listOf("Attempted revision" to "main@sha1:$b"), rows(a, b))
+    assertEquals(listOf("Applied revision" to "main@sha1:$b"), rows(b, a))
+  }
+
+  @Test
   fun manifestsThatCameBackAreDatedByTheirReturn() {
     assertEquals(listOf("22 min ago", "3 h ago"), changes(kept("11", "20T12:00", "24T11:58", a), kept("22", "24T09:00", "24T11:38", b)).map { it.detail?.en() })
   }
@@ -192,6 +201,15 @@ class FluxPagesTest {
     assertEquals("media/jellyfin · deployed", page.rows.first { it.first == "Release" }.second)
     assertEquals("3 upgrade", page.rows.first { it.first == "Failures" }.second)
     assertEquals(listOf("source" to Ref("HelmRepository", "flux-system", "charts", "source.toolkit.fluxcd.io")), page.links)
+  }
+
+  @Test
+  fun aReleaseItsChipNamesIsNoRow() {
+    fun release(status: String) =
+      FluxPages.helmRelease(json("""{"metadata":{"namespace":"media","name":"jellyfin"},"spec":{},"status":{"history":[{"name":"jellyfin","namespace":"media","version":7,"status":"$status"}]}}""")).en()
+    assertEquals(listOf("helm release" to Ref("Release", "media", "jellyfin", "helm.sh")), release("deployed").links)
+    assertEquals(emptyList<Any>(), release("deployed").rows)
+    assertEquals(listOf("Release" to "media/jellyfin · failed"), release("failed").rows)
   }
 
   @Test
