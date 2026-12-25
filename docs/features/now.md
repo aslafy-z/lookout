@@ -347,6 +347,14 @@ that work under way stays out:
   pods without a node wait for it to end. Under DiskPressure with no disk
   nearly full any more, it says that the space is back: the kubelet keeps
   the condition 5 min more;
+- nodes that are ready and have reported another problem of their own for
+  5 min: the conditions of the node problem detector (KernelDeadlock,
+  ReadonlyFilesystem, FrequentKubeletRestart), of the network
+  (NetworkUnavailable), of a cloud's agent (StorageReady=False) and of K3s
+  (EtcdIsVoter=False), by the rule of the machine's page. The item is that of
+  the pressures, with their names and what the first one says. A condition that
+  is Unknown, maintenance under way and a node its autoscaler takes away are
+  not listed; a node that is NotReady says on its own item what it reports;
 - nodes whose disk is nearly full before any pressure, with what is left.
   The disk that holds the images, which is the only one of most machines:
   from 80 % once it stays there for over 4 min, as the kubelet removes

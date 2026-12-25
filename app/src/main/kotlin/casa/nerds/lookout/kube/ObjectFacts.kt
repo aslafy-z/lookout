@@ -99,6 +99,13 @@ object ObjectFacts {
     }
   }
 
+  /** The status that says something is wrong of a Node whose condition is of this [type]. */
+  fun wrongOfNode(type: String): String = if (nodeWorks(type)) "False" else "True"
+
+  /** [c], a condition of a Node, as [conditions] reads those of any object. */
+  fun ofNode(c: NodeCondition): Condition =
+    Condition(c.type, c.status, c.reason?.ifEmpty { null }, c.message?.ifEmpty { null }?.let { SaidAddresses.of("Node", it) }, since = instant(c.lastTransitionTime), problem = !nodeWorks(c.type))
+
   /**
    * Whether a condition of a Node says that something of it works. The kubelet and the node problem
    * detector name all the others after a problem (FrequentKubeletRestart, VMEventScheduled), with no word

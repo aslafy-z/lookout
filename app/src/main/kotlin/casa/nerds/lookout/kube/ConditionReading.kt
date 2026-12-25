@@ -30,6 +30,10 @@ data class ConditionReading(val type: String, val status: String, val verdict: V
   val written: String
     get() = "$type=$status"
 
+  /** How a list names it: its type alone while it holds, as `kubectl describe` heads it, else with its status. */
+  val told: String
+    get() = if (status == "True") type else written
+
   /** What it is called beside others: its type while it holds, else what that means ("In use" for Unused=False). */
   val short: Txt
     get() = if (status == "True") raw(type) else words ?: raw(written)
@@ -101,9 +105,9 @@ object ConditionReadings {
   /** Named after a problem that stops the object, not one it lives with. */
   private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure", "NotReady")
 
-  /** True while a controller, the kubelet or the person who looks after a machine works on it, False once it is done or was not needed. */
+  /** True while a controller, the kubelet, the cloud or the person who looks after a machine works on it, False once it is done or was not needed. */
   private val UNDER_WAY =
-    setOf("Reconciling", "Issuing", "Resizing", "ModifyingVolume", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    setOf("Reconciling", "Issuing", "Resizing", "ModifyingVolume", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress", "VMEventScheduled")
 
   /** Named after what the object waits for: fine when False. */
   private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")

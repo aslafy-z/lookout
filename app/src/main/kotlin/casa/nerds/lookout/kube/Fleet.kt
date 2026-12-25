@@ -63,6 +63,8 @@ data class FleetMachine(
   val pool: NodePool? = null,
   /** The pressure conditions its kubelet reports: MemoryPressure, DiskPressure, PIDPressure. */
   val pressures: List<String> = emptyList(),
+  /** The other problems the node reports against itself ([KubeNode.problems]): KernelDeadlock, StorageReady=False. */
+  val problems: List<String> = emptyList(),
   /**
    * What runs because of the machine and breaks on it: the DaemonSets and static pods whose pod on it fails or is degraded,
    * by name ([Fleet.nodePod]). A CNI, a CSI driver or kube-proxy that breaks on one machine is most often the machine.
@@ -81,6 +83,10 @@ data class FleetMachine(
   /** When it last started, as its Talos API or its kubelet told; null until read. */
   val started: Instant? = null,
 ) {
+  /** Everything its node reports against itself, what it is short of first. */
+  val reports: List<String>
+    get() = pressures + problems
+
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
 
@@ -93,7 +99,7 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || closed != null || reports.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
 
   private companion object {
     /** What two measures of one filesystem may differ by, in percent, as they are read minutes apart while it fills. */
@@ -310,6 +316,7 @@ object Fleet {
       controlPlane = n.isControlPlane,
       roles = NodePools.roles(n.metadata.labels),
       pressures = n.pressures,
+      problems = n.problems(now).map { it.told },
       ready = ready,
       notReadyFor = if (!ready) since?.let { Duration.between(it, now) } else null,
       cordoned = n.spec.unschedulable,
