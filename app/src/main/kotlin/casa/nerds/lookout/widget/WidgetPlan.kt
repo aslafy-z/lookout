@@ -127,6 +127,9 @@ object RefreshSchedule {
     return now - status.triedAt >= backoff(status.failures, status.trouble, intervalMs) - intervalMs / 3
   }
 
+  /** Whether the content saved at [savedAt] is too recent at [now] to read the cluster again: the app is open on it, or was a moment ago. */
+  fun recent(savedAt: Long?, now: Long, intervalMs: Long): Boolean = savedAt != null && now - savedAt in 0 until intervalMs / 3
+
   /**
    * [status] unless the app itself read the cluster since and saved it at [savedAt]: what failed
    * in the background before that (a sign-in that lapsed, a server that was down) is over.

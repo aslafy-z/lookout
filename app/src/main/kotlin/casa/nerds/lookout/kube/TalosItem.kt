@@ -270,6 +270,20 @@ object TalosItems {
   }
 
   /**
+   * [items] without those of a machine that is not among [nodes], the names of the nodes of the
+   * cluster: it was removed. One out of its running stage stays, as it may not have joined yet.
+   */
+  fun ofNodes(items: List<AttentionItem>, nodes: Set<String>): List<AttentionItem> =
+    items.filter { item ->
+      when (item) {
+        is TalosItem.Stage -> true
+        is TalosItem -> item.machine?.let { it in nodes } != false
+        is AttentionItem.NodePressure -> item.node in nodes
+        else -> true
+      }
+    }
+
+  /**
    * [items] with the unhealthy services of a machine whose node is not ready told on that
    * node's item: one machine, one card.
    */
