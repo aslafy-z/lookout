@@ -60,7 +60,7 @@ enum class Nowhere(@StringRes val words: Int) {
  * select it and allow no disruption now, or all of them when they are several, [budgets] every one that selects it (one
  * that allows a disruption may hold it once another pod took it), [kept] how they never let it go.
  * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known,
- * [grace] how long it has to stop before it is ended.
+ * [grace] how long it has to stop before it is ended, [only] its workload when no other node runs a copy of it ([Drain.withOnlyCopies]).
  */
 data class DrainPod(
   val namespace: String,
@@ -74,6 +74,7 @@ data class DrainPod(
   val kept: BudgetKeeps? = null,
   val nowhere: Nowhere? = null,
   val grace: Duration? = null,
+  val only: WorkloadRef? = null,
 )
 
 /**
@@ -106,6 +107,10 @@ data class DrainPlan(
       val stuck = pods.count { it.nowhere != null }
       return if (stuck > 0) plural(R.plurals.drain_stranded, stuck, stuck) else null
     }
+
+  /** How many workloads are down while their pods move, as no other node runs a copy of them. */
+  val interrupted: Int
+    get() = pods.mapNotNull { it.only }.distinct().size
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
   fun targets(withBare: Boolean): List<DrainPod> = pods.filter { it.fate == DrainFate.EVICT || (withBare && it.fate == DrainFate.BARE) }
@@ -257,6 +262,18 @@ object Drain {
     val open = placed.flatMap { it.nodes }.toSet()
     val rooms = others.orEmpty().filter { it.text("metadata", "name") in open }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
     return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) }, toPlace = placed, rooms = rooms)
+  }
+
+  /**
+   * [plan] with the pods marked that are ready and whose workload has no ready copy on another
+   * node, by the [pods] of the cluster. One that has nowhere to go says that already, and the pod
+   * of a Job serves nobody: it starts its work again.
+   */
+  fun withOnlyCopies(plan: DrainPlan, pods: List<PodSummary>): DrainPlan {
+    val (here, elsewhere) = pods.filter { it.node != null && it.state == PodState.OK }.partition { it.node == plan.node }
+    val served = elsewhere.mapTo(HashSet()) { it.asPod().workload }
+    val only = here.associate { (it.namespace to it.name) to it.asPod().workload }.filterValues { it.kind != "Job" && it !in served }
+    return plan.copy(pods = plan.pods.map { p -> if (p.fate == DrainFate.EVICT && p.nowhere == null) p.copy(only = only[p.namespace to p.name]) else p })
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")
