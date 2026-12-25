@@ -762,8 +762,8 @@ or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics 
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a
-credential: an address in the problem or in the message of a metric stops at its
-host. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
+credential: an address in a message stops at its host, be it in the problem, in a
+metric, in a condition or in an event. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
 one (a header that is not known to be harmless, an address with a user or a key in
 it, a body or a plugin's setting that names one), the arguments named as one or
 used for one, those a Rollout or an Experiment passes on by their name, and a text of
