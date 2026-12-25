@@ -182,8 +182,11 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     /** Why a pod has no node while its scheduling gates keep it from the scheduler, until a queue lets it go: it waits as planned. */
     const val GATED = "SchedulingGated"
 
+    /** Why a container waits once its `postStart` hook failed, which stopped it, until the kubelet holds its next start back. */
+    const val HOOK_FAILED = "PostStartHookError"
+
     val FAILING_WAIT_REASONS =
-      setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS
+      setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError", HOOK_FAILED) + Reason.IMAGE_REASONS
 
     /** The restarts the kubelet makes 10 s, 20 s, 40 s, 80 s and 160 s apart, before one every 5 min. */
     private const val GROWING = 5

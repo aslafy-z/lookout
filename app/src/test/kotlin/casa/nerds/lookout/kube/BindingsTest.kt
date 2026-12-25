@@ -74,7 +74,7 @@ class BindingsTest {
   @Test
   fun aRowNamesThreeNamespacesAndCountsTheOthers() {
     val bindings = listOf("e", "d", "c", "b", "a").map { bound("view", it, account("ci", "reader")) }
-    assertEquals(listOf("ServiceAccount · ci · in a, b, c and 2 more"), Bindings.holders("ClusterRole", null, "view", bindings).map { it.en().detail })
+    assertEquals(listOf("ServiceAccount · ci · in a, b, c +2"), Bindings.holders("ClusterRole", null, "view", bindings).map { it.en().detail })
   }
 
   @Test

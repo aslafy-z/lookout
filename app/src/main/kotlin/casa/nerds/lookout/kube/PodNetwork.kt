@@ -8,7 +8,7 @@ import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonElement
 
 /**
- * What a pod shares with its machine, and whom it asks for a name, where that is not what most pods do: a pod of its
+ * What a pod shares with its machine, or its containers with each other, and whom it asks for a name, where that is not what most pods do: a pod of its
  * own network that asks the DNS of the cluster has no row.
  */
 internal object PodNetwork {
@@ -21,6 +21,7 @@ internal object PodNetwork {
     val names = spec.list("hostAliases").mapNotNull { alias -> alias.at("ip")?.text()?.let { ip -> "$ip ${alias.list("hostnames").mapNotNull { it.text() }.joinToString(" ")}" } }
     return listOfNotNull(
       if (shared.isEmpty()) null else row(R.string.label_shares_machine, shared.joined(", ")),
+      if (spec.says("shareProcessNamespace")) row(R.string.label_containers_share, txt(R.string.pod_shares_processes)) else null,
       dns(spec)?.let { row(R.string.label_pod_dns, it) },
       if (names.isEmpty()) null else row(R.string.label_hosts_file, names.joinToString()),
     )

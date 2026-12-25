@@ -115,7 +115,6 @@
     <string name="now_argo_approval_prune">The sync waits for approval to delete %1$s</string>
     <string name="now_argo_approval_deletion">Its deletion waits for approval</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
-    <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
@@ -148,6 +147,8 @@
     <string name="exit_segfault">segmentation fault</string>
     <string name="exit_terminated">asked to stop</string>
     <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- The end of a container whose machine or runtime went down: "Cut off after 12 d". -->
+    <string name="now_failing_cut">Cut off</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
     <string name="pull_missing">%1$s is not in its registry</string>
@@ -179,6 +180,9 @@
     <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
+    <string name="pod_stopped_hook">Stopped as its postStart hook failed</string>
+    <!-- When either may have come first: the end of the container, or the hook that fails. -->
+    <string name="pod_hook_failed">Its postStart hook failed</string>
     <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
     <string name="pod_was_not_ready">Was not ready until %1$s</string>
     <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>
@@ -531,8 +535,8 @@
     <string name="notice_fix_security_settings">Security settings</string>
     <string name="notice_fix_release_page">Release page</string>
     <string name="notice_op_denied_body">These credentials may not make this change.</string>
-    <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
-    <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
+    <string name="role_may_not">These credentials may not %1$s %2$s.</string>
+    <string name="role_may_not_in">These credentials may not %1$s %2$s in %3$s.</string>
     <string name="notice_op_rejected_generic">The API server turned this change down. Nothing was changed.</string>
     <string name="notice_op_not_text">%1$s takes text only: put its values in quotes. Nothing was changed.</string>
     <string name="notice_op_nothing_changed">Nothing was changed.</string>
@@ -604,7 +608,7 @@
     <string name="read_sign_in">The cluster refused the sign-in: sign in again on the cluster page.</string>
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
-    <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_forbidden">These credentials may not read this.</string>
     <string name="act_as">Act as</string>
     <string name="act_as_unset">Not set</string>
     <string name="act_as_from_kubeconfig">from the kubeconfig</string>
@@ -633,7 +637,6 @@
     <string name="read_impersonation_invalid">Act as cannot be sent: %1$s</string>
     <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
     <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>
-    <string name="read_list_refused">%1$s may not be listed with these credentials</string>
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting, busy or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
@@ -907,15 +910,15 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
-    <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads a few namespaces only.</string>
+    <string name="access_limited_namespaces">Limited access: these credentials may not list across the cluster, so Lookout reads a few namespaces only.</string>
     <string name="access_namespaces_read">Namespaces read</string>
     <string name="access_namespace_context">From the kubeconfig</string>
     <string name="access_namespace_closed">From the kubeconfig, pods refused</string>
     <string name="access_namespace_default">The kubeconfig names none</string>
     <string name="access_limited_lists">Some lists are refused across the cluster: Lookout shows only what it may read of them.</string>
-    <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
-    <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
-    <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
+    <string name="access_limited_no_namespace">Limited access: these credentials may not list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
+    <string name="access_limited_no_nodes">Limited access: these credentials may not list nodes, so Machines shows none.</string>
+    <string name="access_no_nodes">They may not list nodes either, so Machines shows none.</string>
     <string name="access_refused_lists">Refused across the cluster</string>
     <string name="access_refused_reads">Not read for Now</string>
     <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
@@ -1281,8 +1284,12 @@
     <string name="field_at_root">Pick a line with a key to see its field.</string>
     <string name="field_no_kind">This YAML names no kind at its root (apiVersion and kind), so no schema describes it.</string>
     <string name="field_not_described">The schema of %2$s does not describe %1$s.</string>
-    <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
-    <string name="object_last_exit_words">Last run ended: %1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_exit">Last run ended: %1$s</string>
+    <string name="object_last_exit_at">Last run ended %1$s: %2$s</string>
+    <string name="object_exit">%1$s, exit code %2$d</string>
+    <string name="object_exit_words">%1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_cut">Last run cut off: its machine or its container runtime restarted</string>
+    <string name="object_last_cut_at">Last run cut off %1$s: its machine or its container runtime restarted</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
     <string name="container_stopped">Stopped</string>
@@ -1703,7 +1710,6 @@
     <string name="alerts_elsewhere_what">Other clusters send these to the same Alertmanager. They count for nothing on this one: not on Now, not on its machines and objects.</string>
     <string name="alerts_of_cluster">Cluster %1$s</string>
     <string name="alerts_inhibited_by">Inhibited by %1$s</string>
-    <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>
     <plurals name="alerts_count">
         <item quantity="one">%1$d alert</item>
@@ -2256,11 +2262,24 @@
     <string name="write_restart_done">Restart asked</string>
     <string name="write_scale_title">Scale %1$s</string>
     <string name="write_scale_done">Scaled %1$d → %2$d</string>
-    <string name="write_restart_effect">Replaces its pods as its update strategy says.</string>
-    <string name="write_restart_recreate_effect">Its strategy is Recreate: all its pods stop before new ones start. Nothing answers until one is ready.</string>
-    <string name="write_restart_partition_effect">Its update strategy has a partition: only the pods from that ordinal up are replaced, none if it has fewer. The others stay as they are.</string>
-    <string name="write_restart_on_delete_effect">Its update strategy is OnDelete: this replaces no pod. Each is made again once you delete it.</string>
-    <string name="write_scale_effect">Changes how many pods run.</string>
+    <string name="write_turns">Replaces %1$d pods, %2$d at a time</string>
+    <string name="write_turns_new_first">Replaces its pod, the new one first</string>
+    <plurals name="write_turns_all">
+        <item quantity="one">Replaces its pod: nothing answers until the new one is ready</item>
+        <item quantity="other">Replaces %1$d pods, all at once: nothing answers until one is ready</item>
+    </plurals>
+    <string name="write_turns_partition">Replaces %1$d of %2$d pods, from %3$s up, %4$d at a time</string>
+    <string name="write_turns_partition_one">Replaces 1 of %1$d pods: %2$s</string>
+    <string name="write_turns_partition_none">Replaces no pod: its partition starts at %1$s</string>
+    <string name="write_turns_on_delete">Replaces no pod: each is made again once you delete it</string>
+    <string name="write_turns_paused">Replaces no pod until its rollouts are resumed</string>
+    <string name="write_turns_none">Replaces no pod: none runs</string>
+    <string name="write_turns_unread">Replaces its pods as its update strategy says</string>
+    <string name="write_scale_none">No pod left: the app stops</string>
+    <plurals name="write_scale_silent">
+        <item quantity="one">No pod left: the Service %1$s answers nothing</item>
+        <item quantity="other">No pod left: the Services %1$s answer nothing</item>
+    </plurals>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_try">Its Job counts it as a failed try, and makes another pod while it has tries left. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_last_try">Its Job has no try left: without this pod the whole Job fails.</string>
@@ -2668,11 +2687,6 @@
     <string name="write_edit_size_title">Grow %1$s</string>
     <string name="write_edit_size_done">%1$s asked for</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
-    <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
-    <string name="write_edit_template_paused_effect">Changes the pod template. Its rollouts are paused: its pods stay as they are until you resume them.</string>
-    <string name="write_edit_template_recreate_effect">Changes the pod template. Its strategy is Recreate: all its pods stop before new ones start, and nothing answers until one is ready.</string>
-    <string name="write_edit_template_partition_effect">Changes the pod template. Its update strategy has a partition: only the pods from that ordinal up take it, the others stay as they are.</string>
-    <string name="write_edit_template_on_delete_effect">Changes the pod template. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
     <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
@@ -3215,13 +3229,8 @@
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back %1$s</string>
     <string name="write_rollback_done">Rollback to revision %1$d asked</string>
-    <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
-    <string name="write_rollback_recreate_effect">Puts back the pod template of the revision picked below. Its strategy is Recreate: all its pods stop before new ones start, and nothing answers until one is ready.</string>
-    <string name="write_rollback_partition_effect">Puts back the pod template of the revision picked below. Its update strategy has a partition: only the pods from that ordinal up take it, the others stay as they are.</string>
-    <string name="write_rollback_on_delete_effect">Puts back the pod template of the revision picked below. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
-    <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
-    <string name="write_rollback_now">Now, revision %1$d</string>
+    <string name="write_rollback_revisions">Revision %1$d → %2$d</string>
     <string name="write_rollback_no_image">no image</string>
     <string name="write_rollback_same">Same as now</string>
     <plurals name="write_rollback_lacks">
@@ -3621,6 +3630,7 @@
     <!-- 1: the name of a volume of Talos, "EPHEMERAL"; 2: why, in the words of Talos. -->
     <string name="fleet_health_volume">Volume %1$s failed</string>
     <string name="fleet_health_volume_why">Volume %1$s failed: %2$s</string>
+    <string name="fleet_health_restarted">Restarted %1$s ago</string>
     <string name="fleet_health_staged">Upgrade staged for the next reboot: %1$s</string>
     <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
@@ -4248,6 +4258,8 @@
     <string name="label_runs_as">Runs as</string>
     <string name="runs_as_user">user %1$s</string>
     <string name="runs_as_group">group %1$s</string>
+    <!-- A pod with a user namespace of its own (hostUsers: false), after the user: "root · own user namespace". -->
+    <string name="runs_as_own_users">own user namespace</string>
     <string name="runs_as_not_root">not root</string>
     <string name="label_privileges">Privileges</string>
     <string name="privileges_added">adds %1$s</string>
@@ -4267,6 +4279,17 @@
         <item quantity="one">%1$d try</item>
         <item quantity="other">%1$d tries</item>
     </plurals>
+    <string name="label_restart_policy">Restart policy</string>
+    <string name="restart_on">restarts on exit %1$s</string>
+    <string name="restart_but_on">restarts on any exit but %1$s</string>
+    <string name="restart_all_on">all containers restart on exit %1$s</string>
+    <string name="restart_all_but_on">all containers restart on any exit but %1$s</string>
+    <string name="label_post_start">postStart hook</string>
+    <string name="label_pre_stop">preStop hook</string>
+    <string name="hook_sleep">sleep %1$d s</string>
+    <string name="hook_whole_grace">all of the %1$s given to stop</string>
+    <string name="label_stop_signal">Stop signal</string>
+    <string name="label_time_to_stop">Time to stop</string>
     <string name="label_ports">Ports</string>
     <string name="label_builds">Builds</string>
     <string name="builds_of_tag">%1$d for one tag</string>
@@ -4430,6 +4453,7 @@
     <!-- Kind pages: values in words -->
     <string name="page_max_surge">max surge %1$s</string>
     <string name="page_max_unavailable">max unavailable %1$s</string>
+    <string name="page_min_ready">counts once ready for %1$s</string>
     <string name="page_partition">partition %1$s</string>
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
@@ -4460,7 +4484,6 @@
     <string name="res_pods_ask">pods ask for %1$s</string>
     <string name="res_pods_ask_of">pods ask for %1$s of the %2$s they may have</string>
     <string name="res_asked_by">asked for by %1$s</string>
-    <string name="res_asked_by_more">asked for by %1$s and %2$d more</string>
     <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
     <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
@@ -4471,7 +4494,6 @@
     <string name="dra_none">no device</string>
     <string name="dra_class">class %1$s</string>
     <string name="dra_shared">shared with %1$s</string>
-    <string name="dra_shared_more">shared with %1$s and %2$d more</string>
     <string name="dra_held_by">held by %1$s</string>
     <string name="dra_watched_by">watched by %1$s</string>
     <string name="dra_admin">watches it, does not hold it</string>
@@ -4670,7 +4692,6 @@
         <item quantity="other">Not applied to %1$d routes that have their own</item>
     </plurals>
     <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
-    <string name="envoy_and_more">%1$s and %2$d more</string>
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
@@ -5356,6 +5377,7 @@
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
+    <string name="rollout_min_ready">A pod counts once it stayed ready for %1$s</string>
     <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
     <string name="rollout_running">Rolling out</string>
     <string name="rollout_paused">Paused</string>
@@ -5395,7 +5417,7 @@
     <string name="now_helm_failed">Revision %1$d failed</string>
     <string name="now_group_helm_failed">%1$d Helm releases failed</string>
     <string name="now_group_helm_pending">%1$d Helm releases stopped half way</string>
-    <string name="integration_helm_denied">cannot list Secrets</string>
+    <string name="integration_helm_denied">may not list Secrets</string>
     <string name="link_helm_release">helm release</string>
     <string name="link_helm">helm</string>
     <string name="helm_title">Helm releases</string>
@@ -5409,13 +5431,13 @@
     <string name="helm_summary_filtered">%1$d of %2$d releases</string>
     <string name="helm_none">No Helm release in this cluster.</string>
     <string name="helm_none_match">No releases match.</string>
-    <string name="helm_secrets_denied">These credentials cannot list Secrets, where Helm keeps its releases: the ones kept there do not show.</string>
+    <string name="helm_secrets_denied">These credentials may not list Secrets, where Helm keeps its releases: the ones kept there do not show.</string>
     <string name="helm_row_detail">%1$s · revision %2$d</string>
     <string name="helm_row_detail_age">%1$s · revision %2$d · %3$s</string>
     <string name="helm_gone">No release %1$s is stored in %2$s.</string>
     <string name="helm_reading">Reading the release…</string>
-    <string name="helm_payload_denied_secret">These credentials cannot read Secrets in %1$s, where Helm keeps the chart, the notes, the objects and the values of a release.</string>
-    <string name="helm_payload_denied_config_map">These credentials cannot read ConfigMaps in %1$s, where Helm keeps the chart, the notes, the objects and the values of this release.</string>
+    <string name="helm_payload_denied_secret">These credentials may not read Secrets in %1$s, where Helm keeps the chart, the notes, the objects and the values of a release.</string>
+    <string name="helm_payload_denied_config_map">These credentials may not read ConfigMaps in %1$s, where Helm keeps the chart, the notes, the objects and the values of this release.</string>
     <string name="helm_not_a_release">%1$s is not a release stored by Helm.</string>
     <string name="helm_unreadable">The release stored in %1$s cannot be read.</string>
     <string name="helm_pending_for">No change for %1$s</string>
@@ -5814,7 +5836,6 @@
     <string name="netpol_every_pod">every pod</string>
     <string name="netpol_every_namespace">every namespace</string>
     <string name="netpol_nodes">nodes %1$s</string>
-    <string name="netpol_and_more">%1$s and %2$d more</string>
     <string name="netpol_in_closed">All incoming denied</string>
     <string name="netpol_in_restricted">Incoming restricted</string>
     <string name="netpol_out_closed">All outgoing denied</string>
@@ -6002,7 +6023,6 @@
     <string name="write_range">Edit range</string>
     <string name="write_range_title">Change the range of %1$s</string>
     <string name="write_range_done">Range %1$d – %2$d</string>
-    <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
     <string name="write_range_min">Min %1$d → %2$d</string>
     <string name="write_range_max">Max %1$d → %2$d</string>
     <!-- After it, what becomes of their data. -->
@@ -6079,6 +6099,7 @@
     <string name="label_only_from">Only from</string>
     <string name="label_only_on">Only on</string>
     <string name="label_shares_machine">Shares with its machine</string>
+    <string name="label_containers_share">Its containers share</string>
     <string name="pod_shares_network">network</string>
     <string name="pod_shares_processes">processes</string>
     <string name="label_pod_dns">DNS</string>
@@ -6119,10 +6140,6 @@
     <string name="binding_nobody">Given to nobody</string>
     <string name="binding_everywhere">in every namespace</string>
     <string name="binding_in">in %1$s</string>
-    <plurals name="binding_in_more">
-        <item quantity="one">in %1$s and %2$d more</item>
-        <item quantity="other">in %1$s and %2$d more</item>
-    </plurals>
     <string name="binding_as_account">as every account</string>
     <string name="binding_as_account_of">as every account of %1$s</string>
     <string name="label_bindings">Bindings</string>
@@ -6151,6 +6168,8 @@
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>
     <string name="link_account">account</string>
+    <string name="link_priority">priority</string>
+    <string name="link_runtime">runtime</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>

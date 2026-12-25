@@ -60,7 +60,8 @@ What needs a person in the selected cluster, polled every 30 s
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
 failing workloads (the one that broke last comes first, told in full: what is wrong, when the
-kubelet tries again, the line of its log that says why or, for a container that cannot
+kubelet tries again, the liveness or startup probe or the `postStart` hook the kubelet stopped
+it for, as the events tell (`KubeletStops`), else the line of its log that says why or, for a container that cannot
 start, what the kubelet says (of an image it cannot pull, in words: not in
 its registry, credentials refused, a limit reached, no build for the
 processor, a registry that does not answer), how the last run ended and after how long
@@ -377,7 +378,7 @@ that work under way stays out:
   Terminating, a finalizer), one item per workload. These, the pods that do
   not start and the ones not ready have no item of their own when every
   machine they are on is silent (its kubelet stopped answering): the item of
-  the machine names their workloads ("Holds pods of api, web and 4 more",
+  the machine names their workloads ("Holds pods of api, web +4",
   DaemonSets last), and takes the alerts about them. A StatefulSet whose pod
   does not go comes first ("db waits for its pod to be deleted"), as it makes
   no other one until a person deletes it. On a machine that is NotReady while
@@ -470,7 +471,7 @@ that work under way stays out:
   created yet is no item: it is under way;
 - Argo CD apps that wait for a person's approval, at once: a sync stopped
   before it prunes an object with `Prune=confirm` ("The sync waits for
-  approval to delete pvc/data and 1 more"), or a deleted app with an object
+  approval to delete pvc/data +1"), or a deleted app with an object
   that has `Delete=confirm` or `Prune=confirm`;
 - with Flux found: Kustomizations and HelmReleases whose reconciliation
   failed (Ready is False, not in their first 5 min), and which stay

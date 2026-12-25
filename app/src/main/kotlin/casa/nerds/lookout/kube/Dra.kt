@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -181,12 +182,7 @@ object Dra {
 
   private fun classes(c: Claim): Txt? = c.classes.takeIf { it.isNotEmpty() }?.let { txt(R.string.dra_class, it.joinToString(", ")) }
 
-  private fun shared(others: List<String>): Txt? =
-    when {
-      others.isEmpty() -> null
-      others.size <= NAMED -> txt(R.string.dra_shared, others.joinToString(", "))
-      else -> txt(R.string.dra_shared_more, others.take(NAMED).joinToString(", "), others.size - NAMED)
-    }
+  private fun shared(others: List<String>): Txt? = others.takeIf { it.isNotEmpty() }?.let { txt(R.string.dra_shared, few(it, NAMED)) }
 
   /** An attribute's value, whichever of its typed fields holds it. */
   private fun attribute(v: JsonElement): String? = listOf("string", "int", "bool", "version").firstNotNullOfOrNull { v.at(it).text() }

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
@@ -17,9 +18,12 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
+import casa.nerds.lookout.kube.DiskFill
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayoutChoice
@@ -35,6 +39,7 @@ import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
 import casa.nerds.lookout.talos.MachineHealth
@@ -59,6 +64,7 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.runningFold
@@ -66,6 +72,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -119,17 +126,21 @@ sealed interface FleetUiState {
     val talosWaited: Boolean = false,
     /** The critical alerts about machines that each source of alerts tells ([Firing.machines]), for rows painted after they arrived. */
     val alerts: Map<IntegrationKind, Map<String, List<String>>> = emptyMap(),
+    /** When each machine last started, as its kubelet told, by its name, for rows painted after it arrived. */
+    val starts: Map<String, Instant> = emptyMap(),
+    /** The disks Now tells of, as their kubelets told, by the name of the machine, for rows painted after they arrived. */
+    val disks: Map<String, DiskFill> = emptyMap(),
   ) : FleetUiState {
     /** What stands in place of the machines, or over those the Talos API tells, when the credentials may not list the nodes. */
     val nodesRefused: Notice?
-      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = txt(R.string.read_list_refused, Listed.NODES.resource), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
+      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = RoleRefusal.list(Listed.NODES), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
 
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
 
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
-      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).alerted(alerts.values) }
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).measured(this).alerted(alerts.values) }
       return copy(machines = Fleet.withReboots(podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows, reboots))
     }
 
@@ -138,6 +149,12 @@ sealed interface FleetUiState {
 
     /** The critical alerts about each machine that [source] tells, [byHost], on its row and kept for the rows made later. */
     fun withAlerts(source: IntegrationKind, byHost: Map<String, List<String>>): Ready = (alerts + (source to byHost)).let { all -> copy(alerts = all, machines = machines?.map { it.alerted(all.values) }) }
+
+    /** When each machine last started and how full its disk is at [now], as its kubelet told in [use], on its row and kept for the rows made later. */
+    fun withKubelets(use: VolumeUse, now: Instant): Ready {
+      val told = copy(starts = use.starts, disks = use.disks.mapNotNull { (node, disks) -> disks.toldAt(now)?.let { node to it } }.toMap())
+      return told.copy(machines = machines?.map { it.measured(told) })
+    }
 
     /** The machines of [roster], each keeping what its Talos API told so far. */
     fun withRoster(roster: List<RosterMachine>): Ready {
@@ -151,7 +168,7 @@ sealed interface FleetUiState {
     /** What the Talos API told about the machine [name], changed by [change]: on its row, and kept for the rows made later. */
     fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
       val told = change(talosByMachine[name] ?: FleetTalos())
-      return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
+      return copy(talosByMachine = talosByMachine + (name to told)).let { s -> s.copy(machines = machines?.map { if (it.name == name) it.told(told).measured(s) else it }) }
     }
 
     /** The rows without what the Talos API told, once no talosconfig is paired. */
@@ -201,6 +218,7 @@ data class FleetTalos(
   val error: Txt? = null,
   val load1: Double? = null,
   val cpus: Int = 0,
+  val started: Instant? = null,
   val health: MachineHealth? = null,
   val link: String? = null,
   val linkHandshake: Instant? = null,
@@ -244,6 +262,33 @@ private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) 
 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
+
+/** How long a disk is told on its row before its kubelet is asked again: two polls of the read. */
+private const val DISK_HOLD_MS = 2 * ClusterData.SLOW_POLL
+
+/**
+ * What the kubelets told in the last of [reads]. No poll runs here, and a disk may have room again:
+ * once an answer that tells one is [DISK_HOLD_MS] old, they are asked [again], and its disks are
+ * left out when that read fails.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun kubeletsTold(reads: StateFlow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis, again: suspend () -> Unit): Flow<VolumeUse> =
+  reads.mapNotNull { read -> read.value?.let { read.fetchedAt to it } }.distinctUntilChangedBy { it.first }.transformLatest { (at, use) ->
+    val left = at + DISK_HOLD_MS - clock()
+    if (left > 0) {
+      emit(use)
+      delay(left)
+    }
+    if (use.disks.values.any { it.toldAt(Instant.ofEpochMilli(clock())) != null }) again()
+    if (reads.value.fetchedAt == at) emit(use.copy(disks = emptyMap()))
+  }
+
+/**
+ * With its start and its disk as [s] has them: the start from its Talos API, which reads it live,
+ * else from its kubelet; a disk with room again only while the pressure it ended is still reported.
+ */
+private fun FleetMachine.measured(s: FleetUiState.Ready) =
+  copy(started = s.talosByMachine[name]?.started ?: s.starts[name], disk = s.disks[name]?.takeIf { it.nearlyFull || pressures.isNotEmpty() })
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the
@@ -301,7 +346,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
                 // The findings follow the rows shown: the Talos roster when it stands for the nodes.
                 s.aloneShown?.let { return@let withAloneFindings(s, it) }
                 val machines = s.machines ?: return@let s
-                val (rows, fleet) = Fleet.withFindings(machines, s.apiServer)
+                val (rows, fleet) = Fleet.withFindings(machines, s.apiServer, Instant.now())
                 s.copy(machines = rows, findings = fleet)
               }
               last = held to current
@@ -318,6 +363,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             launch { data.rebooting.collect { reboots -> update { it.withReboots(reboots) } } }
+            // Now asks every kubelet: the list takes what the last answers told, and asks them only for a disk that a row tells, when it is pulled or grows old.
+            launch { kubeletsTold(data.volumeUse.last, again = { data.refresh(data.volumeUse, priority = Priority.VISIBLE) }).collect { use -> update { it.withKubelets(use, Instant.now()) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             followAlerts(data, followed, ::update)
             val talos = data.hasTalos()
@@ -337,7 +384,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             }
             while (true) {
               refreshRequests.receive()
-              data.refresh(*followed.toTypedArray())
+              val disks = data.volumeUse.takeIf { current.machines.orEmpty().any { it.disk != null } }
+              data.refresh(*(followed + listOfNotNull(disks)).toTypedArray())
             }
           }
       }
@@ -477,7 +525,7 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
               when {
                 // Silent, or answering and refusing (a certificate, a role): the row says which.
                 l.error != null -> update { s -> s.withTalos(m.name) { it.copy(error = if (l.error.kind in SILENT) txt(R.string.fleet_talos_silent) else l.error.sentence) } }
-                info != null -> update { s -> s.withTalos(m.name) { it.copy(version = info.version, unhealthyServices = info.unhealthyServices, error = null, load1 = info.load1, cpus = info.cpus) } }
+                info != null -> update { s -> s.withTalos(m.name) { it.copy(version = info.version, unhealthyServices = info.unhealthyServices, error = null, load1 = info.load1, cpus = info.cpus, started = info.started) } }
               }
             }
           }

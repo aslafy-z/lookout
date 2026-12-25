@@ -51,6 +51,8 @@ data class FleetMachine(
   val cpus: Int = 0,
   /** What it uses now, from metrics-server or the metrics integration; null until read. */
   val usage: NodeUsage? = null,
+  /** Its disk as Now tells it ([NodeDisks.toldAt]), by its kubelet; null while it has room, or until read. */
+  val disk: DiskFill? = null,
   /** What the machine reports of its stage, its clock and a staged upgrade, from the Talos API; null until read. */
   val health: MachineHealth? = null,
   /** What the fleet's health rules found about it, one line each. */
@@ -74,6 +76,10 @@ data class FleetMachine(
   val joining: Instant? = null,
   /** The startup taint that still closes it to new pods though it is ready ([KubeNode.leftClosed]). */
   val closed: LeftClosed? = null,
+  /** When its Node was made. */
+  val made: Instant? = null,
+  /** When it last started, as its Talos API or its kubelet told; null until read. */
+  val started: Instant? = null,
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -81,9 +87,18 @@ data class FleetMachine(
   val memoryPercent: Int?
     get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
 
+  /** How full, in percent, the metrics store says a filesystem is that [disk] does not tell of, from [NodeUsage.FULL_WARN]; null for none. */
+  val otherFull: Double?
+    get() = usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN && it > (disk?.percent ?: 0) + SAME_DISK }
+
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
+
+  private companion object {
+    /** What two measures of one filesystem may differ by, in percent, as they are read minutes apart while it fills. */
+    const val SAME_DISK = 5
+  }
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -308,6 +323,7 @@ object Fleet {
       origin = NodeOrigin.of(n, kubeadm),
       joining = n.joiningSince(now),
       closed = n.leftClosed(now),
+      made = instant(n.metadata.creationTimestamp),
     )
   }
 
@@ -461,8 +477,8 @@ object Fleet {
    * [machines] each with what the health rules found about it, and what they found about the
    * fleet as a whole. [apiServer] is the API server's version, null until read.
    */
-  fun withFindings(machines: List<FleetMachine>, apiServer: String?): Pair<List<FleetMachine>, List<FleetFinding>> {
-    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health) }, apiServer)
+  fun withFindings(machines: List<FleetMachine>, apiServer: String?, now: Instant): Pair<List<FleetMachine>, List<FleetFinding>> {
+    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health, MachineStart.restarted(it.started, it.made, now)) }, apiServer)
     val byMachine = found.groupBy { it.machine }
     return machines.map { m -> (byMachine[m.name].orEmpty()).let { if (it == m.findings) m else m.copy(findings = it) } } to byMachine[null].orEmpty()
   }

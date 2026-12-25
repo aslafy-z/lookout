@@ -23,10 +23,11 @@ sealed interface AttentionItem {
 
   /**
    * Pods of one workload whose containers fail to start or keep crashing; [removal] is a node of theirs a node autoscaler is
-   * taking away, [on] the one machine they are all on while another machine is open.
+   * taking away, [on] the one machine they are all on while another machine is open, [stop] the probe or the hook the kubelet
+   * stopped the first of them for ([KubeletStops]).
    */
   @Serializable
-  data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
+  data class FailingWorkload(val workload: WorkloadRef, val reason: String, val restarts: Int, val pods: List<KubePod>, val removal: NodeRemoval? = null, val on: String? = null, val stop: Txt? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.FAIL
   }
@@ -547,7 +548,8 @@ object Attention {
    * [jobsOver] are the Jobs whose failed pods are no trouble any more ([JobHistory.over]), and
    * [failedJobs] the ones that failed ([JobHistory.failed]), told where no pod of theirs is.
    * [scaleUps] holds what a node autoscaler said last about each pod ([ScaleUpEvents.lastOfPods]),
-   * told on a pod the scheduler cannot place. A pod in trouble on a node a node autoscaler is
+   * told on a pod the scheduler cannot place. [stops] holds the events of each pod that may tell
+   * what the kubelet stopped a container for ([KubeletStops.byPod]). A pod in trouble on a node a node autoscaler is
    * taking away ([NodeRemovals]) says so on its item.
    */
   fun items(
@@ -561,6 +563,7 @@ object Attention {
     scaleUps: Map<Pair<String, String>, String> = emptyMap(),
     jobsOver: Set<Pair<String, String>> = emptySet(),
     failedJobs: List<JobRun> = emptyList(),
+    stops: Map<String, List<KubeEvent>> = emptyMap(),
   ): List<AttentionItem> {
     fun cronJobOf(w: WorkloadRef) = if (w.kind == "Job") cronJobs[w.namespace to w.name] else null
     val removing = NodeRemovals.of(nodes)
@@ -574,7 +577,9 @@ object Attention {
     val failing =
       others
         .map { (workload, group) ->
-          AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, group.sortedByDescending { it.restarts }, removalOf(group), onlyOn(group))
+          val worst = group.sortedByDescending { it.restarts }
+          val stop = worst.first().let { pod -> stops[pod.metadata.uid]?.let { KubeletStops.of(pod, it) } }
+          AttentionItem.FailingWorkload(workload, group.first().problem!!, group.sumOf { it.restarts }, worst, removalOf(group), onlyOn(group), stop)
         }
         // The newest trouble first: it is the one told in full, and an old loop has the most restarts.
         .sortedWith(compareByDescending<AttentionItem.FailingWorkload> { item -> item.pods.mapNotNull { it.failingSince }.minOrNull() ?: Instant.MIN }.thenByDescending { it.restarts })
@@ -794,13 +799,7 @@ object Attention {
    * whatever it holds: [listed] tells it on the item of that pressure.
    */
   fun disks(use: VolumeUse, now: Instant): List<AttentionItem> =
-    use.disks.entries
-      .filter { (_, disks) -> disks.pressed || disks.main.tellsAt(now) || disks.images?.tellsAt(now) == true }
-      .sortedBy { it.key }
-      .map { (node, disks) ->
-        val disk = disks.fullest
-        AttentionItem.NodePressure(node, emptyList(), disk = DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === disks.images, back = disks.spaceIsBack, nearlyFull = disk.nearlyFull))
-      }
+    use.disks.entries.sortedBy { it.key }.mapNotNull { (node, disks) -> disks.toldAt(now)?.let { AttentionItem.NodePressure(node, emptyList(), disk = it) } }
 
   /** [items] with the disk of a machine ([disks]) on the item of its pressure; one whose pressure is over stays only while the disk is nearly full. */
   private fun withDisks(items: List<AttentionItem>): List<AttentionItem> {

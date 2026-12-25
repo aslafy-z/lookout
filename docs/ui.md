@@ -1367,7 +1367,9 @@ in or Talos settings and no Retry, but for what no setting of Lookout
 mends: the clock of the device has Date settings and Retry, a server
 certificate that expired and a failed handshake have Retry alone; a role
 that may not read something is **gray**, a fact of the credentials rather
-than a fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
+than a fault, with See access. What it may not do is told in one form, for a
+read as for a change, with the thing in it: "These credentials may not list
+events." (`RoleRefusal`). A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the

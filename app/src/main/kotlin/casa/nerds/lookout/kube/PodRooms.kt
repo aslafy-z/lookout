@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonObject
@@ -35,7 +36,7 @@ data class PodRoom(val tooSmall: Boolean, val machines: List<TightMachine>) {
   val rows: List<Entry>
     get() =
       machines.groupBy({ m -> m.lacks.map(::said).distinct() }, { it.machine }).entries.take(SHOWN).map { (lacks, names) ->
-        Entry(names.take(SHOWN).joinToString(", ") + if (names.size > SHOWN) " +${names.size - SHOWN}" else "", lacks.joined(" \u00b7 "), target = names.singleOrNull()?.let { Ref("Node", null, it) })
+        Entry(few(names, SHOWN), lacks.joined(" \u00b7 "), target = names.singleOrNull()?.let { Ref("Node", null, it) })
       }
 
   private fun said(l: Lack): Txt {

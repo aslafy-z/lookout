@@ -72,6 +72,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.ui.components.readableWidth
@@ -397,7 +398,7 @@ private fun IntegrationList(app: LookoutApplication, cluster: StoredCluster, int
     (integrations as? ClusterIntegrations.Found)?.gap?.let { MetricsGapRows(app, it, gives) }
     if (integrations is ClusterIntegrations.Found && gives) {
       access?.namespaces?.takeIf { it.isNotEmpty() && Listed.SERVICES in access.refused }?.let {
-        Text(stringResource(R.string.integrations_looked_in, it.joinToString(limit = 3, truncated = "…")), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.integrations_looked_in, few(it, 3)), Modifier.padding(horizontal = 4.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       GiveServiceRow(app)
     }

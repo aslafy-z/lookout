@@ -205,7 +205,7 @@ import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodAfter
 import casa.nerds.lookout.kube.PodEnd
-import casa.nerds.lookout.kube.TemplateReach
+import casa.nerds.lookout.kube.PodTurns
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -444,7 +444,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
-            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { TemplateReach.of(it) } ?: TemplateReach.ROLLOUT), false) else null,
+            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { PodTurns.of(key.kind, it) }), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it), false) },

@@ -48,12 +48,15 @@ object ContainerStart {
     val command = container.words("command")
     val args = container.words("args")
     val words = (command + args).takeIf { it.isNotEmpty() } ?: return null
-    val line = raw(shown(shown(words).joinToString(" "), COMMAND))
+    val line = raw(command(words, COMMAND))
     return if (command.isEmpty()) txt(R.string.command_of_image, line) else line
   }
 
+  /** The [words] of a command on one line of [most] characters, without the credentials they hold. */
+  fun command(words: List<String>, most: Int): String = shown(shown(words).joinToString(" "), most)
+
   /** The [arguments] of a process, as its machine gives them on one line, without the credentials they hold. */
-  fun arguments(arguments: String): String = shown(shown(arguments.split(' ')).joinToString(" "), Int.MAX_VALUE)
+  fun arguments(arguments: String): String = command(arguments.split(' '), Int.MAX_VALUE)
 
   /** [words] without the one after a flag that asks for a credential: `--password x`. */
   private fun shown(words: List<String>): List<String> =

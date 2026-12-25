@@ -19,7 +19,8 @@ internal object PressureWords {
     return listOfNotNull(under, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting).joined("\n")
   }
 
-  private fun fill(disk: DiskFill): Txt {
+  /** How full the disk is and what is left of it, on one line. */
+  fun fill(disk: DiskFill): Txt {
     val full = txt(if (disk.ofImages) R.string.now_node_image_disk else R.string.now_node_disk, disk.percent, ContainerResources.showUse(ContainerResources.DISK, disk.leftBytes.toDouble()))
     // The inodes are told once they are what runs out.
     val inodes = disk.inodePercent?.takeIf { it > disk.percent && it >= INODES }?.let { txt(R.string.now_volume_inodes, it) }

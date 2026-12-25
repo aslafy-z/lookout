@@ -829,7 +829,8 @@ class ClusterData(
    * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
    * metrics store or without. The same answers tell how full the disks of the machines are. It
    * costs a call per ready node, so it is read seldom. What no kubelet told of a claim is asked of
-   * the metrics store in one query. What each pod waits for ([VolumeUse.waits]) is in them too.
+   * the metrics store in one query. What each pod waits for ([VolumeUse.waits])
+   * and when each machine started ([VolumeUse.starts]) are in them too.
    */
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
@@ -854,8 +855,8 @@ class ClusterData(
       val pressed = nodes.filter { "DiskPressure" in it.pressures }.mapTo(HashSet()) { it.metadata.name }
       disksRead = NodeDisks.since(read.disks, disksRead, Instant.now())
       val disks = disksRead.mapValues { (node, those) -> those.copy(pressed = node in pressed) }
-      if (claims == null) return@Resource VolumeUse(refused = true, disks = disks, waits = read.waits)
-      if (bound.isEmpty()) return@Resource VolumeUse(disks = disks, waits = read.waits)
+      if (claims == null) return@Resource VolumeUse(refused = true, disks = disks, waits = read.waits, starts = read.starts)
+      if (bound.isEmpty()) return@Resource VolumeUse(disks = disks, waits = read.waits, starts = read.starts)
       val told = read.copy(disks = disks)
       VolumeStats.completed(told, bound) {
         ownStore(kube)?.let { StoredVolumes(it.kind.title, Prom(kube, it).range(Prom.VOLUMES, java.time.Duration.ofMinutes(5), points = 5)) }

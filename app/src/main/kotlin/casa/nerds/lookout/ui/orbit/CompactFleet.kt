@@ -66,6 +66,7 @@ import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.kube.NodeUsage
 import kotlin.math.roundToInt
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.now.PressureWords
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
@@ -347,10 +348,11 @@ internal fun why(m: FleetMachine): Why? {
     m.closed != null -> Why(stringResource(R.string.now_node_closed, ObjectFacts.age(Duration.between(m.closed.since, Instant.now())), m.closed.taint))
     m.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, m.unhealthyServices.joinToString(", ")), services = true)
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
+    m.disk != null -> Why(PressureWords.fill(m.disk).text())
     finding != null -> Why(finding.line(Instant.now()).text(), finding = finding)
     m.load != LoadLevel.OK && m.load1 != null -> Why(stringResource(R.string.fleet_load_short, "%.1f".format(m.load1), m.cpus))
     (m.usage?.memoryPressure ?: 0.0) >= NodeUsage.PRESSURE_WARN -> Why(stringResource(R.string.fleet_memory_pressure, m.usage!!.memoryPressure!!.roundToInt()))
-    (m.usage?.fullest ?: 0.0) >= NodeUsage.FULL_WARN -> Why(stringResource(R.string.fleet_disk_full, m.usage!!.fullest!!.roundToInt()))
+    m.otherFull != null -> Why(stringResource(R.string.fleet_disk_full, m.otherFull!!.roundToInt()))
     // Its pods are told, quietly: they do not make the machine need a look ([MachineRank]).
     m.failing > 0 -> Why(stringResource(R.string.fleet_failing, m.failing), look = false)
     m.degraded > 0 -> Why(stringResource(R.string.fleet_degraded, m.degraded), look = false)

@@ -37,12 +37,12 @@ internal object FailingWords {
   }
 
   /**
-   * The error to read first: that it was killed for memory, else the line of the log ([log]) of
-   * what crashed, else what was said of it. Of a container that cannot start, what the kubelet
+   * The error to read first: that it was killed for memory, else the probe or the hook the kubelet
+   * stopped it for, else the line of the log ([log]) of what crashed, else what was said of it. Of a container that cannot start, what the kubelet
    * says: how it ended and a log it has are of a run before.
    */
   fun cause(item: AttentionItem.FailingWorkload, failure: PodFailure, log: String?): Cause? =
-    killed(item, failure)?.let { Cause(it, Cause.From.LOOKOUT) }
+    (killed(item, failure) ?: item.stop?.takeIf { crashed(item) })?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: log?.takeIf { crashed(item) }?.let { Cause(PodTrouble.logged(it), Cause.From.LOG) }
       ?: failure.image?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: failure.said?.let { Cause(raw(it), Cause.From.KUBELET) }

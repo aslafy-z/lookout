@@ -56,7 +56,7 @@ class RoutedByTest {
     assertEquals("Ingress · */any, defaultBackend", RoutedBy.ingress(rest, "web")?.detail?.en())
     assertNull("no host to open", RoutedBy.ingress(rest, "web")?.url)
     val many = ingress(""""rules":[{"host":"a.example.com","http":{"paths":[${(1..5).joinToString { path("/$it", "web") }}]}}]""")
-    assertEquals("Ingress · a.example.com/1, a.example.com/2, a.example.com/3, …", RoutedBy.ingress(many, "web")?.detail?.en())
+    assertEquals("Ingress · a.example.com/1, a.example.com/2, a.example.com/3 +2", RoutedBy.ingress(many, "web")?.detail?.en())
   }
 
   @Test

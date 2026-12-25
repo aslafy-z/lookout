@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
@@ -33,7 +34,7 @@ data class NamespaceHold(val left: Map<String, Int> = emptyMap(), val finalizers
       left.entries
         .sortedByDescending { it.value }
         .takeIf { it.isNotEmpty() }
-        ?.let { all -> txt(R.string.ns_left, all.take(NAMED).joinToString { (resource, n) -> "$n ${kindOf(resource) ?: resource}" } + if (all.size > NAMED) ", +${all.size - NAMED}" else "") }
+        ?.let { all -> txt(R.string.ns_left, few(all.map { (resource, n) -> "$n ${kindOf(resource) ?: resource}" }, NAMED)) }
 
   /** The APIServices of the [silent] APIs. */
   val apis: List<Ref>

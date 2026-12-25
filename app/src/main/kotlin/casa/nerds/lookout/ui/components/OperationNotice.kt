@@ -16,6 +16,7 @@ import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.kube.ApiPathException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.PartlyDoneException
+import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.txt
@@ -57,8 +58,8 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     // Refused credentials or certificates (an anonymous 403 too) are told as a read's: the same page mends them.
     failure.kind != FailureKind.FORBIDDEN && failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
     // A role, when the API server says what it may not do; another 403 (a policy, a quota, a namespace ending) is a turn-down.
-    failure.kind == FailureKind.FORBIDDEN && (api == null || MAY_NOT.containsMatchIn(api.message.orEmpty())) ->
-      Notice(Cause.DENIED, txt(R.string.notice_forbidden), mayNot(api?.message), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
+    failure.kind == FailureKind.FORBIDDEN && (api == null || RoleRefusal.told(api.message) != null) ->
+      Notice(Cause.DENIED, txt(R.string.notice_forbidden), RoleRefusal.told(api?.message) ?: txt(R.string.notice_op_denied_body), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION, fixes = listOf(Fix.SEE_ACCESS))
     api != null && api.code == FORBIDDEN -> Notice(Cause.REJECTED, txt(if (dryRun && recheck) R.string.notice_op_rejected_check else R.string.notice_op_rejected), turnedDown(api.message), said, scope = Scope.OPERATION)
     // Only a check that is a dry run of the API server says so; a sheet without one prepares its request alone.
     // Gone since the page read it: a fact, not a turn-down.
@@ -108,13 +109,6 @@ internal fun withoutLongValues(said: String): String {
   }
 }
 
-/** What a role may not do, from the API server's 403 ("cannot patch resource "deployments/scale" … in the namespace "shop""). */
-private fun mayNot(said: String?): Txt {
-  val m = said?.let(MAY_NOT::find) ?: return txt(R.string.notice_op_denied_body)
-  val (verb, resource, namespace) = m.destructured
-  return if (namespace.isEmpty()) txt(R.string.notice_op_denied_what, verb, resource) else txt(R.string.notice_op_denied_what_in, verb, resource, namespace)
-}
-
 /**
  * Whether a 404's words name the change's own object, [name] of [resource] (a plural, "deployments"):
  * "deployments.apps "shop" not found". Without [resource] it cannot tell the object from another
@@ -135,8 +129,6 @@ private const val LONG_VALUE = 120
 
 /** A number, a boolean or a list where the API takes text ("cannot unmarshal number into Go struct field ConfigMap.data of type string"), and the field. */
 private val NOT_TEXT = Regex("""cannot unmarshal \w+ into Go struct field \w+\.(\S+) of type string""")
-
-private val MAY_NOT = Regex("""cannot (\w+) resource "([^"]+)"(?:[^"]*"[^"]*")?(?: in the namespace "([^"]+)")?""")
 
 private const val NOT_FOUND = 404
 

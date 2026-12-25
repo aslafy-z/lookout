@@ -31,8 +31,10 @@ import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.kube.JobHistory
+import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.KubeletStops
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.Snoozes
@@ -364,6 +366,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     var scaleUps: Map<Pair<String, String>, String> = emptyMap()
+    var stops: Map<String, List<KubeEvent>> = emptyMap()
     var pendingClaims: List<AttentionItem>? = null
     var claimWarnings: Map<Pair<String, String>, String> = emptyMap()
     fun showClaims() {
@@ -376,7 +379,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
       val p = pods ?: return@InTurn
       val n = nodes ?: return@InTurn
       val j = jobs ?: return@InTurn
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed) }
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed, stops) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
     }
@@ -394,18 +397,21 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         // A pod that does not start says why only in its events: the last warning goes on its card.
         // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
         // A pod no node can take says what a node autoscaler did about it.
+        // A container the kubelet stopped for a probe or a hook ends without a word of it.
         // A claim says why its provisioner makes no volume.
         val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
         val autoscaled = withContext(Dispatchers.Default) { ScaleUpEvents.lastOfPods(events) }
+        val lastStops = withContext(Dispatchers.Default) { KubeletStops.byPod(events) }
         val lastOfClaims = withContext(Dispatchers.Default) { EventFold.lastClaimWarnings(events) }
         if (lastOfClaims != claimWarnings) {
           claimWarnings = lastOfClaims
           showClaims()
         }
-        if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps) {
+        if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps || lastStops != stops) {
           warnings = last
           workloadWarnings = lastOfWorkloads
           scaleUps = autoscaled
+          stops = lastStops
           reassess()
         }
       }

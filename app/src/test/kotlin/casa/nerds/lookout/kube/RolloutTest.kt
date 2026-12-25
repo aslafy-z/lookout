@@ -4,6 +4,8 @@ import casa.nerds.lookout.data.Presentation
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +69,24 @@ class RolloutTest {
     val r = Rollouts.of("Deployment", deployment(total = 5), listOf(replicaSet("web-new", 5, 4, 4, 4), replicaSet("web-old", 4, 0, 1, 1)))!!
     assertEquals(RolloutPhase.RUNNING, r.phase)
     assertEquals(1f, r.fraction)
+  }
+
+  @Test
+  fun aPodThatMustStayReadyFirstIsToldWhileItDoes() {
+    val told = "A pod counts once it stayed ready for 1 min"
+    val progressing = """{"type":"Progressing","status":"True","reason":"ReplicaSetUpdated","message":""}"""
+    fun notes(available: Int, waits: Int = 60): List<String> {
+      val asked = JsonObject(deployment(progressing = progressing).let { it + ("spec" to JsonObject(it.getValue("spec").jsonObject + ("minReadySeconds" to JsonPrimitive(waits)))) })
+      val set = json("""{"metadata":{"name":"web-new","namespace":"shop","annotations":{"deployment.kubernetes.io/revision":"5"},"ownerReferences":[{"kind":"Deployment","name":"web","uid":"d-1"}]},"spec":{"replicas":4},"status":{"replicas":4,"readyReplicas":4,"availableReplicas":$available}}""")
+      return Rollouts.of("Deployment", asked, listOf(set))!!.notes.map { it.en() }
+    }
+    assertEquals(listOf(told), notes(3))
+    assertEquals("they all count", emptyList<String>(), notes(4))
+    assertEquals("none has to", emptyList<String>(), notes(3, waits = 0))
+    val set = json("""{"metadata":{},"spec":{"replicas":3,"minReadySeconds":60},"status":{"replicas":3,"readyReplicas":2,"availableReplicas":1,"updatedReplicas":2}}""")
+    assertEquals(listOf(told), Rollouts.of("StatefulSet", set)!!.notes.map { it.en() })
+    val daemon = json("""{"metadata":{},"spec":{"minReadySeconds":60},"status":{"desiredNumberScheduled":3,"updatedNumberScheduled":3,"numberReady":3,"numberAvailable":2}}""")
+    assertEquals(listOf(told), Rollouts.of("DaemonSet", daemon)!!.notes.map { it.en() })
   }
 
   @Test

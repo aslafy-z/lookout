@@ -18,6 +18,10 @@ own tool does:
   the live one; a count that moves between the check and the send is refused
   ("nothing was sent") and the sheet starts again from the new count. A
   conflict from the status alone (a pod got ready) is sent again on a new read.
+- Scale to 0: the check says in amber that no pod is left, with the Services
+  that then answer nothing: those that lead to these pods and to no other one
+  that runs. When that cannot be told (a list that is refused, a selector with
+  expressions) it says that the app stops, and names no Service.
 - Scale, on a workload Lookout took to 0: "Back to 3, as before" sets the
   count it had, which nothing on the cluster tells. It is kept on the device
   (`store/ScaledDown.kt`) until the workload is scaled up from the app or its
@@ -175,8 +179,9 @@ own tool does:
   of a Resume says in amber when a run came due meanwhile, as the controller
   starts one at once, unless `startingDeadlineSeconds` is over.
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
-  `kubectl rollout undo --to-revision`. The sheet names the revision the
-  workload is at with its images, and lists the earlier ones, newest first,
+  `kubectl rollout undo --to-revision`. The sheet says in one line from which
+  revision to which, with the images that change ("Revision 14 → 13 · image
+  1.5 → 1.4"), and lists the earlier ones, newest first,
   each with its age, its images, what differs from now as short tags
   (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
@@ -202,12 +207,17 @@ own tool does:
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
-  template until it is resumed; its page says Paused in the rollout block, and
-  the sheet of such a change says that no pod moves until then. Under the
-  `OnDelete` update strategy the sheets of a change to the template, a restart
-  and a roll back say that each pod takes it once deleted, and with a
-  `partition` that only the pods from that ordinal up do. Under `Recreate`
-  they say that all the pods stop before new ones start (`TemplateReach`).
+  template until it is resumed; its page says Paused in the rollout block.
+- What a restart, a roll back or an edit of the pod template does to the pods
+  is on the sheet in one line (`kube/PodTurns.kt`), counted as the controller
+  does: "Replaces 10 pods, 5 at a time" for a Deployment, `maxUnavailable`
+  rounded down and `maxSurge` rounded up; both rounded up for a DaemonSet; one
+  at a time for a StatefulSet, or its `maxUnavailable`. A pod alone says
+  whether the new one comes first. The line says it too when all go at once
+  (`Recreate`), when a `partition` leaves some ("Replaces 3 of 5 pods, from
+  db-2 up, 1 at a time"), and when none is replaced: paused, `OnDelete`, no
+  replica. The count of a DaemonSet comes from its status; without it the
+  sheet says that its update strategy decides.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
@@ -1167,7 +1177,9 @@ sheet that names the machine, says what the call does and shows it field by
 field as it is sent. The Talos API has no dry run, and the sheet says so;
 the screen lock comes before every call, a read-only cluster refuses them
 and dims their buttons, and a refusal for the talosconfig's role names the
-roles that may ask (`os:admin`, `os:operator`).
+roles that may ask (`os:admin`, `os:operator`). The sheet closes on the
+machine's answer, which the page then tells; it stays for a refusal, a drain
+that left pods, or a call without an answer.
 
 - **Restart** on a service row of the machine's page
   (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).

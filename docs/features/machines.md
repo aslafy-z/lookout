@@ -14,10 +14,13 @@ the new ones come; warned from 85 %; a line under the list names the source,
 and how many machines the other one read), and with Talos its
 version, unhealthy services, KubeSpan link and, when its 1 minute load is
 above its CPU count, that load: a warning above the count, a failure over
-twice the count, each with its shape. Where the store has node-exporter,
+twice the count, each with its shape. A line says that its disk is nearly full
+when Now does, in the same words, from the last answer of its kubelet to Now
+(`NodeDisks.toldAt`); while a line tells one, the kubelets are asked again on
+a pull and every 10 minutes. Where the store has node-exporter,
 a line says when tasks wait on memory 10 % of the time or more, and when
-a filesystem is 85 % full or more (two more queries in the usage read,
-for every machine at once), and the machine takes the amber "!" circle and
+another filesystem is 85 % full or more (two more queries in the usage read,
+for every machine at once). With one of them the machine takes the amber "!" circle and
 sorts as one under kubelet pressure does, ahead of a load or failing
 pods; the machine's Metrics tab has both over time.
 A machine flagged for its load
@@ -29,9 +32,13 @@ machine is being upgraded or has an upgrade staged. On a machine's row: a
 stage other than `running` and for how long, the conditions that keep it
 from being ready (the unmet conditions of its MachineStatus), a clock that
 is not in sync, a disk that fails its own check and why, an upgrade staged
-for its next reboot with its installer image, and a kubelet whose minor version is not the API server's: a note
+for its next reboot with its installer image, a restart of the last day
+("Restarted 3 h ago", `kube/MachineStart.kt`: whoever asked for it, since a machine that restarts by itself leaves no other trace once it
+is back; not for a machine that just joined), and a kubelet whose minor version is not the API server's: a note
 within the supported skew (three minor versions behind, two for a kubelet
-before 1.25), a warning beyond it or when the kubelet is the newer one. A
+before 1.25), a warning beyond it or when the kubelet is the newer one. The start
+is told by the machine's Talos API, or by its kubelet (`node.startTime` of its
+`stats/summary`) in the answers Now read last: the list asks no kubelet itself. A
 machine that is not running, not ready, out of sync or with a failing disk
 sorts with the ones that are down. The Talos part is three resources per
 machine (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds
@@ -71,8 +78,8 @@ the sites). Beyond 12 (`FleetLayout`,
 `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
 thing to know of it when there is one, the worst first (NotReady and for
 how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
-services, a KubeSpan link down, a finding of the fleet's health, a load
-above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
+services, a KubeSpan link down, a disk nearly full, a finding of the fleet's health, a load
+above its CPUs, memory pressure from 10 %, another filesystem from 85 % full,
 a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
 rest. Pods failing, degraded or pending are told in the second text
 color and leave the machine's glyph as expected: only what is about the
@@ -232,7 +239,8 @@ shown only when it has something:
   first until the store answers; the open section names the source. Then what Kubernetes knows: roles, zone, the
   addresses the header does not carry, kubelet (only for Talos: any other
   node tells it above), runtime, kernel, architecture, and ephemeral
-  storage as what the machine has and what is left for pods;
+  storage as what the machine has and what is left for pods, and when it
+  last started, unless the top of the page says that it restarted lately;
   the conditions other than Ready; taints; labels and annotations.
 - **Pods**, with their count: the pods on the machine, those not running
   cleanly first (failing, pending, degraded), each opening its page, from

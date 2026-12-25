@@ -35,7 +35,6 @@ import casa.nerds.lookout.kube.ImageRef
 import casa.nerds.lookout.page.Copies
 import casa.nerds.lookout.kube.Endpoint
 import casa.nerds.lookout.kube.Entry
-import casa.nerds.lookout.kube.ExitCode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.RowTap
@@ -188,10 +187,7 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
     c.spec.detail?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     c.line(problem)?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health)) }
     s?.lastState?.terminated?.let { t ->
-      val reason = t.reason ?: if (t.failed) "Error" else "Completed"
-      // A reason of its own (OOMKilled) says more than what the code means.
-      val words = ExitCode.words(t.exitCode)?.takeIf { reason == "Error" }?.text()
-      Text(if (words == null) stringResource(R.string.object_last_exit, reason, t.exitCode) else stringResource(R.string.object_last_exit_words, reason, t.exitCode, words), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+      Text(PodTrouble.lastRun(t, rememberNow()).text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     }
     unhealthy.forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = lineColor(health), maxLines = 3, overflow = TextOverflow.Ellipsis) }
     if (open) {

@@ -199,7 +199,7 @@ template: left out once a program that owns some of it wrote the object again; f
 does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
-the strategy is under Details, and comes first with how many pods are
+the strategy, with how long a pod must stay ready to count, is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back; the nodes its pods
 ask for, by a node selector or a required affinity, "Only on
 disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
@@ -209,7 +209,8 @@ insist on, never what they only prefer; what they share with their machine
 (its network, processes or IPC), whom they ask for names when it is not the
 DNS of the cluster alone, "the machine's, not the cluster's"
 with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
-they add to their hosts file, as on a pod (`PodNetwork`); on how many
+they add to their hosts file, as on a pod (`PodNetwork`), and how long they
+have to stop when it is not the usual 30 s; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -263,13 +264,15 @@ container or a sidecar that fails is the pod's problem as a regular
 container is, here and on every list of pods; an init container that runs for
 over 10 min without ending is named on the page of the pod and of its workload,
 with for how long, as nothing after it starts (`PodTrouble.atInit`); its containers, init containers and sidecars
-first, one row each with its state, its restarts once it ran, and how its last
-run ended (a container that ended in error because its pod was asked to go reads
+first, one row each with its state, its restarts once it ran, and how and when its last
+run ended ("cut off" when its machine or its container runtime went down with it, which the
+runtime tells as `Unknown`, exit code 255; a container that ended in error because its pod was asked to go reads
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
 a pod that never restarts its containers counts only when it ended within
 a minute of the deletion; a device of it that is unhealthy, a GPU say, has a line with the
 device, its driver and what the driver tells, from Kubernetes 1.36 on, and nothing is said of one that is Unknown),
-a tap unfolding the full image, its ports, its user, its privileges, its
+a tap unfolding the full image, its ports, its user (with "own user namespace" when its
+users are nobody on the machine), its privileges, its
 mounts and its probes, Logs on any
 container that ran (the run that ended when it waits to start again),
 init containers included, and Open a
@@ -341,7 +344,8 @@ in a YAML, in a field or among a chart's values, the system takes no
 screenshot and Recents shows no picture; one that keeps a kubeconfig has
 **Add to Lookout** under its key, which opens the import without showing the
 value; one with a `tls.crt` says the names
-that certificate holds for and when it ends, amber in its last 14 days, or
+that certificate holds for and when it ends, amber in its last 14 days (7 for one that cert-manager renews, whose
+Certificate says when it is late), or
 the last quarter of a shorter life, and red once over), Ingresses (each
 route to its Service, the default backend last; a line per TLS host, which
 opens its Secret and says when its certificate ends, or in red that it is
@@ -1008,7 +1012,10 @@ here and in the command), what the spec sets of its user ("user 1000
 what it holds ("/data: pvc/data-db-0", eight at most and without the token
 every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
-the headers of a request. When the pods of a workload run several builds of
+the headers of a request. Then its hooks, `postStart` and `preStop`, with a
+`preStop` that only waits marked when it takes all the time the pod has to
+stop, its stop signal, and a restart policy of its own with the exit codes it
+makes an exception for (`ContainerHooks`). When the pods of a workload run several builds of
 one image reference, as a tag was pushed again between two pulls, the row
 says how many and lists the start of each digest with its pods; machines
 with different processors are not compared. Over the containers, as on the page of
@@ -1109,14 +1116,15 @@ Chips link the objects around it (its owner, its node, its Services, read
 once for every page of the namespace and again every 5 min or at a pull, and
 for a Pod, a workload, a Job or a CronJob every ConfigMap, Secret and claim
 its pod spec reads: volumes, projected volumes, env, envFrom, image pull
-secrets, and the account its pods run as unless it is the default one),
+secrets, the account its pods run as unless it is the default one, and the classes of their priority and of their runtime),
 never one the Overview lists: the pods of
 a workload are under "Pods", once. They stay above the tabs, so the
 YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, that its liveness or
-startup probe stopped it, with what the probe got, the line of the log that
+startup probe stopped it, with what the probe got, or that its `postStart` hook
+failed, which stops it with a code and a log that do not tell (`KubeletStops`), the line of the log that
 says why one crashed (after what "exec format error" means), what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
@@ -1195,6 +1203,8 @@ place:
     the new pods that are ready, of the replicas wanted. While every pod is a
     new one the headline of the page counts them, and the block says no
     count: a new ReplicaSet alone, at its full size, has none either.
+  - Pods that are ready and wait out `minReadySeconds` are told, for each kind:
+    "A pod counts once it stayed ready for 1 min".
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order

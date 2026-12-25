@@ -1,12 +1,17 @@
 package casa.nerds.lookout.ui.orbit
 
-import casa.nerds.lookout.text.en
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.text.en
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
+import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.NodeDisk
+import casa.nerds.lookout.kube.NodeDisks
+import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.kube.NodeAddress
 import casa.nerds.lookout.kube.NodeSystemInfo
 import casa.nerds.lookout.kube.KubeNode
@@ -19,6 +24,11 @@ import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +42,66 @@ class FleetUiStateTest {
   private fun node(name: String) = KubeNode(NodeMeta(name, emptyMap()), NodeSpec(), NodeStatus(conditions = listOf(NodeCondition("Ready", "True", "2026-12-08T09:00:00Z"))))
 
   private fun rows(vararg names: String) = Fleet.machines(names.map(::node), now)
+
+  @Test
+  fun theStartATalosApiTellsComesBeforeThatOfItsKubelet() {
+    val before = Instant.parse("2026-12-01T08:00:00Z")
+    val after = Instant.parse("2026-12-08T11:00:00Z")
+    val state =
+      FleetUiState.Ready("demo", "demo")
+        .withTalos("cp-1") { it.copy(started = after) }
+        .withKubelets(VolumeUse(starts = mapOf("cp-1" to before, "w-1" to after)), now)
+        .withRows(rows("cp-1", "w-1", "w-2"))
+    assertEquals(listOf(after, after, null), state.machines!!.map { it.started })
+    assertEquals(listOf(after, before, null), state.withKubelets(VolumeUse(starts = mapOf("w-1" to before)), now).machines!!.map { it.started })
+    assertEquals("no talosconfig any more", listOf(before, after, null), state.withoutTalos().machines!!.map { it.started })
+  }
+
+  @Test
+  fun aDiskNowTellsIsOnTheRowOfItsMachine() {
+    fun disk(percent: Long, since: Instant? = null) = NodeDisk(100, 100 - percent, fullSince = since)
+    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(disk(82, since = now.minusSeconds(600))), "w-2" to NodeDisks(disk(82, since = now)), "w-3" to NodeDisks(disk(40), pressed = true)))
+    val state = FleetUiState.Ready("demo", "demo").withKubelets(use, now).withRows(rows("cp-1", "w-1", "w-2", "w-3"))
+    val machines = state.machines.orEmpty()
+    assertEquals("not one that came close a moment ago, nor one whose pressure is over", listOf(null, 82, null, null), machines.map { it.disk?.percent })
+    assertEquals(listOf(MachineRank.FINE, MachineRank.LOOK), machines.take(2).map { it.rank })
+    assertEquals(listOf(null, null), state.withKubelets(VolumeUse(), now).machines!!.take(2).map { it.disk })
+    val pressed = state.withRows(rows("w-3").map { it.copy(pressures = listOf("DiskPressure")) }).machines!!.single()
+    assertEquals("room is back, the pressure not yet lifted", true, pressed.disk?.back)
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun aDiskReadLongAgoIsReadAgainAndLeftOutWhenThatFails() = runTest {
+    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(NodeDisk(100, 5), pressed = true)), starts = mapOf("w-1" to now))
+    val reads = MutableStateFlow(Loaded<VolumeUse>())
+    val told = mutableListOf<Pair<Long, Boolean>>()
+    val asked = mutableListOf<Long>()
+    var answers = true
+    fun answer(read: VolumeUse) {
+      reads.value = Loaded(read, fetchedAt = testScheduler.currentTime)
+    }
+    val again = suspend {
+      asked += testScheduler.currentTime / 60_000
+      if (answers) answer(use)
+    }
+    val job = launch { kubeletsTold(reads, { testScheduler.currentTime }, again).collect { told += testScheduler.currentTime / 60_000 to it.disks.isNotEmpty() } }
+    delay(60_000)
+    answer(use)
+    delay(8 * 60_000)
+    answer(use)
+    delay(11 * 60_000)
+    assertEquals("ten minutes after the last answer", listOf(19L), asked)
+    assertEquals("it stays told", listOf(1L to true, 9L to true, 19L to true), told)
+    answers = false
+    delay(20 * 60_000)
+    assertEquals(29L to false, told.last())
+    assertEquals("once, not in a loop", listOf(19L, 29L), asked)
+    answer(VolumeUse(starts = use.starts))
+    delay(60 * 60_000)
+    assertEquals("nothing to ask for without a disk to tell", 2, asked.size)
+    job.cancel()
+  }
 
   @Test
   fun aTalosAnswerBeforeTheRowsIsOnTheRowsMadeAfter() {
@@ -180,7 +250,7 @@ class FleetUiStateTest {
     val reading = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, talosKnown = true, aloneReading = true)
     assertFalse("the cluster's page would give way to a machine", reading.restSettled)
     val refused = reading.nodesRefused
-    assertEquals("Access denied" to "nodes may not be listed with these credentials", refused?.title?.en() to refused?.body?.en())
+    assertEquals("Access denied" to "These credentials may not list nodes.", refused?.title?.en() to refused?.body?.en())
     assertEquals(listOf(Fix.SEE_ACCESS), refused?.fixes)
     assertEquals(null, reading.copy(noNodeAccess = false).nodesRefused)
     val state = reading.copy(aloneReading = false, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
