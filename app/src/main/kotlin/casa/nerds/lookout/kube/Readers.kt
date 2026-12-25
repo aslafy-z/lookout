@@ -52,7 +52,7 @@ object Readers {
     val name = obj.text("metadata", "name").orEmpty()
     if (kind == "ConfigMap" && name == TemplateRefs.ROOT_CA) return null
     val ref = Ref(kind, obj.text("metadata", "namespace"), name)
-    val changed = (if (kind == "ConfigMap") listOf("data", "binaryData") else listOf("data")).mapNotNull { instant(ManagedFields.last(obj.at("metadata", "managedFields"), it)) }.maxOrNull()
+    val changed = changed(obj, kind)
     val entries = pods.mapNotNull { reader(it, ref, changed) }.groupBy { it.pod.workload }.map { (workload, readers) -> entry(workload, readers) }.sortedWith(compareBy({ !it.look }, { it.title }))
     if (entries.isEmpty() && kind == "Secret" && obj.text("type").let { it != null && it != OPAQUE }) return null
     return EntryList(KEY, txt(R.string.list_read_by), entries, txt(R.string.reader_nobody))
@@ -79,12 +79,7 @@ object Readers {
     val pod = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), item)
     val spec = TemplateRefs.podSpec(item, "Pod")
     if (spec == null || pod.status.phase in ENDED) return null
-    val volumes = spec.list("volumes").filter { TemplateRefs.volumeReads(it, ref) }.mapNotNull { it.text("name") }.toSet()
-    val containers =
-      (spec.list("initContainers") + spec.list("containers")).associate { c ->
-        val mounts = c.list("volumeMounts").filter { it.text("name") in volumes }.map { if (it.text("subPath") == null && it.text("subPathExpr") == null) By.VOLUME else By.FILE }
-        c.text("name").orEmpty() to (mounts + listOfNotNull(By.ENVIRONMENT.takeIf { TemplateRefs.environmentReads(c, ref) })).toSet()
-      }
+    val containers = ways(spec, ref)
     val pulls = ref.kind == "Secret" && spec.list("imagePullSecrets").any { it.text("name") == ref.name }
     val by = containers.values.flatten().toSet() + setOfNotNull(By.PULL.takeIf { pulls })
     if (by.isEmpty()) return null
@@ -93,7 +88,23 @@ object Readers {
     return Reader(pod, by, behind)
   }
 
-  private fun instant(time: String?): Instant? = time?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  /** When the data of [obj], a ConfigMap or a Secret, last changed, as its managed fields tell. */
+  internal fun changed(obj: JsonObject, kind: String): Instant? =
+    (if (kind == "ConfigMap") listOf("data", "binaryData") else listOf("data")).mapNotNull { instant(ManagedFields.last(obj.at("metadata", "managedFields"), it)) }.maxOrNull()
+
+  /** The containers of [spec], a pod spec, that read [ref] only as they start. */
+  internal fun atStart(spec: JsonObject, ref: Ref): Set<String> = ways(spec, ref).filterValues { how -> how.any { it.atStart } }.keys
+
+  /** How each container of [spec] reads [ref], by its name. */
+  private fun ways(spec: JsonObject, ref: Ref): Map<String, Set<By>> {
+    val volumes = spec.list("volumes").filter { TemplateRefs.volumeReads(it, ref) }.mapNotNull { it.text("name") }.toSet()
+    return (spec.list("initContainers") + spec.list("containers")).associate { c ->
+      val mounts = c.list("volumeMounts").filter { it.text("name") in volumes }.map { if (it.text("subPath") == null && it.text("subPathExpr") == null) By.VOLUME else By.FILE }
+      c.text("name").orEmpty() to (mounts + listOfNotNull(By.ENVIRONMENT.takeIf { TemplateRefs.environmentReads(c, ref) })).toSet()
+    }
+  }
+
+  internal fun instant(time: String?): Instant? = time?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   private val ENDED = setOf("Succeeded", "Failed")
 
