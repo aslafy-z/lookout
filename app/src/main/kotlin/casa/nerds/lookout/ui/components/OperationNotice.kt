@@ -15,6 +15,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.demo.DemoApi
 import casa.nerds.lookout.kube.ApiPathException
 import casa.nerds.lookout.kube.KubeApiException
+import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.Words
 import casa.nerds.lookout.text.txt
@@ -37,6 +38,8 @@ import casa.nerds.lookout.text.Txt
  *   A check is asked again; a send may or may not have been applied, so the live state is read
  *   again before anything is sent again ([recheck]: the sheet's button does it; without one, the
  *   words say to look before sending again).
+ * - partly done: a change of several objects stopped midway. The words say which took it, and the
+ *   button checks the rest.
  * - a gate of Lookout or of the phone: the cluster is read-only, the screen lock was cancelled
  *   or is not set. A fact, nothing was sent: a gray note.
  */
@@ -44,6 +47,7 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
   val api = generateSequence(e) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull { it as? KubeApiException }
   val said = failure.said
   return when {
+    e is PartlyDoneException -> Notice(Cause.FAILED, txt(R.string.notice_op_partly), e.txt, tone = Tone.CRITICAL, recovery = Recovery.RETRY, scope = Scope.OPERATION, fixes = recheckIf(recheck))
     e is UnlockException || e is ReadOnlyException || e is NotUnlockedException -> Notice(Cause.INFO, e.txt(), scope = Scope.OPERATION)
     // The demo cluster refuses every change with its own words: a gate too.
     api != null && api.code == FORBIDDEN && api.message == Words.say(DemoApi.READ_ONLY) -> Notice(Cause.INFO, DemoApi.READ_ONLY, scope = Scope.OPERATION)
