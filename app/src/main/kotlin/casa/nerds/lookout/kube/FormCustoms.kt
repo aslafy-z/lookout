@@ -6,7 +6,7 @@ import casa.nerds.lookout.kube.CreateForm.Group
 import casa.nerds.lookout.kube.SchemaSkeleton.ValueType
 
 /** The form of a [type] as it stands when something is added to it: [body] is its skeleton, or the object it edits, [shown] the fields it has, [had] those the items of that object came with. */
-class FormDraft(val type: ResourceType, val schema: KindSchema, val body: SchemaSkeleton.Node.Fields, val shown: List<Field>, val had: List<Field> = emptyList()) {
+class FormDraft(val type: ResourceType, val schema: KindSchema, val body: SchemaSkeleton.Node.Fields, val shown: List<Field>, val had: List<Field> = emptyList(), val once: Set<String> = emptySet()) {
   /**
    * The item of the list at [list] a field goes to when it is asked of none: the first the form
    * still shows, or a new one when all that the object had were taken out, as those take nothing.

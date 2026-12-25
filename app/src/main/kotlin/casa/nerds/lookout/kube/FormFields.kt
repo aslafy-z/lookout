@@ -16,9 +16,9 @@ object FormFields {
    * then those of an object the form fills already, then the nearest to the root; every field,
    * nearest first, without a query. [under] keeps to
    * the fields of the object or list at that path. One [held] already stays out, not its fields;
-   * those of a map's values are asked with its entry.
+   * those of a map's values are asked with its entry. One set [once] stays out with all its fields.
    */
-  fun search(schema: KindSchema, query: String, under: String? = null, held: Set<String> = emptySet(), limit: Int = SHOWN): List<SchemaEntry> {
+  fun search(schema: KindSchema, query: String, under: String? = null, held: Set<String> = emptySet(), once: Set<String> = emptySet(), limit: Int = SHOWN): List<SchemaEntry> {
     val words = query.lowercase().split(' ', '.').filter { it.isNotEmpty() }
     val found = mutableListOf<SchemaEntry>()
     var level = if (under == null) KindSchemas.fields(schema).filter { it.name !in HEADER } else entryAt(schema, under)?.let { KindSchemas.children(schema, it) }.orEmpty()
@@ -26,6 +26,7 @@ object FormFields {
     var depth = 0
     while (level.isNotEmpty() && depth++ < DEPTH && seen < MOST_READ) {
       seen += level.size
+      level = level.filter { it.path !in once }
       found += level.filter { it.path !in held && offered(it) && holds(it.path.substring(under?.length ?: 0).lowercase(), words) }
       level = level.filter { it.opens && (it.steps.isEmpty() || it.steps == "[]") }.flatMap { e -> KindSchemas.children(schema, e).filter { e.path != "metadata" || it.name in METADATA } }
     }
@@ -74,7 +75,7 @@ object FormFields {
     val roots = KindSchemas.fields(draft.schema).filter { it.name !in HEADER && it.name != "metadata" }
     val from = roots.firstOrNull { it.name == "spec" && it.opens }?.let { KindSchemas.children(draft.schema, it) } ?: roots
     val shown = draft.shown.map { schemaPath(it.path) }
-    return from.filter { e -> !DEPRECATED.containsMatchIn(e.description) && (repeats(e) || shown.none { it == e.path || it.startsWith(e.path + ".") }) }.take(SHORTCUTS).map { shortcut(it.name, it.path) }
+    return from.filter { e -> e.path !in draft.once && !DEPRECATED.containsMatchIn(e.description) && (repeats(e) || shown.none { it == e.path || it.startsWith(e.path + ".") }) }.take(SHORTCUTS).map { shortcut(it.name, it.path) }
   }
 
   /** A [Shortcut] that adds the field at [path] of the schema; nothing when the schema has none. */
