@@ -106,6 +106,28 @@ class PolicyPagesTest {
   }
 
   @Test
+  fun anAutoscalerThatGoesBackAndForthSaysHowOften() {
+    fun scaled(size: Int, times: Int, first: String, last: String) =
+      KubeEvent(ObjectMeta(name = "web.$size"), reason = "SuccessfulRescale", message = "New size: $size; reason: All metrics below target", count = times, firstTimestamp = "2026-12-08T${first}Z", lastTimestamp = "2026-12-08T${last}Z")
+    fun moves(vararg events: KubeEvent, at: Instant = now) = Autoscalers.page(atMax(), at, events.toList()).en().rows.toMap()["Back and forth"]
+    val flapping = arrayOf(scaled(9, 5, "00:12:00", "00:50:00"), scaled(3, 6, "00:10:00", "00:55:00"))
+    assertEquals("11 times in 45 min, 3 to 9 pods", moves(*flapping))
+    assertNull("a load that rises", moves(*(3..9).map { scaled(it, 1, "00:4$it:00", "00:4$it:00") }.toTypedArray()))
+    assertNull("a few times", moves(scaled(9, 2, "00:12:00", "00:50:00"), scaled(3, 3, "00:10:00", "00:55:00")))
+    assertNull("a scale now and then", moves(scaled(9, 4, "00:00:00", "00:50:00").copy(firstTimestamp = "2026-12-06T00:00:00Z"), scaled(3, 4, "00:10:00", "00:55:00")))
+    assertNull("over", moves(*flapping, at = now.plusSeconds(7_200)))
+  }
+
+  @Test
+  fun aScaleDownSetToWaitForNothingSaysSo() {
+    fun down(rules: String) =
+      Autoscalers.page(Json.parseToJsonElement("""{"spec":{"minReplicas":2,"maxReplicas":9,"behavior":{"scaleUp":{"stabilizationWindowSeconds":0},"scaleDown":$rules}},"status":{"currentReplicas":3}}""").jsonObject, now).en().rows.toMap()
+    assertEquals("at once", down("""{"stabilizationWindowSeconds":0}""")["Scale down"])
+    assertNull("the default of a scale up", down("{}")["Scale up"])
+    assertEquals("at once · 1 pod per 1 min", down("""{"stabilizationWindowSeconds":0,"policies":[{"type":"Pods","value":1,"periodSeconds":60}]}""")["Scale down"])
+  }
+
+  @Test
   fun metricsAreMatchedByNameWhenTheStatusListsThemInAnotherOrder() {
     val reordered = atMax().let { hpa ->
       val status = hpa["status"]!!.jsonObject

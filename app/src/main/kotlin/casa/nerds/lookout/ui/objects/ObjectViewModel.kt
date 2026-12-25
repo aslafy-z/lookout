@@ -1119,7 +1119,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(client, raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
-        "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
+        "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, eventRead, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods, used = false)
         "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods, used = servedWith.await()?.entries?.isNotEmpty() == true)
         "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
@@ -1603,6 +1603,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     raw: JsonObject,
     index: MetadataIndex?,
     workloadPods: Deferred<WorkloadPods?>,
+    eventRead: Deferred<Result<List<KubeEvent>>>,
     namespacePodList: Deferred<WorkloadPods?>,
     quotaList: Deferred<List<JsonObject>>,
     limitRangeList: Deferred<List<JsonObject>>,
@@ -1613,7 +1614,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return Family(raw(key.kind)).apply {
       val own =
         when {
-          key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
+          key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw, events = eventRead.await().getOrNull().orEmpty()).also { autoscaler = Autoscalers.hold(raw) }
           key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
             // An empty selector picks every pod of the namespace.
             val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
