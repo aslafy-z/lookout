@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.text.en
+import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.AmAlert
 import casa.nerds.lookout.integrations.Integration
@@ -177,6 +179,10 @@ class FleetUiStateTest {
     val answers = FleetTalos(version = "v1.11.5")
     val reading = FleetUiState.Ready("demo", "demo", machines = emptyList(), noNodeAccess = true, talos = true, talosKnown = true, aloneReading = true)
     assertFalse("the cluster's page would give way to a machine", reading.restSettled)
+    val refused = reading.nodesRefused
+    assertEquals("Access denied" to "nodes may not be listed with these credentials", refused?.title?.en() to refused?.body?.en())
+    assertEquals(listOf(Fix.SEE_ACCESS), refused?.fixes)
+    assertEquals(null, reading.copy(noNodeAccess = false).nodesRefused)
     val state = reading.copy(aloneReading = false, alone = listOf(alone("cp-1", "10.7.0.11", true, answers), alone("cp-2", "10.7.0.12", true, answers.copy(unhealthyServices = listOf("etcd")))))
     assertEquals(listOf(MachineKey("10.7.0.12", "cp-2"), MachineKey("10.7.0.11", "cp-1")), state.restRows())
     assertTrue(state.restSettled)

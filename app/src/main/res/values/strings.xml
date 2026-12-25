@@ -925,7 +925,6 @@
     <string name="access_namespaces_beside">In your other contexts</string>
     <string name="access_namespace_nothing">Nothing may be read in %1$s</string>
     <string name="access_namespace_remove">Remove</string>
-    <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_machines">Machines</string>
     <string name="cluster_pool_label">Group nodes by label</string>
     <string name="cluster_pool_label_change">Change</string>

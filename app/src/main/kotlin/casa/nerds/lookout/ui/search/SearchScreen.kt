@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.search
 
+import casa.nerds.lookout.ui.now.NowNotices
+import casa.nerds.lookout.ui.components.NoticeView
 import androidx.annotation.StringRes
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.Role
@@ -275,7 +277,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
     }
     // The empty page says it in its first line; a search says what it waits for under the field.
     if (state.indexing && state.query.isNotBlank()) Reading(stringResource(if (state.talosScope) R.string.machine_reading_types else R.string.search_reading), Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-    StaleStrip(state.stale, clusterFixes(navigate, viewModel::retry))
+    val fixes = clusterFixes(navigate, viewModel::retry)
+    StaleStrip(state.stale, fixes)
     state.problem?.let { ReadFailed(it.text(), Modifier.padding(16.dp)) }
     if (state.notSearched.isNotEmpty()) {
       Text(stringResource(R.string.search_not_searched, state.notSearched.joinToString()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
@@ -306,7 +309,8 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
           // With a rail the cluster is named there.
           val rail = LocalPane.current.clusterInRail
           if (state.indexing) Reading(if (rail) stringResource(R.string.search_indexing_here) else stringResource(R.string.search_indexing, state.cluster.orEmpty()))
-          else
+          else if (state.limited) NoticeView(NowNotices.limited(), fixes = fixes)
+          else if (state.counted)
             Text(
               if (rail) stringResource(R.string.search_indexed_here, state.indexed) else stringResource(R.string.search_indexed, state.indexed, state.cluster.orEmpty()),
               style = MaterialTheme.typography.bodySmall,
