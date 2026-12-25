@@ -28,6 +28,10 @@ object NetworkPolicies {
       CALICO_CRD to setOf("NetworkPolicy", "GlobalNetworkPolicy"),
     )
 
+  /** The policies of the administrators of a cluster, which come before or after the others: their kinds, which Lookout does not read. */
+  const val ADMIN = "policy.networking.k8s.io"
+  val ADMIN_KINDS = listOf("ClusterNetworkPolicy", "AdminNetworkPolicy", "BaselineAdminNetworkPolicy")
+
   fun isPolicy(group: String, kind: String): Boolean = KINDS[group]?.contains(kind) == true
 
   /** The kinds of policy a pod's page asks for, by group. */
@@ -133,7 +137,7 @@ object NetworkPolicies {
       }.keys
     val rules =
       sections.flatMap { (d, keys) ->
-        keys.flatMap { (k, action) -> s.list(k).mapNotNull { ciliumRule(it, d, action, ns) } }
+        keys.flatMap { (k, action) -> s.list(k).flatMap { ciliumRules(it, d, action, ns) } }
       }
     return PolicySpec(if (nodes) PolicySelector.Written(compact(s.at("nodeSelector")!!)) else selects, scope, governs, rules, nodes = nodes, description = s.at("description")?.text())
   }
@@ -154,7 +158,8 @@ object NetworkPolicies {
     return pods to namespacesOf(PolicySelector.Match(asked), NAMESPACE_NAME)
   }
 
-  private fun ciliumRule(r: JsonElement, d: TrafficDirection, action: PolicyAction, ns: String?): PolicyRule? {
+  /** [r] as one rule, or several when some of its lists of ports let some requests through only: each narrows its own ports. */
+  private fun ciliumRules(r: JsonElement, d: TrafficDirection, action: PolicyAction, ns: String?): List<PolicyRule> {
     val from = d == TrafficDirection.INGRESS
     val pre = if (from) "from" else "to"
     val peers = mutableListOf<PolicyPeer>()
@@ -166,7 +171,7 @@ object NetworkPolicies {
     r.list(pre + "CIDR").mapNotNull { it.text() }.forEach { peers += PolicyPeer.Cidr(it, emptyList()) }
     r.list(pre + "CIDRSet").forEach { c ->
       val cidr = c.at("cidr")?.text()
-      if (cidr != null) peers += PolicyPeer.Cidr(cidr, c.list("except").mapNotNull { it.text() }) else c.at("cidrGroupRef")?.text()?.let { peers += PolicyPeer.Written("cidrGroupRef: $it") }
+      peers += if (cidr != null) PolicyPeer.Cidr(cidr, c.list("except").mapNotNull { it.text() }) else PolicyPeer.Written(c.at("cidrGroupRef")?.text()?.let { "cidrGroupRef: $it" } ?: compact(c))
     }
     r.list(pre + "Entities").mapNotNull { it.text() }.forEach { peers += PolicyPeer.Entity(it) }
     r.list(pre + "Nodes").forEach { peers += PolicyPeer.Written("nodes " + text(labelSelector(it) ?: PolicySelector.Match(emptyList()))) }
@@ -177,18 +182,20 @@ object NetworkPolicies {
       s.at("k8sServiceSelector")?.let { k -> peers += PolicyPeer.Service(k.at("namespace")?.text() ?: ns, null, labelSelector(k.at("selector"))) }
     }
     val ports = mutableListOf<PolicyPort>()
-    val l7 = mutableListOf<L7>()
+    val narrowed = mutableListOf<PolicyRule>()
     r.list("toPorts").forEach { tp ->
-      tp.list("ports").forEach { p -> ports += PolicyPort(p.at("protocol")?.text()?.takeIf { it != "ANY" }, p.at("port")?.text()?.takeIf { it != "0" }, p.at("endPort")?.text()?.toIntOrNull()) }
+      val l7 = mutableListOf<L7>()
+      val of = tp.list("ports").map { p -> PolicyPort(p.at("protocol")?.text()?.takeIf { it != "ANY" }, p.at("port")?.text()?.takeIf { it != "0" }, p.at("endPort")?.text()?.toIntOrNull()) }
       val rules = tp.at("rules")
       rules.list("http").forEach { h -> l7 += L7.Http(h.at("method")?.text(), h.at("path")?.text(), h.at("host")?.text(), h.list("headers").mapNotNull { it.text() }) }
       rules.list("dns").forEach { n -> (n.at("matchName")?.text() ?: n.at("matchPattern")?.text())?.let { l7 += L7.Dns(it) } }
       (rules as? JsonObject)?.filterKeys { it != "http" && it != "dns" }?.forEach { (k, v) -> (v as? JsonArray)?.forEach { l7 += L7.Other(k, compact(it)) } }
+      if (l7.isEmpty()) ports += of else narrowed += PolicyRule(d, action, peers, of, l7)
     }
     r.list("icmps").flatMap { it.list("fields") }.forEach { f -> ports += PolicyPort(if (f.at("family")?.text() == "IPv6") "ICMPv6" else "ICMP", f.at("type")?.text()?.let { "type $it" }, null) }
     // An empty rule allows nothing: it only turns the default deny on, which the spec already says.
-    if (peers.isEmpty() && ports.isEmpty() && l7.isEmpty()) return null
-    return PolicyRule(d, action, peers, ports, l7)
+    if (peers.isEmpty() && ports.isEmpty() && narrowed.isEmpty()) return emptyList()
+    return if (ports.isEmpty() && narrowed.isNotEmpty()) narrowed else listOf(PolicyRule(d, action, peers, ports)) + narrowed
   }
 
   /** A label key of Cilium without its source (`k8s:app` is `app`); a reserved label keeps it. */
@@ -197,6 +204,9 @@ object NetworkPolicies {
   const val CILIUM_NAMESPACE = "io.kubernetes.pod.namespace"
   const val CILIUM_NAMESPACE_LABELS = "io.cilium.k8s.namespace.labels."
   const val CILIUM_SERVICE_ACCOUNT = "io.cilium.k8s.policy.serviceaccount"
+
+  /** The name Cilium gives the cluster of a pod, which is in its own configuration: nothing Lookout reads of a pod tells it. */
+  const val CILIUM_CLUSTER = "io.cilium.k8s.policy.cluster"
 
   // Calico
 
@@ -391,10 +401,13 @@ sealed interface PolicySelector {
   /** A selector Lookout does not read (a Calico expression with `||`, say): shown as written, matched by nothing. */
   data class Written(val text: String) : PolicySelector
 
-  /** Whether [labels] are picked; null when the selector is [Written] and cannot be told. */
+  /** Whether [labels] are picked; null when that cannot be told: the selector is [Written], or asks for the name of a cluster. */
   fun matches(labels: Map<String, String>): Boolean? =
     when (this) {
-      is Match -> requirements.all { it.holds(labels) }
+      is Match -> {
+        val (cluster, asked) = requirements.partition { it.key == NetworkPolicies.CILIUM_CLUSTER }
+        if (asked.any { !it.holds(labels) }) false else if (cluster.isEmpty()) true else null
+      }
       is Written -> null
     }
 

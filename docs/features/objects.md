@@ -732,7 +732,17 @@ opens on the generic page with one gray line saying so. Fields Lookout
 does not know are ignored. A pod's page has a "Network policies" section
 when any policy selects it: what incoming and outgoing traffic become ("All
 denied", "Denied unless one of these policies allows it"), then one line
-per policy, opening its page. Nothing goes to Now: a policy that selects
+per policy, opening its page. **Can it reach…**, in the menu of a pod or of
+an app that has pods, asks for another app (their pods come from the
+shared list) and says what the policies make of the traffic between the
+two, each way: one row per answer with the ports the other pod declares,
+"Let in by db", "Not let out: no rule for it in default-deny" or "Denied
+on its way in by no-web", opening the policy when it is only one
+(`kube/PolicyPaths.kt`). An app that no rule lets ask the DNS of the
+cluster says so in a row of its own. Kubernetes and Cilium policies add
+up, a Cilium denial wins; a Calico policy, a rule by address or by
+Service and a pod on the network of its machine cannot be told, and say
+so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a policy that selects
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
 ValidatingWebhookConfiguration at admissionregistration.k8s.io/v1,
 ValidatingAdmissionPolicy and MutatingAdmissionPolicy with their

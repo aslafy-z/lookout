@@ -1,0 +1,25 @@
+package casa.nerds.lookout.kube
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class IpRangeTest {
+  @Test
+  fun anAddressIsInARangeByItsFirstBits() {
+    assertEquals(true, IpRange.holds("10.0.0.0/8", "10.244.0.7"))
+    assertEquals(false, IpRange.holds("10.244.0.8/29", "10.244.0.7"))
+    assertEquals(true, IpRange.holds("0.0.0.0/0", "192.0.2.1"))
+    assertEquals("a range without a length is one address", true, IpRange.holds("192.0.2.1", "192.0.2.1"))
+    assertEquals(true, IpRange.holds("2001:db8::/32", "2001:db8:0:1::7"))
+    assertEquals(false, IpRange.holds("2001:db8::/32", "2001:db9::1"))
+    assertEquals(true, IpRange.holds("::/0", "fd00::1"))
+    assertEquals("the other family", false, IpRange.holds("0.0.0.0/0", "fd00::1"))
+  }
+
+  @Test
+  fun whatIsNoAddressIsNotTold() {
+    listOf("shop" to "10.0.0.1", "10.0.0.0/40" to "10.0.0.1", "10.0.0/8" to "10.0.0.1", "10.0.0.0/8" to "10.0.0.256", "1::2::3/8" to "1::2", "2001:db8/32" to "2001:db8::1").forEach { (range, ip) ->
+      assertEquals("$range holds $ip", null, IpRange.holds(range, ip))
+    }
+  }
+}
