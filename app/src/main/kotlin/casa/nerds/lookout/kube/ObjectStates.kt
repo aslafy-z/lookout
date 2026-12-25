@@ -125,7 +125,7 @@ object ObjectStates {
     val said =
       when (worst) {
         is AttentionItem.Unschedulable -> worst.message?.let(Scheduling::said)
-        is AttentionItem.StuckStarting -> since(R.string.object_starting_for, worst.since, worst.warning)
+        is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning)
         is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
         is AttentionItem.ShortWorkload -> raw(worst.cause)
