@@ -5717,11 +5717,17 @@
     <string name="netpath_action">Can it reach…</string>
     <string name="netpath_title">Can %1$s reach…</string>
     <string name="netpath_between">%1$s and %2$s</string>
-    <string name="netpath_search">App or namespace</string>
+    <string name="netpath_search">App, namespace or address</string>
     <string name="netpath_no_app">No app matches.</string>
     <string name="netpath_reading_apps">Reading the apps</string>
     <string name="netpath_reading">Reading the network policies</string>
-    <string name="netpath_other">Another app</string>
+    <string name="netpath_other">Another app or address</string>
+    <string name="netpath_outside">Outside the cluster · TCP %1$s</string>
+    <string name="netpath_served">This cluster serves that name: look at its gateway or ingress controller.</string>
+    <string name="netpath_service">This Service has that address: look at the app behind it.</string>
+    <!-- %1$s is the name asked for, %2$s the policies. -->
+    <string name="netpath_other_names">Not let out to ask for %1$s: only other names in %2$s</string>
+    <string name="netpath_name_unread">%2$s lets %1$s out by its name, but no DNS rule has Cilium read its address: it works only once another pod of the machine asked for it through one</string>
     <string name="netpath_to">To %1$s</string>
     <string name="netpath_how">Read from the network policies: nothing was sent, and one pod stands for its app.</string>
     <string name="netpath_portless">%1$s declares no port: those its policies name are told.</string>

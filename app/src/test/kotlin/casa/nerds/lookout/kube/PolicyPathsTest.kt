@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -152,6 +153,69 @@ class PolicyPathsTest {
     assertEquals(listOf("- *: Not let in: no rule for it in none"), rows(made("web"), db, listOf(policy("""{"podSelector":{}}""", "none"))))
   }
 
+  /** What is told of a connection of web to [to], the cluster's DNS answering from a pod labelled k8s-app=kube-dns. */
+  private fun outside(to: String, vararg policies: Policy, machine: Boolean? = false): List<String> {
+    val web = made("web")
+    val dns = PathEnd.of(Json.parseToJsonElement("""{"metadata":{"namespace":"kube-system","name":"dns","labels":{"k8s-app":"kube-dns"}},"spec":{"containers":[{"ports":[{"containerPort":53,"protocol":"UDP"}]}]}}""").jsonObject, emptyMap())!!
+    val address = Outside.of(to)!!.copy(machine = machine)
+    return (PolicyPaths.rows(listOf(PolicyPaths.toOutside(web, address, policies.toList())), "web", address.host) + listOfNotNull(PolicyPaths.nameRow(web, "web", address, dns, policies.toList()))).map(::shown)
+  }
+
+  private fun cilium(name: String, egress: String) = policy("""{"endpointSelector":{},"egress":[$egress]}""", name, NetworkPolicies.CILIUM, "CiliumNetworkPolicy")
+
+  @Test
+  fun anAddressOutsideTheClusterIsHeldByTheRulesByAddress() {
+    val lan = policy("""{"podSelector":{},"policyTypes":["Egress"],"egress":[{"to":[{"ipBlock":{"cidr":"0.0.0.0/0","except":["192.0.2.0/24"]}}],"ports":[{"port":443,"protocol":"TCP"}]}]}""", "lan")
+    assertEquals(listOf("+ TCP 443: No policy holds it back"), outside("198.51.100.7"))
+    assertEquals(listOf("+ TCP 443: Let out by lan"), outside("198.51.100.7", lan))
+    assertEquals("an address left out", listOf("- TCP 443: Not let out: no rule for it in lan"), outside("192.0.2.7", lan))
+    assertEquals("another port", listOf("- TCP 5432: Not let out: no rule for it in lan"), outside("198.51.100.7:5432", lan))
+    val untold = "? TCP 443: Cannot be told: rules by address, by Service, by cluster or in an order in lan"
+    assertEquals("a machine of the cluster", listOf(untold), outside("198.51.100.7", lan, machine = true))
+    assertEquals("the address of a name is not known", untold, outside("api.example.com", lan).first())
+    val pods = policy("""{"podSelector":{},"policyTypes":["Egress"],"egress":[{"to":[{"namespaceSelector":{}}]}]}""", "pods")
+    assertEquals("it is no pod", listOf("- TCP 443: Not let out: no rule for it in pods"), outside("198.51.100.7", pods))
+  }
+
+  @Test
+  fun aNameIsLetOutByItsRuleOnceCiliumReadsItsAddress() {
+    val asks = cilium("dns", """{"toEndpoints":[{"matchLabels":{"k8s:io.kubernetes.pod.namespace":"kube-system"}}],"toPorts":[{"ports":[{"port":"53","protocol":"UDP"}],"rules":{"dns":[{"matchPattern":"*.example.com"}]}}]}""")
+    val blind = cilium("dns", """{"toEndpoints":[{"matchLabels":{"k8s:io.kubernetes.pod.namespace":"kube-system"}}],"toPorts":[{"ports":[{"port":"53","protocol":"UDP"}]}]}""")
+    val api = cilium("api", """{"toFQDNs":[{"matchName":"api.example.com"}]}""")
+    val world = cilium("world", """{"toEntities":["world"]}""")
+    assertEquals(listOf("+ TCP 443: Let out by api"), outside("https://api.example.com/v1?x=1", asks, api))
+    assertEquals(listOf("+ TCP 443: Let out by api", "? DNS: api lets api.example.com out by its name, but no DNS rule has Cilium read its address: it works only once another pod of the machine asked for it through one"), outside("api.example.com", blind, api))
+    assertEquals("any address will do", listOf("+ TCP 443: Let out by world"), outside("api.example.com", blind, world))
+    assertEquals(listOf("+ TCP 443: Let out by world", "- DNS: Not let out to ask for example.org: only other names in dns"), outside("example.org", asks, world))
+    assertEquals(listOf("- TCP 443: Not let out: no rule for it in api", "- DNS: Not let out: no rule for it in api"), outside("example.org", api))
+    assertEquals("a machine is not of the world", listOf("- TCP 443: Not let out: no rule for it in world"), outside("192.0.2.1", world, machine = true))
+    assertEquals("the API server is not outside by its name", listOf("- TCP 443: Not let out: no rule for it in kube"), outside("example.org", cilium("kube", """{"toEntities":["kube-apiserver"]}"""), machine = null).take(1))
+  }
+
+  @Test
+  fun anAddressIsReadAsItIsPasted() {
+    fun read(typed: String) = Outside.of(typed)?.let { "${it.host} ${it.port}" }
+    assertEquals("api.example.com 443", read(" https://user@API.example.com/v1/items?q=a:b#c "))
+    assertEquals("example.com 80", read("http://example.com."))
+    assertEquals("192.0.2.7 5432", read("192.0.2.7:5432"))
+    assertEquals("2001:db8::7 443", read("2001:db8::7"))
+    assertEquals("2001:db8::7 8443", read("[2001:db8::7]:8443"))
+    listOf("", "web", "shop/web", "db.shop.svc", "db.shop.svc.cluster.local", "1.2", "example.com:99999", "a..b", "-a.example.com").forEach { assertNull(it, read(it)) }
+  }
+
+  @Test
+  fun aPatternCoversOneLabelByStar() {
+    fun named(name: String, pattern: String) = Outside(name, 443).isNamed(pattern)
+    assertEquals(true, named("api.example.com", "*.example.com"))
+    assertEquals(false, named("example.com", "*.example.com"))
+    assertEquals(false, named("a.api.example.com", "*.example.com"))
+    assertEquals(true, named("api-eu-1.example.com", "api-*-1.Example.com."))
+    assertEquals(false, named("api-1.example.com", "api-*-1.example.com"))
+    assertEquals(true, named("api.example.com", "*"))
+    assertEquals("older versions read two stars as one", null, named("a.api.example.com", "**.example.com"))
+    assertEquals(false, named("a.api.example.org", "**.example.com"))
+  }
+
   @Test
   fun anAppHasOneOfItsPodsAndThoseNearComeFirst() {
     fun line(ns: String, name: String, owner: String?, status: String = "Running", ready: Int = 1) =
@@ -169,6 +233,9 @@ class PolicyPathsTest {
     assertEquals(listOf("shop/db" to "db-0", "ops/grafana" to "grafana-0"), apps.map { "${it.workload.namespace}/${it.workload.name}" to it.pod })
     assertEquals(listOf("grafana"), PathApp.matching(apps, "Ops/graf").map { it.workload.name })
     assertEquals(2, PathApp.matching(apps, " ").size)
+    val placed = pods.map { it.copy(ip = if (it.name == "db-1") "10.0.0.8" else "192.0.2.1") }
+    assertEquals("db-1", PathApp.at(placed, "10.0.0.8")?.pod)
+    assertNull("several share the address of their machine", PathApp.at(placed, "192.0.2.1"))
   }
 
   @Test
@@ -187,6 +254,10 @@ class PolicyPathsTest {
               path.endsWith("/networkpolicies") -> JsonObject(mapOf("items" to JsonArray(items("kubernetes").filter { it.text("metadata", "namespace") == path.split('/')[5] })))
               path == "/api/v1/namespaces/kube-system/pods" -> JsonObject(mapOf("items" to JsonArray(items("pods").filter { it.text("metadata", "labels", "k8s-app") == "kube-dns" })))
               path.startsWith("/api/v1/namespaces/") -> items("namespaces").firstOrNull { it.text("metadata", "name") == path.substringAfterLast('/') }
+              path == "/api/v1/services" -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"api"},"spec":{"clusterIP":"10.96.0.12"}}]}""") as JsonObject
+              path == "/api/v1/nodes" -> Json.parseToJsonElement("""{"items":[{"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.1"}]}}]}""") as JsonObject
+              path == "/apis/networking.k8s.io/v1/ingresses" -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"site"},"spec":{"rules":[{"host":"*.example.com"}]}}]}""") as JsonObject
+              path.endsWith("/httproutes") -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"shop"},"spec":{"hostnames":["shop.example.com"]}}]}""") as JsonObject
               path.endsWith("/clusternetworkpolicies") -> JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("one")))))
               else -> null
             }
@@ -203,6 +274,15 @@ class PolicyPathsTest {
     assertTrue(report.admin)
     assertEquals(emptyList<String>(), report.portless)
     assertEquals(setOf("netpol-ops", "netpol-shop"), asked.filter { it.endsWith("/networkpolicies") }.map { it.split('/')[5] }.toSet())
+    suspend fun out(to: String, vararg admins: ResourceType) = PathReads.read(client, listOf(type), admins.toList(), app("prometheus"), Outside.of(to)!!) { _, kind -> "v1".takeIf { kind == "HTTPRoute" } }
+    val away = out("198.51.100.7", admin)
+    assertEquals(listOf("TCP 443"), away.there.map { it.title })
+    assertTrue(away.back.isEmpty() && away.admin)
+    assertEquals(listOf(Ref("Service", "netpol-shop", "api")), out("10.96.0.12:8080").there.map { it.target })
+    fun served(report: PathReport) = report.there.filter { it.title != "DNS" }.map { it.target?.kind to it.title }
+    assertEquals("a name of the cluster itself", listOf("HTTPRoute" to "netpol-shop/shop"), served(out("shop.example.com")))
+    assertEquals("under a wildcard, it may be elsewhere", listOf("Ingress" to "netpol-shop/site", null to "TCP 443"), served(out("www.example.com")).map { (kind, title) -> kind.takeIf { title != "TCP 443" } to title })
+    assertEquals("a part of a name is another", listOf("TCP 443"), served(out("example.com")).map { it.second })
     refused.set(true)
     assertTrue(runCatching { PathReads.read(client, listOf(type), emptyList(), app("prometheus"), app("api")) }.exceptionOrNull() is KubeApiException)
   }

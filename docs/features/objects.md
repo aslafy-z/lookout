@@ -913,7 +913,13 @@ shared list) and says what the policies make of the traffic between the
 two, each way: one row per answer with the ports the other pod declares,
 "Let in by db", "Not let out: no rule for it in default-deny" or "Denied
 on its way in by no-web", opening the policy when it is only one
-(`kube/PolicyPaths.kt`). An app that no rule lets ask the DNS of the
+(`kube/PolicyPaths.kt`). An address outside the cluster can be typed or pasted
+in its place, a name, an IP address or a link, with its port ("api.example.com",
+"192.0.2.7:5432"; TCP 443 without one): one row for the way out, and for a name
+let out by a Cilium rule (`toFQDNs`), whether a DNS rule has Cilium read its
+address and lets the app ask for it. The address of a pod stands for its app; one
+of a Service opens it, and a name that an Ingress or a route of the cluster serves
+opens that one: the connection may never leave the cluster. An app that no rule lets ask the DNS of the
 cluster says so in a row of its own. Kubernetes and Cilium policies add
 up, a Cilium denial wins; a Calico policy, a policy Cilium refused (its agents
 keep the version they took before), a rule by address or by

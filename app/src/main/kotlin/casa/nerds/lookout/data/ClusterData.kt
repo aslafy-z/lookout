@@ -94,6 +94,7 @@ import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.Outside
 import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.PathApp
 import casa.nerds.lookout.kube.PathReads
@@ -1155,10 +1156,15 @@ class ClusterData(
   }
 
   /** What the network policies make of the traffic between the apps [a] and [b] ([PathReads]). */
-  suspend fun policyPath(a: PathApp, b: PathApp): PathReport {
+  suspend fun policyPath(a: PathApp, b: PathApp): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, a, b) }
+
+  /** The same, from [app] to an address outside the cluster. */
+  suspend fun policyPath(app: PathApp, to: Outside): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, app, to, ::versionOf) }
+
+  private suspend fun underPolicies(read: suspend (KubeClient, List<ResourceType>, List<ResourceType>) -> PathReport): PathReport {
     val types = policyTypes(certain = true)
     val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> kindOf(kind, NetworkPolicies.ADMIN)?.type }
-    return call(Priority.USER) { kube -> PathReads.read(kube, types, admin, a, b) }
+    return call(Priority.USER) { kube -> read(kube, types, admin) }
   }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
