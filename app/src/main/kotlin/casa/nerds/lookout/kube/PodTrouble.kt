@@ -5,6 +5,7 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
 import java.time.Instant
 
 /** What the page of a pod says is wrong, under its headline. */
@@ -86,6 +87,19 @@ object PodTrouble {
       pod.status.message.orEmpty().contains("node shutdown", ignoreCase = true) -> txt(R.string.pod_ended_shutdown)
       pod.status.reason == KubePod.EVICTED -> txt(R.string.pod_ended_evicted)
       else -> txt(R.string.pod_ended)
+    }
+
+  /**
+   * The init container that one of [pods] has waited on for over [Attention.STARTING_GRACE], and for how long: it
+   * runs without an error, and nothing after it starts until it ends. Null when none does; a sidecar is not one, it never ends.
+   */
+  fun atInit(pods: List<KubePod>, now: Instant): Txt? =
+    pods.firstNotNullOfOrNull { pod ->
+      val sidecars = pod.spec.sidecars
+      pod.status.initContainerStatuses.filter { it.name !in sidecars }.firstNotNullOfOrNull { c ->
+        val ran = c.state.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { Duration.between(it, now) }
+        ran?.takeIf { it > Attention.STARTING_GRACE }?.let { txt(R.string.pod_at_init, c.name, ObjectFacts.age(it)) }
+      }
     }
 
   /** What holds [pod] before the scheduler looks for a node; null when nothing does. */

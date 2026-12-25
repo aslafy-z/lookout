@@ -4,7 +4,9 @@ import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Who reads a ConfigMap or a Secret, on its page. */
@@ -78,6 +80,18 @@ class ReadersTest {
     val secret = json("""{"metadata":{"name":"registry","namespace":"shop"},"type":"kubernetes.io/dockerconfigjson"}""")
     val list = Readers.list(secret, "Secret", listOf(pod("api", """{"containers":[{"name":"app"}],"imagePullSecrets":[{"name":"registry"}]}""")))!!
     assertEquals("Deployment · image pull · 1 pod", list.entries.single().detail?.en())
+  }
+
+  @Test
+  fun aCertificateNoPodReadsSaysOnlyWhatNamesIt() {
+    val certificate = json("""{"metadata":{"name":"web-tls","namespace":"shop"},"type":"kubernetes.io/tls"}""")
+    assertNull(Readers.list(certificate, "Secret", emptyList()))
+    assertTrue(Readers.aside(certificate, "Secret"))
+    assertFalse("a release of Helm", Readers.aside(json("""{"metadata":{"name":"v3","namespace":"shop"},"type":"helm.sh/release.v1"}"""), "Secret"))
+    val web = json("""{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":0,"template":{"spec":{"volumes":[{"name":"tls","secret":{"secretName":"web-tls"}}]}}}}""")
+    val named = Readers.named(NamedBy.of(listOf("Deployment" to web), Ref("Secret", "shop", "web-tls")))
+    assertEquals("Named by" to listOf("web"), named?.let { it.title.en() to it.entries.map { e -> e.title } })
+    assertNull(Readers.named(NamedBy.Found(emptyList(), all = true)))
   }
 
   @Test

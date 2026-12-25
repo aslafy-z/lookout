@@ -194,7 +194,7 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) and the node that pods of a lower priority leave for it (one
+conditions) and the node Kubernetes plans to run it on (one
 that waits for room lists the three machines the closest to have it, with
 what it asks and what is left there, "cpu: asks 2, 1.5 left", or what they
 have in all when none is large enough; `kube/PodRooms.kt`, for a pod open
@@ -220,7 +220,9 @@ shutdown, nothing brings it back"), and its page tells how to make it again
 0: the phase of such pods is asked for, and those that failed are read
 whole); an init
 container or a sidecar that fails is the pod's problem as a regular
-container is, here and on every list of pods; its containers, init containers and sidecars
+container is, here and on every list of pods; an init container that runs for
+over 10 min without ending is named on the page of the pod and of its workload,
+with for how long, as nothing after it starts (`PodTrouble.atInit`); its containers, init containers and sidecars
 first, one row each with its state, restarts and how its last run ended
 (a container that ended in error because its pod was asked to go reads
 Stopped, in gray: the deletion stopped it, whatever its exit code; one of
@@ -236,12 +238,13 @@ Services (how many endpoints are ready, or its type and why they were not
 read, or the name an ExternalName one points to, the pods it picks, or why
 they were not read, its EndpointSlices one row each, an endpoint not ready that is none of
 these pods; ports, with "no container declares it" on one whose number is
-none of those its pods declare, where each declares some; the workloads of
+none of those its pods declare, where each of their containers declares some; the workloads of
 its pods as chips, two when they share its requests; traffic kept to the
 pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local.
 With no ready endpoint it says why: "No pod has app=web" with the workload that
 is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
-otherwise; none is named when several are as close), or a named port that no pod
+otherwise; none is named when several are as close, when all it has right is a
+label the whole release shares, or when a kind of workload could not be read), or a named port that no pod
 has, whose slices Kubernetes writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the
 last warning about it tell),
@@ -413,7 +416,8 @@ page of the pod and says so ("missing secret"), unless it was made since.
 A claim no pod mounts, and a ConfigMap or a Secret no pod reads, list
 the workloads whose template names it under "Named by" (`NamedBy`): a Deployment
 scaled to 0, a CronJob between two runs or suspended, a StatefulSet for the
-claims it made. "No Deployment, StatefulSet, DaemonSet or CronJob names it. A
+claims it made. One that runs says how many pods it has without it ("2 replicas,
+none uses it"). "No Deployment, StatefulSet, DaemonSet or CronJob names it. A
 custom resource may." is said once those four kinds could be read, and not of a
 claim that has an owner (the volume of a database that is hibernated).
 
@@ -425,7 +429,8 @@ last change, comes first in amber with how many of its pods did; it opens on
 the page that restarts it. The last change is the time its managed fields
 give, so one that wrote only a label with the same tool counts too. Pods that
 ended are left out, and a Secret of another type than `Opaque` that no pod
-reads (a certificate of an Ingress, a release of Helm) has no such list. When
+reads (a certificate of an Ingress, a release of Helm) has no such list: a
+certificate or a login lists what names it when a workload does. When
 the pods cannot be read, the section says why, as on the pages of a claim, a
 ServiceAccount, a namespace, a VPA and a monitoring operator's object.
 
@@ -858,7 +863,9 @@ card comes right under the state when a condition is news the state
 does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
-ReplicaSets: each names its object (`pod/web-7c9f`). The pods are asked for
+ReplicaSets: each names its object (`pod/web-7c9f`) and opens it on a tap. The
+same words said of 3 pods or more within minutes are one row, how many and
+over how long, which unfolds to the pods. The pods are asked for
 by name up to 5, else found among the pod events of the namespace.
 They also have why a pod that is gone was put out (`kube/PodEnds.kt`): it
 made room for one of a higher priority, whose name replaces the UID the
@@ -980,8 +987,9 @@ place:
   the new pods against the old ones:
   - Deployment: the new ReplicaSet and each old one that still has pods, with
     how many of their pods are ready; a tap opens the ReplicaSet. The bar is
-    the new pods that are ready, of the replicas wanted: a new ReplicaSet
-    alone, at its full size, has no count of its own.
+    the new pods that are ready, of the replicas wanted. While every pod is a
+    new one the headline of the page counts them, and the block says no
+    count: a new ReplicaSet alone, at its full size, has none either.
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order

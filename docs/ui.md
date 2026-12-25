@@ -495,7 +495,9 @@ From top to bottom, each part only when the page has it:
 6. **Content**: sections, each a `SectionTitle` and flat rows or a card.
    A figure is said once: no tile words the headline again, the row of a
    moment a tile counts to holds its date alone, and a row that names what
-   a chip names, under the same label, is left out (`KindPage.withoutLinked`).
+   a chip names, under the same label, is left out (`KindPage.withoutLinked`);
+   when the row said the kind too, the chip takes it as its label
+   ("clusterissuer letsencrypt").
 7. **Action bar** (`ActionBar`), above the navigation bar, at the foot of
    its own pane when there are two.
 
@@ -987,8 +989,8 @@ namespaces.
 
 The lists of an object's page are such rows too (`ui/objects/ObjectRows.kt`):
 its containers, its pods, the jobs of a CronJob, the routes of an Ingress or
-an HTTPRoute, the endpoints of a Service and the entries of an integration's
-kind. One row per item, at least 48 dp, the name in Mono, the line under it,
+an HTTPRoute, the endpoints of a Service, the entries of an integration's
+kind and its events. One row per item, at least 48 dp, the name in Mono, the line under it,
 a hairline between two rows. A list that tells health gives every row a
 glyph, the blue ring to an item that does not say yet (a Job that runs), so
 the names stay in one column; a list that tells none (the containers of a

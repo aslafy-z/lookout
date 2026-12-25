@@ -29,6 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -72,7 +73,7 @@ class DrainService : Service() {
   override fun onCreate() {
     super.onCreate()
     channel(this)
-    scope.launch { app.drains.running.collect(::show) }
+    scope.launch { combine(app.drains.running, app.lock.enabled) { drains, _ -> drains }.collect(::show) }
     scope.launch { holdWhile(app.drains.running.map { it.isNotEmpty() }, RENEW_MS) { awake.acquire(HELD_MS) } }
   }
 
@@ -124,7 +125,7 @@ class DrainService : Service() {
     return builder(this)
       .setOngoing(true)
       .setCategory(Notification.CATEGORY_PROGRESS)
-      .setContentTitle(getString(R.string.drain_notify_title, drain.node))
+      .setContentTitle(if (unnamed(this)) getString(R.string.drain_notify_unnamed) else getString(R.string.drain_notify_title, drain.node))
       .setContentText(progress.words.resolve(resources))
       .setSubText(clusterName(this, drain.clusterKey))
       .setProgress(progress.total, progress.gone, false)
@@ -138,7 +139,7 @@ class DrainService : Service() {
     builder(this)
       .setOngoing(true)
       .setCategory(Notification.CATEGORY_PROGRESS)
-      .setContentTitle(getString(R.string.reboot_notify_title, reboot.node))
+      .setContentTitle(if (unnamed(this)) getString(R.string.reboot_notify_unnamed) else getString(R.string.reboot_notify_title, reboot.node))
       .setContentText(getString(R.string.reboot_notify_text))
       .setSubText(clusterName(this, reboot.clusterKey))
       .setProgress(0, 0, true)
@@ -167,6 +168,9 @@ class DrainService : Service() {
     private fun channel(context: Context) =
       context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.drains_channel), NotificationManager.IMPORTANCE_LOW))
 
+    /** With the app lock on, no notification names an object, as the widget: both are seen without the unlock. */
+    private fun unnamed(context: Context): Boolean = (context.applicationContext as LookoutApplication).lock.enabled.value
+
     private fun clusterName(context: Context, clusterKey: String): String =
       (context.applicationContext as LookoutApplication).clusters.names.value[clusterKey] ?: clusterKey.substringAfter('/')
 
@@ -191,14 +195,15 @@ class DrainService : Service() {
      */
     fun tell(context: Context, ended: EndedDrain) {
       channel(context)
-      val body = ended.notice.body?.resolve(context.resources)
+      val unnamed = unnamed(context)
+      val body = if (unnamed) context.getString(R.string.drain_ended_unnamed_text) else ended.notice.body?.resolve(context.resources)
       val link = ended.link((context.applicationContext as LookoutApplication).clusters.clusters.value)
       val told =
         builder(context)
           .setAutoCancel(true)
           // The next drain of the node takes the place of this one, and is news.
           .setOnlyAlertOnce(false)
-          .setContentTitle(ended.notice.title.resolve(context.resources))
+          .setContentTitle(if (unnamed) context.getString(R.string.drain_ended_unnamed) else ended.notice.title.resolve(context.resources))
           .setContentText(body)
           .setStyle(Notification.BigTextStyle().bigText(body))
           .setSubText(clusterName(context, ended.clusterKey))

@@ -2030,14 +2030,19 @@
     <string name="write_scale_title">Scale this workload?</string>
     <string name="write_delete_pod_title">Delete this pod?</string>
     <string name="write_restart_effect">Replaces its pods as its update strategy says, as kubectl rollout restart does.</string>
+    <string name="write_restart_on_delete_effect">Its update strategy is OnDelete: this replaces no pod. Each is made again once you delete it.</string>
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
+    <string name="write_delete_pod_effect_static">Its machine runs it from a file, not the cluster: its containers go on, and the pod is listed again.</string>
+    <string name="write_delete_pod_effect_ended">This pod has ended: no container stops. Its logs go with it.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
     <!-- What a screen reader calls the buttons of a count. -->
     <string name="write_replicas_fewer">One replica fewer</string>
     <string name="write_replicas_more">One more replica</string>
+    <!-- Under the count of a workload at 0: sets it to the one it had before Lookout took it to 0. -->
+    <string name="write_scale_back">Back to %1$d, as before</string>
     <string name="write_range_min_lower">Lower the minimum</string>
     <string name="write_range_min_raise">Raise the minimum</string>
     <string name="write_range_max_lower">Lower the maximum</string>
@@ -2313,6 +2318,8 @@
     <string name="write_edit_size_title">Give this claim more room?</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
     <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
+    <string name="write_edit_template_paused_effect">Changes the pod template. Its rollouts are paused: its pods stay as they are until you resume them.</string>
+    <string name="write_edit_template_on_delete_effect">Changes the pod template. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
     <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
@@ -2446,23 +2453,29 @@
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
     <string name="talos_defrag">Defragment</string>
     <string name="talos_defrag_title">Defragment this etcd member?</string>
-    <string name="talos_defrag_effect">Writes its database again without the free pages. The member answers nothing meanwhile: seconds, minutes for a large database on a slow disk. One member at a time, the leader last.</string>
+    <string name="talos_defrag_effect">Writes its database again without the free pages. The member answers nothing meanwhile, nor does the API server of its machine: seconds, minutes for a large database on a slow disk. One member at a time, the leader last.</string>
     <string name="talos_defrag_unlock">Unlock and defragment</string>
     <string name="talos_defrag_alone">It is the only voting member: the Kubernetes API does not answer until it is done.</string>
-    <string name="talos_defrag_leader">It is the leader: hand off the leadership first, or writes wait until it is done.</string>
-    <string name="talos_defrag_silent">%1$s does not answer: bring it back first, etcd counts on this member meanwhile.</string>
+    <string name="talos_defrag_leader">It is the leader: hand off the leadership first, or writes may wait until it is done.</string>
+    <string name="talos_defrag_few">%1$d of %2$d members would be left to answer meanwhile.</string>
+    <string name="talos_defrag_one">One other member is left to answer until it is done.</string>
+    <string name="talos_defrag_kept">The other members answer meanwhile.</string>
     <string name="talos_disarm">Disarm alarm</string>
     <string name="talos_disarm_title">Disarm the alarm of etcd?</string>
     <string name="talos_disarm_effect">Clears NOSPACE for every member: etcd takes writes again. A database still over its quota raises it again at the next write.</string>
     <string name="talos_disarm_unlock">Unlock and disarm</string>
     <string name="talos_disarm_first">Defragment first: %1$s.</string>
+    <string name="talos_disarm_silent">No answer from %1$s: whether it has room to give back is not known.</string>
+    <string name="talos_disarm_ready">No member has room left to give back.</string>
+    <string name="talos_disarm_none">No member tells an alarm any more: there is nothing to clear.</string>
+    <string name="talos_disarm_other">etcd raises %1$s too, which this would clear as well: a member whose data differs would no longer be told.</string>
     <string name="talos_forfeit_alone">etcd has one voting member: no other can take the leadership.</string>
     <string name="talos_forfeit_no_leader">No known leader: nothing to hand off.</string>
     <string name="talos_target_no_address">Nothing was sent: no address is known for %1$s, and the call would reach the machine of the talosconfig\'s endpoint.</string>
     <string name="talos_target_other">Nothing was sent: the machine at %1$s answers as %2$s, and this page is about %3$s.</string>
     <string name="talos_target_unnamed">Nothing was sent: the machine at %1$s does not give its name, so it cannot be told that it is %2$s.</string>
     <string name="talos_op_no_dry_run">The Talos API has no dry run: nothing checks this call before it is sent.</string>
-    <string name="talos_op_quorum_reading">Reading etcd, to see what this does to its quorum…</string>
+    <string name="talos_op_quorum_reading">Reading etcd, to see what this does to it…</string>
     <string name="talos_op_refused">Refused: %1$s</string>
     <string name="talos_op_all_down">The whole cluster goes down until this machine is back; do it anyway</string>
     <string name="talos_op_quorum_changed">etcd changed since this sheet opened: read the line above again. Nothing was sent to the machine.</string>
@@ -2472,6 +2485,7 @@
     <string name="talos_op_drain_incomplete">The drain is not complete, so the reboot was not sent. Retry the pods that were held, turned away or failed, or close and reboot without the drain.</string>
     <string name="talos_op_stop_note">Stop sends no further eviction and no reboot. The node stays cordoned.</string>
     <string name="talos_op_stopped">Stopped: no reboot was sent. The node stays cordoned; what was evicted is not brought back.</string>
+    <string name="talos_op_unanswered">The connection was lost before the machine answered: it may be at it still. It is done once the database on the etcd screen is as small as what is in use; no other member before that.</string>
     <string name="talos_op_works">The machine answers once it is done; keep Lookout open…</string>
     <string name="talos_op_sending">Sending the call to the machine…</string>
     <string name="talos_debug_target">Talos machine</string>
@@ -2696,6 +2710,11 @@
     <string name="reboot_notify_title">Rebooting %1$s</string>
     <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
+    <!-- The same notifications while the app lock is on, which name no object. -->
+    <string name="drain_notify_unnamed">Draining a node</string>
+    <string name="reboot_notify_unnamed">Rebooting a machine</string>
+    <string name="drain_ended_unnamed">A drain or a reboot ended</string>
+    <string name="drain_ended_unnamed_text">Open Lookout to see how.</string>
     <string name="drain_far">%1$d of %2$d pods gone</string>
     <string name="drain_far_held">%1$d of %2$d pods gone, %3$d held</string>
     <string name="drain_stop">Stop</string>
@@ -2764,6 +2783,8 @@
     <string name="write_run_now_title">Run this CronJob now?</string>
     <string name="write_run_now_effect">Creates a Job from its template now, outside its schedule. The CronJob owns it.</string>
     <string name="write_run_now_job">Job %1$s</string>
+    <!-- %1$s is the name of a Job. -->
+    <string name="write_run_now_beside">Job %1$s still runs. This one starts beside it, though the CronJob lets one run at a time.</string>
     <string name="write_job_created">Created Job %1$s</string>
     <string name="write_open_job">Open Job</string>
     <string name="write_cron_suspend_title">Suspend this CronJob?</string>
@@ -2773,6 +2794,7 @@
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back this workload?</string>
     <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
+    <string name="write_rollback_on_delete_effect">Puts back the pod template of the revision picked below. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
     <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
     <string name="write_rollback_now">Now, revision %1$d</string>
@@ -3212,6 +3234,7 @@
     </plurals>
     <string name="object_ready_of">%1$d of %2$d ready</string>
     <string name="object_starting_for">Starting for %1$s</string>
+    <string name="pod_at_init">Init container %1$s has run for %2$s: the others start once it ends</string>
     <string name="pod_memory_full">Memory at its limit: %1$s of %2$s</string>
     <string name="object_not_ready_for">Not ready for %1$s</string>
     <string name="object_terminating_for">A pod has been terminating for %1$s</string>
@@ -3245,14 +3268,14 @@
     <string name="page_problem_said">What the cluster says</string>
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
-    <!-- %1$s is the selector of the Service, "app=web". -->
     <string name="service_no_address">No address for its load balancer</string>
+    <!-- %1$s is the selector of the Service, "app=web". -->
     <string name="object_service_no_pod">No pod has %1$s: connections to this Service fail.</string>
-    <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_off">%1$s %2$s is scaled to 0: connections to this Service fail.</string>
     <string name="object_service_makes_none">%1$s %2$s has its labels and no pod.</string>
     <string name="object_service_label_differs">%1$s %2$s gives its pods %3$s.</string>
     <string name="object_service_label_missing">%1$s %2$s gives its pods no label %3$s.</string>
+    <!-- %1$s is the name of a container port, %2$s the number of the port of the Service that goes to it. -->
     <string name="object_service_no_port">No pod has a port named %1$s: connections to port %2$s fail.</string>
     <!-- What a line of an Ingress or a route says after the Service it names. %1$s is a port number or name. -->
     <string name="backend_missing">Service not found</string>
@@ -4399,7 +4422,7 @@
     <string name="pod_room_left">%1$s: asks %2$s, %3$s left</string>
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
-    <string name="pod_room_made">Pods of a lower priority are leaving %1$s to make room for it</string>
+    <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
@@ -4528,6 +4551,13 @@
     <string name="write_scale_live">%1$d replicas run now; the page showed %2$d.</string>
     <string name="write_scale_kept_moving">The workload kept changing while the scale was sent: nothing was sent.</string>
     <string name="write_scale_moved">The replicas are %1$d on the cluster now, not %2$d: nothing was sent.</string>
+    <plurals name="write_scale_claims">
+        <item quantity="one">%1$d claim is deleted with the replica it stops (whenScaled: Delete).</item>
+        <item quantity="other">%1$d claims are deleted with the replicas it stops (whenScaled: Delete).</item>
+    </plurals>
+    <!-- After the claims a scale down deletes. -->
+    <string name="write_scale_claims_kept">The data stays: the reclaim policy keeps the volumes.</string>
+    <string name="write_scale_claims_unread">Whether the data stays is not known: the volumes were not read.</string>
     <string name="write_scale_owned">A Deployment owns this ReplicaSet and sets its replicas: scale the Deployment</string>
     <string name="object_owned_by">Owned by %1$s %2$s. Scale it, restart it or roll it back there.</string>
     <plurals name="now_tile_helm">
@@ -5172,6 +5202,10 @@
     <string name="reader_nobody_named">No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
     <string name="claim_nobody_named">No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.</string>
     <string name="named_no_pod">no pod now</string>
+    <plurals name="named_not_used">
+        <item quantity="one">%1$d replica, not using it</item>
+        <item quantity="other">%1$d replicas, none uses it</item>
+    </plurals>
     <string name="named_between_runs">between two runs</string>
     <string name="reader_environment">environment</string>
     <string name="reader_file">single file</string>

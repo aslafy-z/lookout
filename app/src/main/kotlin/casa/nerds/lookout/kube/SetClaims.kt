@@ -14,9 +14,9 @@ import kotlinx.serialization.json.JsonObject
 
 /**
  * The claims a StatefulSet makes: one of each of its `volumeClaimTemplates` for each replica,
- * named `<template>-<set>-<number>`. They outlive a scale down, and the API server refuses a
- * change of a template: a claim is given more room on its own, and a replica added later starts
- * with the size of the template.
+ * named `<template>-<set>-<number>`. They outlive a scale down unless the set asks otherwise
+ * ([dropped]), and the API server refuses a change of a template: a claim is given more room on its
+ * own, and a replica added later starts with the size of the template.
  */
 object SetClaims {
   /** The [name] a template gives its claims, and the [size] it makes them with. */
@@ -41,9 +41,22 @@ object SetClaims {
     return names.filter { name -> prefixes.any { name.startsWith(it) && name.length > it.length && name.drop(it.length).all(Char::isDigit) } }
   }
 
+  /**
+   * The claims, each as its namespace and its name, Kubernetes deletes when [set] goes [from] so many
+   * replicas [to] fewer: those of each replica it stops, when its `persistentVolumeClaimRetentionPolicy` says so.
+   */
+  fun dropped(set: JsonObject, from: Int, to: Int): Set<Pair<String, String>> {
+    if (set.text("spec", "persistentVolumeClaimRetentionPolicy", "whenScaled") != "Delete") return emptySet()
+    val stopped = firstOf(set).let { it + to until it + from }
+    return templates(set).flatMapTo(LinkedHashSet()) { t -> stopped.map { set.text("metadata", "namespace").orEmpty() to "${t.name}-${nameOf(set)}-$it" } }
+  }
+
+  /** The number of the first replica of [set]. */
+  private fun firstOf(set: JsonObject): Int = set.at("spec", "ordinals", "start").text()?.toIntOrNull() ?: 0
+
   /** The numbers of the replicas [set] asks for. */
   private fun ordinals(set: JsonObject): IntRange {
-    val first = set.at("spec", "ordinals", "start").text()?.toIntOrNull() ?: 0
+    val first = firstOf(set)
     return first until first + (set.at("spec", "replicas").text()?.toIntOrNull() ?: 1)
   }
 

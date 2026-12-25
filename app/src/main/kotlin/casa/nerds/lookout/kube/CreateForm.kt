@@ -90,7 +90,7 @@ object CreateForm {
 
   /**
    * The fields of a new [type] with [body], for any kind whose schema was read; [NAMESPACE] too
-   * with [asksNamespace]. A kind that asks for nothing but a name (a ConfigMap, a Role) has that
+   * with [asksNamespace]. A kind that asks for nothing but a name (a ConfigMap) has that
    * one, and takes the rest from [FormFields].
    */
   fun of(type: ResourceType, body: Node.Fields, asksNamespace: Boolean = false): List<Field> {

@@ -56,6 +56,7 @@ import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Sent
+import casa.nerds.lookout.kube.TemplateReach
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.CopyButton
@@ -134,6 +135,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // The cluster and the write the sheet opened with: what it names is where its change goes.
   val target = rememberSheetCluster(cluster)
   val send = remember { write }
+  // The count a workload at 0 had, when Lookout took it there: only the device knows it.
+  val before = remember { (initial as? WriteAction.Scale)?.let { scale -> target?.let { app.scaledDown.before(it.key, scale) } } }
+  val scaled = { done: WriteAction -> if (done is WriteAction.Scale && target != null) app.scaledDown.sent(target.key, done) }
   val steps = ConfirmSteps(send) { a -> requireUnlock(context, context.getString(titleOf(a)), "${listOf(a.namespace, a.name).filter { it.isNotEmpty() }.joinToString("/")}", target) }
 
   LaunchedEffect(action, checks) {
@@ -189,6 +193,9 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             }
             a.autoscaler?.let { hold -> AutoscalerOwns(hold, enabled = !busy) { action = WriteAction.AutoscalerRange(a.namespace, hold.name, hold.min, hold.max, hold.min, hold.max) } }
             Stepper(!busy, stringResource(R.string.write_replicas, a.from, a.to), stringResource(R.string.write_replicas_fewer), stringResource(R.string.write_replicas_more), down = { if (a.to > 0) action = a.copy(to = a.to - 1) }, up = { action = a.copy(to = a.to + 1) })
+            before?.takeIf { a.from == 0 && a.to != it }?.let { count ->
+              TextButton(onClick = { action = a.copy(to = count) }, enabled = !busy) { Text(stringResource(R.string.write_scale_back, count)) }
+            }
           }
           is WriteAction.AutoscalerRange -> {
             Stepper(!busy, stringResource(R.string.write_range_min, a.fromMin, a.min), stringResource(R.string.write_range_min_lower), stringResource(R.string.write_range_min_raise), down = { if (a.min > 1) action = a.copy(min = a.min - 1) }, up = { if (a.min < a.max) action = a.copy(min = a.min + 1) })
@@ -249,12 +256,15 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
           scope.launch {
             try {
               steps.send(confirmed)
+              scaled(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
               rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, action = confirmed).let { n ->
                 error = n
                 unconfirmed = n.cause == Cause.FAILED
+                // A send with no answer may have landed: the count it left is kept all the same.
+                if (unconfirmed) scaled(confirmed)
               }
             } finally {
               busy = false
@@ -471,7 +481,7 @@ private fun detailOf(a: WriteAction): Int? =
 internal fun effectOf(a: WriteAction) =
   when (a) {
     is ModuleWrite -> a.effect
-    is WriteAction.Restart -> R.string.write_restart_effect
+    is WriteAction.Restart -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_restart_on_delete_effect else R.string.write_restart_effect
     is WriteAction.Scale -> R.string.write_scale_effect
     is WriteAction.AutoscalerRange -> R.string.write_range_effect
     is WriteAction.Delete -> deleteEffect(a)
@@ -480,7 +490,7 @@ internal fun effectOf(a: WriteAction) =
     is WriteAction.Evict -> R.string.write_evict_effect
     is WriteAction.RunCronJob -> R.string.write_run_now_effect
     is WriteAction.CronSuspend -> if (a.suspend) R.string.write_cron_suspend_effect else R.string.write_cron_resume_effect
-    is WriteAction.Rollback -> R.string.write_rollback_effect
+    is WriteAction.Rollback -> if (a.reach == TemplateReach.ONCE_DELETED) R.string.write_rollback_on_delete_effect else R.string.write_rollback_effect
     is WriteAction.RolloutPause -> if (a.pause) R.string.write_rollout_pause_effect else R.string.write_rollout_resume_effect
     is WriteAction.EditYaml -> R.string.write_yaml_effect
     is WriteAction.Create -> R.string.create_effect
@@ -490,7 +500,15 @@ internal fun effectOf(a: WriteAction) =
         is ObjectEdit.Data -> R.string.write_edit_data_effect
         is ObjectEdit.Field -> R.string.write_edit_field_effect
         is ObjectEdit.Size -> R.string.write_edit_size_effect
-        is ObjectEdit.Image, is ObjectEdit.Env -> R.string.write_edit_template_effect
-        is ObjectEdit.Resources -> if (a.resizes) R.string.write_edit_resize_effect else R.string.write_edit_template_effect
+        is ObjectEdit.Image, is ObjectEdit.Env -> templateEffect(a.reach)
+        is ObjectEdit.Resources -> if (a.resizes) R.string.write_edit_resize_effect else templateEffect(a.reach)
       }
+  }
+
+@StringRes
+private fun templateEffect(reach: TemplateReach): Int =
+  when (reach) {
+    TemplateReach.ROLLOUT -> R.string.write_edit_template_effect
+    TemplateReach.ONCE_RESUMED -> R.string.write_edit_template_paused_effect
+    TemplateReach.ONCE_DELETED -> R.string.write_edit_template_on_delete_effect
   }

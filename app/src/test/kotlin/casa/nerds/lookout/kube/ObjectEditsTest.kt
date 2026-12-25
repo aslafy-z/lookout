@@ -315,13 +315,14 @@ class ObjectEditsTest {
         "external-dns.alpha.kubernetes.io/hostname",
         "service.beta.kubernetes.io/aws-load-balancer-type",
         "storageclass.kubernetes.io/is-default-class",
+        "snapshot.storage.kubernetes.io/is-default-class",
         "cluster-autoscaler.kubernetes.io/safe-to-evict",
         "topology.kubernetes.io/zone",
         "kubernetes.io/description",
         "kubectl.kubernetes.io/default-container",
       )
     assertEquals(emptyList<String>(), made.filter { ObjectEdits.refusal(deployment, ObjectEdit.Meta(annotation = true, it, "x")) != null })
-    val written = listOf("kubernetes.io/metadata.name", "kubectl.kubernetes.io/last-applied-configuration", "service.kubernetes.io/headless", "pv.kubernetes.io/provisioned-by", "myingress.kubernetes.io/x")
+    val written = listOf("kubernetes.io/metadata.name", "kubectl.kubernetes.io/last-applied-configuration", "service.kubernetes.io/headless", "pv.kubernetes.io/provisioned-by", "snapshot.storage.kubernetes.io/volumesnapshot-being-created", "myingress.kubernetes.io/x")
     assertEquals(written, written.filter { ObjectEdits.systemOwned(it) })
   }
 

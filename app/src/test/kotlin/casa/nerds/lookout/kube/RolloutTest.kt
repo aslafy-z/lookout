@@ -53,7 +53,7 @@ class RolloutTest {
     val sets = listOf(replicaSet("web-old", 4, 2, 2, 2), replicaSet("web-new", 5, 3, 3, 1), replicaSet("web-older", 3, 0, 0, 0), replicaSet("other", 9, 2, 2, 2, owner = "d-2"))
     val r = Rollouts.of("Deployment", deployment(updated = 3, total = 5, progressing = progressing), sets)!!
     assertEquals(RolloutPhase.RUNNING, r.phase)
-    assertEquals("1 of 4 new pods ready", r.summary.en())
+    assertEquals("1 of 4 new pods ready", r.summary?.en())
     assertEquals(0.25f, r.fraction)
     assertEquals(listOf(Triple("New", "web-new", "1 of 3 ready"), Triple("Old", "web-old", "2 of 2 ready")), sides(r))
     assertEquals(Ref("ReplicaSet", "shop", "web-new"), r.sides.first().target)
@@ -109,10 +109,12 @@ class RolloutTest {
 
   @Test
   fun newPodsAloneAreCountedOnce() {
-    // The summary counts the pods of the one ReplicaSet there is; one that is not scaled up yet has a count of its own.
-    fun side(want: Int) = Rollouts.of("Deployment", deployment(updated = 2, total = 2), listOf(replicaSet("web-new", 5, want, 2, 1)))!!.let { it.summary.en() to sides(it) }
-    assertEquals("1 of 4 new pods ready" to listOf(Triple("New", "web-new", null)), side(4))
-    assertEquals("1 of 4 new pods ready" to listOf(Triple("New", "web-new", "1 of 3 ready")), side(3))
+    // The headline of the page counts them; a ReplicaSet that is not scaled up yet has a count of its own.
+    fun side(want: Int, total: Int = 2) = Rollouts.of("Deployment", deployment(updated = 2, total = total), listOf(replicaSet("web-new", 5, want, 2, 1)))!!.let { it.summary?.en() to sides(it) }
+    assertEquals(null to listOf(Triple("New", "web-new", null)), side(4))
+    assertEquals(null to listOf(Triple("New", "web-new", "1 of 3 ready")), side(3))
+    // Pods of before, whose ReplicaSet was not read.
+    assertEquals("1 of 4 new pods ready", side(4, total = 3).first)
   }
 
   @Test
@@ -153,7 +155,7 @@ class RolloutTest {
   fun aStatefulSetMidRolloutCountsPodsOnEachRevision() {
     val r = Rollouts.of("StatefulSet", statefulSet(updated = 1, current = 2, updateRevision = "db-9f"))!!
     assertEquals(RolloutPhase.RUNNING, r.phase)
-    assertEquals("1 of 3 pods updated", r.summary.en())
+    assertEquals("1 of 3 pods updated", r.summary?.en())
     assertEquals(listOf(Triple("Update", "db-9f", "1 pod"), Triple("Current", "db-7d", "2 pods")), sides(r))
   }
 
@@ -162,7 +164,7 @@ class RolloutTest {
     val strategy = """{"type":"RollingUpdate","rollingUpdate":{"partition":2}}"""
     val running = Rollouts.of("StatefulSet", statefulSet(updated = 0, current = 3, updateRevision = "db-9f", strategy = strategy))!!
     assertEquals(RolloutPhase.RUNNING, running.phase)
-    assertEquals("0 of 1 pods updated", running.summary.en())
+    assertEquals("0 of 1 pods updated", running.summary?.en())
     assertEquals(listOf("Pods below ordinal 2 keep the current revision"), running.notes.map { it.en() })
     // The pods above the partition are updated: the rest is held, not rolling.
     assertEquals(RolloutPhase.COMPLETE, Rollouts.of("StatefulSet", statefulSet(updated = 1, current = 2, updateRevision = "db-9f", strategy = strategy))!!.phase)
@@ -182,7 +184,7 @@ class RolloutTest {
   fun aDaemonSetMidRolloutCountsUpdatedAndAvailable() {
     val r = Rollouts.of("DaemonSet", daemonSet(updated = 1, available = 2))!!
     assertEquals(RolloutPhase.RUNNING, r.phase)
-    assertEquals("1 of 3 pods updated", r.summary.en())
+    assertEquals("1 of 3 pods updated", r.summary?.en())
     assertEquals(listOf(Triple("Available", null, "2 of 3")), sides(r))
     assertFalse(r.settling)
   }

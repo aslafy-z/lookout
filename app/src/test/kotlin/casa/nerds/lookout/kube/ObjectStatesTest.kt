@@ -144,10 +144,10 @@ class ObjectStatesTest {
   }
 
   @Test
-  fun aPodThatKubernetesMakesRoomForSaysWhere() {
+  fun aPodThatKubernetesHasAMachineForSaysWhich() {
     val pod = waiting("2026-12-22T07:59:30Z")
     val made = pod.copy(status = pod.status.copy(nominatedNodeName = "worker-2"))
-    val said = "0 of 3 nodes fit: 3 lack cpu\nPods of a lower priority are leaving worker-2 to make room for it"
+    val said = "0 of 3 nodes fit: 3 lack cpu\nKubernetes plans to run it on worker-2"
     assertEquals(said, PodTrouble.of(made, emptyList())?.en())
     assertEquals(said, ObjectStates.unscheduled(listOf(made), now)!!.problem?.en())
     assertEquals("0 of 3 nodes fit: 3 lack cpu", PodTrouble.of(pod.copy(status = pod.status.copy(nominatedNodeName = "")), emptyList())?.en())
@@ -180,6 +180,22 @@ class ObjectStatesTest {
     assertNull("within its grace", lasting(unready("2026-12-22T07:55:00Z")))
     assertEquals("Starting for 2 h" to PageHealth.WARN, lasting(web("Pending")))
     assertEquals("0 of 3 nodes fit: 3 lack cpu" to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
+  }
+
+  @Test
+  fun aPodHeldByAnInitContainerThatRunsNamesIt() {
+    fun held(started: String, restartPolicy: String? = null) =
+      web("Pending").let { pod ->
+        val init = listOf(ContainerStatus("fetch", state = ContainerState(terminated = StateTerminated("Completed"))), ContainerStatus("wait-db", state = ContainerState(running = StateRunning(started))))
+        val app = listOf(ContainerStatus("web", state = ContainerState(waiting = StateWaiting("PodInitializing"))))
+        val spec = pod.spec.copy(initContainers = listOf(ContainerSpec("fetch"), ContainerSpec("wait-db", restartPolicy = restartPolicy)))
+        pod.copy(spec = spec, status = pod.status.copy(initContainerStatuses = init, containerStatuses = app))
+      }
+    val said = "Init container wait-db has run for 1 h: the others start once it ends"
+    assertEquals(said to PageHealth.WARN, lasting(held("2026-12-22T07:00:00Z")))
+    assertEquals(said, ObjectStates.pod(held("2026-12-22T07:00:00Z"), emptyList(), now).problem?.en())
+    assertEquals("it has only begun", "Starting for 2 h" to PageHealth.WARN, lasting(held("2026-12-22T07:55:00Z")))
+    assertEquals("a sidecar never ends", "Starting for 2 h" to PageHealth.WARN, lasting(held("2026-12-22T07:00:00Z", restartPolicy = "Always")))
   }
 
   @Test

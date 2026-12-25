@@ -59,6 +59,12 @@ object Readers {
   fun unread(list: EntryList, found: NamedBy.Found): EntryList =
     if (found.workloads.isNotEmpty()) list.copy(title = txt(R.string.list_named_by), entries = found.workloads) else if (found.nobody) list.copy(empty = txt(R.string.reader_nobody_named)) else list
 
+  /** Whether [obj] is a Secret that something else than a pod most often reads, an Ingress or the kubelet, and that a workload may name all the same. */
+  fun aside(obj: JsonObject, kind: String): Boolean = kind == "Secret" && obj.text("type") in ASIDE
+
+  /** The workloads that name such a Secret, which no pod reads now; null when none does, as that says nothing of who reads it. */
+  fun named(found: NamedBy.Found): EntryList? = found.workloads.ifEmpty { null }?.let { EntryList("readers", txt(R.string.list_named_by), it, txt(R.string.reader_nobody)) }
+
   private fun entry(workload: WorkloadRef, readers: List<Reader>): Entry {
     val behind = readers.count { it.behind }
     val how = By.entries.filter { by -> readers.any { by in it.by } }.map { txt(it.word) }.joined(", ")
@@ -90,4 +96,6 @@ object Readers {
 
   /** The type of a Secret made for pods to read, which is also that of one that names none. */
   private const val OPAQUE = "Opaque"
+
+  private val ASIDE = setOf("kubernetes.io/tls", "kubernetes.io/dockerconfigjson", "kubernetes.io/dockercfg", "kubernetes.io/basic-auth", "kubernetes.io/ssh-auth")
 }

@@ -53,11 +53,14 @@ object NamedBy {
 
   private fun entry(kind: String, obj: JsonObject): Entry {
     val replicas = obj.text("spec", "replicas")?.toIntOrNull() ?: 1
+    // Its pods, which are of an older template or, for a claim a StatefulSet made, other replicas.
+    val run = obj.text("status", if (kind == "DaemonSet") "currentNumberScheduled" else "replicas")?.toIntOrNull() ?: 0
     val why =
-      when (kind) {
-        "CronJob" -> txt(if (obj.at("spec", "suspend") == JsonPrimitive(true)) R.string.stat_suspended else R.string.named_between_runs)
-        "DaemonSet" -> txt(R.string.named_no_pod)
-        else -> if (replicas == 0) plural(R.plurals.intg_replicas, 0, 0) else txt(R.string.named_no_pod)
+      when {
+        kind == "CronJob" -> txt(if (obj.at("spec", "suspend") == JsonPrimitive(true)) R.string.stat_suspended else R.string.named_between_runs)
+        run > 0 -> plural(R.plurals.named_not_used, run, run)
+        kind != "DaemonSet" && replicas == 0 -> plural(R.plurals.intg_replicas, 0, 0)
+        else -> txt(R.string.named_no_pod)
       }
     val name = obj.text("metadata", "name").orEmpty()
     return Entry(name, listOf(raw(kind), why).joined(" · "), target = Ref(kind, obj.text("metadata", "namespace"), name))

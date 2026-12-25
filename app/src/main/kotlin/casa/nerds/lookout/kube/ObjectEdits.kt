@@ -547,7 +547,6 @@ object ObjectEdits {
       "node-role.kubernetes.io",
       "pod-security.kubernetes.io",
       "service.beta.kubernetes.io",
-      "snapshot.storage.kubernetes.io",
       "storageclass.kubernetes.io",
     )
 
@@ -563,6 +562,8 @@ object ObjectEdits {
       "kubernetes.io/ingress.class",
       "node.kubernetes.io/exclude-from-external-load-balancers",
       "service.kubernetes.io/topology-mode",
+      "snapshot.storage.kubernetes.io/allow-volume-mode-change",
+      "snapshot.storage.kubernetes.io/is-default-class",
       "topology.kubernetes.io/region",
       "topology.kubernetes.io/zone",
     )

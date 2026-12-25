@@ -22,8 +22,9 @@ object ProbeStops {
     val name = PodLogs.target(pod, preferPrevious = true).container
     val ended = (pod.status.initContainerStatuses + pod.status.containerStatuses).firstOrNull { it.name == name }?.let { it.state.terminated ?: it.lastState.terminated }
     val started = ended?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
-    // An event of a run before says nothing of how this one ended.
-    val recent = about.filter { it.lastSeen?.isBefore(started) == false }.sortedByDescending { it.lastSeen }
+    val over = ended.finishedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    // An event of another run, the one before or the one a probe stops now, says nothing of how this one ended.
+    val recent = about.filter { e -> e.lastSeen?.let { !it.isBefore(started) && over?.isBefore(it) != true } == true }.sortedByDescending { it.lastSeen }
     val probe = recent.filter { it.reason == "Killing" }.firstNotNullOfOrNull { e -> STOPPED.find(e.said)?.takeIf { it.groupValues[1] == name } }?.groupValues?.get(2) ?: return null
     val failed = "$probe probe failed: "
     val answer = recent.firstOrNull { it.reason == "Unhealthy" && it.said.startsWith(failed, ignoreCase = true) }?.said?.drop(failed.length)?.lineSequence()?.first()?.trim()

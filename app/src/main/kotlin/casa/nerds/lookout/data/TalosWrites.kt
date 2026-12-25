@@ -1,10 +1,15 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosOps
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CancellationException
+
+/** The connection was lost before the machine answered a call that takes long: it may be at it still. */
+class TalosUnanswered : TxtException(txt(R.string.talos_op_unanswered))
 
 /**
  * The changes Lookout asks of one cluster's Talos machines: a service restart, a reboot, etcd's
@@ -31,6 +36,10 @@ class TalosWrites(private val gate: WriteGate, private val target: TalosTarget, 
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
+        if (TalosOps.unanswered(op, e)) {
+          sent(op)
+          throw TalosUnanswered()
+        }
         throw TxtException(TalosOps.failure(e))
       }
     }

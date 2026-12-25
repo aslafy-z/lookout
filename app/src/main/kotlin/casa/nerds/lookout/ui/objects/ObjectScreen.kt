@@ -6,6 +6,12 @@ import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.EventBursts
+import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.ui.events.EventUnder
+import casa.nerds.lookout.ui.events.burstObjects
+import casa.nerds.lookout.ui.events.entriesOf
+import casa.nerds.lookout.ui.events.target
 import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.Right
@@ -55,6 +61,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -136,7 +143,9 @@ import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.ui.components.ActionRole
 import casa.nerds.lookout.ui.components.ClaimMetrics
+import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.GlyphRoom
+import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.PageAction
@@ -187,7 +196,9 @@ import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.kube.PodAfter
 import casa.nerds.lookout.kube.PodEnd
+import casa.nerds.lookout.kube.TemplateReach
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -421,7 +432,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
-            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name), false) else null,
+            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { TemplateReach.of(it) } ?: TemplateReach.ROLLOUT), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it.name, it.min, it.max, it.min, it.max), false) },
@@ -493,6 +504,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           admission = admissionTab(d.admission, navigate),
           // A line of the YAML tab says what its field is, and opens the page of its kind at it.
           explain = d.explain?.let { { key: ExplainKey -> navigate(key) } },
+          navigate = navigate,
           banners = {
             // The banner is the way to the owner: a tap opens it.
             d.owner?.let { o ->
@@ -662,7 +674,7 @@ private fun removal(d: ObjectDetail, namespace: String?, readOnly: Boolean, refu
 private fun deletion(d: ObjectDetail, namespace: String?): WriteAction.Delete? {
   if (d.managedBy != null || d.path.isEmpty()) return null
   if (!IntegrationModules.deletable(d.key.kind, d.key.group)) return null
-  return WriteAction.Delete(d.path, d.key.kind, d.key.group, namespace.orEmpty(), d.key.name, d.uid.ifEmpty { null }, owned = d.pod?.metadata?.ownerReferences?.isNotEmpty() == true)
+  return WriteAction.Delete(d.path, d.key.kind, d.key.group, namespace.orEmpty(), d.key.name, d.uid.ifEmpty { null }, after = d.pod?.let(PodAfter::of) ?: PodAfter.BARE)
 }
 
 /** The objects the Overview of this page lists as rows: its pods, the entries of its kind and the autoscalers and budgets that open an object. */
@@ -1009,27 +1021,58 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
   }
 }
 
-/** The Events tab of the object named [of]: a row about another object, a pod of a workload, names it. */
+/**
+ * The Events tab of the object named [of]. A row about another object, a pod of a workload, names
+ * it and opens it with [navigate]. The same words said of many of them are one row, which unfolds
+ * ([EventBursts]), as on the Events tab of the cluster.
+ */
 @Composable
-internal fun Events(events: List<casa.nerds.lookout.kube.EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null, of: String? = null) {
+internal fun Events(events: List<EventRow>, failure: ReadFailure? = null, seeAccess: (() -> Unit)? = null, onRetry: (() -> Unit)? = null, of: String? = null, navigate: ((NavKey) -> Unit)? = null) {
   val now = rememberNow()
-  LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  var unfolded by rememberSaveable { mutableStateOf(listOf<String>()) }
+  val lines = remember(events) { EventBursts.lines(events, fold = true) }
+  val entries = remember(lines, unfolded) { lines.flatMap { entriesOf(it, open = it.key in unfolded) } }
+  LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     when {
-      failure != null -> item { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) }
+      failure != null -> item { Box(Modifier.padding(vertical = 8.dp)) { ReadFailed(failure, seeAccess = seeAccess, onRetry = onRetry) } }
       // The tab is grayed then; a reader already on it when the last event goes reads this.
-      events.isEmpty() -> item { EmptyNote(stringResource(R.string.events_none)) }
+      events.isEmpty() -> item { Box(Modifier.padding(vertical = 8.dp)) { EmptyNote(stringResource(R.string.events_none)) } }
     }
-    items(events, key = { it.key }) { e ->
-      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom()
-        Selectable(Modifier.weight(1f)) {
+    itemsIndexed(entries, key = { _, it -> it.key }) { i, entry ->
+      val e = entry.row
+      val burst = entry.burst
+      val other = of != null && e.objectName != null && e.objectName != of
+      val press: (() -> Unit)? =
+        if (burst != null) ({ unfolded = if (entry.open) unfolded - burst.key else unfolded + burst.key })
+        else if (other && navigate != null) target(e)?.let { { navigate(it) } }
+        else null
+      if (entry.under != null) {
+        ListRow(onClick = press, inset = 0.dp, trailing = if (press == null) null else ({ OpensChevron() })) { EventUnder(e, now, inNamespace = false, marked = false) }
+        return@itemsIndexed
+      }
+      if (i > 0) Hairline()
+      ListRow(
+        onClick = press,
+        inset = 0.dp,
+        verticalAlignment = Alignment.Top,
+        leading = { if (e.isWarning) HealthGlyph(Health.WARN, Modifier.padding(top = 4.dp)) else GlyphRoom() },
+        trailing = {
+          Text(ago(e.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
+          if (burst != null) FoldChevron(entry.open) else if (press != null) OpensChevron()
+        },
+      ) {
+        // The page of the object a row opens has the same event with its text selectable.
+        Selectable(enabled = press == null) {
           Column {
-            Text("${e.reason}${if (e.occurrences > 1) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
-            if (of != null && e.objectName != null && e.objectName != of) Text("${e.objectKind?.lowercase()}/${e.objectName}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+            Text("${e.reason}${if (e.occurrences > 1 && burst == null) " ×${e.occurrences}" else ""}", style = MaterialTheme.typography.titleSmall)
+            if (burst != null) Text(burstObjects(burst), style = MaterialTheme.typography.bodySmall)
+            else if (other) {
+              val color = if (press != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+              Text("${e.objectKind?.lowercase() ?: stringResource(R.string.events_object)}/${e.objectName}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = color)
+            }
             Text(e.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
         }
-        Text(ago(e.lastSeen, now), style = MaterialTheme.typography.labelSmall, color = LookoutTheme.colors.textTertiary)
       }
     }
   }

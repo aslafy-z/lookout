@@ -77,6 +77,28 @@ data class ModuleDelete(
   val typed: Boolean = false,
 )
 
+/** What follows the delete of a pod; [effect] is the line of its sheet that says so. */
+enum class PodAfter(@StringRes val effect: Int) {
+  /** Its controller makes another. */
+  REPLACED(R.string.write_delete_pod_effect),
+  /** Nothing owns it. */
+  BARE(R.string.write_delete_pod_effect_bare),
+  /** A static pod, owned by its Node: the kubelet runs it from a file, and puts its entry back in the API. */
+  STATIC(R.string.write_delete_pod_effect_static),
+  /** Its containers are done, as those of an evicted pod: the pod in its place, if one is due, is there already. */
+  ENDED(R.string.write_delete_pod_effect_ended);
+
+  companion object {
+    fun of(pod: KubePod): PodAfter =
+      when {
+        pod.metadata.ownerReferences.any { it.kind == "Node" } -> STATIC
+        pod.status.phase == "Succeeded" || pod.status.phase == "Failed" -> ENDED
+        pod.metadata.ownerReferences.isEmpty() -> BARE
+        else -> REPLACED
+      }
+  }
+}
+
 /** What becomes of the things around a deleted object, in the order its sheet lists them. */
 enum class Fate(@StringRes val title: Int) {
   DELETED(R.string.delete_fate_deleted),

@@ -38,6 +38,9 @@ interface FormCustom {
 
   /** The kinds of the objects [field] names, to pick one of the cluster's; empty for what the fields of every kind say ([FormNames]). */
   fun names(field: Field): List<Named> = emptyList()
+
+  /** The words the list [field] may hold, to pick one after the other; [kinds] are those the cluster serves. */
+  fun words(field: Field, kinds: List<ApiKind>): List<Offer> = emptyList()
 }
 
 /** A kind whose fields name other objects: [named] by the end of their path (`parentRefs.name`). */
@@ -147,6 +150,22 @@ object FormCustoms {
       }
   }
 
+  /** A Role, whose rules are about the kinds that have a namespace, or a ClusterRole. */
+  private class Rules(private val namespaced: Boolean) : FormCustom {
+    // Without a rule it allows nothing. One of a ClusterRole may be about paths in place of resources.
+    override val optional = listOf("resources", "verbs", "apiGroups").map { Field(listOf("rules", "[0]", it), "", ValueType.LIST, optional = !namespaced && it != "verbs") }
+
+    override fun words(field: Field, kinds: List<ApiKind>): List<Offer> {
+      val held = if (namespaced) kinds.filter { it.type.namespaced } else kinds
+      return when (field.keys.joinToString(".")) {
+        "rules.verbs" -> FormWords.VERBS.map { Offer(it) }
+        "rules.resources" -> FormWords.resources(held)
+        "rules.apiGroups" -> FormWords.groups(held)
+        else -> emptyList()
+      }
+    }
+  }
+
   private const val ACCOUNT = "ServiceAccount"
   private const val RBAC = "rbac.authorization.k8s.io"
   private const val GATEWAYS = "gateway.networking.k8s.io"
@@ -167,6 +186,8 @@ object FormCustoms {
       "/ConfigMap" to Values("data", "binaryData", "immutable"),
       "/Secret" to Values("stringData", "data", "type", "immutable"),
       "autoscaling/HorizontalPodAutoscaler" to SCALED,
+      "$RBAC/Role" to Rules(namespaced = true),
+      "$RBAC/ClusterRole" to Rules(namespaced = false),
       "$RBAC/RoleBinding" to Grant("ClusterRole", "Role"),
       "$RBAC/ClusterRoleBinding" to Grant("ClusterRole"),
       "$GATEWAYS/HTTPRoute" to ROUTE,

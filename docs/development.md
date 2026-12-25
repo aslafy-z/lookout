@@ -856,8 +856,8 @@ build in the summary of its run.
 ## Measuring performance
 
 Measure the release build, never the debug one, and compile its baseline
-profile first: a build installed with adb runs interpreted until Android
-gets to it.
+profile first: before Android 15, a build installed with adb runs interpreted
+until Android gets to it.
 
 ```bash
 ./gradlew assembleRelease
@@ -934,6 +934,27 @@ host's load. Compare them between two builds on the same emulator, in
 alternating runs, and trust the main thread's part and the simpleperf
 samples. R8 merges classes, so a sampled lambda can carry the name of
 another screen's file; the callers around it tell which screen it is.
+
+### The profile compiled at the install
+
+An update throws away what Android compiled of the app. The APK carries the
+profile of its hot code (`assets/art-profile/baseline.prof`), by which
+Android 15 and later compiles it during the install; without it, the app runs
+interpreted until the phone charges for a night. The profile is made from the
+rules the libraries ship and from `app/src/main/baselineProfiles/app.txt`:
+all of the app's own code, and what reads JSON, the network and coroutines.
+
+Release build, Android 16 emulator on a GitHub runner of 4 cores, 12 cold
+starts of the demo each, two installs (2026-12-25):
+
+| Profile in the APK | CPU of the first 5 s | First frame | Install |
+|---|---|---|---|
+| None read at the install | 2490 and 2425 ms | 1174 and 792 ms | 4.1 and 1.8 s |
+| The libraries' rules | 1965 and 2025 ms | 808 and 768 ms | 3.0 and 2.3 s |
+| With `app.txt` | 1640 and 1690 ms | 783 and 762 ms | 5.2 and 5.2 s |
+
+`adb shell dumpsys package dexopt` says how the app was compiled: read
+`speed-profile` with the reason `install`, not `verify`.
 
 ### Numbers of 2026-12-22: lists read as they arrive
 

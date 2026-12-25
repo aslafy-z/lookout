@@ -18,6 +18,10 @@ own tool does:
   the live one; a count that moves between the check and the send is refused
   ("nothing was sent") and the sheet starts again from the new count. A
   conflict from the status alone (a pod got ready) is sent again on a new read.
+- Scale, on a workload Lookout took to 0: "Back to 3, as before" sets the
+  count it had, which nothing on the cluster tells. It is kept on the device
+  (`store/ScaledDown.kt`) until the workload is scaled up from the app or its
+  cluster is removed.
 - Scale, on a workload a HorizontalPodAutoscaler targets: the sheet says the
   autoscaler sets the replicas, between its min and max, and that a count
   set here is undone at its next sync. "Change the autoscaler's range
@@ -26,6 +30,10 @@ own tool does:
   most the max), dry run, the exact request (a merge patch of
   `spec.minReplicas` and `spec.maxReplicas`) and the device unlock. A scale
   sent anyway goes as any other.
+- A StatefulSet scaled down, from Scale or an edit of its replicas, whose
+  `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`: Kubernetes
+  deletes the claims of the replicas it stops. The check says so in amber,
+  with how many volumes lose their data by their reclaim policy.
 - A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
   the API server takes the change of the workload and refuses its pods
   later, so the check of a scale up, a restart, a rollback, "Run now" and an
@@ -135,14 +143,18 @@ own tool does:
   many pods are gone and held, comes back to the sheet on a tap, and has
   Stop. Notifications are asked for before the unlock; refused, the drain
   runs without one. When it ends out of the app, a notification says how,
-  in the words of the page. A tap on it comes back to the sheet, or opens
+  in the words of the page (with the app lock on, neither names the node or a
+  pod, as the widget). A tap on it comes back to the sheet, or opens
   the page of the node, in its own cluster, once Android ended the app
   meanwhile; coming back to the sheet by itself takes it away. Swiping the app away ends it where it is, and
   Drain again goes on from there.
 - CronJobs: Run now, as `kubectl create job --from=cronjob/x` (a Job named
   `<cronjob>-manual-<epoch seconds>`, at most 63 characters, owned by the
   CronJob and annotated `cronjob.kubernetes.io/instantiate: manual`); once it
-  is created, the bar offers to open the new Job.
+  is created, the bar offers to open the new Job. Its check says in amber when a
+  run of the schedule is under way and the CronJob lets one at a time (`Forbid`,
+  `Replace`): its controller does not hold back one started by hand. An earlier
+  one started by hand is not told, as the CronJob does not list it.
 - CronJobs: Suspend or Resume, whichever applies (`spec.suspend`).
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
   `kubectl rollout undo --to-revision`. The sheet names the revision the
@@ -172,7 +184,10 @@ own tool does:
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
-  template until it is resumed; its page says Paused in the rollout block.
+  template until it is resumed; its page says Paused in the rollout block, and
+  the sheet of such a change says that no pod moves until then. Under the
+  `OnDelete` update strategy the sheets of a change to the template, a restart
+  and a roll back say that each pod takes it once deleted (`TemplateReach`).
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
@@ -195,7 +210,10 @@ own tool does:
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
   a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
   change), built-in or custom: Delete, last in the menu of the bar, in the
-  error color; on a pod it is Delete pod and keeps its button. The sheet
+  error color; on a pod it is Delete pod and keeps its button, and the sheet
+  says what follows: another pod by its controller, none for a bare one, the
+  same one again for a static pod (its kubelet runs it from a file), nothing
+  stopped for one that has ended, as an evicted pod. The sheet
   lists what becomes of the things around it, a group for each and a row a
   kind or an object. "Deleted with it": the objects it owns at any depth, by
   kind with their count, from the index Search follows `of:` through (read
@@ -214,7 +232,8 @@ own tool does:
   namespace get the volume all the same, and a gray notice saying so. A
   claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
-  hibernated): they start no pod without it. For
+  hibernated): they start no pod without it, but for a StatefulSet, which
+  makes a new and empty claim in the place of one it made. For
   an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it
@@ -522,7 +541,7 @@ own tool does:
   What a kind has beyond its schema is its `FormCustom`
   (`kube/FormCustoms.kt`), each part optional: the fields shown from the
   start (`replicas`, the `app` a Service selects, the storage class of a
-  claim), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
+  claim, the first rule of a role), its shortcuts (`env`, `ports`, `resources`, the probes, a volume
   from a claim, a ConfigMap or a Secret and `args` on a workload, for the
   first container the form still has; any other
   kind offers its first optional fields), and another control for a field
@@ -540,7 +559,9 @@ own tool does:
   picking one then fills the fields beside it (`namespace`, `kind`). The
   names come from the index of Search, or are read by name when the field
   shows. Any other text can be typed, and nothing is offered when the list
-  cannot be read. The port of a backend, by name or by number, is offered
+  cannot be read. The rules of a role offer the verbs, the resources and
+  the API groups the cluster serves, one after the other on the same line
+  (`kube/FormWords.kt`): a resource adds its group beside it. The port of a backend, by name or by number, is offered
   from the Service named beside it; one of the two is enough.
   Each field is checked while it is typed (`kube/FormChecks.kt`): against
   the bounds, length, pattern and format of the schema, and against the rules
@@ -989,14 +1010,24 @@ roles that may ask (`os:admin`, `os:operator`).
 - **Defragment** on a member of the etcd screen
   (`machine.MachineService/EtcdDefragment`, `talosctl etcd defrag`), offered
   when it gives space back or under the `NOSPACE` alarm. The member answers
-  nothing until its database is written again, and the call waits for that
-  without a timeout. The sheet says in amber when the member is the only one,
-  when another one does not answer, or when it leads.
+  nothing until its database is written again, nor does the API server of
+  its machine, though it goes on voting, and the call waits for that without
+  a timeout. etcd is read as the sheet opens and again right before the
+  call. It is refused when fewer than a quorum of other members are left to
+  answer and one can be brought back, except under `NOSPACE`, when etcd takes
+  no write anyway. The sheet says in amber when the member is the only one,
+  when one other is left to answer, when another one does not, or when it
+  leads. etcd goes on when the connection is lost: the sheet then says that
+  the member may be at it still, and does not offer to send it again.
 - **Disarm alarm** in the bar of the etcd screen
   (`machine.MachineService/EtcdAlarmDisarm`, `talosctl etcd alarm disarm`),
   under `NOSPACE` alone: Talos clears every alarm at once, and `CORRUPT` tells
-  of a member whose data differs, which clearing would hide. The sheet names
-  the members still to defragment.
+  of a member whose data differs, which clearing would hide. The alarms are
+  read again right before the call, from their list and from what each member
+  repeats of it in its status, and the call is refused when another one was
+  raised since, or when none is told any more. The sheet names the members
+  still to defragment (100 MiB or more to give back, whatever share that is)
+  and those that did not answer.
 
 Once the machine took the call, what shows it is read again at once, on
 every screen: its row in Machines, its page and its System tab, and etcd
@@ -1118,7 +1149,8 @@ and the screen lock is asked each time one starts. It then stays open when
 you leave Lookout, held by a foreground service, until you stop it: the app
 lock and the time away do not end it. Each forward has an ongoing
 notification for as long as it runs (the local address, the pod or Service
-and its port, the namespace and the cluster): a tap opens the list in the
+and its port, the namespace and the cluster; with the app lock on, the
+address and the cluster alone): a tap opens the list in the
 app, Open in browser (a web page only) opens it, Copy URL (Copy address
 when it is no web page) puts `http://127.0.0.1:<port>` (or
 `127.0.0.1:<port>`) on the clipboard, and Stop ends that forward. Android

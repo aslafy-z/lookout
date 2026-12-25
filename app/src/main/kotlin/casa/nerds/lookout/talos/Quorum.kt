@@ -26,8 +26,8 @@ sealed interface QuorumVerdict {
 /** The quorum arithmetic behind the guard of a control plane reboot and of a restart of etcd. */
 object Quorum {
 
-  /** A member counts toward quorum when it answers, follows a leader and reports no error. */
-  fun healthy(v: EtcdMemberView): Boolean = v.status != null && v.status.leader != 0L && v.status.errors.isEmpty()
+  /** A member counts toward quorum when it answers, follows a leader and reports no error of its own: one goes on voting under an alarm. */
+  fun healthy(v: EtcdMemberView): Boolean = v.status != null && v.status.leader != 0L && v.status.troubles.isEmpty()
 
   /**
    * The member that runs on the machine reached through [node] and named [hostname], among
@@ -60,7 +60,7 @@ object Quorum {
           listOf(
             txt(R.string.quorum_would_lose, after, n, quorum),
             if (others.isEmpty()) txt(R.string.quorum_cannot_lose_one, n)
-            else txt(R.string.quorum_bring_back, others.map { txt(R.string.quorum_member_state, it.member.hostname, state(it)) }.joined(", ")),
+            else bringBack(others),
           ).joined(" ")
         )
       after == quorum -> QuorumVerdict.NoMargin(txt(R.string.quorum_no_margin, after, n))
@@ -68,10 +68,13 @@ object Quorum {
     }
   }
 
+  /** Names [members], which do not count, with what each lacks. */
+  fun bringBack(members: List<EtcdMemberView>): Txt = txt(R.string.quorum_bring_back, members.map { txt(R.string.quorum_member_state, it.member.hostname, state(it)) }.joined(", "))
+
   private fun state(v: EtcdMemberView): Txt =
     when {
       v.status == null -> txt(R.string.quorum_does_not_answer)
-      v.status.errors.isNotEmpty() -> raw(v.status.errors.first())
+      v.status.troubles.isNotEmpty() -> raw(v.status.troubles.first())
       else -> txt(R.string.quorum_has_no_leader)
     }
 }

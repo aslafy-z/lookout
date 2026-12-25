@@ -60,6 +60,8 @@ class ServicesTest {
     val said = listOf("80 → 8080/TCP · node 30080")
     assertEquals("one of them does", said, ports(port, web, podOf("ReplicaSet", "web-5d9c", ContainerPort(8080))))
     assertEquals("they declare none", said, ports(port, web, pod))
+    val meshed = web.copy(spec = web.spec.copy(containers = web.spec.containers + ContainerSpec("quiet")))
+    assertEquals("one of its containers declares none", said, ports(port, meshed))
     assertEquals("no pod", said, ports(port))
     assertEquals("headless", listOf("80 → 8080/TCP"), ports("""{"clusterIP":"None","ports":[{"port":80,"targetPort":8080}]}""", web))
   }

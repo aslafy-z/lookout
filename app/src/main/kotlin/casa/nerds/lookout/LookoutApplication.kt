@@ -80,6 +80,7 @@ import casa.nerds.lookout.store.RecentStore
 import casa.nerds.lookout.store.Screenshots
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.store.Snapshots
+import casa.nerds.lookout.store.ScaledDown
 import casa.nerds.lookout.store.SnoozeStore
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.KeystoreBox
@@ -257,6 +258,9 @@ class LookoutApplication : Application() {
 
   /** What the owner set for the shell. */
   val shellSettings by lazy { ShellSettings(this) }
+
+  /** The count each workload had when Lookout took it to 0. */
+  val scaledDown by lazy { ScaledDown(this) }
 
   /** What the owner set for every log. */
   val logSettings by lazy { LogSettings(this) }
@@ -581,6 +585,7 @@ class LookoutApplication : Application() {
     }
     recents.forget(gone)
     snoozes.forget(gone)
+    scaledDown.forget(gone)
     YamlDrafts.forget(gone)
     integrations.forget(gone)
     talos.forget(gone)

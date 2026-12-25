@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.checkTxt
@@ -51,7 +52,7 @@ object WorkloadWrites {
       group == "apps" && kind in Rollouts.KINDS ->
         listOfNotNull(
           history(kind, obj, revisions)?.let { (current, earlier) ->
-            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier) }
+            earlier.firstOrNull()?.let { WriteAction.Rollback(namespace, name, it.holder, current, images(obj.at("spec", "template")), it.revision, it.images, kind, earlier, TemplateReach.of(obj)) }
           },
           WriteAction.RolloutPause(namespace, name, pause = obj.text("spec", "paused") != "true").takeIf { kind == "Deployment" },
         )
@@ -82,6 +83,15 @@ object WorkloadWrites {
   fun jobName(cronJob: String, epochSeconds: Long): String {
     val suffix = "-manual-$epochSeconds"
     return cronJob.take(NAME_MAX - suffix.length).trimEnd('-', '.') + suffix
+  }
+
+  /**
+   * What a run of [cronJob] started by hand meets when the CronJob lets one run at a time and one of its schedule is
+   * under way: its controller holds back or replaces the runs it starts itself, not this one.
+   */
+  fun beside(cronJob: JsonObject): Txt? {
+    if (cronJob.text("spec", "concurrencyPolicy") !in setOf("Forbid", "Replace")) return null
+    return cronJob.list("status", "active").firstNotNullOfOrNull { it.text("name") }?.let { txt(R.string.write_run_now_beside, it) }
   }
 
   /**

@@ -72,6 +72,15 @@ class QuorumTest {
   }
 
   @Test
+  fun aMemberUnderAnAlarmStillVotes() {
+    fun over(id: Long, name: String) = EtcdMemberView(TalosEtcdMember(name, id, false), status(id, errors = listOf("memberID:1 alarm:NOSPACE ")), emptyList(), null)
+    val members = listOf(over(1, "a"), over(2, "b"), down(3, "c"))
+    assertTrue(Quorum.verdict(members, members[0]) is QuorumVerdict.Refused)
+    val solo = over(1, "solo")
+    assertTrue(Quorum.verdict(listOf(solo), solo) is QuorumVerdict.WholeCluster)
+  }
+
+  @Test
   fun aMachineWithALearnerIsSafe() {
     val members = listOf(up(1, "a"), up(2, "b"), up(3, "c"), up(4, "new", learner = true))
     assertTrue(Quorum.verdict(members, members[3]) is QuorumVerdict.Safe)

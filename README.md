@@ -596,7 +596,8 @@ read-only demo cluster held in the app to explore before importing one.
   and a device without a screen lock cannot write.
 - With the app lock on, the home-screen widget shows counts and cluster
   names, never the name of an object, unless its setup says otherwise (which
-  asks for the unlock).
+  asks for the unlock). The notifications of drains and port-forwards name
+  none either.
 
 <details>
 <summary>Read-only clusters, port-forwards, secrets and reports</summary>
