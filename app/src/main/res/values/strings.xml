@@ -4066,6 +4066,8 @@
     <string name="label_retries_per_index">Retries per index</string>
     <string name="label_failed_indexes">Failed indexes</string>
     <string name="label_failed_indexes_allowed">Failed indexes allowed</string>
+    <!-- Before the name of a controller, "kueue.x-k8s.io/multikueue". -->
+    <string name="label_job_run_by">Run by</string>
     <string name="label_job_on_failure">When a pod fails</string>
     <string name="label_job_enough">Enough to succeed</string>
     <string name="label_time_limit">Time limit</string>
@@ -4120,6 +4122,8 @@
     <string name="label_session_affinity">Session affinity</string>
     <string name="label_traffic_inside">From inside</string>
     <string name="label_traffic_outside">From outside</string>
+    <string name="label_traffic">Traffic</string>
+    <string name="label_not_ready_pods">Pods not ready</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -4360,6 +4364,9 @@
     <string name="fact_port_undeclared">no container declares it</string>
     <string name="fact_traffic_inside_local">only to pods of the same machine</string>
     <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
+    <string name="fact_traffic_zone_first">to pods of the same zone first</string>
+    <string name="fact_traffic_machine_first">to pods of the same machine first</string>
+    <string name="fact_not_ready_reached">get traffic too</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>

@@ -116,6 +116,9 @@ object ObjectFacts {
   /** The traffic policy of a Service that keeps requests to the machine they come to: one without a pod of it drops them. */
   private const val LOCAL = "Local"
 
+  /** The one that sends them to any pod of the Service. */
+  private const val CLUSTER = "Cluster"
+
   /** A Service: type, cluster IP, outside addresses, those on its [machines] ([NodePorts]), ports, by what the [pods] it picks declare, selector, and what of its pods its traffic is kept to. */
   fun service(obj: JsonObject, pods: List<KubePod> = emptyList(), machines: Set<Txt> = emptySet()): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
@@ -142,6 +145,21 @@ object ObjectFacts {
     spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add(row(R.string.label_session_affinity, it)) }
     if (spec.at("externalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_outside, txt(R.string.fact_traffic_outside_local)))
     if (spec.at("internalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_inside, txt(R.string.fact_traffic_inside_local)))
+    trafficFirst(spec)?.let { add(row(R.string.label_traffic, it)) }
+    // Its endpoints then all count as ready, whatever their pods say.
+    if (spec.at("publishNotReadyAddresses")?.text() == "true") add(row(R.string.label_not_ready_pods, txt(R.string.fact_not_ready_reached)))
+  }
+
+  /** The pods the traffic of a Service goes to first (`trafficDistribution`); null where it is kept to a machine, which goes before, or where Lookout does not know the word. */
+  private fun trafficFirst(spec: JsonObject): Txt? {
+    // Only a Service reached from outside has a policy for that traffic.
+    val policies = listOf(spec.at("internalTrafficPolicy")?.text() ?: CLUSTER, spec.at("externalTrafficPolicy")?.text())
+    if (CLUSTER !in policies) return null
+    return when (spec.at("trafficDistribution")?.text()) {
+      "PreferClose", "PreferSameZone" -> txt(R.string.fact_traffic_zone_first)
+      "PreferSameNode" -> txt(R.string.fact_traffic_machine_first)
+      else -> null
+    }
   }
 
   /**

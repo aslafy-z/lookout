@@ -249,7 +249,10 @@ they were not read, its EndpointSlices one row each, an endpoint not ready that 
 these pods; ports, with "no container declares it" on one whose number is
 none of those its pods declare, where each of their containers declares some; the workloads of
 its pods as chips, two when they share its requests; traffic kept to the
-pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local.
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local, or
+sent to those of the same zone or machine first, `trafficDistribution`; that its
+pods get traffic before they are ready, `publishNotReadyAddresses`, as all its
+endpoints then count as ready.
 With no ready endpoint it says why: "No pod has app=web" with the workload that
 is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
 otherwise; none is named when several are as close, when all it has right is a
@@ -318,7 +321,8 @@ left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
 and when the cluster removes it on its own; the indexes that failed; what it
-does when a pod fails, "Fails at once: exit code 42 of app", and what is
+does when a pod fails, "Fails at once: exit code 42 of app", the controller
+that runs it when Kubernetes leaves it to another, `managedBy`, and what is
 enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
 `successPolicy`),
 HorizontalPodAutoscalers (min and max replicas as tiles,
