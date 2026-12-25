@@ -194,7 +194,11 @@ ask for, by a node selector or a required affinity, "Only on
 disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
 so are the rules its pods keep to among themselves and by others, "Placement
 One per node (app=web)", from their required affinity and the spread they
-insist on, never what they only prefer; on how many
+insist on, never what they only prefer; what they share with their machine
+(its network, processes or IPC), whom they ask for names when it is not the
+DNS of the cluster alone, "the machine's, not the cluster's"
+with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
+they add to their hosts file, as on a pod (`PodNetwork`); on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -897,7 +901,8 @@ does not know are ignored. A pod's page has a "Network policies" section
 when any policy selects it: what incoming and outgoing traffic become when
 several do ("All denied", "Denied unless one of these policies allows it"; one
 row when it is the same in both directions), then one line
-per policy, opening its page. **Can it reach…**, in the menu of a pod or of
+per policy, opening its page. Of a pod on the network of its machine it says that
+they are often not applied. **Can it reach…**, in the menu of a pod or of
 an app that has pods, asks for another app (their pods come from the
 shared list) and says what the policies make of the traffic between the
 two, each way: one row per answer with the ports the other pod declares,

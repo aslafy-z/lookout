@@ -236,6 +236,12 @@ class NetworkPoliciesTest {
   }
 
   @Test
+  fun aPodOnTheNetworkOfItsMachineIsNotSaidToBeHeldByThem() {
+    val p = NetworkPolicyPages.forPod(all.filter { it.name == "default-deny-ingress" }, pod(api), namespaces["netpol-shop"].orEmpty()).copy(onHost = true)
+    assertEquals(listOf("Incoming and outgoing" to "Often not applied: the pod is on the network of its machine"), NetworkPolicyPages.podRows(p).first.en())
+  }
+
+  @Test
   fun theLineOfTheOnlyPolicySaysWhatItMakesOfTheTraffic() {
     val p = NetworkPolicyPages.forPod(all.filter { it.name == "default-deny-ingress" }, pod(api), namespaces["netpol-shop"].orEmpty())
     val (rows, entries) = NetworkPolicyPages.podRows(p)
