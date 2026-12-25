@@ -443,7 +443,8 @@ with how: environment, single file (a `subPath` mount), volume or image pull.
 The kubelet writes a change in the volumes of a pod that runs and nowhere
 else, so a workload with containers that read it as they started, before its
 last change, comes first in amber with how many of its pods did; it opens on
-the page that restarts it. From the other side, the pages of a pod and of a
+the page that restarts it, and "Restart readers" restarts them all, or the
+ones picked. From the other side, the pages of a pod and of a
 workload put the chip of such a ConfigMap or Secret first and say so ("changed
 since start", `ConfigChanges`: their metadata only, each read once a minute at
 most, eight at most). The last change is the time its managed fields

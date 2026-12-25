@@ -178,8 +178,8 @@ object SetClaims {
         try {
           sent += api.patch(path(claim), ObjectEdits.patch(held, edit).body)
         } catch (e: IOException) {
-          if (sent.isEmpty()) throw e
-          throw TxtException(txt(R.string.write_set_grow_partly, claim, e.message.orEmpty(), taking.take(sent.size).joinToString { it.first }), e)
+          if (sent.isEmpty() || api.checking) throw e
+          throw PartlyDoneException(txt(R.string.write_set_grow_partly, claim, e.message.orEmpty(), taking.take(sent.size).joinToString { it.first }), e)
         }
       }
       return sent.last().copy(ahead = sent.dropLast(1), caution = caution)

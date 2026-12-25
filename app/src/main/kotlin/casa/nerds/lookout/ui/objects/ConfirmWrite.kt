@@ -53,6 +53,7 @@ import casa.nerds.lookout.kube.DiffMark
 import casa.nerds.lookout.kube.LineDiff
 import casa.nerds.lookout.kube.ObjectChangedException
 import casa.nerds.lookout.kube.ObjectEdit
+import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.Rollout
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.Sent
@@ -132,6 +133,8 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   var error by remember(action) { mutableStateOf<Notice?>(null) }
   // The last send got no answer: the next check reads a state that may already hold it.
   var unconfirmed by remember(action) { mutableStateOf(false) }
+  // What is still to ask for after a change that stopped midway.
+  var left by remember(action) { mutableStateOf<WriteAction?>(null) }
   // The cluster and the write the sheet opened with: what it names is where its change goes.
   val target = rememberSheetCluster(cluster)
   val send = remember { write }
@@ -248,6 +251,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
             // Reads the live state again with a new dry run; the request is sent only from a check that passed.
             error = null
             checks++
+            left?.let { action = it }
             return@Button
           }
           busy = true
@@ -259,6 +263,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
               scaled(confirmed)
               onDone(context.getString(R.string.write_done, confirmed.name))
             } catch (e: Exception) {
+              left = (e as? PartlyDoneException)?.left
               // Refused because the count moved since the check: the sheet shows the live count to pick from again.
               rebased(confirmed, e)?.let { action = it } ?: changeNotice(app, e, dryRun = false, action = confirmed).let { n ->
                 error = n
@@ -395,6 +400,10 @@ private fun ModulePart(part: WritePart, enabled: Boolean, pick: (ModuleWrite) ->
       Chips { part.options.forEach { o -> FilterChip(selected = o.on, enabled = enabled, onClick = { pick(o.toggled) }, label = { Text(stringResource(o.label)) }, modifier = Modifier.heightIn(min = 48.dp)) } }
     is WritePart.Names -> Text(part.line.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
     is WritePart.Risk -> Text(stringResource(part.line), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    is WritePart.Several -> {
+      Text(part.title.text(), style = MaterialTheme.typography.labelLarge)
+      Chips { part.choices.forEach { c -> FilterChip(selected = c.on, enabled = enabled, onClick = { pick(c.toggled) }, label = { Text(c.name, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp)) } }
+    }
     is WritePart.Pick -> {
       Text(part.title.text(), style = MaterialTheme.typography.labelLarge)
       Chips { part.choices.forEach { c -> FilterChip(selected = part.picked == c, enabled = enabled, onClick = { pick(part.pick(c)) }, label = { Text(c, fontFamily = Mono) }, modifier = Modifier.heightIn(min = 48.dp)) } }

@@ -104,7 +104,7 @@ class SetClaimsTest {
     assertNull(sent.caution)
     refuses = "$path/data-db-1"
     val e = assertThrows(TxtException::class.java) { runBlocking { writes.apply(grow, dryRun = false) } }
-    assertEquals("data-db-1 did not take it: exceeded quota. Taken by: data-db-0.", e.txt.en())
+    assertEquals("data-db-1: exceeded quota. Grown: data-db-0.", e.txt.en())
   }
 
   @Test
