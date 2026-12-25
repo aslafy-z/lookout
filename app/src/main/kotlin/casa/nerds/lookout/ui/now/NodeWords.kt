@@ -33,7 +33,7 @@ internal object NodeWords {
     val blocked = held.filter { it.blocked }.map { it.workload }.distinct().sortedBy { it.name }
     val others = (held.map { it.workload }.distinct() - blocked.toSet()).sortedWith(compareBy({ it.kind == "DaemonSet" }, { it.name }))
     return listOfNotNull(
-      blocked.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.now_node_blocks, it.size, names(it)) },
+      blocked.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.now_node_blocks, it.size, few(it.map { w -> w.name }, NAMED)) },
       others.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_holds, few(it.map { w -> w.name }, NAMED)) },
     )
   }
