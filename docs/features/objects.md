@@ -360,7 +360,8 @@ few pods healthy, or a budget that keeps every pod it covers, and whether
 more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
 what holds it in the words of its conditions; pods ready of how many
-and failing as tiles, the failing pods, the limits of its LimitRanges,
+and failing as tiles, the failing pods, the level of Pod Security its labels
+enforce, "baseline · warns of restricted", the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five

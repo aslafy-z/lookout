@@ -386,11 +386,11 @@ object Namespaces {
 
   /**
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
-   * and how many of each have a problem ([held], from Search's index), each opening Search on it, and its
-   * limit ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
-   * one ("12+"). A namespace being deleted says what holds it, in the words of its
-   * conditions, and needs a look. [pods] is null when the credentials may not list them: the
-   * figures that count them are left out, not shown as none.
+   * and how many of each have a problem ([held], from Search's index), each opening Search on it, the level of
+   * Pod Security it asks of its pods, and its limit ranges summed up. The kinds [held] misses are named, and
+   * the count of objects is then a least one ("12+"). A namespace being deleted says what holds it, in the words
+   * of its conditions, and needs a look. [pods] is null when the credentials may not list them: the figures that
+   * count them are left out, not shown as none.
    */
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
@@ -406,7 +406,7 @@ object Namespaces {
           (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
         )
       }.orEmpty()
-    val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)
+    val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }, PodSecurity.levels(ns)?.let { txt(R.string.label_pod_security) to it }) + limitRanges.flatMap(::limits)
     val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
     val failing = held.failing + ("Pod" to pods.orEmpty().count { it.problem != null })
     val holds =
