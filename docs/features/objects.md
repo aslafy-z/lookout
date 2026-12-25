@@ -739,7 +739,8 @@ last error in plain words and the scraper's own under it, or not scraped
 yet, a target of a pod opening it. The headline counts the targets up;
 one that selects nothing says where it looked. A Service's or a Pod's page
 lists under "Scraped by" the ServiceMonitors, PodMonitors and VM scrapes
-that pick it. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
+that pick it. A scrape, a rule, an alert route or a VMUser that an operator
+refused says which server does without it, and the error. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
 show replicas ready of those wanted, version (the spec's, else what the
 pods run), retention, storage (the claim template's size, links to the
 claims), the external URL opening in the browser, remote writes,

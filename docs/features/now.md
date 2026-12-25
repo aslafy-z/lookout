@@ -190,6 +190,11 @@ picks no Service, Pod or Node, past 5 minutes after its creation. A scrape
 the VictoriaMetrics operator converted from a Prometheus operator object
 shows on that object's item, and an alert about a Service or Pod a down
 target scrapes (TargetDown names the Service) is one more line on it.
+With them, the rules (PrometheusRule, VMRule), the scrapes and the alert
+routes (AlertmanagerConfig, VMAlertmanagerConfig) that an operator refused
+for every server that picks them, with its error: none of their alerts can
+fire, and nothing else in the cluster says it. One refused by a single
+server of several says so on its page only.
 It lists an API that a Service of the cluster answers (metrics, for one)
 once the API server has had no answer from it for 5 minutes: one item per
 Service, failing, as no namespace can be deleted meanwhile, with the other

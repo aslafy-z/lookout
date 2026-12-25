@@ -21,13 +21,22 @@ import kotlinx.serialization.json.JsonObject
 /** The scrape objects of one [kind] of [group]. */
 data class ScrapeObjects(val group: String, val kind: String, val items: List<JsonObject>)
 
-/** The scrape objects, the [targets] of the scrapers, and the namespace and labels of what a selector may pick, by kind; a kind not read is absent. */
-data class ScrapeLists(val objects: List<ScrapeObjects>, val targets: ScrapeReport, val candidates: Map<String, List<Pair<String?, Map<String, String>>>>)
+/**
+ * The scrape objects, the [targets] of the scrapers, and the namespace and labels of what a selector may pick, by kind; a kind not read is absent.
+ * [refused] are the rules and the alert routes an operator refused, the others are not kept.
+ */
+data class ScrapeLists(
+  val objects: List<ScrapeObjects>,
+  val targets: ScrapeReport,
+  val candidates: Map<String, List<Pair<String?, Map<String, String>>>>,
+  val refused: List<ScrapeObjects> = emptyList(),
+)
 
 /**
  * The ServiceMonitors, PodMonitors, Probes, ScrapeConfigs and VM scrapes with targets down, from
- * the targets of every Prometheus, Prometheus agent and vmagent of the operators, and those whose
- * selector picks nothing. One read covers both operators, whichever is found.
+ * the targets of every Prometheus, Prometheus agent and vmagent of the operators, those whose
+ * selector picks nothing, and with the rules and the alert routes those an operator refused
+ * ([MonitoringRefusals]). One read covers both operators, whichever is found.
  */
 object ScrapeModule : IntegrationModule<ScrapeLists> {
   override val kind = IntegrationKind.PROMETHEUS_OPERATOR
@@ -59,13 +68,13 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
       else -> emptyList()
     }
 
-  /** The scrapes, their scrapers and the Services they pick. */
+  /** The scrapes, their scrapers and the Services they pick, the rules and the alert routes. */
   override val lists =
-    (Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))
+    ((Monitoring.SCRAPE_KINDS.entries + MonitoringRefusals.KINDS.entries).flatMap { (group, kinds) -> kinds.map { group to it } } + listOf(Monitoring.PROMETHEUS to "Prometheus", Monitoring.PROMETHEUS to "PrometheusAgent", Monitoring.VM to "VMAgent"))
       .mapNotNull { (group, kind) -> MonitoringReads.PLURALS[kind]?.let { Listed(group, it) } }
       .toSet() + Listed.SERVICES
 
-  override val watched = Monitoring.SCRAPE_KINDS.mapValues { (_, kinds) -> kinds.toSet() }
+  override val watched = Monitoring.SCRAPE_KINDS.mapValues { (group, kinds) -> (kinds + MonitoringRefusals.KINDS[group].orEmpty()).toSet() }
 
   override val pace = ReadPace.WORKLOADS
 
@@ -78,14 +87,18 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
     val objects =
       // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
       Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
-    if (objects.all { it.items.isEmpty() }) return@coroutineScope ScrapeLists(emptyList(), ScrapeReport(emptyList(), emptyList()), emptyMap())
+    val refused =
+      MonitoringRefusals.KINDS.flatMap { (group, kinds) ->
+        kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList()).filter { MonitoringRefusals.of(it) != null }) } }
+      }.awaitAll()
+    if (objects.all { it.items.isEmpty() }) return@coroutineScope ScrapeLists(emptyList(), ScrapeReport(emptyList(), emptyList()), emptyMap(), refused)
     val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, versionOf, shared.found())) }
     val candidates = mutableMapOf<String, List<Pair<String?, Map<String, String>>>>()
     if (objects.any { Monitoring.selects(it.kind) == "Service" && it.items.isNotEmpty() })
       runCatching { kube.access.list(Listed.SERVICES) { kube.listMetadata(ResourceTypes.forKind("Service")!!, it) } }.getOrNull()?.let { s -> candidates["Service"] = s.map { it.namespace to it.labels } }
     shared.pods?.let { p -> candidates["Pod"] = p.map { it.namespace to it.meta.labels } }
     shared.nodes?.let { n -> candidates["Node"] = n.map { null to it.metadata.labels } }
-    ScrapeLists(objects, report.await(), candidates)
+    ScrapeLists(objects, report.await(), candidates, refused)
   }
 
   /** A VM scrape the VictoriaMetrics operator converted from a Prometheus operator object of the same name is told on that object's item. */
@@ -94,15 +107,23 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
       read.objects.flatMap { (group, kind, objects) ->
         objects.mapNotNull { o ->
           val (namespace, name) = Attention.named(o)
+          refusal(group, kind, o, now)?.let { return@mapNotNull it }
           val picked = Monitoring.selects(kind)?.let { read.candidates[it] }?.let { MonitoringPages.pickedCount(o, kind, it) }
           val targets = Monitoring.targetsOf(read.targets, group, kind, namespace, name)
           MonitoringPages.scrapeTrouble(o, group, kind, picked, targets, now)?.let { item(group, kind, namespace, name, it, empty = targets.none { t -> t.down }) }
         }
-      }
+      } + read.refused.flatMap { (group, kind, objects) -> objects.mapNotNull { refusal(group, kind, it, now) } }
     val prometheus = items.filter { it.group == Monitoring.PROMETHEUS }.map { Triple(it.kind, it.namespace, it.name) }.toSet()
     return items
       .filterNot { it.group == Monitoring.VM && MonitoringPages.CONVERTED[it.kind]?.let { k -> Triple(k, it.namespace, it.name) in prometheus } == true }
       .sortedWith(compareBy({ !it.failing }, { it.namespace }, { it.name }))
+  }
+
+  /** The item of an object of [kind] that no server took; null when one did, and for an object made just now, whose Secret may still come. */
+  private fun refusal(group: String, kind: String, obj: JsonObject, now: Instant): AttentionItem.OfModule? {
+    val refusal = MonitoringRefusals.of(obj)?.takeIf { it.everywhere && !Conditions.settingUp(obj, now) } ?: return null
+    val (namespace, name) = Attention.named(obj)
+    return AttentionItem.OfModule(this.kind, kind, group, namespace, name, MonitoringRefusals.said(refusal, kind), failing = false, Reason.REFUSED)
   }
 
   /** The item of a scrape object in [trouble], its selector picking nothing when [empty], else with targets down. */
@@ -152,6 +173,7 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
     when (trouble) {
       Reason.SELECTS_NOTHING -> R.string.now_group_scrapes_nothing
       Reason.FAILING -> R.string.now_group_scrapes_failing
+      Reason.REFUSED -> R.string.now_group_mon_refused
       else -> R.string.now_group_scrapes_down
     }
 }
