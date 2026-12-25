@@ -123,8 +123,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   /** Keys of the clusters set read-only: Lookout sends those no change and opens no shell in them. */
   val readOnly: StateFlow<Set<String>> = _readOnly.asStateFlow()
 
-  private val _namespaces =
-    MutableStateFlow(prefs.all.filterKeys { it.startsWith(KEY_NAMESPACES) }.mapKeys { it.key.removePrefix(KEY_NAMESPACES) }.mapValues { (it.value as? String).orEmpty().split(',').filter(String::isNotEmpty) })
+  private val _namespaces = MutableStateFlow(namespacesUnder(KEY_NAMESPACES))
 
   /**
    * The namespaces the person added to each cluster, by its key: read, after the one of the
@@ -133,10 +132,33 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   val namespaces: StateFlow<Map<String, List<String>>> = _namespaces.asStateFlow()
 
   /** Keeps [namespaces] for the cluster [clusterKey], in the order given. */
-  fun setNamespaces(clusterKey: String, namespaces: List<String>) {
+  fun setNamespaces(clusterKey: String, namespaces: List<String>) = keepNamespaces(_namespaces, KEY_NAMESPACES, clusterKey, namespaces)
+
+  private val _namedNamespaces = MutableStateFlow(namespacesUnder(KEY_NAMED_NAMESPACES))
+
+  /** The namespaces the imports of each cluster named beside the one of its context, by its key: one it does not read was removed by hand. */
+  val namedNamespaces: StateFlow<Map<String, List<String>>> = _namedNamespaces.asStateFlow()
+
+  /**
+   * An import names [namespaces] for the cluster [clusterKey]: it reads those from now on, but for the ones an
+   * earlier import named, which it reads already unless the person removed them. Whether there was any to add.
+   */
+  fun takeNamespaces(clusterKey: String, namespaces: List<String>): Boolean {
+    val named = _namedNamespaces.value[clusterKey].orEmpty()
+    val new = namespaces - named.toSet()
+    if (new.isEmpty()) return false
+    keepNamespaces(_namedNamespaces, KEY_NAMED_NAMESPACES, clusterKey, named + new)
+    setNamespaces(clusterKey, _namespaces.value[clusterKey].orEmpty() + new)
+    return true
+  }
+
+  private fun namespacesUnder(prefix: String): Map<String, List<String>> =
+    prefs.all.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }.mapValues { (it.value as? String).orEmpty().split(',').filter(String::isNotEmpty) }
+
+  private fun keepNamespaces(held: MutableStateFlow<Map<String, List<String>>>, prefix: String, clusterKey: String, namespaces: List<String>) {
     val kept = namespaces.distinct()
-    prefs.edit().apply { if (kept.isEmpty()) remove(KEY_NAMESPACES + clusterKey) else putString(KEY_NAMESPACES + clusterKey, kept.joinToString(",")) }.apply()
-    _namespaces.value = if (kept.isEmpty()) _namespaces.value - clusterKey else _namespaces.value + (clusterKey to kept)
+    prefs.edit().apply { if (kept.isEmpty()) remove(prefix + clusterKey) else putString(prefix + clusterKey, kept.joinToString(",")) }.apply()
+    held.value = if (kept.isEmpty()) held.value - clusterKey else held.value + (clusterKey to kept)
   }
 
   private val _names = MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_NAME) && v is String) k.removePrefix(KEY_NAME) to v else null }.toMap())
@@ -280,7 +302,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys + _servers.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _namespaces.value.keys + _namedNamespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys + _servers.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").deleteWhole()
       val wasSelected = _selected.value?.fileId == fileId
@@ -288,6 +310,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
       keepReadOnly(_readOnly.value - gone.toSet())
       gone.forEach {
         setNamespaces(it, emptyList())
+        keepNamespaces(_namedNamespaces, KEY_NAMED_NAMESPACES, it, emptyList())
         setName(it, null)
         setColor(it, null)
         setActAs(it, null)
@@ -357,6 +380,9 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** Followed by a cluster's key: its added namespaces, joined by commas, which no namespace name holds. */
     private const val KEY_NAMESPACES = "namespaces|"
+
+    /** Followed by a cluster's key: the namespaces its imports named, joined the same way. */
+    private const val KEY_NAMED_NAMESPACES = "named_namespaces|"
 
     /** Followed by a cluster's key: the address the person gave it. */
     private const val KEY_SERVER = "server|"

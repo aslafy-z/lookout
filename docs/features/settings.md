@@ -182,7 +182,8 @@ line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
 kubeconfig says so, and when its pods are refused, the added ones have Remove; a name where nothing may be
 read, a typo most of the time, is not added and says so; the namespaces the
-other contexts of the same server and user name are offered, a tap each), and names, a line each,
+other contexts of the same server and user name, in the file kept or in one
+imported since, are offered, a tap each), and names, a line each,
 the lists refused across the cluster and the integrations Now cannot read.
 The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
 Job) or of a PodDisruptionBudget whose pods may not be listed shows the
@@ -384,7 +385,9 @@ in Settings.
   one cluster is stored, under the context already on this device, else the
   one without a namespace, else the one in use, and the others' namespaces
   are read with its own when the credentials may not list across the
-  cluster. The pencil gives a name (a cloud's long context starts with the
+  cluster. One removed by hand on the cluster page stays off when the file
+  is imported again, and the row does not count it; a name new in the file
+  comes in. The pencil gives a name (a cloud's long context starts with the
   cluster's own; two rows never start with the same one) and a color, and
   keeps the contexts of a row apart, a cluster each. One
   that cannot open says why and cannot be ticked. **Start read-only** is

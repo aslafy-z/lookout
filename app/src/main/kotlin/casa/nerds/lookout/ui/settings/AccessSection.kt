@@ -93,7 +93,7 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
         else Text(stringResource(if (access.byDefault) R.string.access_namespace_default else if (namespace in access.closed) R.string.access_namespace_closed else R.string.access_namespace_context), Modifier.padding(end = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
-    AddNamespace(taken = access.namespaces, offered = cluster.namespacesBeside - access.namespaces.toSet(), mayRead = data::mayRead) { keepNamespaces(app, cluster, added + it) }
+    AddNamespace(taken = access.namespaces, offered = namedNamespaces(app, cluster) - access.namespaces.toSet(), mayRead = data::mayRead) { keepNamespaces(app, cluster, added + it) }
   }
 }
 
@@ -101,8 +101,12 @@ internal fun AccessSection(app: LookoutApplication, cluster: StoredCluster) {
 @Composable
 internal fun FirstNamespace(app: LookoutApplication, cluster: StoredCluster) {
   val data = remember(cluster.key) { app.data(cluster) }
-  Column { AddNamespace(taken = emptyList(), offered = cluster.namespacesBeside, mayRead = data::mayRead) { keepNamespaces(app, cluster, app.clusters.namespaces.value[cluster.key].orEmpty() + it) } }
+  Column { AddNamespace(taken = emptyList(), offered = namedNamespaces(app, cluster), mayRead = data::mayRead) { keepNamespaces(app, cluster, app.clusters.namespaces.value[cluster.key].orEmpty() + it) } }
 }
+
+/** The namespaces its kubeconfig names for [cluster]: in the file as it is kept, and in those imported for it. */
+@Composable
+private fun namedNamespaces(app: LookoutApplication, cluster: StoredCluster): List<String> = (cluster.namespacesBeside + app.clusters.namedNamespaces.collectAsStateWithLifecycle().value[cluster.key].orEmpty()).distinct()
 
 /** Reads [namespaces] of [cluster] from now on, after the one of its context. */
 private fun keepNamespaces(app: LookoutApplication, cluster: StoredCluster, namespaces: List<String>) {

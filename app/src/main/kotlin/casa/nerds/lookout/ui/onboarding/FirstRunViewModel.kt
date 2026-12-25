@@ -108,11 +108,9 @@ class FoundCluster(val line: ConfigPreview.Line, val auth: Auth?, val execProgra
   }
 }
 
-/** Has [cluster], just stored as [found], read the namespaces of its other contexts too, after those it reads already. */
+/** Has [cluster], just stored as [found], read the namespaces of its other contexts too, after those it reads already, but for the ones removed since an earlier import. */
 internal fun readNamespaces(app: LookoutApplication, cluster: StoredCluster, found: FoundCluster) {
-  val others = found.namespaces.filter { it != found.namespace }
-  if (others.isEmpty()) return
-  app.clusters.setNamespaces(cluster.key, app.clusters.namespaces.value[cluster.key].orEmpty() + others)
+  if (!app.clusters.takeNamespaces(cluster.key, found.namespaces.filter { it != found.namespace })) return
   // The one in use may have been read since it was stored. On the application's scope: the lists are read again even when the page closes meanwhile.
   if (app.clusters.selected.value?.key == cluster.key) app.appScope.launch { app.data(cluster).namespacesChanged() }
 }

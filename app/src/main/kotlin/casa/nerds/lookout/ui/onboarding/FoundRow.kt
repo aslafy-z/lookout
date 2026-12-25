@@ -69,8 +69,8 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
   val clusters = (LocalContext.current.applicationContext as LookoutApplication).clusters
   val colors by clusters.colors.collectAsStateWithLifecycle()
   val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-  // Those one already on this device reads: the row says what it gains.
-  val read = if (stored == null) emptyList() else clusters.namespaces.collectAsStateWithLifecycle().value[stored.key].orEmpty() + listOfNotNull(cluster.namespace)
+  // Those one already on this device reads, or was told to leave: the row says what it gains.
+  val known = if (stored == null) emptyList() else clusters.namespaces.collectAsStateWithLifecycle().value[stored.key].orEmpty() + clusters.namedNamespaces.collectAsStateWithLifecycle().value[stored.key].orEmpty() + listOfNotNull(cluster.namespace)
   Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
     val tick = if (ticks) Modifier.clip(Corners.inset).toggleable(value = cluster.ticked, enabled = cluster.opens, role = Role.Checkbox) { cluster.ticked = it } else Modifier
     Row(
@@ -94,7 +94,7 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
           auth is Auth.Oidc -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
           else -> (stored?.server ?: cluster.address)?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
         }
-        val names = cluster.namespaces - read.toSet()
+        val names = cluster.namespaces - known.toSet()
         if (cluster.ticked && names.isNotEmpty()) Text(namespacesLine(names, more = stored != null).text(), style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (cluster.ticked) {
           (listOfNotNull(cluster.here?.takeIf { stored == null }?.let { txt(R.string.cluster_here, it) }) + cautions + cluster.line.way?.open.orEmpty().map { txt(if (it in shared) it.tag else it.means) }).forEach { Caution(it) }
