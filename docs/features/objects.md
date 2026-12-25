@@ -194,7 +194,7 @@ template: left out once a program that owns some of it wrote the object again; f
 does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
-the strategy is under Details, and comes first with how many pods are
+the strategy, with how long a pod must stay ready to count, is under Details, and comes first with how many pods are
 updated while a partition or OnDelete holds some back; the nodes its pods
 ask for, by a node selector or a required affinity, "Only on
 disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
@@ -204,7 +204,8 @@ insist on, never what they only prefer; what they share with their machine
 (its network, processes or IPC), whom they ask for names when it is not the
 DNS of the cluster alone, "the machine's, not the cluster's"
 with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
-they add to their hosts file, as on a pod (`PodNetwork`); on how many
+they add to their hosts file, as on a pod (`PodNetwork`), and how long they
+have to stop when it is not the usual 30 s; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -1003,7 +1004,10 @@ here and in the command), what the spec sets of its user ("user 1000
 what it holds ("/data: pvc/data-db-0", eight at most and without the token
 every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
-the headers of a request. When the pods of a workload run several builds of
+the headers of a request. Then its hooks, `postStart` and `preStop`, with a
+`preStop` that only waits marked when it takes all the time the pod has to
+stop, its stop signal, and a restart policy of its own with the exit codes it
+makes an exception for (`ContainerHooks`). When the pods of a workload run several builds of
 one image reference, as a tag was pushed again between two pulls, the row
 says how many and lists the start of each digest with its pods; machines
 with different processors are not compared. Over the containers, as on the page of
@@ -1111,7 +1115,8 @@ YAML and the events lead to the owner too. What the object's state is
 opens the Overview: the headline, or for an object in trouble a card,
 red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, that its liveness or
-startup probe stopped it, with what the probe got, the line of the log that
+startup probe stopped it, with what the probe got, or that its `postStart` hook
+failed, which stops it with a code and a log that do not tell (`KubeletStops`), the line of the log that
 says why one crashed (after what "exec format error" means), what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
@@ -1190,6 +1195,8 @@ place:
     the new pods that are ready, of the replicas wanted. While every pod is a
     new one the headline of the page counts them, and the block says no
     count: a new ReplicaSet alone, at its full size, has none either.
+  - Pods that are ready and wait out `minReadySeconds` are told, for each kind:
+    "A pod counts once it stayed ready for 1 min".
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order

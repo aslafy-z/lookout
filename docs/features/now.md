@@ -60,7 +60,8 @@ What needs a person in the selected cluster, polled every 30 s
 Argo CD apps the same from 100 and 250; an app that syncs is followed
 all the while):
 failing workloads (the one that broke last comes first, told in full: what is wrong, when the
-kubelet tries again, the line of its log that says why or, for a container that cannot
+kubelet tries again, the liveness or startup probe or the `postStart` hook the kubelet stopped
+it for, as the events tell (`KubeletStops`), else the line of its log that says why or, for a container that cannot
 start, what the kubelet says (of an image it cannot pull, in words: not in
 its registry, credentials refused, a limit reached, no build for the
 processor, a registry that does not answer), how the last run ended and after how long

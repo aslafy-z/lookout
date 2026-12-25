@@ -39,21 +39,21 @@ object PodTrouble {
     }
 
   /**
-   * What to read first of [pod], which fails: that it was killed for memory, else the [probe] that
-   * stopped it ([ProbeStops]), else the line of the [log] that says why it crashed, else what was said of it. Of a container that cannot start,
+   * What to read first of [pod], which fails: that it was killed for memory, else the probe or the hook the kubelet
+   * stopped it for ([stop], from [KubeletStops]), else the line of the [log] that says why it crashed, else what was said of it. Of a container that cannot start,
    * what the kubelet says, in words for an image it cannot pull: how it ended and a log it has are of a run before.
    * Of one it evicted, what the node was short of. [logins] is what [PodFailure.of] takes.
    */
-  fun cause(pod: KubePod, log: String?, logins: PullLogins? = null, probe: Txt? = null): Txt? {
+  fun cause(pod: KubePod, log: String?, logins: PullLogins? = null, stop: Txt? = null): Txt? {
     val failure = PodFailure.of(pod, logins)
     if (!ranAndFailed(pod)) return failure.image ?: failure.said?.let(::raw)
-    return because(failure, log, probe)
+    return because(failure, log, stop)
   }
 
-  /** What to read first of [run]: the [probe] that stopped it, else the line of its [log] that says why it crashed, else what was said of it. */
-  fun cause(run: CrashedRun, log: String?, probe: Txt?): Txt? = because(PodFailure.of(run.pod, container = run.container), log, probe)
+  /** What to read first of [run]: what the kubelet stopped it for ([stop]), else the line of its [log] that says why it crashed, else what was said of it. */
+  fun cause(run: CrashedRun, log: String?, stop: Txt?): Txt? = because(PodFailure.of(run.pod, container = run.container), log, stop)
 
-  private fun because(failure: PodFailure, log: String?, probe: Txt?): Txt? = failure.memory ?: probe ?: log?.let(::logged) ?: failure.said?.let(::raw)
+  private fun because(failure: PodFailure, log: String?, stop: Txt?): Txt? = failure.memory ?: stop ?: log?.let(::logged) ?: failure.said?.let(::raw)
 
   /** The [line] of a log that says why its container stopped, after what it means when the system could not run the program at all. */
   fun logged(line: String): Txt = if (EXEC_FORMAT in line) txt(R.string.pod_exec_format, line) else raw(line)

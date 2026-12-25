@@ -301,7 +301,7 @@ class ObjectPageModelTest {
     assertEquals(Tone.CAUTION, card.tone)
     assertTrue(Fix.CRASH_LOG in card.fixes)
     assertEquals("without a line, what it wrote as it ended", "Restarted 4 times\nlost the queue", body(detail, null))
-    val stopped = detail.copy(probeStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
+    val stopped = detail.copy(kubeletStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
     assertEquals("Restarted 4 times\nStopped by its liveness probe", body(stopped, "GET /healthz 200"))
     assertEquals("the probe of another container", "Restarted 4 times\nGET /healthz 200", body(stopped.copy(crashed = CrashedRun(pod, "proxy")), "GET /healthz 200"))
     val long = "Traceback: ".padEnd(200, 'x')
@@ -332,9 +332,9 @@ class ObjectPageModelTest {
   fun aPodItsProbeStoppedSaysSoRatherThanTheLastLineOfItsLog() {
     val pod = pod("web-1", crashing)
     val detail = detail(ObjectKey("Pod", "shop", "web-1"), "{}").copy(pod = pod, headline = raw("0 of 1 containers ready"), problem = raw("CrashLoopBackOff"), health = PageHealth.FAIL)
-    val stopped = detail.copy(probeStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
+    val stopped = detail.copy(kubeletStops = mapOf("web-1" to raw("Stopped by its liveness probe")))
     assertEquals("Stopped by its liveness probe\n0 of 1 containers ready", stopped.model(null, "GET /healthz 200").failure!!.body!!.en())
-    assertEquals("of another pod", "GET /healthz 200\n0 of 1 containers ready", stopped.copy(probeStops = mapOf("web-2" to raw("x"))).model(null, "GET /healthz 200").failure!!.body!!.en())
+    assertEquals("of another pod", "GET /healthz 200\n0 of 1 containers ready", stopped.copy(kubeletStops = mapOf("web-2" to raw("x"))).model(null, "GET /healthz 200").failure!!.body!!.en())
   }
 
   @Test

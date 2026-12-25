@@ -183,6 +183,7 @@ object KindPages {
         rolling?.at("maxSurge")?.text()?.let { txt(R.string.page_max_surge, it) },
         rolling?.at("maxUnavailable")?.text()?.let { txt(R.string.page_max_unavailable, it) },
         rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { txt(R.string.page_partition, it) },
+        spec.int("minReadySeconds").takeIf { it > 0 }?.let { txt(R.string.page_min_ready, ObjectFacts.age(Duration.ofSeconds(it.toLong()))) },
       ).joined(" · ")
     val (updated, want) =
       if (kind == "DaemonSet") status.int("updatedNumberScheduled") to status.int("desiredNumberScheduled") else status.int("updatedReplicas") to spec.int("replicas", 1)
@@ -213,13 +214,13 @@ object KindPages {
     return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = placement(template))
   }
 
-  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine. */
+  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine and how long they have to stop. */
   private fun placement(template: JsonElement?): List<Pair<Txt, Txt>> {
     val rules = PodPlacement.rules(template)
     return listOfNotNull(
       NodeFit.asked(template?.at("spec"))?.let { row(R.string.label_only_on, it) },
       if (rules.isEmpty()) null else row(R.string.label_placement, rules.joined(" · ")),
-    ) + PodNetwork.rows(template?.at("spec"))
+    ) + PodNetwork.rows(template?.at("spec")) + listOfNotNull(ContainerHooks.timeToStop(template?.at("spec")))
   }
 
   /**
@@ -464,7 +465,7 @@ object KindPages {
         more =
           listOfNotNull(
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
-          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c),
+          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c) + ContainerHooks.rows(c, podSpec),
       )
     }
 

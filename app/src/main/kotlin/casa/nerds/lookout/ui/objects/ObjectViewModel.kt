@@ -117,6 +117,7 @@ import casa.nerds.lookout.kube.Leases
 import casa.nerds.lookout.kube.LoadBalancers
 import casa.nerds.lookout.kube.MissingRef
 import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.kube.ContainerHooks
 import casa.nerds.lookout.kube.CsiNodes
 import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodContainer
@@ -159,7 +160,7 @@ import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.PodAsks
 import casa.nerds.lookout.kube.PodTrouble
-import casa.nerds.lookout.kube.ProbeStops
+import casa.nerds.lookout.kube.KubeletStops
 import casa.nerds.lookout.kube.ReadyAgain
 import casa.nerds.lookout.kube.ResourceUse
 import casa.nerds.lookout.kube.Ref
@@ -341,7 +342,7 @@ data class ObjectDetail(
   /** What a log store may hold of a Job that ended and has no pod left. */
   val endedLog: LogsKey? = null,
   /** The probe that stopped the container a pod of the page fails by, by the name of the pod. */
-  val probeStops: Map<String, Txt> = emptyMap(),
+  val kubeletStops: Map<String, Txt> = emptyMap(),
   /** Why the last run of a CronJob failed, as its Job tells it. */
   val runFailure: Txt? = null,
   /** The volume a PersistentVolumeClaim is bound to, and the pods whose node holds its files now. */
@@ -1192,7 +1193,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       blamed = family.blamed,
       crashed = family.crashed.takeIf { problem == family.problem },
       endedLog = family.endedLog,
-      probeStops = ProbeStops.of(pods + listOfNotNull(family.pod), told.about),
+      kubeletStops = KubeletStops.of(pods + listOfNotNull(family.pod), told.about),
       runFailure = family.runFailure,
       replicas = family.replicas,
       volume = family.volume,
@@ -1302,7 +1303,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
         }
       }
-      facts = facts + PodNetwork.rows(raw.path("spec"))
+      facts = facts + PodNetwork.rows(raw.path("spec")) + listOfNotNull(ContainerHooks.timeToStop(raw.path("spec")))
       val now = Instant.now()
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
