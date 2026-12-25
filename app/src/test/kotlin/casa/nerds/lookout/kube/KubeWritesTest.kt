@@ -148,6 +148,15 @@ class KubeWritesTest {
   }
 
   @Test
+  fun anAutoscalerThatStartsFromZeroKeepsItsMinimum() = runTest {
+    server.enqueue(MockResponse(body = "{}"))
+    val range = WriteAction.AutoscalerRange("shop", AutoscalerHold("mailer", 0, 5, floor = 0))
+    writes().apply(range.copy(max = 8), dryRun = true)
+    assertEquals("""{"spec":{"minReplicas":0,"maxReplicas":8}}""", server.takeRequest().body!!.utf8())
+    for (bad in listOf(range.copy(max = 0), range.copy(floor = 1))) assertTrue(runCatching { writes().apply(bad, dryRun = true) }.isFailure)
+  }
+
+  @Test
   fun anAutoscalerRangeWhoseMinimumPassesItsMaximumIsRefusedBeforeAnyRequest() = runTest {
     val error = runCatching { writes().apply(WriteAction.AutoscalerRange("shop", "web", 2, 4, min = 5, max = 4), dryRun = true) }.exceptionOrNull()
     assertEquals("The minimum must be at least 1 and at most the maximum", (error as TxtException).en())

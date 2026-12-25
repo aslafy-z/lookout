@@ -58,6 +58,8 @@ class PolicyPagesTest {
     assertEquals(listOf("deployment" to Ref("Deployment", "hp-lab", "web")), page.links)
     assertNull(Autoscalers.page(hpa, now).health)
     assertEquals(AutoscalerHold("web", 2, 4), Autoscalers.hold(hpa))
+    assertTrue("set to 0 by hand, it waits for somebody", Autoscalers.hold(hpa).stopsAt(0))
+    assertFalse(Autoscalers.hold(hpa).stopsAt(1))
   }
 
   /** The captured autoscaler as the controller leaves it once metrics are read and the load stays past its target at the maximum. */
@@ -310,5 +312,15 @@ class PolicyPagesTest {
     assertFalse(LabelSelectors.matches(selector, mapOf("app" to "api", "tier" to "front")))
     assertTrue(LabelSelectors.matches(Json.parseToJsonElement("{}"), mapOf("any" to "pod")))
     assertFalse(LabelSelectors.matches(null, mapOf("any" to "pod")))
+  }
+
+  @Test
+  fun anAutoscalerOnAQueueMayGoDownToZero() {
+    fun hold(type: String, owner: String = "") =
+      Autoscalers.hold(Json.parseToJsonElement("""{"metadata":{"name":"mailer"$owner},"spec":{"minReplicas":0,"maxReplicas":5,"metrics":[{"type":"$type"}]}}""").jsonObject)
+    assertEquals(AutoscalerHold("mailer", 0, 5, floor = 0), hold("External"))
+    assertEquals("its own pods tell nothing at 0", 1, hold("Resource").floor)
+    val keda = hold("External", ""","ownerReferences":[{"apiVersion":"keda.sh/v1alpha1","kind":"ScaledObject","name":"mailer","controller":true}]""")
+    assertFalse("KEDA wakes it by itself", keda.stopsAt(0))
   }
 }

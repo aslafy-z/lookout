@@ -122,10 +122,10 @@ object ConditionReadings {
 
   /**
    * Facts that ask nothing, whichever way they hold: a claim in use, a Job held or let go by its queue, an autoscaler at
-   * its limit, how a CRD of the Kubernetes groups was approved, the addresses of a pool (counted in the message), how
-   * the last update was made.
+   * its limit or that brought its workload to 0, how a CRD of the Kubernetes groups was approved, the addresses of a
+   * pool (counted in the message), how the last update was made.
    */
-  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "KubernetesAPIApprovalPolicyConformant", "IPsTotal", "IPsAvailable", "IPsUsed", "RecreateUpdateUsed", "LiveMigratable")
+  private val FACTS = setOf("Unused", "Suspended", "ScalingLimited", "ScaledToZero", "KubernetesAPIApprovalPolicyConformant", "IPsTotal", "IPsAvailable", "IPsUsed", "RecreateUpdateUsed", "LiveMigratable")
 
   /** What a type means when True and when False. Any other type shows as written: a rule that makes words says things that are not true. */
   private val WORDS =

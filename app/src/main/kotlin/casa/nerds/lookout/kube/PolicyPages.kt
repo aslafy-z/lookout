@@ -15,8 +15,16 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
-/** A HorizontalPodAutoscaler [name] that sets the replica count of a workload, between [min] and [max]. */
-data class AutoscalerHold(val name: String, val min: Int, val max: Int)
+/**
+ * A HorizontalPodAutoscaler [name] that sets the replica count of a workload, between [min] and
+ * [max]. [floor] is the least its minimum may be: 0 for one that scales on something other than its
+ * pods, which Kubernetes takes since 1.37. [made] says that an operator (KEDA) made it, and wakes
+ * the workload from 0 by itself.
+ */
+data class AutoscalerHold(val name: String, val min: Int, val max: Int, val floor: Int = 1, val made: Boolean = false) {
+  /** Whether it stops once its workload is set to [count] by hand: at 0 it waits for somebody to raise it. */
+  fun stopsAt(count: Int): Boolean = count == 0 && !made
+}
 
 /**
  * One metric an autoscaler scales on: its [name] as the cluster names it, where it is read
@@ -33,7 +41,17 @@ object Autoscalers {
   fun targeting(hpas: List<JsonObject>, kind: String, name: String): JsonObject? =
     hpas.firstOrNull { it.at("spec", "scaleTargetRef", "kind")?.text() == kind && it.at("spec", "scaleTargetRef", "name")?.text() == name }
 
-  fun hold(hpa: JsonObject): AutoscalerHold = AutoscalerHold(hpa.at("metadata", "name")?.text().orEmpty(), hpa.at("spec").int("minReplicas", 1), hpa.at("spec").int("maxReplicas", 1))
+  fun hold(hpa: JsonObject): AutoscalerHold =
+    AutoscalerHold(
+      hpa.at("metadata", "name")?.text().orEmpty(),
+      hpa.at("spec").int("minReplicas", 1),
+      hpa.at("spec").int("maxReplicas", 1),
+      floor = if (hpa.list("spec", "metrics").any { it.text("type") in WITHOUT_PODS }) 0 else 1,
+      made = ObjectFacts.controller(hpa) != null,
+    )
+
+  /** The types of a metric that is there while no pod runs. */
+  private val WITHOUT_PODS = setOf("Object", "External")
 
   /** The workload [hpa] scales, to open it; null when it names none. A built-in kind is named without its group, as every page names it. */
   fun target(hpa: JsonObject): Ref? {

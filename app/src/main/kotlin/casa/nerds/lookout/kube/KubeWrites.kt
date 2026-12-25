@@ -39,7 +39,10 @@ sealed interface WriteAction {
   data class Scale(val kind: String, override val namespace: String, override val name: String, val from: Int, val to: Int, val autoscaler: AutoscalerHold? = null) : WriteAction
 
   /** Sets the range of the HorizontalPodAutoscaler [name] from [fromMin] to [fromMax] to [min] to [max]. */
-  data class AutoscalerRange(override val namespace: String, override val name: String, val fromMin: Int, val fromMax: Int, val min: Int, val max: Int) : WriteAction
+  data class AutoscalerRange(override val namespace: String, override val name: String, val fromMin: Int, val fromMax: Int, val min: Int, val max: Int, val floor: Int = 1) : WriteAction {
+    /** The range of [hold] as it is, to change it. */
+    constructor(namespace: String, hold: AutoscalerHold) : this(namespace, hold.name, hold.min, hold.max, hold.min, hold.max, hold.floor)
+  }
 
   /**
    * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
@@ -189,7 +192,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         }
       }
       is WriteAction.AutoscalerRange -> {
-        checkTxt(action.min in 1..action.max) { txt(R.string.write_range_invalid) }
+        checkTxt(action.max >= 1 && action.min in action.floor..action.max) { txt(R.string.write_range_invalid, action.floor) }
         send("PATCH", ResourceTypes.forKind("HorizontalPodAutoscaler")!!.path(action.namespace, action.name), """{"spec":{"minReplicas":${action.min},"maxReplicas":${action.max}}}""", MERGE, dryRun)
       }
       // The dry run is asked for in the options too; the request shown is the one that deletes.
