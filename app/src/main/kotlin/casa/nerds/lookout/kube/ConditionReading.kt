@@ -110,10 +110,10 @@ object ConditionReadings {
   /**
    * What an object goes through, True while it does: False, or Unknown as nobody ever asked for it, is an object
    * at rest. An autoscaler paused by a person, a cluster that adds or replaces machines, a volume being restored, a
-   * pod given other requests or limits.
+   * pod given other requests or limits, volumes a job leaves for its next run.
    */
   private val PASSING =
-    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress")
+    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress", "VolumesSkipped")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
   private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling", "SchedulingBlocked")

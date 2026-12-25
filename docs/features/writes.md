@@ -312,7 +312,8 @@ own tool does:
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
   A Volume of Longhorn says in red that its data goes with every copy, and a
   Backup or a BackupVolume that the store loses it too, or that it stays there
-  when the label `longhorn.io/delete-custom-resource-only` says so.
+  when the label `longhorn.io/delete-custom-resource-only` says so. A RecurringJob
+  says that what it made stays, with no job left to delete the old ones.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
