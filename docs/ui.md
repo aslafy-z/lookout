@@ -1118,7 +1118,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   deployments/scale in shop"), while another 403 (a policy, a quota) is a
   turn-down; a send with no answer, or a link that broke with the request
   on its way, is "Change not confirmed", red, because it may or may not
-  have been applied; a check with no answer is "Not checked", amber; a
+  have been applied; a change of several objects that stopped midway is
+  "Partly done", red, with the one it stopped at, why, and those that took
+  it, and "Check again" goes on with the others; a check with no answer is
+  "Not checked", amber; a
   request that never left (no such name, nothing at the address) says
   nothing was sent. The notice stands over the sheet's button, which stays in
   view under the part that scrolls; from font scale 1.5, where its words would

@@ -538,6 +538,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
   /** What the change of an integration is read and sent with. */
   private inner class Calls(private val dryRun: Boolean, override val versionOf: VersionOf) : WriteApi {
+    override val checking: Boolean
+      get() = dryRun
+
     override suspend fun get(path: String): JsonObject = this@KubeWrites.get(path)
 
     override suspend fun patch(path: String, body: String): Sent = send("PATCH", path, body, MERGE, dryRun)
