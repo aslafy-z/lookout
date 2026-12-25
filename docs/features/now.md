@@ -396,7 +396,10 @@ that work under way stays out:
   four kinds, read every 2 min while Now shows, and the conditions of a
   short Deployment from the Deployment itself. A claim that a StatefulSet
   may not make (a full storage quota) leads the reason with its name:
-  "data-db-0: exceeded quota: …". A Job that has not ended
+  "data-db-0: exceeded quota: …". A refusal by Pod Security, a line per
+  reason and container, keeps its level and its reasons
+  (`kube/PodSecurity.kt`): "PodSecurity restricted: runAsNonRoot != true,
+  seccompProfile". A Job that has not ended
   and whose pods are refused (its FailedCreate events) is told the same
   way, in red, unless a pod of it runs; the runs of one CronJob are one
   item, the oldest;

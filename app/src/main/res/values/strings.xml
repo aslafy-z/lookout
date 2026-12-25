@@ -5835,6 +5835,10 @@
     <string name="ns_gap_all">Every kind but pods</string>
     <string name="stat_pods_ready">pods ready</string>
     <string name="label_limits_for">%1$s limits</string>
+    <!-- The check of the API server on the rights of pods. Its value is a level: baseline, restricted, privileged. -->
+    <string name="label_pod_security">Pod Security</string>
+    <!-- Follows the level that is enforced: "baseline · warns of restricted". -->
+    <string name="pod_security_warns">warns of %1$s</string>
     <string name="limit_default">default %1$s</string>
     <string name="limit_default_request">default request %1$s</string>
     <string name="limit_min">min %1$s</string>
