@@ -88,7 +88,7 @@ sealed interface AttentionItem {
   /**
    * A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that
    * are not healthy, [talosWhy] why the first to look at is not, [held] what would be an item of its own if its pods were not all on such nodes.
-   * [zone] is its zone when no node there is ready while one of another zone is: the zone may be what fails.
+   * [zone] is its zone when every node there is silent while one of another zone is ready: the zone may be what fails.
    */
   @Serializable
   data class NodeNotReady(
@@ -702,10 +702,10 @@ object Attention {
       pod.status.phase == "Pending" ||
       (pod.status.phase == "Running" && pod.unready)
 
-  /** The zones of [AttentionGroups.ZONE_MIN] nodes or more with none ready, while a node of another one is. */
+  /** The zones of [AttentionGroups.ZONE_MIN] nodes or more, all silent, while a node of another one is ready. A kubelet that answers has a trouble of its own. */
   private fun zonesDown(nodes: List<KubeNode>): Set<String> {
     if (nodes.none { it.isReady }) return emptySet()
-    return nodes.groupBy { it.metadata.labels[Fleet.ZONE].orEmpty() }.filter { (zone, members) -> zone.isNotEmpty() && members.size >= AttentionGroups.ZONE_MIN && members.none { it.isReady } }.keys
+    return nodes.groupBy { it.metadata.labels[Fleet.ZONE].orEmpty() }.filter { (zone, members) -> zone.isNotEmpty() && members.size >= AttentionGroups.ZONE_MIN && members.all { it.isSilent } }.keys
   }
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */

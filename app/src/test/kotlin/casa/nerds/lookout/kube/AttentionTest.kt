@@ -259,6 +259,8 @@ class AttentionTest {
     val (b1, b2) = placed("b1", "b", false) to placed("b2", "b", false)
     assertEquals(mapOf("b1" to "b", "b2" to "b"), zones(placed("a1", "a", true), b1, b2))
     assertEquals("one of them is ready", mapOf("b1" to null), zones(placed("a1", "a", true), b1, placed("b2", "b", true)))
+    val answers = placed("b2", "b", false).copy(status = NodeStatus(conditions = listOf(NodeCondition("Ready", "False"))))
+    assertEquals("the kubelet of one of them answers", mapOf("b1" to null, "b2" to null), zones(placed("a1", "a", true), b1, answers))
     assertEquals("a zone of one node", mapOf("b1" to null), zones(placed("a1", "a", true), b1))
     assertEquals("no zone is up", mapOf("b1" to null, "b2" to null), zones(b1, b2))
     assertEquals("nodes without a zone", mapOf("x" to null, "y" to null), zones(placed("a1", "a", true), placed("x", null, false), placed("y", null, false)))
