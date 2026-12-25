@@ -350,6 +350,8 @@
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
+    <!-- 1: a zone of the cloud (eu-west-1a), 2: how many nodes it has, all of them NotReady. -->
+    <string name="now_group_zone">Zone %1$s is down · %2$d nodes</string>
     <string name="now_group_apps">%1$d Argo CD apps %2$s</string>
     <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
     <string name="now_group_app_sets">%1$d ApplicationSets with an error</string>

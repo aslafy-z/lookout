@@ -169,7 +169,8 @@ val AttentionItem.trouble: String
       is AttentionItem.MissedRuns -> Reason.MISSED
       is AttentionItem.EndlessRuns -> Reason.ENDLESS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
-      is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
+      // The nodes of a zone that is down go together.
+      is AttentionItem.NodeNotReady -> zone?.let { "zone:$it" } ?: ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
       is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
@@ -254,14 +255,17 @@ object AttentionGroups {
   /** Fewer similar items than this stay one card each. */
   const val MIN = 3
 
+  /** A zone of fewer nodes is not told as down: its node is. */
+  const val ZONE_MIN = 2
+
   /**
-   * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble
-   * make one group, where the first of them stood. The items of a module without a title for a group
+   * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble, or
+   * the nodes of a zone that is down, make one group, where the first of them stood. The items of a module without a title for a group
    * stay one each.
    */
   fun entries(items: List<AttentionItem>): List<AttentionEntry> {
     fun groupOf(item: AttentionItem) = if (item is AttentionItem.OfModule && IntegrationModules.of(item.integration)?.groupTitle(item.trouble) == null) null else item.id.reasonClass to item.trouble
-    val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= MIN }
+    val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= if ((members.first() as? AttentionItem.NodeNotReady)?.zone != null) ZONE_MIN else MIN }
     val placed = mutableSetOf<Pair<String, String>>()
     return items
       .mapNotNull { item ->

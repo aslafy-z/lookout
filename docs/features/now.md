@@ -599,7 +599,9 @@ sentence of its kind when it answered and refused.
 Three or more items in the same trouble (workloads that keep crashing,
 that cannot pull their image, CronJobs with failed runs, NotReady nodes,
 apps out of sync, ...) show as one entry with their count and namespaces,
-as bad as the worst of them; a tap opens it in place on each item. When all
+as bad as the worst of them; a tap opens it in place on each item. The nodes
+of a zone that are all silent, while a node of another zone is ready, are one
+entry from two on, which names the zone ("Zone eu-west-1a is down · 3 nodes"). When all
 the pods of its workloads are on one machine while another machine is open,
 it names that machine ("all on worker-2"), which may be what fails. An
 Argo CD app has one item, told by its worst trouble: degraded or missing,
