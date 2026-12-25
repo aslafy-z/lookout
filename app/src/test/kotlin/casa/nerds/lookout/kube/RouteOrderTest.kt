@@ -10,12 +10,11 @@ import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Rule
 import org.junit.Test
 
 /** Two HTTPRoutes that match the same requests: the Gateway API has the older one answer. */
 class RouteOrderTest {
-  @get:Rule val server = FakeServer()
+  private val server = FakeServer()
 
   private fun path(value: String, more: String = "") = """{"matches":[{"path":{"type":"PathPrefix","value":"$value"}$more}],"backendRefs":[{"name":"web","port":80}]}"""
 
