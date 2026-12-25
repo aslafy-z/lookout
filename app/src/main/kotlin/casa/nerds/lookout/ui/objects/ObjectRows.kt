@@ -202,13 +202,16 @@ internal fun ContainerRow(c: PodContainer, problem: Txt?, navigate: (NavKey) -> 
   }
 }
 
-/** A pod of a workload: its glyph, its name, and what is wrong with it or else its phase, with its machine; for one that was replaced, why it ended and when, in gray. A tap opens it. */
+/**
+ * A pod of a workload: its glyph, its name, and what is wrong with it or else its phase, with its machine, and
+ * whether it [leads] the others; for one that was replaced, why it ended and when, in gray. A tap opens it.
+ */
 @Composable
-internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit) {
+internal fun PodRow(p: KubePod, navigate: (NavKey) -> Unit, leads: Boolean = false) {
   val health = ObjectLists.health(p)
   ListRow(onClick = { navigate(ObjectKey("Pod", p.metadata.namespace, p.metadata.name)) }, modifier = Modifier.bleed(), edge = BLEED, verticalAlignment = Alignment.Top, leading = { if (health != null) RowGlyph(health) else GlyphRoom(10.dp) }) {
     NameLine(p.metadata.name) { OpensChevron() }
-    if (health != null) Text(ObjectLists.line(p), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
+    if (health != null) Text(listOfNotNull(ObjectLists.line(p), if (leads) stringResource(R.string.object_pod_leads) else null).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = lineColor(health))
     else Text(listOfNotNull(PodTrouble.ending(p).text(), p.endedAt?.let { clockOf(it, rememberNow()).text() }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
