@@ -101,10 +101,11 @@ sealed interface WriteAction {
   data class RolloutPause(override val namespace: String, override val name: String, val pause: Boolean) : WriteAction
 
   /**
-   * One targeted [edit] of the object at [path], which the page read at [resourceVersion]: it
-   * is refused if the object changed since.
+   * One targeted [edit] of the object at [path]. It is refused when what it changes is not what
+   * the page read any more, whose [ObjectEdits.mark] is [held]: a status that moved or a change
+   * elsewhere in the object is no conflict.
    */
-  data class Edit(val path: String, override val namespace: String, override val name: String, val resourceVersion: String, val edit: ObjectEdit) : WriteAction {
+  data class Edit(val path: String, override val namespace: String, override val name: String, val held: String, val edit: ObjectEdit) : WriteAction {
     /** Whether it changes what the containers of a running pod get. A pod takes nothing else of its `spec`, and this through its `resize`. */
     val resizes: Boolean
       get() = edit is ObjectEdit.Resources && path.startsWith("/api/v1/") && path.substringBeforeLast('/').endsWith("/pods")
@@ -219,16 +220,14 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         }
       }
       is WriteAction.RolloutPause -> send("PATCH", ResourceTypes.forKind("Deployment")!!.path(action.namespace, action.name), WorkloadWrites.pause(action.pause), MERGE, dryRun)
-      is WriteAction.Edit -> {
-        val before = get(action.path)
-        val to = if (action.resizes) "${action.path}/resize" else action.path
-        val sent = patch(to, before, ObjectEdits.patch(before, action.edit, action.resourceVersion), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
-        if (dryRun) sent.copy(caution = joined("\n", sent.caution, ObjectEdits.restart(before, action.edit))) else sent
-      }
-      is WriteAction.EditYaml -> {
-        val before = get(action.path)
-        patch(action.path, before, YamlEdit.patch(before, action.base, action.edited), dryRun, YamlEdit::diff) { ObjectChangedException() }
-      }
+      is WriteAction.Edit ->
+        onLatest(action.path) { before ->
+          if (ObjectEdits.mark(before, action.edit) != action.held) throw TxtException(ObjectEdits.CONFLICT)
+          val to = if (action.resizes) "${action.path}/resize" else action.path
+          val sent = patch(to, before, ObjectEdits.patch(before, action.edit), dryRun, ObjectEdits::diff) { TxtException(ObjectEdits.CONFLICT, it) }
+          if (dryRun) sent.copy(caution = joined("\n", sent.caution, ObjectEdits.restart(before, action.edit))) else sent
+        }
+      is WriteAction.EditYaml -> onLatest(action.path) { before -> patch(action.path, before, YamlEdit.patch(before, action.base, action.edited), dryRun, YamlEdit::diff) { ObjectChangedException() } }
       // Validated strictly, as kubectl creates: a field the kind does not have is refused, not dropped.
       is WriteAction.Create -> {
         val answer = exchange("POST", action.path, YamlCreate.body(action.obj), JSON, dryRun, strict = true)
@@ -260,10 +259,33 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
   }
 
   /**
+   * What [edit] sends for the object at [path] as it is now. When the object moved between that
+   * read and the patch, it runs again on a new read, a few times: the status of an app that starts
+   * or fails moves often. [edit] refuses an object where somebody else changed the same thing.
+   */
+  private suspend fun onLatest(path: String, edit: suspend (JsonObject) -> Sent): Sent {
+    repeat(MOVES - 1) {
+      try {
+        return edit(get(path))
+      } catch (_: MovedException) {
+        // Nothing was changed: it is read again.
+      }
+    }
+    return try {
+      edit(get(path))
+    } catch (e: MovedException) {
+      throw e.said
+    }
+  }
+
+  /** The object of a patch was at a later version when it landed; [said] is what to tell of it. */
+  private class MovedException(val said: Exception) : Exception(said)
+
+  /**
    * Sends [patch], built from [before], the object read right before, and gives the request with
    * the object as the API server answered it against [before] ([diff]). The patch is held to the
-   * version of [before]: when the object changed between that read and the patch, [changed] says
-   * so in place of the API server's refusal.
+   * version of [before]: when the object changed between that read and the patch, it ends with a
+   * [MovedException], which holds what [changed] says of it.
    */
   private suspend fun patch(path: String, before: JsonObject, patch: ObjectEdits.Patch, dryRun: Boolean, diff: (JsonObject, JsonObject) -> List<DiffLine>, changed: (KubeApiException) -> Exception): Sent {
     val answer =
@@ -271,7 +293,7 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         // A JSON Patch names fields one by one: one the kind does not have is refused, as kubectl does, where the API server would drop it with a warning.
         exchange("PATCH", path, patch.body, if (patch.json) JSON_PATCH else if (patch.strategic) STRATEGIC_MERGE else MERGE, dryRun, strict = patch.json)
       } catch (e: KubeApiException) {
-        throw if (e.code == CONFLICT || (patch.json && e.code == UNPROCESSABLE && moved(path, before))) changed(e) else e
+        throw if (e.code == CONFLICT || (patch.json && e.code == UNPROCESSABLE && moved(path, before))) MovedException(changed(e)) else e
       }
     val after = withContext(Dispatchers.Default) { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }
     val lines = withContext(Dispatchers.Default) { diff(before, after) }
@@ -483,5 +505,8 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
 
     /** How many times a scale is sent while only the status of its workload moves under it. */
     private const val SCALE_TRIES = 3
+
+    /** How many times an edit is sent while its object moves under it. */
+    private const val MOVES = 3
   }
 }

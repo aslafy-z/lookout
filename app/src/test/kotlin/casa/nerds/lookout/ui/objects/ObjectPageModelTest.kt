@@ -67,7 +67,7 @@ class ObjectPageModelTest {
   fun aKillForMemoryOffersTheLimitWhereItIsSet() {
     val now = Instant.parse("2026-12-24T12:00:00Z")
     fun edits(limits: String, owners: String = "") =
-      ObjectEdits.Source("/apis/apps/v1/namespaces/shop/deployments/api", "1", Json.parseToJsonElement("""{"metadata":{"name":"api"$owners},"spec":{"template":{"spec":{"containers":[{"name":"proxy"},{"name":"app","resources":{"limits":{$limits}}}]}}}}""").jsonObject, listOf(ObjectEdits.Kind.RESOURCES))
+      ObjectEdits.Source("/apis/apps/v1/namespaces/shop/deployments/api", Json.parseToJsonElement("""{"metadata":{"name":"api"$owners},"spec":{"template":{"spec":{"containers":[{"name":"proxy"},{"name":"app","resources":{"limits":{$limits}}}]}}}}""").jsonObject, listOf(ObjectEdits.Kind.RESOURCES))
     fun pod(state: String, reason: String) =
       KubeClient.json.decodeFromString(
         KubePod.serializer(),

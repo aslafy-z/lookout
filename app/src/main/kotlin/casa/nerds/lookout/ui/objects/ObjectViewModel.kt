@@ -1184,8 +1184,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       actions = actions,
       about = moduleLists.await(),
       edits =
-        raw.path("metadata", "resourceVersion")?.str()?.takeIf { managedBy == null }?.let {
-          ObjectEdits.Source(type.path(key.namespace, key.name), it, raw, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
+        raw.takeIf { managedBy == null && it.path("metadata", "resourceVersion") != null }?.let {
+          ObjectEdits.Source(type.path(key.namespace, key.name), it, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
         },
       madeOf = ModuleResources.of(type.group, key.kind, raw),
     )

@@ -348,10 +348,12 @@ own tool does:
   and one field; labels, annotations and the size of a claim are JSON merge patches, which custom
   resources take too; a data key and a spec field are the JSON Patch of the
   YAML editor below (a `test` of the version, then one operation on the one
-  path). Each body carries the `resourceVersion` the page read:
-  an object that changed since is refused, by the app before it sends and by
-  the API server if it changes in between, and the sheet says so in plain
-  words. The page goes on reading the object while a form is open. When the
+  path). The object is read again right before: an edit whose value is not
+  the one the form was filled with any more is refused, and the sheet says
+  so in plain words; a status that moved, or a change elsewhere in the
+  object, is no conflict. Each body carries the `resourceVersion` of that
+  read, so the API server refuses it if the object moves in between: it is
+  then read and sent again, three times at most. The page goes on reading the object while a form is open. When the
   value the form was filled with is another one on the cluster, the form
   says so over its button, which waits for Start over (the value as it is
   now) or Keep my change (the diff then shows what it undoes); a change
@@ -448,8 +450,9 @@ own tool does:
 
   An object whose status alone moved since the editor opened is not a
   conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent, and by the API server if it
-  changes between the read and the patch (a `test` that fails is answered
+  changed is refused before anything is sent. When the API server refuses
+  the patch as the object moved between the read and the patch, it is read
+  and sent again, three times at most (a `test` that fails is answered
   422 without a reason, so Lookout reads the object again to tell a changed
   object from an edit the API server finds invalid). The confirmation says so and
   goes back to the editor, which keeps the text and offers Keep my text (the
