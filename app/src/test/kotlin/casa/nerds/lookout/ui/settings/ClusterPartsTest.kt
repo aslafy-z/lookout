@@ -75,8 +75,8 @@ class ClusterPartsTest {
 
   @Test
   fun onlyATalosClusterHasATalosRow() {
-    assertEquals(listOf(SIGN_IN_ROW, ACT_AS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
-    assertEquals(listOf(ACT_AS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
+    assertEquals(listOf(SIGN_IN_ROW, ACCESS, ACT_AS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = false))
+    assertEquals(listOf(ACCESS, ACT_AS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = false))
     // Told by the nodes or a pairing, whatever the cloud: a paired cluster keeps it when its nodes do not answer.
     assertTrue(TALOS in ClusterParts.of(CloudProvider.RANCHER, false, signedIn, inUse = true, now, talos = true))
     assertTrue(TALOS in ClusterParts.of(CloudProvider.EKS, false, signedIn, inUse = true, now, talos = true))
@@ -86,9 +86,9 @@ class ClusterPartsTest {
 
   @Test
   fun otherClustersKeepTheirPage() {
-    assertEquals(listOf(ACT_AS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true))
+    assertEquals(listOf(ACCESS, ACT_AS, TALOS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, false, null, inUse = true, now, talos = true))
     assertEquals(listOf(OIDC_FACTS, ACT_AS, SAFETY), ClusterParts.of(null, true, OidcStatus.SignedOut, inUse = true, now, talos = true))
-    assertEquals(listOf(OIDC_FACTS, ACT_AS, TALOS, ACCESS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now, talos = true))
+    assertEquals(listOf(OIDC_FACTS, ACCESS, ACT_AS, TALOS, VERSIONS, INTEGRATIONS, MACHINES, SAFETY, NODE_SHELLS), ClusterParts.of(null, true, OidcStatus.SignedIn("ada", now + 60, renews = true), inUse = true, now, talos = true))
     assertFalse(ClusterParts.signedOut(null, null, now))
   }
 

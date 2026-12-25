@@ -110,7 +110,7 @@ kubeconfig, whose own then stands under Connection. The certificate may name
 either address, or the `tls-server-name` when there is one. Saving forgets
 what was read, as Act as does; the same file imported again keeps the
 address, and a link names the cluster by either.
-Act as, right after the sign-in, sets who every call to the cluster acts
+Act as, right after the sign-in and what may not be read, sets who every call to the cluster acts
 as (`kubectl --as`): a user and its groups, a UID and extra fields under
 Details, from the kubeconfig's `as` fields until changed, kept on the
 device and never written into the kubeconfig. Change opens a sheet with
@@ -387,7 +387,7 @@ in Settings.
   kubeconfig** goes back to the ways in. Another can be picked to open
   first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
-  or could not be read, the app lock and, on a build that follows a
+  or could not be read (not when the credentials may not list them), the app lock and, on a build that follows a
   release channel, automatic updates.
 
 ## Demo cluster

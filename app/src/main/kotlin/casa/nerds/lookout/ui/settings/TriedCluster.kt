@@ -40,8 +40,8 @@ import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import kotlinx.coroutines.launch
 
-/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]), whether it waits for a namespace to read ([asksNamespace]) and how to [retry]. */
-class Tried(val answer: ClusterAnswer?, val failure: ReadFailure?, val asksNamespace: Boolean, val retry: () -> Unit)
+/** A cluster that is tried: what it says ([answer], null once it failed), why it does not answer ([failure]), what may be read of it once it answers ([access], null until that is known) and how to [retry]. */
+class Tried(val answer: ClusterAnswer?, val failure: ReadFailure?, val access: AccessView?, val retry: () -> Unit)
 
 /** What [cluster] says when it is tried: its version, how many nodes and the namespaces read when it is not read whole, or why it does not answer. Null while it waits for a sign-in. */
 @Composable
@@ -59,17 +59,16 @@ fun rememberTried(cluster: StoredCluster): Tried? {
     val since = remember { System.currentTimeMillis() }
     LaunchedEffect(Unit) { data.refresh(data.version, data.nodes, data.access) }
     val told = tried(version, since)
-    val read = access.value?.takeIf { access.fetchedAt >= since }
-    val asks = told == TryState.ANSWERS && read != null && asksNamespace(read)
+    val read = access.value?.takeIf { told == TryState.ANSWERS && access.fetchedAt >= since }
     Tried(
       answer =
         when (told) {
-          TryState.ANSWERS -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, version.value.orEmpty()), nodes.value?.takeIf { nodes.fetchedAt >= since }?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }, read?.let(::readsOnly)?.text()).joinToString(" · "), if (asks) Health.WARN else Health.OK)
+          TryState.ANSWERS -> ClusterAnswer.Answers(listOfNotNull(stringResource(R.string.first_run_answers, version.value.orEmpty()), nodes.value?.takeIf { nodes.fetchedAt >= since }?.let { pluralStringResource(R.plurals.kp_nodes, it.size, it.size) }, read?.let(::readsOnly)?.text()).joinToString(" · "), if (read != null && asksNamespace(read)) Health.WARN else Health.OK)
           TryState.TRYING -> ClusterAnswer.Trying
           TryState.FAILED -> null
         },
       failure = version.error.takeIf { told == TryState.FAILED },
-      asksNamespace = asks,
+      access = read,
       retry = { scope.launch { data.refresh(data.version, data.nodes, data.access) } },
     )
   }
@@ -110,7 +109,7 @@ internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?
   Column {
     ClusterPickRow(cluster, isSelected, radio = radio, answer = tried?.answer, onSelect = onSelect)
     if (tried?.failure != null) NoticeView(tried.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to tried.retry))
-    if (tried?.asksNamespace == true) FirstNamespace(app, cluster)
+    if (tried?.access?.let(::asksNamespace) == true) FirstNamespace(app, cluster)
     if (tried?.failure?.kind in ELSEWHERE && !cluster.demo) TextButton(onClick = { moving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_change)) }
   }
   if (moving) AddressDialog(app, cluster) { moving = false }
