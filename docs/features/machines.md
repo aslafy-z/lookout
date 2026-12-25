@@ -265,7 +265,8 @@ shown only when it has something:
   of its life used, its temperature and its time powered on. A tap opens its
   SMARTStatus. Talos collects it only when the machine configuration has a
   `DiskSMARTConfig`, which the ones made before 1.15 do not: such a disk says
-  its model alone, as a virtual one does.
+  its model alone, as a virtual one does, and as one that failed and stopped
+  answering: Talos drops what it knew of its health.
 - **Metrics**, with a metrics store only: CPU and memory over time.
 - **Events** and **YAML**: the Node's.
 The bar: Kernel log, Cordon or Uncordon and Drain keep a button; Files,

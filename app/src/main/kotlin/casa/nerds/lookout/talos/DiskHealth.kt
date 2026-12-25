@@ -38,9 +38,9 @@ data class SmartSpec(
   val disk: String
     get() = devPath.removePrefix("/dev/")
 
-  /** What is wrong with the disk, or null when it is healthy. */
+  /** What is wrong with the disk, or null when it is healthy. Its temperature comes and goes and foretells nothing: it is named only when nothing else is at its limit. */
   val fault: DiskFault?
-    get() = if (healthy) null else DiskFault(disk, warning, attributes.filter { it.failing }.map { it.name })
+    get() = if (healthy) null else attributes.filter { it.failing }.let { at -> DiskFault(disk, warning, at.filterNot { it.id in TEMPERATURES }.ifEmpty { at }.map { it.name }) }
 
   /** What the disk tells of its wear, the figures that foretell a failure first; what is its [fault] is left to it. */
   fun facts(): List<Txt> = buildList {
@@ -52,7 +52,8 @@ data class SmartSpec(
     count(R.plurals.disk_pending, raw(PENDING))
     count(R.plurals.disk_unreadable, raw(UNREADABLE))
     count(R.plurals.disk_media_errors, mediaErrors)
-    if (healthy) attributes.filter { it.failing }.forEach { add(txt(R.string.disk_fault_attribute, it.name)) }
+    val blamed = fault?.attributes.orEmpty()
+    attributes.filter { it.failing && it.name !in blamed }.forEach { add(txt(R.string.disk_fault_attribute, it.name)) }
     if (devType == NVME && (percentUsed > 0 || powerOnHours > 0)) add(txt(R.string.disk_life, percentUsed))
     if (temperature > 0) add(txt(R.string.disk_temperature, temperature))
     if (powerOnHours in 1..LONGEST) add(txt(R.string.disk_on_for, ObjectFacts.age(Duration.ofHours(powerOnHours))))
@@ -68,6 +69,9 @@ private const val REALLOCATED = 5
 private const val PENDING = 197
 private const val UNREADABLE = 198
 
+/** The attributes that tell how warm the disk is, or its air. */
+private val TEMPERATURES = setOf(190, 194)
+
 /** Forty years, in hours: some SATA disks pack other figures beside the hours. */
 private const val LONGEST = 40L * 365 * 24
 
@@ -78,9 +82,9 @@ private const val LONGEST = 40L * 365 * 24
  */
 @Serializable
 data class DiskFault(val disk: String, val warning: Int = 0, val attributes: List<String> = emptyList()) {
-  /** What tells this fault from another, on any machine. */
+  /** What tells this fault from another, on any machine: the temperature counts only when it is the whole of it. */
   val key: String
-    get() = (listOf(disk, warning.toString()) + attributes).joinToString(":")
+    get() = (listOf(disk, "${(warning and TEMPERATURE.inv()).takeIf { it != 0 } ?: warning}") + attributes).joinToString(":")
 
   /** It takes no write any more: what runs on it stops now, not one day. */
   val readOnly: Boolean
@@ -96,6 +100,7 @@ data class DiskFault(val disk: String, val warning: Int = 0, val attributes: Lis
 }
 
 private const val READ_ONLY = 8
+private const val TEMPERATURE = 2
 
 /** The critical warnings of an NVMe disk by their bit, the worst first. */
 private val WARNINGS =
@@ -103,7 +108,7 @@ private val WARNINGS =
     READ_ONLY to R.string.disk_fault_read_only,
     4 to R.string.disk_fault_reliability,
     1 to R.string.disk_fault_spare,
-    2 to R.string.disk_fault_temperature,
+    TEMPERATURE to R.string.disk_fault_temperature,
     16 to R.string.disk_fault_backup,
     32 to R.string.disk_fault_memory,
   )

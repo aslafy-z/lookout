@@ -61,7 +61,7 @@ class AddressPoolsTest {
 
   @Test
   fun anAddressThatNoMachineAnnouncesFails() {
-    val leases = listOf(lease("web"), lease("dashed", joint = "-"), lease("gone", renewed = "2026-12-24T22:00:00.000000Z"), lease("released", node = ""))
+    val leases = listOf(lease("web"), lease("dashed", joint = "-"), lease("gone", renewed = "2026-12-24T22:00:00.000000Z"), lease("released", renewed = "2026-12-24T22:00:00.000000Z", node = ""))
     val items = problems(listOf(service("web"), service("dashed"), service("gone"), service("never", "192.0.2.11"), service("released")), leases)
     assertEquals(
       listOf("gone" to "No machine announces 192.0.2.10: node-a did, last 2 h ago", "never" to "No machine announces 192.0.2.11", "released" to "No machine announces 192.0.2.10"),
@@ -87,6 +87,27 @@ class AddressPoolsTest {
     assertTrue("no address yet", told(service(address = null)).isEmpty())
     assertTrue("not read", told(service(), leases = null).isEmpty())
     assertTrue("Cilium announces nothing at all", told(service(), leases = emptyList()).isEmpty())
+  }
+
+  @Test
+  fun anAddressThatPassesFromOneMachineToAnotherIsLeftTheTime() {
+    val given = lease("web", node = "")
+    assertTrue("its machine stopped a moment ago", problems(listOf(service()), listOf(given)).isEmpty())
+    val young = json("""{"metadata":{"name":"lan","creationTimestamp":"2026-12-24T23:58:00Z"},"spec":{"loadBalancerIPs":true}}""")
+    assertTrue("its policy was made a moment ago", problems(listOf(service()), listOf(lease("another")), listOf(young)).isEmpty())
+    val old = lease("web", renewed = "2026-12-24T22:00:00.000000Z", joint = "-")
+    assertTrue("an upgrade changed the name of the lease", problems(listOf(service()), listOf(old, lease("web", node = "node-b"))).isEmpty())
+    assertEquals(AddressPools.Announcer("node-b"), AddressPools.announcer(listOf(old, lease("web", node = "node-b")), now))
+  }
+
+  @Test
+  fun aLeaseLeftBehindByAnAnnouncerThatWasTurnedOffSaysNothing() {
+    val left = lease("web", renewed = "2026-12-20T22:00:00.000000Z")
+    assertTrue(problems(listOf(service()), listOf(left)).isEmpty())
+    val status = json("""{"status":{"node":"node-b","serviceName":"web","serviceNamespace":"shop"}}""")
+    fun told(vararg statuses: JsonObject) = AddressPools.entries(service(), AddressPools.Around(policies = listOf(policy()), leases = listOf(left), statuses = statuses.toList()), now).map { it.title to it.ok }
+    assertEquals(listOf("node-b" to null), told(status))
+    assertEquals(listOf("node-a" to false), told())
   }
 
   @Test
