@@ -727,6 +727,20 @@ VerticalPodAutoscalerCheckpoints stay on the generic page. The page of a
 Deployment, StatefulSet, DaemonSet or ReplicaSet sized by a VPA has its
 row under "Autoscalers and budgets", after the HPA's: that it is a
 vertical autoscaler, its mode and its biggest gap, amber when an HPA fights it, opening the VPA.
+A ScaledObject of KEDA says in a word how it scales (active, cooling down, no
+trigger active, paused and at how many replicas, on its fallback, a trigger that
+cannot be read), its minimum and maximum, what it goes down to with no work and
+after how long, its fallback, the directions held by an annotation, and links its
+workload, its HPA and its authentications. A row per trigger: what it looks at,
+its target, whether it is active or how many reads failed in a row (which KEDA
+counts only for an object with a fallback), the hours of a cron trigger in words;
+its query folds under it. Of the fields of a trigger only those that name what it
+looks at and its target are shown, as the others may hold a credential. A
+ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
+ClusterTriggerAuthentication say where each parameter is read, never its value,
+and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
+ScaledObject has its row under "Autoscalers and budgets", also while it is paused
+and KEDA took its HPA away.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against
