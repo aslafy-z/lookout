@@ -19,7 +19,7 @@ class ContainerHooksTest {
   fun eachHookSaysWhatItRuns() {
     assertEquals(
       listOf("postStart hook: sh -c curl -fsS localhost:8080/warm", "preStop hook: HTTP GET :8080/drain", "Stop signal: SIGQUIT"),
-      rows(""""lifecycle":{"postStart":{"exec":{"command":["sh","-c","curl -fsS\\n localhost:8080/warm"]}},"preStop":{"httpGet":{"path":"/drain","port":8080}},"stopSignal":"SIGQUIT"}"""),
+      rows(""""lifecycle":{"postStart":{"exec":{"command":["sh","-c","curl -fsS\n localhost:8080/warm"]}},"preStop":{"httpGet":{"path":"/drain","port":8080}},"stopSignal":"SIGQUIT"}"""),
     )
     assertEquals("a credential stays hidden", "preStop hook: consul leave --token ${YamlView.HIDDEN}", stop("""{"exec":{"command":["consul","leave","--token","s3cr3t"]}}"""))
     assertEquals(emptyList<String>(), rows(""""lifecycle":{}"""))
