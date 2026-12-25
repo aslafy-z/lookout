@@ -35,11 +35,13 @@ import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
@@ -97,6 +99,19 @@ class SparsePagesTest {
       val (group, kind) = id
       for (path in places(obj)) for (value in lessThan(obj, path)) {
         open(group, kind, put(obj, path, value) as JsonObject)?.let { broken.add(it, "$kind.$group ${path.joinToString("/")} = $value") }
+      }
+    }
+    assertEquals("", broken.toString())
+  }
+
+  /** A value no schema refuses: the zero time of Go, a count past an Int, a number for an IntOrString, a text of another language. */
+  @Test
+  fun anObjectOpensWithAnyOneOfItsValuesStrange() {
+    val broken = Broken()
+    for ((id, obj) in samples()) {
+      val (group, kind) = id
+      for (path in places(obj)) for (value in strange(at(obj, path))) {
+        open(group, kind, put(obj, path, value) as JsonObject)?.takeIf { it !is SerializationException }?.let { broken.add(it, "$kind.$group ${path.joinToString("/")} = $value") }
       }
     }
     assertEquals("", broken.toString())
@@ -259,6 +274,14 @@ class SparsePagesTest {
       is JsonObject -> if (path.last() == "0") listOf(null, JsonObject(emptyMap())) else listOf(null, JsonObject(emptyMap()), JsonNull)
       is JsonArray -> listOf(null, JsonArray(emptyList()), JsonNull)
       is JsonPrimitive -> if (value.isString) listOf(null, JsonPrimitive("")) else listOf(null)
+    }
+
+  private fun strange(value: JsonElement): List<JsonElement> =
+    when {
+      value !is JsonPrimitive || value is JsonNull -> emptyList()
+      !value.isString -> if (value.booleanOrNull != null) emptyList() else listOf(-1, 0, Int.MAX_VALUE, Long.MAX_VALUE).map { JsonPrimitive(it) } + JsonPrimitive("25%")
+      runCatching { Instant.parse(value.content) }.isSuccess -> listOf("0001-01-01T00:00:00Z", "9999-12-31T23:59:59Z", "yesterday").map { JsonPrimitive(it) }
+      else -> listOf(JsonPrimitive("%1\$s / é ? \n\\"), JsonPrimitive("-"), JsonPrimitive("99999999999999999999Gi"), JsonPrimitive(8080))
     }
 
   private fun at(doc: JsonElement, path: List<String>): JsonElement = path.fold(doc) { held, key -> if (held is JsonArray) held[key.toInt()] else (held as JsonObject).getValue(key) }
