@@ -1001,7 +1001,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
       // The autoscaler's words come first: they say whether to wait.
-      val said = listOfNotNull(scaleUp, item.message?.let(Scheduling::said)?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      val said = listOfNotNull(scaleUp, item.message?.let(Scheduling::said)?.text() ?: item.unseen?.let { stringResource(R.string.pod_unseen, it) } ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
       SimpleRow(health, nested, where, item.workload.name, said, note = note, onSnooze = onSnooze) {
         open()
       }

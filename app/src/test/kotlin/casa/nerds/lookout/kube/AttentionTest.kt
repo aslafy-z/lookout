@@ -92,6 +92,27 @@ class AttentionTest {
   }
 
   @Test
+  fun aPodItsSchedulerWroteNothingOnIsToldPastTheGrace() {
+    fun unseen(name: String, created: String = "2026-12-04T13:00:00Z", spec: PodSpec = PodSpec(schedulerName = "volcano")) =
+      pod(name, rs = null, hash = null, created = created).let { it.copy(spec = spec, status = PodStatus(phase = "Pending")) }
+    val gated = PodCondition("PodScheduled", "False", "SchedulingGated")
+    val pods =
+      listOf(
+        unseen("a"),
+        unseen("fresh", created = "2026-12-04T14:05:30Z"),
+        unseen("placed", spec = PodSpec(nodeName = "wasabi", schedulerName = "volcano")),
+        unseen("planned").let { it.copy(status = it.status.copy(nominatedNodeName = "wasabi")) },
+        unseen("held", spec = PodSpec(schedulingGates = listOf(NamedRef("queue")), schedulerName = "volcano")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+        unseen("let-in", spec = PodSpec(schedulerName = "default-scheduler")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+      )
+    val items = Attention.items(pods, emptyList(), now).filterIsInstance<AttentionItem.Unschedulable>()
+    assertEquals(listOf("a" to "volcano", "let-in" to "default-scheduler"), items.map { it.workload.name to it.unseen })
+    val failed = unseen("a").let { it.copy(status = it.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "SchedulerError", "running Bind plugin: refused")))) }
+    val item = Attention.items(listOf(failed), emptyList(), now).single() as AttentionItem.Unschedulable
+    assertEquals("a scheduler that failed on it did look", "running Bind plugin: refused" to null, item.message to item.unseen)
+  }
+
+  @Test
   fun failuresComeBeforeNodesAndScheduling() {
     val node = KubeNode(NodeMeta("wasabi"), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "Unknown"))))
     val items =

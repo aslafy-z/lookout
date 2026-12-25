@@ -5126,6 +5126,8 @@
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
     <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
+    <!-- %1$s is the name of a scheduler: default-scheduler. -->
+    <string name="pod_unseen">Its scheduler, %1$s, has written nothing on it yet</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
