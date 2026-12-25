@@ -1177,7 +1177,9 @@ sheet that names the machine, says what the call does and shows it field by
 field as it is sent. The Talos API has no dry run, and the sheet says so;
 the screen lock comes before every call, a read-only cluster refuses them
 and dims their buttons, and a refusal for the talosconfig's role names the
-roles that may ask (`os:admin`, `os:operator`).
+roles that may ask (`os:admin`, `os:operator`). The sheet closes on the
+machine's answer, which the page then tells; it stays for a refusal, a drain
+that left pods, or a call without an answer.
 
 - **Restart** on a service row of the machine's page
   (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).
