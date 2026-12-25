@@ -131,7 +131,7 @@ class BackendsTest {
     val page = IngressPages.page(json(alone))
     assertEquals(listOf("defaultBackend" to "→ web:80"), page.entries.map { it.title to it.detail?.en() })
     assertEquals(ref("web"), page.entries.single().target)
-    assertEquals(listOf("Address" to "No controller gave it one"), page.rows.map { (label, value) -> label.en() to value.en() })
+    assertEquals(listOf("Class" to "none named: some controllers leave it alone", "Address" to "No controller gave it one"), page.rows.map { (label, value) -> label.en() to value.en() })
     val given = IngressPages.page(json(alone.dropLast(1) + ""","status":{"loadBalancer":{"ingress":[{"ip":"192.0.2.7"}]}}}"""))
     assertEquals(listOf("192.0.2.7"), given.rows.map { it.second.en() })
   }

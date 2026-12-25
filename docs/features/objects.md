@@ -299,8 +299,9 @@ route to its Service, the default backend last; a line per TLS host, which
 opens its Secret and says when its certificate ends, or in red that it is
 over, missing or made for other names: of the Secrets read for it, only the
 names and the end of `tls.crt` are kept; a chip to its class, or "No class
-nginx in this cluster" while it has no address; and an Address row that says
-when no controller gave it one) and
+nginx in this cluster" while it has no address, or a Class row that says then
+that it names none, which some controllers leave alone; and an Address row that
+says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words before it when it has a common shape
