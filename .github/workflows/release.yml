@@ -21,11 +21,12 @@
 # dev/changes.sh) sits next to its APK, with SHA256SUMS. The updater reads all
 # but signer.
 #
-# Two jobs, so that no Gradle plugin, dependency or test runs next to the
-# release key or a token that can write to the repository:
+# No Gradle plugin, dependency or test runs next to the release key or a token
+# that can write to the repository:
 #
-# - build tests and builds with a read-only token and no secret. Gradle signs
-#   with dev/debug.keystore, whose password is public.
+# - build tests and builds with a read-only token and no secret, the unit tests
+#   and each APK on a runner of its own: each takes all of one for minutes.
+#   Gradle signs with dev/debug.keystore, whose password is public.
 # - publish runs no Gradle. When the repository has the LOOKOUT_KEYSTORE_BASE64,
 #   LOOKOUT_KEYSTORE_PASSWORD and LOOKOUT_KEY_ALIAS secrets, it signs the APKs
 #   again with the release key through the rotation lineage
@@ -46,16 +47,22 @@ permissions: {}
 
 jobs:
   build:
+    name: build (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
       contents: read
+    strategy:
+      matrix:
+        # The unit tests, and each app to build (lookout.channel in app/build.gradle.kts).
+        part: ${{ fromJSON(github.ref_type == 'tag' && '["tests", "release"]' || '["tests", "edge", "release"]') }}
     concurrency:
-      group: release-build-${{ github.ref }}
+      group: release-build-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: ${{ github.ref_type == 'branch' }}
     env:
       # The runner has 16 GB: in the 2 GB of gradle.properties R8 mostly collects garbage.
       GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx6g -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+    # Every part gives the same.
     outputs:
       channel: ${{ steps.version.outputs.channel }}
       code: ${{ steps.version.outputs.code }}
@@ -104,39 +111,35 @@ jobs:
             echo "name=$name"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Unit tests and the APKs
+      - name: Unit tests
+        if: matrix.part == 'tests'
+        run: ./gradlew testReleaseUnitTest "-Plookout.channel=${{ github.ref_type == 'tag' && 'release' || 'edge' }}"
+
+      - name: APK
+        if: matrix.part != 'tests'
         env:
-          CHANNEL: ${{ steps.version.outputs.channel }}
+          APP: ${{ matrix.part }}
           LOOKOUT_VERSION_CODE: ${{ steps.version.outputs.code }}
           LOOKOUT_VERSION_NAME: ${{ steps.version.outputs.name }}
         run: |
+          ./gradlew assembleRelease "-Plookout.channel=$APP"
           mkdir -p built mapping
-          # build <app> [task]: builds the app (lookout.channel in app/build.gradle.kts) to built/<app>.apk,
-          # and runs the task beside R8.
-          build() {
-            ./gradlew assembleRelease ${2:+"$2"} "-Plookout.channel=$1"
-            cp app/build/outputs/apk/release/app-release.apk "built/$1.apk"
-            gzip -c app/build/outputs/mapping/release/mapping.txt > "mapping/$1-$LOOKOUT_VERSION_NAME.txt.gz"
-          }
-          # The tests run once, on the first app built: its sources are compiled once.
-          if [ "$CHANNEL" = edge ]; then
-            build edge testReleaseUnitTest
-            build release
-          else
-            build release testReleaseUnitTest
-          fi
+          cp app/build/outputs/apk/release/app-release.apk "built/$APP.apk"
+          gzip -c app/build/outputs/mapping/release/mapping.txt > "mapping/$APP-$LOOKOUT_VERSION_NAME.txt.gz"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.part != 'tests'
         with:
-          name: apks
+          name: apk-${{ matrix.part }}
           path: built/*.apk
           if-no-files-found: error
           retention-days: 7
 
       # What R8 renamed, by build: a stack trace of an installed app reads as code with it (retrace).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.part != 'tests'
         with:
-          name: mapping-${{ steps.version.outputs.code }}
+          name: mapping-${{ matrix.part }}-${{ steps.version.outputs.code }}
           path: mapping/*.gz
           if-no-files-found: error
           retention-days: 90
@@ -165,7 +168,8 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: apks
+          pattern: apk-*
+          merge-multiple: true
           path: built
 
       - name: Sign the APKs
