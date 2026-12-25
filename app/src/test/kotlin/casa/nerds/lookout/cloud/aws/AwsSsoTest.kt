@@ -65,6 +65,7 @@ class AwsSsoTest {
     assertEquals(DevicePoll.SlowDown, poll(400, """{"error":"slow_down"}"""))
     assertEquals(DevicePoll.Expired, poll(400, """{"error":"expired_token"}"""))
     assertEquals(DevicePoll.Denied, poll(400, """{"error":"access_denied"}"""))
+    assertEquals(DevicePoll.Unreachable, poll(500, """{"error":"server_error"}"""))
     assertEquals(DevicePoll.Granted(SsoToken("at", 1000 + 28800, "rt")), poll(200, """{"accessToken":"at","tokenType":"Bearer","expiresIn":28800,"refreshToken":"rt"}"""))
     assertTrue(poll(400, """{"error":"invalid_client","error_description":"client expired"}""") is DevicePoll.Failed)
     repeat(6) { take() }

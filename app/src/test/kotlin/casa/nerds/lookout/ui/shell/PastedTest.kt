@@ -13,6 +13,7 @@ class PastedTest {
   @Test
   fun controlCharactersAreLeftOut() {
     assertEquals("a[201~\nb", Pasted.readable("a\u001b[201~\nb"))
+    assertEquals("ls # end", Pasted.readable("\u202els\u202c \u2067# end\u2069"))
     assertEquals("ab201~c", Pasted.readable("a\u0003b\u009b201~\u0000c\u007f"))
   }
 }

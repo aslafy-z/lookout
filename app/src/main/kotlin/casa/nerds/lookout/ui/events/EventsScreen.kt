@@ -33,7 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,6 +93,11 @@ import casa.nerds.lookout.talos.TalosEvents
 import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.shownBeside
+import casa.nerds.lookout.ui.components.tapWhen
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.line
@@ -411,23 +415,20 @@ private fun EventCard(entry: EventEntry, now: Instant, selected: Boolean, first:
   val lines: @Composable (Boolean) -> Unit = { marked -> if (entry.under == null) EventLines(entry, now, whole, onWhole, marked) else EventUnder(row, now, entry.under.namespaces.size > 1, marked) }
   // Larger than a phone a list's rows lie flat, its whole line pressed and marked, as in Search and on Now.
   if (LocalPane.current.large) {
-    val mark = if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
     Column {
       if (!first && entry.under == null) Hairline()
-      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, mark.clickable(enabled = onClick != null) { onClick?.invoke() }).padding(horizontal = 8.dp, vertical = 12.dp)) { lines(selected) }
+      Box(Modifier.fillMaxWidth().rowLine(LIST_EDGE, Modifier.shownBeside(selected).tapWhen(onClick != null) { onClick?.invoke() }).padding(horizontal = 8.dp, vertical = 12.dp)) { lines(selected) }
     }
     return
   }
   Surface(
-    onClick = { onClick?.invoke() },
-    enabled = onClick != null,
     color = if (row.isWarning && entry.under == null) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
     shape = Corners.card,
     // The events of the object that shows beside the list are marked.
     border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
   ) {
-    Box(Modifier.padding(12.dp)) { lines(false) }
+    Box((if (selected) Modifier.semantics { this.selected = true } else Modifier).tapWhen(onClick != null) { onClick?.invoke() }.padding(12.dp)) { lines(false) }
   }
 }
 

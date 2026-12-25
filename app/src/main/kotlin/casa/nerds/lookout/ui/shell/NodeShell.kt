@@ -49,6 +49,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeNodeShell
 import casa.nerds.lookout.kube.NodeShellException
 import casa.nerds.lookout.kube.NodeShellPod
@@ -233,11 +234,16 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
                   data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node, cluster))
                   suffix = KubeNodeShell.newSuffix()
                 }
+                val pod = NodeShellPod(ns, created, node, "Pending", null)
+                made = MadePod(pod, chosen, over = false)
                 starting = created
                 try {
                   data.nodeShells.awaitRunning(ns, created)
-                } catch (e: Exception) {
-                  made = MadePod(NodeShellPod(ns, created, node, "Pending", null), chosen, over = (e as? NodeShellException)?.over == true)
+                } catch (e: NodeShellException) {
+                  made = MadePod(pod, chosen, over = e.over)
+                  throw e
+                } catch (e: KubeApiException) {
+                  if (e.code == GONE) made = null
                   throw e
                 }
                 val target = ExecTarget(ns, created, KubeNodeShell.CONTAINER)
@@ -364,3 +370,6 @@ internal fun ClosingShell(shell: ShellKey, switchTo: String?, onLeave: () -> Uni
 private const val NODE_SHELL = "sh"
 
 private const val CHECK_AFTER_MS = 400L
+
+/** What the API server answers for a pod that was deleted meanwhile. */
+private const val GONE = 404

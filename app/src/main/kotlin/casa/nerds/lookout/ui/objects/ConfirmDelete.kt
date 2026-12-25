@@ -61,6 +61,7 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
@@ -68,6 +69,8 @@ import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.STACKED_FONT
@@ -87,7 +90,9 @@ import casa.nerds.lookout.ui.components.SheetTitle
  * server-side dry run and the exact request, then the screen lock, whose proof the data layer
  * demands. A Namespace or a CRD asks for its name to be typed, and so does an object an
  * integration says takes more with it, which the sheet says first, in red. A force delete of a pod warns that
- * its containers may still run, and names the [finalizers] it leaves in place. While the request
+ * its containers may still run, and names the [finalizers] it leaves in place. The delete cannot
+ * be confirmed before what goes with it is read, or could not be ([Deletes.awaited]), unless that takes
+ * more than [GOES_WAIT]: the sheet then says in red that it is not known yet. While the request
  * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
  * or null when cancelled.
  */
@@ -119,6 +124,8 @@ fun ConfirmDelete(
   var request by remember { mutableStateOf<Sent?>(null) }
   var goes by remember { mutableStateOf<DeleteScope?>(null) }
   var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
+  // The read of what goes with the object takes too long to be waited for.
+  var late by remember { mutableStateOf(false) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   // The cluster and the write the sheet opened with: what it names is where its change goes.
@@ -142,11 +149,17 @@ fun ConfirmDelete(
         }
       }
   }
+  // What goes with the object is still being read, and may have to be said before the delete is confirmed.
+  val counting = !action.force && goes == null && goesFailed == null && !late && Deletes.awaited(action.kind, action.group)
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
   LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
+  LaunchedEffect(action) {
+    delay(GOES_WAIT)
+    late = true
+  }
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
@@ -169,8 +182,8 @@ fun ConfirmDelete(
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           if (finalizers.isNotEmpty()) FateCard { FateRows(stringResource(R.string.delete_force_finalizers), finalizers.map { FateRow(raw(it)) }) }
-        } else {
-          Goes(action, goes, goesFailed)
+        } else if (!counting) {
+          Goes(action, goes, goesFailed, late)
         }
         managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
@@ -190,7 +203,9 @@ fun ConfirmDelete(
         }
         if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
-      if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)
+      if (error == null && (checkNotice == null || !failureScrolls)) {
+        if (counting && passed == true) Reading(stringResource(R.string.delete_counting)) else CheckLine(passed, checkNotice)
+      }
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -205,7 +220,7 @@ fun ConfirmDelete(
       }
       error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
+        enabled = !busy && (recheck || (passed == true && !counting && (!typing || typed == action.name))),
         colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
           if (recheck) {
@@ -236,9 +251,9 @@ fun ConfirmDelete(
   }
 }
 
-/** What becomes of the things around the object, a group of rows for each [Fate], or that they are being counted. */
+/** What becomes of the things around the object, a group of rows for each [Fate], or that they are being counted, for [late] too long already. */
 @Composable
-private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?) {
+private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?, late: Boolean) {
   FateCard {
     (scope?.uncounted ?: failed)?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
     if (scope != null) {
@@ -246,7 +261,8 @@ private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFa
       scope.module?.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
       scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
-    } else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (failed == null && late) Text(stringResource(R.string.delete_counting_late), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -312,3 +328,6 @@ internal fun deleteEffect(a: WriteAction.Delete): Int {
 }
 
 private const val NOT_FOUND = 404
+
+/** How long a delete waits for what goes with the object: a kind that hangs must not hold it for minutes. */
+private val GOES_WAIT = 20.seconds

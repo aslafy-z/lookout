@@ -128,6 +128,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.kube.KindLabel
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.theme.Corners
@@ -690,7 +691,7 @@ private fun BrowseChip(mark: Boolean, onClick: () -> Unit, modifier: Modifier = 
     color = if (mark) colors.primaryContainer else Color.Transparent,
     contentColor = ink,
     border = if (mark) BorderStroke(2.dp, colors.primary) else AssistChipDefaults.assistChipBorder(enabled = true),
-    modifier = modifier.minimumInteractiveComponentSize().clip(AssistChipDefaults.shape).combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onLong, onClick = onClick),
+    modifier = modifier.minimumInteractiveComponentSize().clip(AssistChipDefaults.shape).combinedClickable(role = Role.Button, onLongClickLabel = longLabel, onLongClick = onLong, onClick = onClick).then(if (mark) Modifier.semantics { selected = true } else Modifier),
   ) {
     Row(Modifier.heightIn(min = AssistChipDefaults.Height).padding(start = if (leading != null) 8.dp else 16.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       if (leading != null) CompositionLocalProvider(LocalContentColor provides if (mark) ink else colors.primary) { leading() }

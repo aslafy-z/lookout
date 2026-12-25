@@ -93,6 +93,14 @@ class DeletesTest {
   }
 
   @Test
+  fun onlyTheDeleteOfAPodDoesNotWaitForWhatGoesWithIt() {
+    assertFalse(Deletes.awaited("Pod", null))
+    assertTrue(Deletes.awaited("PersistentVolumeClaim", ""))
+    assertTrue(Deletes.awaited("Secret", null))
+    assertTrue(Deletes.awaited("Pod", "example.com"))
+  }
+
+  @Test
   fun aPodCanBeForcedOncePastItsGracePeriod() {
     val now = Instant.parse("2026-12-07T10:00:00Z")
     assertTrue(Deletes.forceable("2026-12-07T09:59:00Z", now))

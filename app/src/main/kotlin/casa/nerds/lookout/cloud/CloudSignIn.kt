@@ -89,6 +89,9 @@ class CloudSignIn(
       }
     } catch (e: IOException) {
       emit(SignInState.Failed(e.txt()))
+    } catch (e: IllegalArgumentException) {
+      // An address or a header that cannot be sent as it was entered. Its own message may hold the value.
+      emit(SignInState.Failed(txt(R.string.cloud_not_sendable)))
     }
   }
 

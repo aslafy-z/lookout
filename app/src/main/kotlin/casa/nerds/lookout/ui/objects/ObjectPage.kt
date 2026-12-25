@@ -84,10 +84,12 @@ import casa.nerds.lookout.ui.components.CopyMenu
 import casa.nerds.lookout.ui.components.FlatRows
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.saidOf
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.tapWhen
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -412,7 +414,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   val secret = v.hidden || sensitive
   SecureWindow(secret && shown && value != null)
   SensitiveCopies(secret) {
-    Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().tapWhen(folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Selectable(Modifier.weight(1f)) {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -435,7 +437,10 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
         }
         if (folds) FoldChevron(open)
         if (!stacked) unpack()
-        if (v.hidden) TextButton(onClick = { shown = !shown }) { Text(stringResource(if (shown) R.string.object_hide else R.string.object_show)) }
+        if (v.hidden) {
+          val word = stringResource(if (shown) R.string.object_hide else R.string.object_show)
+          TextButton(onClick = { shown = !shown }, modifier = Modifier.saidOf(word, v.key)) { Text(word) }
+        }
         if (value != null) {
           CopyMenu(
             v.key,

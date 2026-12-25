@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -346,7 +347,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val retrySockets = rememberPull(socketsRead)
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
+    item { SectionTitle(stringResource(R.string.machine_services)) }
     if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services), fixes = talosFixes(retryInfo)) }
     // The ones at fault first.
     val unhealthy = info.value?.unhealthyServices.orEmpty().toSet()
@@ -365,10 +366,11 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         }
         Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A row control: it acts on this service, not on the page.
-        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
+        val restart = stringResource(R.string.talos_restart)
+        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp).saidOf(restart, s.id)) { Text(restart) }
       }
     }
-    item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    item { SectionTitle(stringResource(R.string.machine_disks)) }
     if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks), fixes = talosFixes(retryDisks)) }
     if (disks.value?.isEmpty() == true) item { EmptyNote(stringResource(R.string.machine_no_disks)) }
     itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
@@ -386,7 +388,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
     mounts(mounts, claims, memoryOpen, { memoryOpen = !memoryOpen }, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
     processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true }, retryProcesses)
     sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it }, retrySockets)
-    item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    item { SectionTitle(stringResource(R.string.machine_resources)) }
     if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types), fixes = talosFixes(retryCatalog)) }
     catalog.value?.let { c ->
       item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(node, name, it.type)) }, onAll = { navigate(TalosTypesKey(node, name)) }) }

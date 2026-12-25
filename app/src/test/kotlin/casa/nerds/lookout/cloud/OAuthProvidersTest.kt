@@ -95,6 +95,8 @@ class OAuthProvidersTest {
     assertEquals(DevicePoll.Pending, poll(400, """{"error":"authorization_pending","error_description":"AADSTS70016: OAuth 2.0 device flow error. Authorization is pending.","error_codes":[70016]}"""))
     assertEquals(DevicePoll.Denied, poll(400, """{"error":"authorization_declined","error_description":"AADSTS70000: the user declined"}"""))
     assertEquals(DevicePoll.Expired, poll(400, """{"error":"expired_token"}"""))
+    assertEquals(DevicePoll.Unreachable, poll(503, "Service unavailable"))
+    assertEquals(DevicePoll.Unreachable, poll(429, ""))
     assertEquals(
       DevicePoll.Granted(OAuthTokens("eyJ0eXAi", 1000 + 4436, "0.AUcA", "eyJhbGci")),
       poll(200, """{"token_type":"Bearer","scope":"6dae42f8-4368-4678-94ff-3960e28e3630/user.read","expires_in":4436,"ext_expires_in":4436,"access_token":"eyJ0eXAi","refresh_token":"0.AUcA","id_token":"eyJhbGci"}"""),
@@ -126,6 +128,12 @@ class OAuthProvidersTest {
     server.enqueue(MockResponse(code = 429, body = """{"error":"rate_limited","error_description":"Try again later"}"""))
     val limited = assertThrows(IOException::class.java) { entra.clientCredentials(AzureCloud.PUBLIC, "t", "app", "s", "srv", 1000) }
     assertFalse(limited is CredentialsRefused)
+    // The page of a proxy on the way is not the endpoint's refusal; a 401 is, with no word on why.
+    server.enqueue(MockResponse(code = 403, body = "<html>Blocked by the proxy</html>"))
+    server.enqueue(MockResponse(code = 401, body = ""))
+    val blocked = assertThrows(IOException::class.java) { entra.refresh(AzureCloud.PUBLIC, "t", "cid", "srv", "rt", 1000) }
+    assertFalse(blocked is CredentialsRefused)
+    assertThrows(CredentialsRefused::class.java) { entra.refresh(AzureCloud.PUBLIC, "t", "cid", "srv", "rt", 1000) }
   }
 
   @Test

@@ -1095,6 +1095,7 @@
     <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
     <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
     <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which this device cannot run.</string>
+    <string name="aws_profile_login">Profile %1$s signs in with aws login, whose session stays on the machine that ran it.</string>
     <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
     <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
     <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
@@ -2351,6 +2352,7 @@
         <item quantity="other">The data on %1$d volumes is lost.</item>
     </plurals>
     <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_counting_late">What goes with it is not known yet: the cluster answers slowly.</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
     <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>
     <string name="delete_done">Deleted: %1$s</string>
@@ -3266,6 +3268,7 @@
     <string name="machine_files">Files</string>
     <string name="files_title">Files</string>
     <string name="files_path">Path, such as /etc/os-release</string>
+    <string name="files_folder_above">The folder above</string>
     <string name="files_empty">Empty directory.</string>
     <string name="files_empty_file">Empty file.</string>
     <string name="files_refused">Not read: %1$s</string>
@@ -4771,6 +4774,8 @@
     <string name="kubeconfig_context_no_cluster">Context \"%1$s\" names no cluster</string>
     <string name="kubeconfig_context_no_user">Context \"%1$s\" names no user</string>
     <string name="kubeconfig_cluster_no_server">Cluster \"%1$s\" has no server</string>
+    <string name="kubeconfig_cluster_server">The server of cluster \"%1$s\" is not an address: %2$s</string>
+    <string name="kubeconfig_cluster_http">Cluster \"%1$s\" is reached over plain http://, where anyone on the way reads its credentials</string>
     <string name="kubeconfig_current_context">current-context names \"%1$s\", which is not a context of this file; Lookout ignores it</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
     <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which this device cannot run</string>
@@ -4790,6 +4795,7 @@
     <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
     <string name="kubeconfig_fix_keep">Export it with kubectl config view --flatten, which keeps it.</string>
     <string name="kubeconfig_fix_server">Add the address of its API server as server, such as https://10.0.0.1:6443.</string>
+    <string name="kubeconfig_fix_https">Write the https:// address of its API server.</string>
     <string name="kubeconfig_fix_identity">A token or a client certificate embedded in the kubeconfig works.</string>
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
     <string name="kubeconfig_fix_token_file">Put the token itself under token; flattening does not copy it.</string>
@@ -5393,6 +5399,8 @@
     <string name="cloud_field_optional">Optional</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
+    <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>
+    <string name="cloud_aws_not_a_region">%1$s is not an AWS region. Enter one such as eu-west-3.</string>
     <string name="cloud_field_aws_region">Region of the cluster</string>
     <string name="cloud_aws_sso_text">Sign in at IAM Identity Center with a code, as aws sso login does. Lookout then gets the credentials of the role below whenever it needs them.</string>
     <string name="cloud_field_sso_start">Start URL</string>

@@ -1,6 +1,7 @@
 package casa.nerds.lookout.cloud
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.aws.AwsHosts
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -151,7 +152,7 @@ object CloudExec {
     val region = flags.one("region") ?: env["AWS_REGION"] ?: env["AWS_DEFAULT_REGION"] ?: EKS_ENDPOINT.find(server)?.groupValues?.get(1) ?: arn?.groupValues?.get(1)
     return CloudPlugin.Eks(
       clusterId = id,
-      region = region?.takeIf { it.isNotBlank() },
+      region = region?.takeIf(AwsHosts::isRegion),
       roleArn = roleFlag ?: flags.one("role-arn"),
       profile = flags.one("profile") ?: env["AWS_PROFILE"],
       accountId = arn?.groupValues?.get(2),
@@ -198,8 +199,8 @@ object CloudExec {
 
   private val EKS_ARN = Regex("""^arn:aws[a-z-]*:eks:([a-z0-9-]+):(\d{12}):cluster/""")
 
-  /** An EKS endpoint, `https://<id>.<suffix>.<region>.eks.amazonaws.com`. */
-  private val EKS_ENDPOINT = Regex("""\.([a-z]{2}(?:-[a-z]+)+-\d)\.eks\.amazonaws\.com(?:\.cn)?(?::\d+)?/?$""")
+  /** An EKS endpoint, `https://<id>.<suffix>.<region>.eks.amazonaws.com`, or `.api.aws` for a cluster on IPv6. */
+  private val EKS_ENDPOINT = Regex("""\.([a-z]{2,4}(?:-[a-z]+)+-\d+)\.(?:eks\.amazonaws\.(?:com(?:\.cn)?|eu)|(?:eks\.global\.)?api\.aws|api\.amazonwebservices\.com\.cn)(?::\d+)?/?$""")
 
   /** Arguments as the Go flag packages read them: `--name=value`, `--name value`, `-n value`; the rest are positional. */
   private class Flags(args: List<String>) {
@@ -230,5 +231,6 @@ object CloudExec {
   }
 
   /** Flags that take no value, so the next argument is positional. */
-  private val SWITCHES = setOf("legacy", "pop-enabled", "use-azurerm-env-vars", "insecure-skip-tls-verify", "skip-verify", "debug", "no-verify-ssl", "no-paginate")
+  private val SWITCHES =
+    setOf("legacy", "pop-enabled", "use-azurerm-env-vars", "insecure-skip-tls-verify", "skip-verify", "debug", "no-verify-ssl", "no-paginate", "no-cli-pager", "no-cli-auto-prompt", "no-sign-request")
 }

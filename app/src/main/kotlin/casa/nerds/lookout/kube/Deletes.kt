@@ -182,6 +182,13 @@ object Deletes {
   fun typed(kind: String, group: String?): Boolean =
     (kind == "Namespace" && group.isNullOrEmpty()) || (kind == "CustomResourceDefinition" && group in setOf(null, CRD_GROUP))
 
+  /**
+   * Whether the sheet of this kind waits for what goes with the object before it can be confirmed:
+   * a volume lost with its claim, or keys others are sealed with, are told by that read alone. A
+   * pod is not worth the wait: its sheet says from the start what follows.
+   */
+  fun awaited(kind: String, group: String?): Boolean = !(kind == "Pod" && group.isNullOrEmpty())
+
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
 
