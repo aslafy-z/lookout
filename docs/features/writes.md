@@ -332,7 +332,8 @@ own tool does:
   Secret whose copies are erased, one of these of Longhorn, an object of
   Crossplane or one of these of Ceph until its read says that nothing it made goes.
   The button also waits until what goes with the object is read, or could
-  not be, for every kind but a pod. The request is `DELETE` on the object with
+  not be, for every kind but a pod. Past 20 seconds it wakes, and the
+  sheet says in red that this is not known yet. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

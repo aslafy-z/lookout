@@ -2287,6 +2287,7 @@
         <item quantity="other">The data on %1$d volumes is lost.</item>
     </plurals>
     <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_counting_late">What goes with it is not known yet: the cluster answers slowly.</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
     <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>
     <string name="delete_done">Deleted: %1$s</string>
