@@ -137,8 +137,12 @@ object AddressPools {
     return renewed(lease)?.let { !now.isAfter(it + lasts + SILENT) } ?: false
   }
 
-  /** The time it is for the machines, by the one of all the [leases] of the cluster renewed last: the clock of the device may be another, and the read is of a while ago. */
-  fun clock(leases: List<JsonObject>, now: Instant): Instant = leases.mapNotNull(::renewed).maxOrNull() ?: now
+  /**
+   * The time it is for the machines: the one of all the [leases] of the cluster renewed last, as the
+   * clock of the device may be ahead and the read is of a while ago, or [now] when it is earlier, as
+   * a machine whose clock was ahead leaves a lease dated later than now.
+   */
+  fun clock(leases: List<JsonObject>, now: Instant): Instant = leases.mapNotNull(::renewed).maxOrNull()?.let { minOf(it, now) } ?: now
 
   /** Whether a machine announces an address at [at], or did lately, by the [leases] of the cluster. */
   fun announcing(leases: List<JsonObject>, at: Instant): Boolean = leases.any { it.text("metadata", "name").orEmpty().startsWith(LEASE) && fresh(it, at) }

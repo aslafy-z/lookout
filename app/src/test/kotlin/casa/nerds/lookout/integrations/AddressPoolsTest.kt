@@ -128,6 +128,8 @@ class AddressPoolsTest {
   fun theLeasesTellTheTimeWhateverTheDeviceSays() {
     val late = now.plusSeconds(3600)
     assertTrue("the read is an hour old, or the clock an hour ahead", problems(listOf(service()), listOf(lease("web"), scheduler), on = true, at = late).isEmpty())
+    val ahead = json("""{"metadata":{"namespace":"shop","name":"left"},"spec":{"renewTime":"2027-06-01T00:00:00.000000Z"}}""")
+    assertTrue("a lease dated later than now", problems(listOf(service()), listOf(lease("web"), ahead), on = true).isEmpty())
     val items = problems(listOf(service("gone")), listOf(lease("web"), lease("gone", renewed = "2026-12-24T22:00:00.000000Z")), at = late)
     assertEquals(listOf("No machine announces 192.0.2.10: node-a did, last 2 h ago"), items.map { it.message.en() })
   }
