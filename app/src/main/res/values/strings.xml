@@ -272,6 +272,11 @@
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
     </plurals>
+    <!-- %2$s is a time like "3 h": how long it has been firing, the oldest of several. -->
+    <plurals name="now_alert_firing_for">
+        <item quantity="one">Critical alert firing for %2$s</item>
+        <item quantity="other">%1$d critical alerts firing, the first for %2$s</item>
+    </plurals>
     <plurals name="now_alerts_on_item">
         <item quantity="one">Alert %1$s firing</item>
         <item quantity="other">Alerts %1$s firing</item>
