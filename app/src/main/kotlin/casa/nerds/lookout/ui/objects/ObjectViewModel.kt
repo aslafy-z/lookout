@@ -886,13 +886,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return held?.readAt
   }
 
+  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+
   /**
    * What is left of an object the API server no longer has: for a pod or a workload, its lines in
    * the log store, and for any the ways to what is still there. A rollout or an operation that was
    * followed on it ends here.
    */
-  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
