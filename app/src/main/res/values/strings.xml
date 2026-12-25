@@ -3330,6 +3330,7 @@
     <string name="ingress_no_address">No controller gave it one</string>
     <string name="ingress_no_class">No class %1$s in this cluster</string>
     <string name="ingress_class_missing">not in this cluster</string>
+    <string name="ingress_class_unnamed">none named: some controllers leave it alone</string>
     <string name="tls_certificate_of">Certificate of %1$s: %2$s</string>
     <string name="tls_ends_in">ends in %1$s</string>
     <string name="tls_ended">ended %1$s</string>
