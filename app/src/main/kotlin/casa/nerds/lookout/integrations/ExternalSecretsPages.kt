@@ -115,6 +115,9 @@ object ExternalSecretsPages {
     return Trouble(cause?.let { raw(said(it, obj)) } ?: ready?.text("message")?.ifEmpty { null }?.let(::raw) ?: txt(R.string.intg_no_ready_condition), failing = true)
   }
 
+  /** Whether the last check of the store [obj] ended without a verdict, as when what is behind it did not answer: it stays Ready, and only its events say why. */
+  fun unanswered(obj: JsonObject): Boolean = obj.condition("Ready").let { it.isTrue() && it.text("reason") == "ValidationUnknown" }
+
   /** The place in the spec an error is about, with the key it names for one of `data`. */
   private val PLACE = Regex("""^error processing spec\.(data|dataFrom)\[(\d+)\]\S*( \(key: (.*?)\))?, err:\s*""")
 
@@ -140,7 +143,7 @@ object ExternalSecretsPages {
         val errors = answer.groupValues[2].lines().map { it.trim().removePrefix("*").trim() }.filterNot { it.isEmpty() || COUNTED.matches(it) }
         (errors.joinToString("; ") + " (${answer.groupValues[1]})").trim()
       }
-    return listOfNotNull(key?.ifEmpty { null }, plain.trim().ifEmpty { null }).joinToString(": ").ifEmpty { message }
+    return BareUrls.within(listOfNotNull(key?.ifEmpty { null }, plain.trim().ifEmpty { null }).joinToString(": ").ifEmpty { message })
   }
 
   /** An ExternalSecret: whether its Secret is up to date, when it was read and will be again, from where, and what it reads. */
@@ -167,7 +170,8 @@ object ExternalSecretsPages {
         deletion(obj)?.let { row(R.string.label_deletion_policy, it) },
         template.takeIf { it.isNotEmpty() }?.let { row(R.string.label_es_template, it.joinToString()) },
       )
-    val failed = cause?.takeIf { trouble != null }?.let { PLACE.find(it) }?.let { it.groupValues[1] to it.groupValues[2].toIntOrNull() }
+    // The cause of a refresh that is only late may be of one that failed before the last that went well.
+    val failed = cause?.takeIf { trouble != null && !ready.isTrue() }?.let { PLACE.find(it) }?.let { it.groupValues[1] to it.groupValues[2].toIntOrNull() }
     val entries =
       obj.list("spec", "data").mapIndexed { i, d -> value(d, ok = false.takeIf { failed == "data" to i }) } +
         obj.list("spec", "dataFrom").mapIndexed { i, d -> values(d, ns, ok = false.takeIf { failed == "dataFrom" to i }) }
@@ -262,7 +266,6 @@ object ExternalSecretsPages {
         listOfNotNull(
           auth?.let(::signsIn)?.let { row(R.string.label_es_auth, it) },
           namespaces(obj)?.let { row(R.string.label_namespaces, it) },
-          if (ready.text("reason") == "ValidationUnknown") row(R.string.label_es_check, txt(R.string.es_not_checked)) else null,
         )
     val shown = readers?.items.orEmpty().map { it to secretTrouble(it, now) }.sortedWith(compareBy({ (_, t) -> t == null }, { (o, _) -> o.namespace() }, { (o, _) -> o.text("metadata", "name") }))
     return KindPage(
@@ -277,8 +280,8 @@ object ExternalSecretsPages {
         Entry(name, o.namespace()?.takeIf { ns == null }?.let(::raw), t == null, Ref(SECRET, o.namespace(), name, GROUP), look = t?.failing == false)
       },
       headline = txt(if (ready.isTrue()) R.string.state_ready else R.string.state_not_ready),
-      problem = trouble?.message,
-      health = PageHealth.WARN.takeIf { trouble == null && !ready.isTrue() },
+      problem = trouble?.message ?: if (unanswered(obj)) txt(R.string.es_unanswered) + cause?.let { ": ${said(it, obj)}" }.orEmpty() else null,
+      health = PageHealth.WARN.takeIf { trouble == null && (!ready.isTrue() || unanswered(obj)) },
       links = secrets(auth, ns).map { txt(R.string.link_secret) to it },
       empty = if (readers == null) null else txt(R.string.es_no_readers),
       failed = readers?.failed,
@@ -293,14 +296,14 @@ object ExternalSecretsPages {
       "oracle" to "Oracle Vault", "scaleway" to "Scaleway", "infisical" to "Infisical", "conjur" to "Conjur", "passbolt" to "Passbolt", "pulumi" to "Pulumi", "fake" to "Fake",
     )
 
-  /** A field of a provider that is one value, under its own name where Lookout has no word for it; none for a certificate or another long text. */
+  /** A field of a provider that is one value, under its own name where Lookout has no word for it; none for one of [LEFT_OUT] or another long text. */
   private fun plain(field: String, value: JsonElement): Pair<Txt, Txt>? {
-    val text = (value as? JsonPrimitive)?.text()?.takeIf { it.isNotEmpty() && it.length <= ObjectFacts.READABLE && field != CA } ?: return null
-    return (FIELDS[field]?.let { txt(it) } ?: raw(field)) to raw(text)
+    val text = (value as? JsonPrimitive)?.text()?.takeIf { it.isNotEmpty() && it.length <= ObjectFacts.READABLE && field !in LEFT_OUT } ?: return null
+    return (FIELDS[field]?.let { txt(it) } ?: raw(field)) to raw(BareUrls.field(text))
   }
 
-  /** The certificate of the authority that signed the server's. */
-  private const val CA = "caBundle"
+  /** The certificate of the authority that signed the server's, and what a webhook is sent, which may hold a credential. */
+  private val LEFT_OUT = setOf("caBundle", "body")
 
   private val FIELDS =
     mapOf("server" to R.string.label_server, "path" to R.string.label_path, "version" to R.string.label_version, "role" to R.string.label_role, "namespace" to R.string.label_es_namespace, "remoteNamespace" to R.string.label_es_namespace)

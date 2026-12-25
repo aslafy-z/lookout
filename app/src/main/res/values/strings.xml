@@ -6380,6 +6380,6 @@
     <string name="label_es_namespace">Namespace there</string>
     <!-- How a store signs in to its provider: "kubernetes · my-role". -->
     <string name="label_es_auth">Signs in with</string>
-    <string name="label_es_check">Check</string>
-    <string name="es_not_checked">Not possible for this store: only the ExternalSecrets that read from it tell</string>
+    <!-- Of a store of secrets; followed by a colon and the error when it is known. -->
+    <string name="es_unanswered">The last check gave no answer</string>
 </resources>
