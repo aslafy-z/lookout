@@ -132,11 +132,15 @@ object SecretSpreads {
   /** What is said of the delete of the ClusterPushSecret [obj]: its PushSecrets go with it, and what they pushed with them, or not. */
   fun deleted(obj: JsonObject): ModuleDelete {
     val count = reached(obj).size
+    // One it failed to update may be there as well, as it was before.
+    val more = failed(obj).isNotEmpty()
+    val said = if (more) "$count+" else "$count"
+    val several = if (more) count + 1 else count
     val stores = stores(obj, PUSHES).joinToString { it.name }.ifEmpty { null }?.let(::raw) ?: txt(R.string.ess_its_stores)
     return when {
-      erases(obj) -> ModuleDelete(warning = if (count > 0) plural(R.plurals.delete_ess_erased, count, count, stores) else txt(R.string.delete_ess_may_erase, stores), typed = true)
+      erases(obj) -> ModuleDelete(warning = if (count > 0) plural(R.plurals.delete_ess_erased, several, said, stores) else txt(R.string.delete_ess_may_erase, stores), typed = true)
       count == 0 -> ModuleDelete()
-      else -> ModuleDelete(note = plural(R.plurals.delete_ess_kept, count, count))
+      else -> ModuleDelete(note = plural(R.plurals.delete_ess_kept, several, said))
     }
   }
 }

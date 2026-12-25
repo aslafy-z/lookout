@@ -89,6 +89,8 @@ class SecretSpreadsTest {
     assertEquals(null to "Its PushSecrets in 2 namespaces go with it. What they pushed stays in the store.", kept.warning?.en() to kept.note?.en())
     assertFalse(kept.typed)
     assertNull(SecretSpreads.deleted(push("Delete")).warning)
+    val partly = SecretSpreads.deleted(push("Delete", "blog", failed = """{"namespace":"shop","reason":"the webhook does not answer"}"""))
+    assertEquals("Its PushSecrets in 1+ namespaces go with it, and External Secrets erases from vault what they pushed.", partly.warning?.en())
     val refused = SecretSpreads.deleted(push("Delete", failed = """{"namespace":"shop","reason":"the webhook does not answer"}"""))
     assertEquals("The PushSecrets it made before go with it, and External Secrets may erase from vault what they pushed.", refused.warning?.en())
     assertTrue(refused.typed)
