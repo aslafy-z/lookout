@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,7 +40,12 @@ class LimitBoundsTest {
 
   private val before = web(container("web", "", ""))
 
-  private fun edit(kinds: String = "deployments") = WriteAction.Edit("/apis/apps/v1/namespaces/shop/$kinds/web", "shop", "web", "7", ObjectEdit.Image("web", "nginx:2"))
+  private fun held(obj: String, edit: ObjectEdit) = ObjectEdits.mark(KubeClient.json.parseToJsonElement(obj).jsonObject, edit)
+
+  private fun edit(kinds: String = "deployments"): WriteAction.Edit {
+    val image = ObjectEdit.Image("web", "nginx:2")
+    return WriteAction.Edit("/apis/apps/v1/namespaces/shop/$kinds/web", "shop", "web", held(before, image), image)
+  }
 
   /** What is said of an edit that leaves the pods with [containers] under [limits]. */
   private suspend fun edited(limits: String, vararg containers: String) = check(edit(), limits, "/web" to before, changed = web(*containers))
@@ -85,7 +91,8 @@ class LimitBoundsTest {
     assertEquals(said, check(edit("daemonsets"), most, "/web" to web(container("web", "", ""), kind = "DaemonSet"), changed = web(big, kind = "DaemonSet")))
     fun nightly(container: String) =
       """{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"web","namespace":"shop","resourceVersion":"7"},"spec":{"jobTemplate":{"spec":{"template":{"spec":{"containers":[$container]}}}}}}"""
-    val night = WriteAction.Edit("/apis/batch/v1/namespaces/shop/cronjobs/web", "shop", "web", "7", ObjectEdit.Meta(annotation = false, "tier", "front"))
+    val label = ObjectEdit.Meta(annotation = false, "tier", "front")
+    val night = WriteAction.Edit("/apis/batch/v1/namespaces/shop/cronjobs/web", "shop", "web", held(nightly(container("web", "", "")), label), label)
     assertEquals(said, check(night, most, "/web" to nightly(container("web", "", "")), changed = nightly(big)))
   }
 

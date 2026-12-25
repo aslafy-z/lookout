@@ -237,10 +237,12 @@ class KubeWritesTest {
 
   private val editPath = "/apis/apps/v1/namespaces/web/deployments/shop"
 
-  private fun shop(version: String, image: String) =
-    """{"kind":"Deployment","metadata":{"name":"shop","resourceVersion":"$version"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"$image"}]}}}}"""
+  private fun shop(version: String, image: String, ready: Int = 1) =
+    """{"kind":"Deployment","metadata":{"name":"shop","resourceVersion":"$version"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"$image"}]}}},"status":{"readyReplicas":$ready}}"""
 
-  private fun edit(edit: ObjectEdit) = WriteAction.Edit(editPath, "web", "shop", "41", edit)
+  private fun held(obj: String, edit: ObjectEdit) = ObjectEdits.mark(KubeClient.json.parseToJsonElement(obj) as JsonObject, edit)
+
+  private fun edit(edit: ObjectEdit) = WriteAction.Edit(editPath, "web", "shop", held(shop("41", "nginx:1.27"), edit), edit)
 
   @Test
   fun anEditReadsTheObjectPatchesItAndDiffsTheAnswer() = runTest {
@@ -272,19 +274,50 @@ class KubeWritesTest {
   }
 
   @Test
-  fun anEditOfAnObjectThatMovedOnSendsNothing() = runTest {
-    server.enqueue(MockResponse(body = shop("42", "nginx:1.27")))
+  fun anEditFollowsAStatusThatMovedSinceThePageReadTheObject() = runTest {
+    server.enqueue(MockResponse(body = shop("57", "nginx:1.27", ready = 0)))
+    server.enqueue(MockResponse(body = shop("58", "nginx:1.28", ready = 0)))
+    val sent = writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false)
+    assertEquals("""{"metadata":{"resourceVersion":"57"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"nginx:1.28"}]}}}}""", sent.body)
+  }
+
+  @Test
+  fun anEditOfAValueChangedMeanwhileSendsNothing() = runTest {
+    server.enqueue(MockResponse(body = shop("42", "nginx:1.26")))
     val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = true) }.exceptionOrNull()
     assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
     assertEquals(1, server.requestCount)
   }
 
+  private fun modified() = MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on deployments.apps \"shop\": the object has been modified; please apply your changes to the latest version and try again"}""")
+
+  @Test
+  fun anEditIsSentAgainWhenTheObjectMovesBeforeItLands() = runTest {
+    server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
+    server.enqueue(modified())
+    server.enqueue(MockResponse(body = shop("42", "nginx:1.27", ready = 0)))
+    server.enqueue(MockResponse(body = shop("43", "nginx:1.28", ready = 0)))
+    val sent = writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false)
+    assertTrue(sent.body!!.contains(""""resourceVersion":"42""""))
+    assertEquals(4, server.requestCount)
+  }
+
   @Test
   fun aConflictTheServerFindsReadsTheSame() = runTest {
     server.enqueue(MockResponse(body = shop("41", "nginx:1.27")))
-    server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on deployments.apps \"shop\": the object has been modified; please apply your changes to the latest version and try again"}"""))
+    server.enqueue(modified())
+    server.enqueue(MockResponse(body = shop("42", "nginx:1.26")))
     val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false) }.exceptionOrNull()
     assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
+    assertEquals("the value is another one: it is not sent again", 3, server.requestCount)
+  }
+
+  @Test
+  fun anObjectThatNeverSettlesIsLeftAsItIs() = runTest {
+    server.dispatcher = { r -> if (r.method == "GET") MockResponse(body = shop("41", "nginx:1.27")) else modified() }
+    val error = runCatching { writes().apply(edit(ObjectEdit.Image("web", "nginx:1.28")), dryRun = false) }.exceptionOrNull()
+    assertEquals(ObjectEdits.CONFLICT.en(), error!!.en())
+    assertEquals(6, server.requestCount)
   }
 
   private val podPath = "/api/v1/namespaces/web/pods/shop-1"
@@ -294,7 +327,8 @@ class KubeWritesTest {
 
   @Test
   fun theLimitOfARunningPodGoesThroughItsResize() = runTest {
-    val more = WriteAction.Edit(podPath, "web", "shop-1", "41", ObjectEdit.Resources("web", "memory", limit = true, "1Gi"))
+    val limit = ObjectEdit.Resources("web", "memory", limit = true, "1Gi")
+    val more = WriteAction.Edit(podPath, "web", "shop-1", held(pod("512Mi"), limit), limit)
     server.enqueue(MockResponse(body = pod("512Mi")))
     server.enqueue(MockResponse(body = pod("1Gi")))
     val sent = writes().apply(more, dryRun = true)
@@ -360,17 +394,20 @@ class KubeWritesTest {
   fun aConflictTheServerFindsOnAYamlEditReadsTheSame() = runTest {
     server.enqueue(MockResponse(body = site("41", "hello").toString()))
     server.enqueue(MockResponse(code = 409, body = """{"kind":"Status","message":"Operation cannot be fulfilled on configmaps \"site\": the object has been modified"}"""))
+    server.enqueue(MockResponse(body = site("42", "hola").toString()))
     val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false) }.exceptionOrNull()
     assertTrue(error is ObjectChangedException)
   }
 
   @Test
-  fun aPatchWhoseTestFailsReadsAsAChangedObject() = runTest {
+  fun aPatchWhoseTestFailsIsMadeAgainOnTheObjectAsItIsNow() = runTest {
     server.enqueue(MockResponse(body = site("41", "hello").toString()))
     server.enqueue(MockResponse(code = 422, body = """{"kind":"Status","message":"the server rejected our request due to an error in our request","reason":"Invalid","code":422}"""))
-    server.enqueue(MockResponse(body = site("42", "hello", observed = 2).toString()))
-    val error = runCatching { writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false) }.exceptionOrNull()
-    assertTrue(error is ObjectChangedException)
+    // Read to tell a test that failed from an invalid object, then to edit it again.
+    repeat(2) { server.enqueue(MockResponse(body = site("42", "hello", observed = 2).toString())) }
+    server.enqueue(MockResponse(body = site("43", "bonjour", observed = 2).toString()))
+    val sent = writes().apply(yaml(site("41", "hello"), "bonjour"), dryRun = false)
+    assertTrue(sent.body!!.contains("""{"op":"test","path":"/metadata/resourceVersion","value":"42"}"""))
   }
 
   @Test

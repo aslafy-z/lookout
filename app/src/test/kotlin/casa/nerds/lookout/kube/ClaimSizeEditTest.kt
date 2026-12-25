@@ -1,11 +1,9 @@
 package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ClaimSizeEditTest {
@@ -61,11 +59,10 @@ class ClaimSizeEditTest {
 
   @Test
   fun theSizeIsAMergePatchHeldToTheVersionRead() {
-    val patch = ObjectEdits.patch(claim(), ObjectEdit.Size("30Gi"), "7")
+    val patch = ObjectEdits.patch(claim(), ObjectEdit.Size("30Gi"))
     assertEquals("""{"metadata":{"resourceVersion":"7"},"spec":{"resources":{"requests":{"storage":"30Gi"}}}}""", patch.body)
     assertEquals(false, patch.strategic)
     assertEquals(false, patch.json)
-    assertThrows(TxtException::class.java) { ObjectEdits.patch(claim(), ObjectEdit.Size("30Gi"), "6") }
   }
 
   @Test

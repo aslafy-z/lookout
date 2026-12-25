@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -103,7 +104,8 @@ class QuotaRoomTest {
   @Test
   fun anEditThatRaisesWhatItsPodsUseIsCountedAsItLeavesThem() = runTest {
     val left = quota("compute", "limits.memory", "15Gi", "16Gi")
-    val edit = WriteAction.Edit("/apis/apps/v1/namespaces/shop/deployments/web", "shop", "web", "7", ObjectEdit.Image("web", "nginx:2"))
+    val image = ObjectEdit.Image("web", "nginx:2")
+    val edit = WriteAction.Edit("/apis/apps/v1/namespaces/shop/deployments/web", "shop", "web", ObjectEdits.mark(KubeClient.json.parseToJsonElement(web(3)).jsonObject, image), image)
     assertEquals(
       "Quota compute has no room for a new pod: limits.memory, 15Gi of 16Gi used. This rollout starts a new pod before it stops an old one: it waits until there is room.",
       check(edit, left, "/web" to web(3, memory = "1Gi"), changed = web(3, memory = "2Gi")),

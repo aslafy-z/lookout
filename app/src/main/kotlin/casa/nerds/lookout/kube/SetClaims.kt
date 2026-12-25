@@ -163,7 +163,7 @@ object SetClaims {
       val sent = mutableListOf<Sent>()
       for ((claim, held) in taking) {
         try {
-          sent += api.patch(path(claim), ObjectEdits.patch(held, edit, held.text("metadata", "resourceVersion").orEmpty()).body)
+          sent += api.patch(path(claim), ObjectEdits.patch(held, edit).body)
         } catch (e: IOException) {
           if (sent.isEmpty()) throw e
           throw TxtException(txt(R.string.write_set_grow_partly, claim, e.message.orEmpty(), taking.take(sent.size).joinToString { it.first }), e)

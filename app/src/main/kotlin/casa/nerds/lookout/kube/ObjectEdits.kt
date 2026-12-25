@@ -80,13 +80,12 @@ object ObjectEdits {
   data class Patch(val body: String, val strategic: Boolean, val json: Boolean = false, val shown: String = body)
 
   /**
-   * What the page read to edit from: the object [obj] at [path], the version it was at, and the
+   * What the page read to edit from: the object [obj] at [path] and the
    * edits its kind takes. [type] is where the schema of its kind is read for [Kind.FIELD], and
    * [taken] the fields of `spec` an action of the page changes already.
    */
   data class Source(
     val path: String,
-    val resourceVersion: String,
     val obj: JsonObject,
     val kinds: List<Kind>,
     val type: ResourceType? = null,
@@ -330,8 +329,8 @@ object ObjectEdits {
 
   /**
    * A digest of what [obj] holds where [edit] writes, whatever the edit's own value; empty where
-   * it holds nothing. A form keeps the one of the object it was filled from: another one on a
-   * later read means somebody else changed that same value.
+   * it holds nothing. A form keeps the one of the object it was filled from, and what it sends
+   * too: another one on a later read means somebody else changed that same value.
    */
   fun mark(obj: JsonObject, edit: ObjectEdit): String {
     val held =
@@ -355,18 +354,17 @@ object ObjectEdits {
   private fun container(obj: JsonObject, name: String): JsonElement? = LISTS.firstNotNullOfOrNull { l -> podSpec(obj).list(l).firstOrNull { it.text("name") == name } }
 
   /**
-   * The patch that makes [edit] on [obj], the object as the cluster holds it now. Refused when
-   * [obj] is not at [resourceVersion] any more, the version the page read, or for a reason
-   * [refusal] gives. The body carries that version, so the API server refuses it too if the
-   * object changes before the patch lands.
+   * The patch that makes [edit] on [obj], the object as the cluster holds it now. Refused for a
+   * reason [refusal] gives. The body carries the version of [obj], so the API server refuses it
+   * if the object changes before the patch lands.
    *
    * Pod template edits are strategic merge patches: containers and their variables merge by
    * name, so the body names one container and one field. Labels and annotations are JSON merge
    * patches, which every kind takes, custom resources included. A key of the data and a field of
    * `spec` are the JSON Patch of [change], from [obj] to [obj] with the edit made.
    */
-  fun patch(obj: JsonObject, edit: ObjectEdit, resourceVersion: String): Patch {
-    if (obj.text("metadata", "resourceVersion") != resourceVersion) throw TxtException(CONFLICT)
+  fun patch(obj: JsonObject, edit: ObjectEdit): Patch {
+    val resourceVersion = version(obj)
     refusal(obj, edit)?.let { throw TxtException(it) }
     return when (edit) {
       is ObjectEdit.Image -> template(obj, resourceVersion, edit.container) { put("image", edit.image) }
@@ -389,7 +387,7 @@ object ObjectEdits {
           }
         }
       is ObjectEdit.Data, is ObjectEdit.Field -> change(obj, applied(obj, edit))
-      // A merge patch, as a label is: the one field, with the version the page read.
+      // A merge patch, as a label is: the one field, with the version read.
       is ObjectEdit.Size ->
         Patch(
           buildJsonObject {
@@ -421,7 +419,7 @@ object ObjectEdits {
    * when nothing differs.
    */
   fun change(now: JsonObject, edited: JsonObject): Patch {
-    val version = now.text("metadata", "resourceVersion") ?: throw TxtException(txt(R.string.yaml_no_resource_version))
+    val version = version(now)
     val ops = JsonPatch.diff(YamlEdit.clean(now), YamlEdit.clean(edited))
     if (ops.isEmpty()) throw TxtException(txt(R.string.edit_refused_no_change))
     val all = listOf(JsonPatch.test(listOf("metadata", "resourceVersion"), JsonPrimitive(version))) + ops
@@ -434,6 +432,8 @@ object ObjectEdits {
       }
     return Patch(body, strategic = false, json = true, shown = shown)
   }
+
+  private fun version(obj: JsonObject): String = obj.text("metadata", "resourceVersion") ?: throw TxtException(txt(R.string.yaml_no_resource_version))
 
   /** [obj] with [edit] made, for the edits sent as the difference between the two. */
   private fun applied(obj: JsonObject, edit: ObjectEdit): JsonObject =

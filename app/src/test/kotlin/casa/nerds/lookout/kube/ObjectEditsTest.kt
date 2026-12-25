@@ -62,7 +62,7 @@ class ObjectEditsTest {
   @Test
   fun aKeyOfAConfigMapIsSetAddedOrRemovedAlone() {
     assertEquals(mapOf("greeting" to "hello", "nginx.conf" to "server {\n  listen 80;\n}\n"), ObjectEdits.data(configMap))
-    val set = ObjectEdits.patch(configMap, ObjectEdit.Data("nginx.conf", "server {\n  listen 8080;\n}\n"), "41")
+    val set = ObjectEdits.patch(configMap, ObjectEdit.Data("nginx.conf", "server {\n  listen 8080;\n}\n"))
     assertTrue(set.json)
     assertEquals(
       "[\n" +
@@ -71,11 +71,11 @@ class ObjectEditsTest {
       set.body,
     )
     assertEquals(set.body, set.shown)
-    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("motd", "two\nlines"), "41").body.contains("""{"op":"add","path":"/data/motd","value":"two\nlines"}"""))
-    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("greeting", null), "41").body.contains("""{"op":"remove","path":"/data/greeting"}"""))
+    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("motd", "two\nlines")).body.contains("""{"op":"add","path":"/data/motd","value":"two\nlines"}"""))
+    assertTrue(ObjectEdits.patch(configMap, ObjectEdit.Data("greeting", null)).body.contains("""{"op":"remove","path":"/data/greeting"}"""))
     // A ConfigMap without data yet gets the map with its one key.
     val empty = JsonObject(configMap - "data")
-    assertTrue(ObjectEdits.patch(empty, ObjectEdit.Data("a", "1"), "41").body.contains("""{"op":"add","path":"/data","value":{"a":"1"}}"""))
+    assertTrue(ObjectEdits.patch(empty, ObjectEdit.Data("a", "1")).body.contains("""{"op":"add","path":"/data","value":{"a":"1"}}"""))
   }
 
   @Test
@@ -120,13 +120,13 @@ class ObjectEditsTest {
 
   @Test
   fun aSecretEditSendsBase64AndShowsNoValue() {
-    val patch = ObjectEdits.patch(secret, ObjectEdit.Data("pass", "päss"), "41")
+    val patch = ObjectEdits.patch(secret, ObjectEdit.Data("pass", "päss"))
     assertTrue(patch.body.contains("""{"op":"replace","path":"/data/pass","value":"cMOkc3M="}"""))
     assertEquals(
       "[\n" + """  {"op":"test","path":"/metadata/resourceVersion","value":"41"},""" + "\n" + """  {"op":"replace","path":"/data/pass","value":"••••••••"}""" + "\n]",
       patch.shown,
     )
-    val added = ObjectEdits.patch(secret, ObjectEdit.Data("token", "abc"), "41")
+    val added = ObjectEdits.patch(secret, ObjectEdit.Data("token", "abc"))
     assertTrue(added.body.contains("""{"op":"add","path":"/data/token","value":"YWJj"}"""))
     assertFalse(added.shown.contains("YWJj"))
     assertFalse(ObjectEdit.Data("pass", "päss").toString().contains("päss"))
@@ -173,7 +173,7 @@ class ObjectEditsTest {
   private val interval = SchemaField("interval", SchemaField.Type.TEXT, pattern = "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$")
   private val note = SchemaField("note", SchemaField.Type.TEXT)
 
-  private fun op(edit: ObjectEdit) = ObjectEdits.patch(widget, edit, "41").body.lines()[2].trim()
+  private fun op(edit: ObjectEdit) = ObjectEdits.patch(widget, edit).body.lines()[2].trim()
 
   @Test
   fun aSpecFieldIsSentWithTheTypeItsSchemaGives() {
@@ -183,7 +183,7 @@ class ObjectEditsTest {
     assertEquals("""{"op":"replace","path":"/spec/interval","value":"1h30m"}""", op(ObjectEdit.Field(interval, "1h30m")))
     assertEquals("""{"op":"add","path":"/spec/note","value":"42"}""", op(ObjectEdit.Field(note, "42")))
     assertEquals("""{"op":"remove","path":"/spec/mode"}""", op(ObjectEdit.Field(mode, null)))
-    assertEquals(4, ObjectEdits.patch(widget, ObjectEdit.Field(mode, "safe"), "41").body.lines().size)
+    assertEquals(4, ObjectEdits.patch(widget, ObjectEdit.Field(mode, "safe")).body.lines().size)
   }
 
   @Test
@@ -217,7 +217,7 @@ class ObjectEditsTest {
 
   @Test
   fun imageIsAStrategicMergeOfOneContainerHeldToTheVersionRead() {
-    val patch = ObjectEdits.patch(deployment, ObjectEdit.Image("web", "nginx:1.28"), "41")
+    val patch = ObjectEdits.patch(deployment, ObjectEdit.Image("web", "nginx:1.28"))
     assertTrue(patch.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"nginx:1.28"}]}}}}""", patch.body)
   }
@@ -238,8 +238,8 @@ class ObjectEditsTest {
     val more = ObjectEdit.Resources("web", "memory", limit = true, "256Mi")
     val running = pod("Burstable")
     assertEquals("a container that ran before the others is over", listOf("web", "proxy"), ObjectEdits.containers(running).map { it.name })
-    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(running, more, "41").body)
-    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":"256Mi"},"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(pod("Guaranteed"), more, "41").body)
+    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(running, more).body)
+    assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":"256Mi"},"limits":{"memory":"256Mi"}}}]}}""", ObjectEdits.patch(pod("Guaranteed"), more).body)
     assertEquals("A running pod keeps its requests and limits. Give another value.", refusal(running, more.copy(quantity = null)))
     assertNull(ObjectEdits.resizeBlocked(running))
     assertEquals("This pod has none, and takes none as it runs", ObjectEdits.resizeBlocked(pod("BestEffort"))?.en())
@@ -252,7 +252,7 @@ class ObjectEditsTest {
 
   @Test
   fun anInitContainerIsPatchedInItsOwnList() {
-    val patch = ObjectEdits.patch(deployment, ObjectEdit.Image("migrate", "shop-migrate:1.5"), "41")
+    val patch = ObjectEdits.patch(deployment, ObjectEdit.Image("migrate", "shop-migrate:1.5"))
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"initContainers":[{"name":"migrate","image":"shop-migrate:1.5"}]}}}}""", patch.body)
   }
 
@@ -266,12 +266,12 @@ class ObjectEditsTest {
 
   @Test
   fun envSetsAddsAndRemovesOneVariableByName() {
-    val set = ObjectEdits.patch(deployment, ObjectEdit.Env("web", "MODE", "staging"), "41")
+    val set = ObjectEdits.patch(deployment, ObjectEdit.Env("web", "MODE", "staging"))
     assertTrue(set.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","env":[{"name":"MODE","value":"staging"}]}]}}}}""", set.body)
-    val add = ObjectEdits.patch(deployment, ObjectEdit.Env("sidecar", "LOG", "say \"hi\""), "41")
+    val add = ObjectEdits.patch(deployment, ObjectEdit.Env("sidecar", "LOG", "say \"hi\""))
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"sidecar","env":[{"name":"LOG","value":"say \"hi\""}]}]}}}}""", add.body)
-    val remove = ObjectEdits.patch(deployment, ObjectEdit.Env("web", "MODE", null), "41")
+    val remove = ObjectEdits.patch(deployment, ObjectEdit.Env("web", "MODE", null))
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","env":[{"name":"MODE","${'$'}patch":"delete"}]}]}}}}""", remove.body)
   }
 
@@ -281,7 +281,7 @@ class ObjectEditsTest {
     assertTrue(secret, secret.startsWith("TOKEN takes its value from the Secret shop-token (valueFrom)"))
     val removal = ObjectEdits.refusal(deployment, ObjectEdit.Env("web", "NODE", null))?.en()!!
     assertTrue(removal, removal.startsWith("NODE takes its value from the pod's field spec.nodeName (valueFrom)"))
-    assertThrows(IllegalStateException::class.java) { ObjectEdits.patch(deployment, ObjectEdit.Env("web", "TOKEN", "x"), "41") }
+    assertThrows(IllegalStateException::class.java) { ObjectEdits.patch(deployment, ObjectEdit.Env("web", "TOKEN", "x")) }
   }
 
   @Test
@@ -295,13 +295,13 @@ class ObjectEditsTest {
 
   @Test
   fun labelsAndAnnotationsAreJsonMergePatches() {
-    val set = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = false, "tier", "front"), "41")
+    val set = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = false, "tier", "front"))
     assertFalse(set.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41","labels":{"tier":"front"}}}""", set.body)
-    val remove = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = true, "team", null), "41")
+    val remove = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = true, "team", null))
     assertFalse(remove.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41","annotations":{"team":null}}}""", remove.body)
-    val free = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = true, "example.com/note", "two words: fine"), "41")
+    val free = ObjectEdits.patch(deployment, ObjectEdit.Meta(annotation = true, "example.com/note", "two words: fine"))
     assertEquals("""{"metadata":{"resourceVersion":"41","annotations":{"example.com/note":"two words: fine"}}}""", free.body)
   }
 
@@ -352,10 +352,10 @@ class ObjectEditsTest {
 
   @Test
   fun resourcesSetOrRemoveOneNumber() {
-    val set = ObjectEdits.patch(deployment, ObjectEdit.Resources("web", "cpu", limit = true, "500m"), "41")
+    val set = ObjectEdits.patch(deployment, ObjectEdit.Resources("web", "cpu", limit = true, "500m"))
     assertTrue(set.strategic)
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","resources":{"limits":{"cpu":"500m"}}}]}}}}""", set.body)
-    val remove = ObjectEdits.patch(deployment, ObjectEdit.Resources("web", "memory", limit = false, null), "41")
+    val remove = ObjectEdits.patch(deployment, ObjectEdit.Resources("web", "memory", limit = false, null))
     assertEquals("""{"metadata":{"resourceVersion":"41"},"spec":{"template":{"spec":{"containers":[{"name":"web","resources":{"requests":{"memory":null}}}]}}}}""", remove.body)
   }
 
@@ -366,12 +366,6 @@ class ObjectEditsTest {
     assertEquals("The cpu request of web is already 100m.", ObjectEdits.refusal(deployment, ObjectEdit.Resources("web", "cpu", false, "100m"))?.en())
     assertEquals("web has no cpu limit to remove.", ObjectEdits.refusal(deployment, ObjectEdit.Resources("web", "cpu", true, null))?.en())
     assertEquals("Only cpu and memory are edited here.", ObjectEdits.refusal(deployment, ObjectEdit.Resources("web", "nvidia.com/gpu", true, "1"))?.en())
-  }
-
-  @Test
-  fun anObjectThatChangedSinceThePageReadItIsRefused() {
-    val e = assertThrows(IllegalStateException::class.java) { ObjectEdits.patch(deployment, ObjectEdit.Image("web", "nginx:1.28"), "40") }
-    assertEquals(ObjectEdits.CONFLICT.en(), e.en())
   }
 
   @Test

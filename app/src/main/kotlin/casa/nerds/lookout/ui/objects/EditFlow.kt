@@ -253,7 +253,7 @@ fun EditFlow(
     }
   } else {
     EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, opensOn = opensOn) { edit ->
-      review = WriteAction.Edit(source.path, namespace, key.name, source.resourceVersion, edit)
+      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit)
     }
   }
   review?.takeIf { !gone }?.let { action ->
