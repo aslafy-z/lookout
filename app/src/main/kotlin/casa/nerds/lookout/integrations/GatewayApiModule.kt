@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.RoutedBy
 import casa.nerds.lookout.kube.ServedWith
@@ -112,11 +113,12 @@ object GatewayApiModule : IntegrationModule<GatewayLists> {
   }
 
   /** The Gateways that serve with the certificate of the Secret [of], of any namespace: a ReferenceGrant lets them name it. */
-  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> {
-    if (of.found.none { it.kind == kind && !it.unread } || !ServedWith.certificate(of.json())) return emptyList()
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found {
+    if (of.found.none { it.kind == kind && !it.unread } || !ServedWith.certificate(of.json())) return NamedBy.Found()
     val secret = Ref("Secret", of.namespace, of.name)
-    val gateways = runCatching { IntegrationReads.listed(kube, versionOf, GatewayPages.GROUP, "Gateway", "gateways") }.getOrDefault(emptyList())
-    return gateways.mapNotNull { ServedWith.line("Gateway", GatewayPages.GROUP, it, GatewayPages.served(it), secret) }
+    val gateways = runCatching { IntegrationReads.gone404 { IntegrationReads.listed(kube, versionOf, GatewayPages.GROUP, "Gateway", "gateways") } }.getOrNull()
+    val inPart = gateways == null || kube.access.leftOut(Listed(GatewayPages.GROUP, "gateways"))
+    return NamedBy.Found(gateways.orEmpty().mapNotNull { ServedWith.line("Gateway", GatewayPages.GROUP, it, GatewayPages.served(it), secret) }, if (inPart) listOf("Gateway") else emptyList())
   }
 
   private suspend fun routes(kube: KubeClient, versionOf: VersionOf, kind: String, namespace: String): List<GatewayPages.Obj> =

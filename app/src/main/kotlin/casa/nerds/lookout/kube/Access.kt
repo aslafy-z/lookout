@@ -224,6 +224,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** The items of [what] the credentials may read: the whole list, or those of each namespace one after the other. */
   suspend fun <T> list(what: Listed, read: suspend (namespace: String?) -> List<T>): List<T> = perScope(what, read).values.let { Kept.of(it.flatten(), it.toList()) }
 
+  /** Whether the last list of [what] left out a namespace the credentials may not read. */
+  fun leftOut(what: Listed): Boolean = what in inPart
+
   /**
    * What is known of the access by now, asking the API server first when nothing was asked yet.
    * Fails ([AccessUnknownException]) while the API server told nothing: offline, a full access

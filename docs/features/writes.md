@@ -246,7 +246,9 @@ own tool does:
   hibernated): they start no pod without it, but for a StatefulSet, which
   makes a new and empty claim in the place of one it made. A ConfigMap or a
   Secret says there what reads it, the workloads that name it without a pod now,
-  and for a Secret the Ingresses, Gateways and routes that serve with it. For
+  and for a Secret the Ingresses, Gateways and routes that serve with it, with
+  the namespace of one that is of another. The kinds that may name it and could
+  not be read are under "Not counted". For
   an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it

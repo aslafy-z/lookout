@@ -445,7 +445,9 @@ certificate or a login lists what names it when a workload does. A Secret lists
 under "Used by" what else needs it (`ServedWith`): the Ingresses of its
 namespace that serve with its certificate, with their hosts, and what each
 integration has, `IntegrationModule.needing`: the Gateways of any namespace,
-the IngressRoutes, middlewares and TLSOptions of Traefik. When
+the IngressRoutes, middlewares, TLSOptions, TLSStores and ServersTransports
+of Traefik. A kind that could not be read is named under the list ("Not read:
+Ingress"), also when nothing else is in it. When
 the pods cannot be read, the section says why, as on the pages of a claim, a
 ServiceAccount, a namespace, a VPA and a monitoring operator's object.
 

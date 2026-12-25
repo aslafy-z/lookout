@@ -2115,6 +2115,8 @@
     <string name="delete_argo_set_keeps">Argo CD leaves what the apps with no resources finalizer deployed.</string>
     <string name="delete_gap_denied">may not be listed</string>
     <string name="delete_gap_unread">not read</string>
+    <!-- After the kinds that may still name the object. -->
+    <string name="delete_gap_users">may name it, not read</string>
     <string name="delete_gap_custom">Custom kinds</string>
     <string name="delete_gap_index">not indexed</string>
     <string name="delete_argo_cascade">Argo CD also deletes what this app deployed.</string>
@@ -4133,6 +4135,7 @@
     <string name="left_out_affinity">Not picked by its node affinity</string>
     <string name="left_out_taint">Taint %1$s</string>
     <string name="list_used_by">Used by</string>
+    <string name="list_unread">Not read: %1$s</string>
     <string name="endpoint_not_ready">not ready</string>
     <string name="endpoint_terminating">terminating</string>
     <string name="endpoint_terminating_serving">terminating, still serving</string>

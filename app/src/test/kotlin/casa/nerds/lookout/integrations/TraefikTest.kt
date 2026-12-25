@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.TraefikPages.ROUTE
 import casa.nerds.lookout.integrations.TraefikPages.SERVICE
 import casa.nerds.lookout.integrations.TraefikPages.TCP_ROUTE
 import casa.nerds.lookout.integrations.TraefikPages.TLS_OPTION
+import casa.nerds.lookout.integrations.TraefikPages.TLS_STORE
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeClient
@@ -256,6 +257,14 @@ class TraefikTest {
     val clients = """"clientAuth":{"secretNames":["office-ca"]}"""
     assertEquals("TLSOption · clientAuth", said(TLS_OPTION, of(TLS_OPTION, "office", clients), "office-ca"))
     assertNull("of another namespace", said(TLS_OPTION, of(TLS_OPTION, "office", clients, namespace = "edge"), "office-ca"))
+    val store = of(TLS_STORE, "default", """"defaultCertificate":{"secretName":"web-tls"},"certificates":[{"secretName":"web-tls"},{"secretName":"other"}]""")
+    assertEquals("TLSStore · defaultCertificate, certificates", said(TLS_STORE, store))
+    assertEquals("TLSStore · certificates", said(TLS_STORE, store, "other"))
+    val trusted = """"rootCAs":[{"configMap":"web-tls"},{"secret":"backend-ca"}],"certificatesSecrets":["client"]"""
+    assertEquals("ServersTransport · rootCAs", said("ServersTransport", of("ServersTransport", "backend", trusted), "backend-ca"))
+    assertEquals("ServersTransport · certificatesSecrets", said("ServersTransport", of("ServersTransport", "backend", trusted), "client"))
+    assertNull("a ConfigMap of that name", said("ServersTransport", of("ServersTransport", "backend", trusted)))
+    assertEquals("ServersTransportTCP · rootCAsSecrets", said("ServersTransportTCP", of("ServersTransportTCP", "db", """"tls":{"rootCAsSecrets":["backend-ca"]}"""), "backend-ca"))
   }
 
   @Test
