@@ -27,7 +27,8 @@ data class KindCount(val kind: String, val count: Int)
  * false when there are more than were counted. A claim has the pods that still mount it
  * ([mountedBy]), or without any the workloads that still name it ([namedBy]), and the volume it is bound to with its reclaim policy.
  * A ConfigMap or a Secret, of [namespace], has in [namedBy] all that reads or names it. [module]
- * is what an integration says goes with an object of its own.
+ * is what an integration says goes with an object of its own, or with those that a Namespace or a
+ * CustomResourceDefinition takes.
  */
 data class DeleteScope(
   val owned: List<KindCount> = emptyList(),

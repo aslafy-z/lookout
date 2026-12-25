@@ -356,8 +356,11 @@ object Argo {
   /** Whether [app] deploys to the cluster that holds it (`in-cluster`), or names no destination Lookout read. */
   fun deploysHere(app: ArgoApp): Boolean {
     val to = app.spec.destination ?: return true
-    return to.server == IN_CLUSTER_SERVER || to.name == IN_CLUSTER || (to.server == null && to.name == null)
+    return isHere(to.server, to.name)
   }
+
+  /** Whether a destination of this [server] and [name] is the cluster that holds the app; one without either counts as such. */
+  fun isHere(server: String?, name: String?): Boolean = server == IN_CLUSTER_SERVER || name == IN_CLUSTER || (server == null && name == null)
 
   private const val IN_CLUSTER = "in-cluster"
   private const val IN_CLUSTER_SERVER = "https://kubernetes.default.svc"

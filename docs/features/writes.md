@@ -301,6 +301,14 @@ own tool does:
   at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
+  A Namespace says in red which of its objects take something outside of it
+  with them, counted by kind: the Applications, Kustomizations and
+  HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
+  Kopiur and the ObjectBucketClaims whose data goes, and the objects of Rook
+  above; a kind that could not be read is under "Not counted". A CRD says how
+  many of its objects do, as its delete is that of each one: the machines of a
+  NodePool and the databases of a Database count there too. The managed
+  resources of Crossplane are told for their CRD only.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of

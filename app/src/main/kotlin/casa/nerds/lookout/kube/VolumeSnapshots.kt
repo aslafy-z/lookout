@@ -155,6 +155,13 @@ object VolumeSnapshots {
       if (e.code == 404) null else throw e
     }
 
+  /** How many of [snapshots] take their data with them, by the contents of the cluster, read at once. */
+  suspend fun losing(client: KubeClient, snapshots: List<JsonObject>): Int {
+    val api = snapshots.firstNotNullOfOrNull { it.text("apiVersion") } ?: return snapshots.size
+    val lost = client.raw("/apis/$api/volumesnapshotcontents").list("items").filter { it.text("spec", "deletionPolicy") == "Delete" }.mapNotNull { it.text("spec", "volumeSnapshotRef", "uid")?.ifEmpty { null } }.toSet()
+    return snapshots.count { it.text("metadata", "uid") in lost }
+  }
+
   /**
    * What a delete of [snapshot] does to its data, by the deletion policy of [content]; null when
    * the two do not name each other: the snapshot controller then leaves the content as it is. It

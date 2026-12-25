@@ -5,6 +5,7 @@ import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.text.txt
 import java.io.IOException
@@ -16,8 +17,8 @@ import kotlinx.serialization.json.JsonObject
  * holds, unless its StorageClass names a bucket that was there before.
  */
 internal object BucketDeletes {
-  private const val GROUP = "objectbucket.io"
-  private const val CLAIM = "ObjectBucketClaim"
+  const val GROUP = "objectbucket.io"
+  const val CLAIM = "ObjectBucketClaim"
 
   /** What is said of the delete of [kind] of [group] until it is read. A null group is one not known. */
   fun unread(kind: String, group: String?): ModuleDelete? = ModuleDelete(typed = true).takeIf { kind == CLAIM && (group == null || group == GROUP) }
@@ -35,6 +36,15 @@ internal object BucketDeletes {
       shared(kube, bucket.text("spec", "storageClassName").orEmpty()) -> ModuleDelete(note = txt(R.string.delete_bucket_shared, name))
       else -> ModuleDelete(warning = txt(R.string.delete_bucket_lost, name), typed = true)
     }
+  }
+
+  /** How many of [claims] take their bucket with them, by the ObjectBuckets of the cluster, read at once. */
+  suspend fun losing(kube: KubeClient, claims: List<JsonObject>): Int {
+    val made = claims.mapNotNull { it.text("spec", "objectBucketName")?.ifEmpty { null } }.toSet()
+    val api = claims.firstNotNullOfOrNull { it.text("apiVersion") }
+    if (made.isEmpty() || api == null) return made.size
+    val buckets = kube.raw("/apis/$api/objectbuckets").list("items").filter { it.text("metadata", "name") in made && it.text("spec", "reclaimPolicy") == "Delete" }
+    return buckets.groupBy { it.text("spec", "storageClassName").orEmpty() }.filter { (name, _) -> !shared(kube, name) }.values.sumOf { it.size }
   }
 
   /** Whether the StorageClass [name] is gone or names a bucket of its own: Rook then takes the access back and leaves the bucket. One that cannot be read is not. */

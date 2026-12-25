@@ -261,6 +261,10 @@ interface IntegrationModule<R> {
   /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
 
+  /** The kinds whose objects take more with them than the cluster deletes itself: the sheets of a Namespace and of a CustomResourceDefinition say so. */
+  val reaching: List<Reaching>
+    get() = emptyList()
+
   /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. Null keeps each a card of its own. */
   @StringRes fun groupTitle(trouble: String): Int?
 }

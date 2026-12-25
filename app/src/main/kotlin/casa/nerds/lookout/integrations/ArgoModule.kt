@@ -351,6 +351,9 @@ object ArgoModule : IntegrationModule<ArgoLists> {
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = ArgoDeletes.read(kube, kind, uid, path)
 
+  override val reaching: List<Reaching> =
+    listOf(Reaching.each(Argo.GROUP, "Application", "applications", ArgoDeletes::reaches), Reaching(Argo.GROUP, ArgoSets.KIND, null) { kube, sets, _ -> ArgoDeletes.reachingSets(kube, sets) })
+
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == Argo.GROUP && kind == "Application") ArgoWrites.actions(obj) else emptyList()
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =

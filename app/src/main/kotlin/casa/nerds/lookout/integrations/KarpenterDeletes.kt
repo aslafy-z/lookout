@@ -46,6 +46,9 @@ internal object KarpenterDeletes {
   /** What goes with [claim]. */
   fun claim(claim: JsonObject): ModuleDelete = ModuleDelete(warning = machine(claim)?.let { txt(R.string.delete_karpenter_claim, it) })
 
+  /** Whether [obj], a pool or a claim, takes a machine with it: a pool by the count of its status. */
+  fun reaches(obj: JsonObject): Boolean = if (obj.text("kind") == POOL) obj.text("status", "resources", "nodes").let { it != null && it != "0" } else machine(obj) != null
+
   /** The machine a claim stands for, by its node or by what the cloud calls it until it has one; null before it is launched. */
   private fun machine(claim: JsonElement): String? = listOf("nodeName", "providerID").firstNotNullOfOrNull { claim.text("status", it)?.ifEmpty { null } }
 

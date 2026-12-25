@@ -125,6 +125,10 @@ object RookCephModule : IntegrationModule<List<CephCluster>> {
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
     if (CephDeletes.unread(kind, group) != null) CephDeletes.read(kube, kind, path) else BucketDeletes.read(kube, path)
 
+  override val reaching: List<Reaching> =
+    (CephPoolKind.entries.map { it.kind to it.plural } + ("CephCluster" to "cephclusters")).map { (kind, plural) -> Reaching.each(Ceph.GROUP, kind, plural) { obj, _ -> CephDeletes.of(kind, obj).warning != null } } +
+      Reaching(BucketDeletes.GROUP, BucketDeletes.CLAIM, "objectbucketclaims") { kube, claims, _ -> BucketDeletes.losing(kube, claims) }
+
   /** Each cluster has its own checks. */
   override fun groupTitle(trouble: String): Int? = null
 }
