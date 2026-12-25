@@ -126,6 +126,7 @@ import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.NodePorts
 import casa.nerds.lookout.kube.PodInfo
 import casa.nerds.lookout.kube.PodMachine
+import casa.nerds.lookout.kube.PodNetwork
 import casa.nerds.lookout.kube.PodPolicies
 import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
@@ -1287,6 +1288,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
         }
       }
+      facts = facts + PodNetwork.rows(raw.path("spec"))
       val now = Instant.now()
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
@@ -1312,7 +1314,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val read = policyLists.map { it.await() }
       if (ns != null && read.any { it != null }) {
         val nsLabels = podNamespace.await()?.let { (it.path("metadata", "labels") as? JsonObject)?.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() } }.orEmpty()
-        PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels) }
+        PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels).copy(onHost = PodNetwork.onHost(raw.path("spec"))) }
       }
     }
   }

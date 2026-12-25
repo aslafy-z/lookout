@@ -5735,6 +5735,7 @@
     <string name="netpol_pods_not_allowed_cluster">These credentials may not list the pods of the cluster.</string>
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
+    <string name="netpol_pod_on_host">Often not applied: the pod is on the network of its machine</string>
     <string name="netpol_pod_open">Not restricted</string>
     <!-- A policy on a pod's page: its kind, then what it makes of the traffic. -->
     <string name="netpol_policy_line">%1$s · %2$s</string>
@@ -5944,6 +5945,12 @@
     <string name="label_only_from">Only from</string>
     <string name="label_only_on">Only on</string>
     <!-- Where the pods of a workload may run by the pods that run there already. Its value is one or more of the placed_ texts. -->
+    <string name="label_shares_machine">Shares with its machine</string>
+    <string name="pod_shares_network">network</string>
+    <string name="pod_shares_processes">processes</string>
+    <string name="label_pod_dns">DNS</string>
+    <string name="pod_dns_machine">the machine\'s: names of Services do not resolve</string>
+    <string name="label_hosts_file">Hosts file</string>
     <string name="label_placement">Placement</string>
     <!-- %1$s is node, zone, region or the name of a label; %2$s picks pods by their labels: app=web. -->
     <string name="placed_one_per">One per %1$s (%2$s)</string>

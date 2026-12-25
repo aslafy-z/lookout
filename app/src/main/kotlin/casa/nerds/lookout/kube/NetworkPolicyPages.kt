@@ -49,9 +49,10 @@ data class PodPolicy(val policy: Policy, val ingress: Stance, val egress: Stance
 /**
  * The policies that pick one pod: [policies], and what they make of its traffic together. A
  * direction no policy isolates is open; one they isolate without any rule that lets traffic
- * through is closed; otherwise only what their rules allow passes.
+ * through is closed; otherwise only what their rules allow passes. Most network plugins apply none
+ * of them to a pod on the network of its machine ([onHost]).
  */
-data class PodPolicies(val policies: List<PodPolicy>) {
+data class PodPolicies(val policies: List<PodPolicy>, val onHost: Boolean = false) {
   fun stance(direction: TrafficDirection): Stance {
     val isolating = policies.map { if (direction == TrafficDirection.INGRESS) it.ingress else it.egress }.filter { it != Stance.OPEN }
     return when {
@@ -196,6 +197,7 @@ object NetworkPolicyPages {
     val outgoing = p.stance(TrafficDirection.EGRESS)
     val rows =
       when {
+        p.onHost && p.policies.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpol_pod_on_host)))
         p.policies.size < 2 -> emptyList()
         incoming == outgoing -> listOf(row(R.string.label_both_ways, said(incoming)))
         else -> listOf(row(R.string.label_incoming, said(incoming)), row(R.string.label_outgoing, said(outgoing)))

@@ -213,13 +213,13 @@ object KindPages {
     return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = placement(template))
   }
 
-  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler. */
+  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine. */
   private fun placement(template: JsonElement?): List<Pair<Txt, Txt>> {
     val rules = PodPlacement.rules(template)
     return listOfNotNull(
       NodeFit.asked(template?.at("spec"))?.let { row(R.string.label_only_on, it) },
       if (rules.isEmpty()) null else row(R.string.label_placement, rules.joined(" · ")),
-    )
+    ) + PodNetwork.rows(template?.at("spec"))
   }
 
   /**
