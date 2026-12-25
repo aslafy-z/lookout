@@ -137,6 +137,13 @@ class VeleroPagesTest {
   }
 
   @Test
+  fun backupsThatCouldNotBeReadAreNotCounted() {
+    fun counted(backups: List<JsonObject>?) = VeleroPages.schedule(named("schedules", "daily"), backups, now).en().stats.any { it.label == "backups" }
+    assertTrue(counted(emptyList()))
+    assertFalse(counted(null))
+  }
+
+  @Test
   fun schedulesPausedOrUnread() {
     val paused = VeleroPages.schedule(named("schedules", "weekly-offsite"), now = now).en()
     assertEquals("Paused", paused.headline)

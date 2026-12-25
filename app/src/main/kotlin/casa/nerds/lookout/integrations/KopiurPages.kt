@@ -78,7 +78,7 @@ object KopiurPages {
    * ([heldBy]), from every namespace read; null when they could not be read. [policyGone] is
    * whether the SnapshotPolicy a SnapshotSchedule names does not exist.
    */
-  data class Related(val snapshots: List<JsonObject> = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null, val uses: Uses? = null, val policyGone: Boolean = false)
+  data class Related(val snapshots: List<JsonObject>? = emptyList(), val job: Boolean = false, val held: List<JsonObject>? = null, val uses: Uses? = null, val policyGone: Boolean = false)
 
   /** The claim a Restore wrote in [namespace], and beside it the one its snapshot was taken from, where it is known. */
   data class Written(val namespace: String, val claim: String, val source: String?)
@@ -89,13 +89,13 @@ object KopiurPages {
   /** The page of [kind], or null when Lookout has none for it. */
   fun of(kind: String, obj: JsonObject, now: Instant, related: Related = Related()): KindPage? =
     when (kind) {
-      "SnapshotSchedule" -> schedule(obj, related.snapshots, now, related.policyGone)
+      "SnapshotSchedule" -> schedule(obj, related.snapshots.orEmpty(), now, related.policyGone)
       "SnapshotPolicy" -> policy(obj, related.snapshots, now)
       "Snapshot" -> snapshot(obj, now, related.job)
       "Restore" -> restore(obj, now, related.job, related.uses)
       "Repository", "ClusterRepository" -> repository(kind, obj, now, related.held)
       "Maintenance" -> maintenance(obj, now)
-      "RepositoryReplication", "SnapshotReplication" -> replication(kind, obj, now, related.snapshots)
+      "RepositoryReplication", "SnapshotReplication" -> replication(kind, obj, now, related.snapshots.orEmpty())
       else -> null
     }
 
@@ -270,8 +270,9 @@ object KopiurPages {
 
   // Policies
 
-  /** A SnapshotPolicy: what it backs up, into which repository, how long it keeps, its last snapshot and verification, and its snapshots. */
-  fun policy(obj: JsonObject, snapshots: List<JsonObject> = emptyList(), now: Instant = Instant.now()): KindPage {
+  /** A SnapshotPolicy: what it backs up, into which repository, how long it keeps, its last snapshot and verification, and its snapshots, not counted when they could not be [read] (null). */
+  fun policy(obj: JsonObject, read: List<JsonObject>? = emptyList(), now: Instant = Instant.now()): KindPage {
+    val snapshots = read.orEmpty()
     val ns = obj.namespace()
     val spec = obj.at("spec")
     val status = obj.at("status")
@@ -293,7 +294,7 @@ object KopiurPages {
       listOfNotNull(
         stat(lastOk?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_last_snapshot, failed != null),
         stat(verified?.let { ObjectFacts.ago(it, now) } ?: txt(R.string.word_never), R.string.stat_kopiur_verified),
-        stat("${status?.at("retention").int("activeSnapshotCount") ?: snapshots.count { it.text("status", "phase") in SNAPSHOT_OK }}", R.string.stat_kopiur_kept),
+        (status?.at("retention").int("activeSnapshotCount") ?: read?.count { it.text("status", "phase") in SNAPSHOT_OK })?.let { stat("$it", R.string.stat_kopiur_kept) },
       )
     val rows =
       listOfNotNull(

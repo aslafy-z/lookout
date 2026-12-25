@@ -215,28 +215,32 @@ object TraefikModule : IntegrationModule<TraefikLists> {
     }
 
   /** The routes and TraefikServices of the namespace of the Service [of]. */
-  override suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = coroutineScope {
-    val namespace = of.namespace
-    if (namespace == null || of.found.none { it.kind == kind && !it.unread }) return@coroutineScope emptyList()
-    val service = Ref("Service", namespace, of.name)
-    (ROUTES + SERVICE)
-      .map { kind -> async { IntegrationReads.labelled(kube, versionOf, GROUP, kind, plural(kind), namespace).mapNotNull { TraefikPages.sends(kind, it, service) } } }
-      .awaitAll()
-      .flatten()
+  override suspend fun routes(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found {
+    val service = Ref("Service", of.namespace, of.name)
+    return around(of, ROUTES + SERVICE, kube, versionOf) { kind, obj -> TraefikPages.sends(kind, obj, service) }
   }
 
   /** What names the Secret [of] in its namespace, the only one Traefik reads it from. */
-  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = coroutineScope {
-    val namespace = of.namespace
-    if (namespace == null || of.found.none { it.kind == kind && !it.unread }) return@coroutineScope NamedBy.Found()
-    val secret = Ref("Secret", namespace, of.name)
-    NEEDING.map { kind ->
-        async {
-          val read = IntegrationReads.within(kube, versionOf, GROUP, kind, plural(kind), namespace)
-          if (read == null) NamedBy.Found(unread = listOf(kind)) else NamedBy.Found(read.mapNotNull { TraefikPages.needs(kind, it, secret) })
-        }
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found {
+    val secret = Ref("Secret", of.namespace, of.name)
+    return around(of, NEEDING, kube, versionOf) { kind, obj -> TraefikPages.needs(kind, obj, secret) }
+  }
+
+  /** What [line] says of the objects of [kinds] in the namespace of [of], where Traefik is. */
+  private suspend fun around(of: PageObject, kinds: List<String>, kube: KubeClient, versionOf: VersionOf, line: (String, JsonObject) -> Entry?): NamedBy.Found {
+    val namespace = of.namespace ?: return NamedBy.Found()
+    return of.among(kind, GROUP, kinds, versionOf) {
+      coroutineScope {
+        kinds
+          .map { kind ->
+            async {
+              val read = IntegrationReads.within(kube, versionOf, GROUP, kind, plural(kind), namespace)
+              if (read == null) NamedBy.Found(unread = listOf(kind)) else NamedBy.Found(read.mapNotNull { line(kind, it) })
+            }
+          }
+          .awaitAll()
+          .fold(NamedBy.Found()) { found, more -> found + more }
       }
-      .awaitAll()
-      .fold(NamedBy.Found()) { found, more -> found + more }
+    }
   }
 }

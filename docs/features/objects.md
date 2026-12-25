@@ -258,7 +258,8 @@ last warning about it tell; under "Routed by" the Ingresses of its namespace and
 the routes of the Gateway API that send it traffic, from other namespaces too
 where a ReferenceGrant lets them in, each with the addresses it takes for it, a
 weight of 0, or why its gateway does not serve it: each integration lists its
-own there, `IntegrationModule.routes`),
+own there, `IntegrationModule.routes`; under them the kinds that could not be
+read),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
 each endpoint with its pod, node, zone and hints, and its state in words
 when it is not ready: "not ready", "terminating", "terminating, still

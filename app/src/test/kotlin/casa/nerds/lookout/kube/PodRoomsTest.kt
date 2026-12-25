@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,13 @@ class PodRoomsTest {
     val rows = listOf("n2: cpu: asks 2, 1.5 left", "n1: cpu: asks 2, 500m left \u00b7 memory: asks 4Gi, 1Gi left", "n3: cpu: asks 2, 0 left")
     assertEquals(rows, rows(pod("2", "4Gi"), nodes, asked))
     assertEquals(Ref("Node", null, "n2"), PodRooms.of(pod("2", "4Gi"), PodRooms.open(pod("2", "4Gi"), nodes, emptyList()), asked)?.rows?.first()?.target)
+  }
+
+  /** Its volume may hold it to a machine Lookout does not know of. */
+  @Test
+  fun nothingIsToldWhileTheVolumesOfThePodAreNotRead() {
+    assertEquals(emptyMap<String, Any>(), PodRooms.open(pod("2", "4Gi"), listOf(node("n1")), null))
+    assertNull(PodRooms.of(pod("2", "4Gi"), emptyMap(), emptyMap()))
   }
 
   @Test

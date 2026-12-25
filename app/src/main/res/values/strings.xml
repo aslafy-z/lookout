@@ -5224,6 +5224,7 @@
     <string name="mon_target_pending">not scraped yet · %1$s</string>
     <string name="mon_scraper_timeout">No answer in time.</string>
     <string name="mon_none_selected">none</string>
+    <string name="mon_selected_unread">not read</string>
     <string name="mon_storage_empty_dir">emptyDir: lost when a pod restarts</string>
     <string name="mon_storage_none">none: lost when a pod restarts</string>
     <string name="mon_group_wait">wait %1$s</string>
