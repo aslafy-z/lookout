@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleEvent
 import casa.nerds.lookout.kube.ModuleObject
 import casa.nerds.lookout.kube.ModuleTile
@@ -142,6 +143,10 @@ object KarpenterModule : IntegrationModule<KarpenterLists> {
         word?.let { Attention.named(p).second to txt(it) }
       }
       .toMap()
+
+  override fun deletes(kind: String, group: String?): ModuleDelete? = KarpenterDeletes.unread(kind, group)
+
+  override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = KarpenterDeletes.read(kube, kind, path)
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? =
     when {

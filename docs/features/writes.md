@@ -247,10 +247,12 @@ own tool does:
   without `Delete`, `deletionPolicy: Orphan`); a composite counts what it is
   made of, and a claim its composite. A paused one says that nothing goes
   until it is resumed.
+  A NodePool of Karpenter says in red how many machines Karpenter drains and
+  stops with it, and a NodeClaim which one.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
-  HelmRelease or an object of Crossplane until its read says that nothing
-  it deployed goes. The request is `DELETE` on the object with
+  HelmRelease, a NodePool or an object of Crossplane until its read says
+  that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,

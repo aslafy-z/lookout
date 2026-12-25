@@ -2103,6 +2103,14 @@
     <string name="delete_crossplane_keeps_policies">What it manages stays: its managementPolicies leave out Delete.</string>
     <string name="delete_crossplane_keeps_orphan">What it manages stays: its deletionPolicy is Orphan.</string>
     <string name="delete_crossplane_paused">It is paused: nothing goes until it is resumed.</string>
+    <string name="delete_karpenter_pool">Karpenter also drains and stops the machines it launched.</string>
+    <plurals name="delete_karpenter_machines">
+        <item quantity="one">Karpenter also drains and stops the %1$d machine it launched.</item>
+        <item quantity="other">Karpenter also drains and stops the %1$d machines it launched.</item>
+    </plurals>
+    <string name="delete_karpenter_pods">Their pods start elsewhere where there is room, and wait where there is none.</string>
+    <!-- %1$s is the name of a machine. -->
+    <string name="delete_karpenter_claim">Karpenter also drains and stops its machine, %1$s.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <plurals name="delete_volumes_lost">
         <item quantity="one">The data on %1$d volume is lost.</item>
