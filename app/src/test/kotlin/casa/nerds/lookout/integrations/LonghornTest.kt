@@ -49,7 +49,7 @@ class LonghornTest {
   @Test
   fun aVolumeSaysHowItsDataIs() {
     val full = condition("Scheduled", "False", "ReplicaSchedulingFailure", "insufficient storage")
-    assertEquals(listOf("Healthy", null, PageHealth.OK, null), said(volume("healthy", condition("Scheduled", "True"))))
+    assertEquals(listOf("Healthy", null, null, null), said(volume("healthy", condition("Scheduled", "True"))))
     assertEquals(listOf("Not in use", null, null, null), said(volume("unknown", state = "detached")))
     assertEquals(listOf(null, null, null, null), said(volume("unknown", state = "attaching")))
     assertEquals(listOf("Its data cannot be read", "No copy of it works, or its engine stopped", PageHealth.FAIL, Reason.FAILING), said(volume("faulted", full, state = "detached")))
@@ -61,14 +61,14 @@ class LonghornTest {
   @Test
   fun aLocalCopyWithNoPlaceIsNotOneOfThoseAskedFor() {
     val local = condition("Scheduled", "False", "LocalReplicaSchedulingFailure", "insufficient storage")
-    assertEquals(listOf("Healthy", null, PageHealth.OK, null), said(volume("healthy", local)))
+    assertEquals(listOf("Healthy", null, null, null), said(volume("healthy", local)))
     assertEquals("the lost copy may find a place elsewhere", listOf("Fewer copies than asked for (2)", null, PageHealth.PENDING, null), said(volume("degraded", local, degraded = "2026-12-24T23:40:00Z")))
   }
 
   @Test
   fun aStandbyVolumeIsAlwaysRestoringAndStillTellsItsCopies() {
     val follows = condition("Restore", "True", "RestoreInProgress")
-    assertEquals(listOf("Standby: follows the backups of another volume", null, PageHealth.OK, null), said(volume("healthy", follows, standby = true)))
+    assertEquals(listOf("Standby: follows the backups of another volume", null, null, null), said(volume("healthy", follows, standby = true)))
     assertEquals(listOf("Fewer copies than asked for (2)", null, PageHealth.WARN, Reason.DEGRADED), said(volume("degraded", follows, degraded = "2026-12-24T23:20:00Z", standby = true)))
   }
 
@@ -141,7 +141,7 @@ class LonghornTest {
     val none = Longhorn.target(json("""{"spec":{"backupTargetURL":""},"status":{"conditions":[${condition("Unavailable", "True", "Unavailable", "backup target URL is empty")}]}}"""), now)
     assertEquals(listOf("No address: nothing can be backed up", null, null), listOf(none.headline?.en(), none.problem, none.health))
     val done = Longhorn.backup(samples.getValue("Backup"), now)
-    assertEquals(listOf("Complete", PageHealth.OK), listOf(done.headline?.en(), done.health))
+    assertEquals(listOf("Complete", null), listOf(done.headline?.en(), done.health))
     assertEquals(listOf("3.0 GiB" to "size", "100 MiB" to "sent"), done.en().stats.map { it.value to it.label })
     val failed = Longhorn.backup(json("""{"status":{"state":"Error","error":"no space left in the bucket"}}"""), now)
     assertEquals(listOf("Failed", "no space left in the bucket", PageHealth.FAIL), listOf(failed.headline?.en(), failed.problem?.en(), failed.health))

@@ -79,7 +79,7 @@ object Longhorn {
         val lasts = unplaced != null || since == null || Duration.between(since, now) >= SHORT_GRACE
         Standing(txt(R.string.lh_short, asked(volume)), unplaced, if (lasts) PageHealth.WARN else PageHealth.PENDING, Reason.DEGRADED.takeIf { lasts && !Conditions.settingUp(volume, now) }, since)
       }
-      robustness == "healthy" -> Standing(txt(if (standby) R.string.lh_standby else R.string.state_healthy), retried, if (retried == null) PageHealth.OK else PageHealth.WARN)
+      robustness == "healthy" -> Standing(txt(if (standby) R.string.lh_standby else R.string.state_healthy), retried, if (retried == null) null else PageHealth.WARN)
       unplaced != null -> Standing(txt(R.string.lh_unplaced), unplaced, PageHealth.WARN, Reason.DEGRADED.takeUnless { Conditions.settingUp(volume, now) })
       volume.text("status", "state") == "detached" -> Standing(txt(R.string.lh_detached))
       else -> Standing(null)
@@ -112,7 +112,7 @@ object Longhorn {
   /** What the page of a claim or of its volume says of the [volume] of Longhorn under it. */
   fun under(volume: JsonObject, now: Instant): Entry {
     val at = standing(volume, now)
-    val copies = asked(volume).takeIf { it > 0 && at.health == PageHealth.OK }?.let { plural(R.plurals.lh_copies, it, it) }
+    val copies = asked(volume).takeIf { it > 0 && at.health == null && volume.text("status", "robustness") == "healthy" }?.let { plural(R.plurals.lh_copies, it, it) }
     return Entry(
       volume.text("metadata", "name").orEmpty(),
       listOfNotNull(at.said, copies, at.why).takeIf { it.isNotEmpty() }?.joined(" · "),
@@ -267,7 +267,7 @@ object Longhorn {
         ),
       headline = txt(if (address == null) R.string.lh_store_none else if (unreached != null) R.string.lh_store_out else R.string.lh_store_answers),
       problem = unreached.text("message")?.ifEmpty { null }?.let(::raw),
-      health = if (address == null) null else if (unreached != null) PageHealth.FAIL else PageHealth.OK,
+      health = if (unreached != null) PageHealth.FAIL else null,
       links = listOfNotNull(obj.text("spec", "credentialSecret")?.ifEmpty { null }?.let { txt(R.string.link_secret) to Ref("Secret", obj.namespace(), it) }),
     )
   }
@@ -277,7 +277,7 @@ object Longhorn {
     val status = obj.at("status")
     val (said, health) =
       when (status.text("state").orEmpty()) {
-        "Completed" -> txt(R.string.lh_backup_done) to PageHealth.OK
+        "Completed" -> txt(R.string.lh_backup_done) to null
         "Error" -> txt(R.string.lh_backup_failed) to PageHealth.FAIL
         "InProgress" -> txt(R.string.lh_backup_runs, status.int("progress") ?: 0) to PageHealth.PENDING
         "", "Pending" -> txt(R.string.lh_backup_waits) to PageHealth.PENDING
