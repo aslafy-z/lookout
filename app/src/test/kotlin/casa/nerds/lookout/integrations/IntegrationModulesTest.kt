@@ -35,7 +35,8 @@ class IntegrationModulesTest {
 
   @Test
   fun eachModuleHasItsKindAndItsPartOfNow() {
-    assertEquals(IntegrationModules.all.size, IntegrationModules.all.flatMap { it.kinds }.toSet().size - (ScrapeModule.kinds.size - 1))
+    val kinds = IntegrationModules.all.flatMap { it.kinds }
+    assertEquals("one kind in two modules", kinds.distinct(), kinds)
     for (module in IntegrationModules.all) {
       assertTrue(NowPart.OfModule(module.kind) in NowPart.all)
       for (kind in module.kinds) assertEquals(module.lists, NowRefusals.lists(kind))

@@ -1,0 +1,70 @@
+[
+  {
+    "apiVersion": "kueue.x-k8s.io/v1beta2", "kind": "ClusterQueue",
+    "metadata": {"name": "batch", "creationTimestamp": "2026-12-01T09:00:00Z", "generation": 3, "resourceVersion": "21"},
+    "spec": {
+      "cohortName": "research", "queueingStrategy": "StrictFIFO", "stopPolicy": "None",
+      "namespaceSelector": {"matchLabels": {"kueue": "enabled"}},
+      "preemption": {"reclaimWithinCohort": "Never", "withinClusterQueue": "LowerPriority"},
+      "resourceGroups": [
+        {
+          "coveredResources": ["cpu", "memory"],
+          "flavors": [
+            {"name": "on-demand", "resources": [{"name": "cpu", "nominalQuota": 32}, {"name": "memory", "nominalQuota": "64Gi"}]},
+            {"name": "spot", "resources": [{"name": "cpu", "nominalQuota": "100", "borrowingLimit": "20"}, {"name": "memory", "nominalQuota": "200Gi"}]}
+          ]
+        }
+      ]
+    },
+    "status": {
+      "admittedWorkloads": 2, "pendingWorkloads": 3, "reservingWorkloads": 2,
+      "conditions": [{"type": "Active", "status": "True", "reason": "Ready", "message": "Can admit new workloads", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 3}],
+      "flavorsReservation": [
+        {"name": "on-demand", "resources": [{"name": "cpu", "total": "12500m", "borrowed": "0"}, {"name": "memory", "total": "48Gi", "borrowed": "0"}]},
+        {"name": "spot", "resources": [{"name": "cpu", "total": "110", "borrowed": "10"}]}
+      ],
+      "flavorsUsage": [{"name": "on-demand", "resources": [{"name": "cpu", "total": "12500m", "borrowed": "0"}]}]
+    }
+  },
+  {
+    "apiVersion": "kueue.x-k8s.io/v1beta2", "kind": "LocalQueue",
+    "metadata": {"namespace": "lab", "name": "night", "creationTimestamp": "2026-12-01T09:00:00Z", "resourceVersion": "22"},
+    "spec": {"clusterQueue": "batch", "stopPolicy": "None"},
+    "status": {
+      "admittedWorkloads": 1, "pendingWorkloads": 2, "reservingWorkloads": 1,
+      "conditions": [{"type": "Active", "status": "True", "reason": "Ready", "message": "Can submit new workloads to localQueue", "lastTransitionTime": "2026-12-01T09:00:00Z", "observedGeneration": 1}]
+    }
+  },
+  {
+    "apiVersion": "kueue.x-k8s.io/v1beta2", "kind": "Workload",
+    "metadata": {
+      "namespace": "lab", "name": "job-train-1f2e3", "creationTimestamp": "2026-12-24T22:00:00Z", "resourceVersion": "23",
+      "labels": {"kueue.x-k8s.io/job-uid": "5d0c"},
+      "ownerReferences": [{"apiVersion": "batch/v1", "kind": "Job", "name": "train", "uid": "5d0c", "controller": true}]
+    },
+    "spec": {
+      "active": true, "queueName": "night", "priority": 100,
+      "priorityClassRef": {"group": "kueue.x-k8s.io", "kind": "WorkloadPriorityClass", "name": "urgent"},
+      "podSets": [
+        {"name": "driver", "count": 1, "template": {"spec": {"containers": [{"name": "main", "image": "lab/train:1", "resources": {"requests": {"cpu": "1"}}}]}}},
+        {"name": "workers", "count": 4, "template": {"spec": {"containers": [{"name": "main", "image": "lab/train:1", "resources": {"requests": {"cpu": "2", "memory": "4Gi"}}}]}}}
+      ]
+    },
+    "status": {
+      "admission": {
+        "clusterQueue": "batch",
+        "podSetAssignments": [
+          {"name": "driver", "count": 1, "flavors": {"cpu": "on-demand"}, "resourceUsage": {"cpu": "1"}},
+          {"name": "workers", "count": 4, "flavors": {"cpu": "spot", "memory": "spot"}, "resourceUsage": {"cpu": "8", "memory": "16Gi"}}
+        ]
+      },
+      "admissionChecks": [{"name": "capacity", "state": "Pending", "message": "waits for machines", "lastTransitionTime": "2026-12-24T22:10:00Z"}, {"name": "budget", "state": "Ready", "message": "", "lastTransitionTime": "2026-12-24T22:10:00Z"}],
+      "schedulingStats": {"evictions": [{"reason": "Preempted", "underlyingCause": "", "count": 2}, {"reason": "PodsReadyTimeout", "underlyingCause": "WaitForStart", "count": 1}]},
+      "conditions": [
+        {"type": "QuotaReserved", "status": "True", "reason": "QuotaReserved", "message": "Quota reserved in ClusterQueue batch", "lastTransitionTime": "2026-12-24T22:10:00Z"},
+        {"type": "Admitted", "status": "False", "reason": "UnsatisfiedAdmissionChecks", "message": "The workload has not all checks ready", "lastTransitionTime": "2026-12-24T22:10:00Z"},
+        {"type": "Evicted", "status": "False", "reason": "QuotaReserved", "message": "Previously: Preempted to accommodate a workload", "lastTransitionTime": "2026-12-24T22:10:00Z"}
+      ]
+    }
+  }
+]

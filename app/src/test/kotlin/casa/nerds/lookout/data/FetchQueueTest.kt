@@ -30,6 +30,39 @@ class FetchQueueTest {
   }
 
   @Test
+  fun theFirstAskedStartsFirstWhicheverRunsFirst() = runTest {
+    val queue = FetchQueue(slots = 1)
+    val started = mutableListOf<String>()
+    val nodes = queue.ticket(Priority.BACKGROUND)
+    val events = queue.ticket(Priority.BACKGROUND)
+    launch { queue.run(events) { started += "events" } }
+    runCurrent()
+    assertEquals(emptyList<String>(), started)
+    launch { queue.run(nodes) { started += "nodes" } }
+    runCurrent()
+    assertEquals(listOf("nodes", "events"), started)
+  }
+
+  @Test
+  fun aTicketThatNeverRunsGivesItsTurnAwayOnce() = runTest {
+    val queue = FetchQueue(slots = 1)
+    val started = mutableListOf<String>()
+    val hold = CompletableDeferred<Unit>()
+    val never = queue.ticket(Priority.USER)
+    val waiting = queue.ticket(Priority.USER)
+    launch { queue.run(queue.ticket(Priority.BACKGROUND)) { started += "first"; hold.await() } }
+    launch { queue.run(queue.ticket(Priority.BACKGROUND)) { started += "second" } }
+    runCurrent()
+    queue.leave(waiting)
+    repeat(2) { queue.leave(never) }
+    runCurrent()
+    assertEquals("one turn, not two", listOf("first"), started)
+    hold.complete(Unit)
+    runCurrent()
+    assertEquals(listOf("first", "second"), started)
+  }
+
+  @Test
   fun aPromotedTicketJumpsTheLine() = runTest {
     val queue = FetchQueue(slots = 1)
     val started = mutableListOf<String>()

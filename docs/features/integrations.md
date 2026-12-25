@@ -26,7 +26,8 @@ Events share it),
 Rook Ceph
 (every CephCluster: health, capacity, placement groups, OSDs, and a page
 per pool, filesystem and object store), plus
-cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Flux, Velero and Kopiur,
+cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik,
+Cilium LB IPAM and MetalLB (the pools of load balancer addresses), Kueue, Flux, Velero and Kopiur,
 whose kinds have pages of their own, and vmalert detection. An object of an integration opens on
 the screen that knows it, from Search, Events or a link: an Argo CD
 Application, ApplicationSet or AppProject on its page, a

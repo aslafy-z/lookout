@@ -41,12 +41,15 @@ object LoadBalancers {
       emptyList()
     }
 
+  /** The Services of this type in the cluster of [kube], where the credentials may list them. */
+  suspend fun all(kube: KubeClient): List<JsonObject> =
+    kube.access.list(Listed.SERVICES) { namespace -> kube.raw(KubeClient.collection("/api/v1", "services", namespace) + "?fieldSelector=spec.type%3D$TYPE&resourceVersion=0").list("items").mapNotNull { it as? JsonObject } }
+
   /** The Services without an address in the cluster of [kube], by name, the first [MOST] with why; none where the credentials may not list them, or where the server does not sort them by type. */
   suspend fun read(kube: KubeClient, now: Instant = Instant.now()): List<AttentionItem.NoAddress> =
     try {
       val stuck =
-        kube.access
-          .list(Listed.SERVICES) { namespace -> kube.raw(KubeClient.collection("/api/v1", "services", namespace) + "?fieldSelector=spec.type%3D$TYPE&resourceVersion=0").list("items").mapNotNull { it as? JsonObject } }
+        all(kube)
           .filter { isStuck(it, now) }
           .sortedBy { it.text("metadata", "namespace") + "/" + it.text("metadata", "name") }
       val told = coroutineScope { stuck.take(MOST).map { async { why(it) { events(kube, it) } } }.awaitAll() }

@@ -300,7 +300,11 @@ class Resource<T>(
             settled(read, startedAt, told)
           }
         }
-        .also { inFlight = it }
+        .also {
+          inFlight = it
+          // The scope may be cancelled before the read has run at all.
+          it.invokeOnCompletion { queue.leave(t) }
+        }
     }
 
   /**

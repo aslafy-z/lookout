@@ -52,6 +52,11 @@ class FormChecksTest {
     assertEquals(listOf(null, null, What.NAME, What.NAME, What.LENGTH), listOf("web", "web.v2", "Web", "web-", "a".repeat(254)).map { said(CreateForm.NAME, it) })
     val service = ResourceTypes.forKind("Service")!!
     assertEquals(listOf(null, What.SHORT_NAME, What.LENGTH), listOf("web", "web.v2", "a".repeat(64)).map { said(CreateForm.NAME, it, service) })
+    val set = ResourceTypes.forKind("StatefulSet")!!
+    assertEquals(listOf(null, What.SHORT_NAME, What.LENGTH), listOf("db", "db.v2", "a".repeat(64)).map { said(CreateForm.NAME, it, set) })
+    val cronJob = ResourceTypes.forKind("CronJob")!!
+    assertEquals(listOf(null, null, What.LENGTH), listOf("nightly.v2", "a".repeat(52), "a".repeat(53)).map { said(CreateForm.NAME, it, cronJob) })
+    assertEquals(listOf(null, What.LENGTH), listOf("a".repeat(63), "a".repeat(64)).map { said(CreateForm.NAME, it, ResourceTypes.forKind("Job")!!) })
     val role = deployment.copy(kind = "Role", group = "rbac.authorization.k8s.io")
     assertEquals(listOf(null, What.PATTERN), listOf("system:Reader", "a/b").map { said(CreateForm.NAME, it, role) })
   }
@@ -65,6 +70,7 @@ class FormChecksTest {
     val memory = field("limits", "memory", type = ValueType.QUANTITY)
     assertEquals(listOf(null, null, What.QUANTITY, What.QUANTITY), listOf("256Mi", "0.5", "256MB", "lots").map { said(memory, it) })
     assertEquals(What.SPACE, said(field("spec", "image"), "nginx 1"))
+    assertEquals(null, said(field("spec", "volumeMounts", "[0]", "mountPath"), "/media/TV Shows"))
     assertEquals(What.RANGE, said(field("spec", "replicas", type = ValueType.INTEGER), "-1"))
   }
 
