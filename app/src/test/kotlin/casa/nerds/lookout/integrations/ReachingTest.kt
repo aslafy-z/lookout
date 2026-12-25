@@ -1,7 +1,10 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ApiCatalog
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ModuleDelete
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import kotlinx.coroutines.runBlocking
@@ -36,7 +39,41 @@ class ReachingTest {
     server.dispatcher = { r -> lists.firstOrNull { r.target.endsWith("/" + it.first) }?.let { MockResponse(body = it.second) } ?: MockResponse(code = 403, body = "{}") }
   }
 
-  private fun ofNamespace(vararg served: String): ModuleDelete? = runBlocking { Reaches.ofNamespace(kube, { _, kind -> "v1".takeIf { kind in served } }, "argocd") }
+  private fun ofNamespace(vararg served: String, own: List<ApiKind> = emptyList()): ModuleDelete? =
+    runBlocking { Reaches.ofNamespace(kube, { _, kind -> "v1".takeIf { kind in served } }, ApiCatalog(own), "argocd") }
+
+  private fun own(kind: String, category: String, namespaced: Boolean = true) =
+    ApiKind(ResourceType(kind, "example.org", "v1beta1", kind.lowercase() + "s", namespaced), kind.lowercase(), emptyList(), categories = listOf("crossplane", category))
+
+  private fun managed(name: String, more: String = "") = """{"kind":"Bucket","metadata":{"name":"$name"},"spec":{"forProvider":{},"providerConfigRef":{"name":"default"}$more}}"""
+
+  @Test
+  fun whatCrossplaneManagesInTheNamespaceIsFoundByItsCategory() {
+    serve(
+      "example.org/v1beta1/namespaces/argocd/buckets" to items(managed("a"), managed("b"), managed("kept", ""","managementPolicies":["Observe"]""")),
+      "example.org/v1beta1/namespaces/argocd/databases" to items("""{"kind":"Database","metadata":{"name":"shop"},"spec":{"compositionRef":{"name":"small"},"resourceRef":{"kind":"XDatabase","name":"shop-x"}}}"""),
+    )
+    val told = ofNamespace(own = listOf(own("Bucket", "managed"), own("Database", "claim"), own("App", "composite"), own("Network", "managed", namespaced = false)))
+    assertEquals("What these hold outside of the namespace may go with them: Bucket (2), Database (1).", told?.warning?.en())
+    assertEquals("a composite is made of what the namespace holds, a cluster-wide kind is not in it", emptyList<String>(), told?.unread)
+  }
+
+  @Test
+  fun theKindsOfAProviderPastTheMostAreToldAsNotRead() {
+    server.dispatcher = { MockResponse(body = items(managed("a"))) }
+    val told = ofNamespace(own = (1..Reaches.OWN_KINDS + 8).map { own("Kind$it", "managed") })
+    assertEquals("What these hold outside of the namespace may go with them: Kind1 (1), Kind2 (1), Kind3 (1), Kind4 (1), Kind5 (1), Kind6 (1) +34.", told?.warning?.en())
+    assertEquals(listOf("Kind41, Kind42, Kind43, Kind44, Kind45, Kind46 +2"), told?.unread)
+    assertEquals(Reaches.OWN_KINDS, server.requestCount)
+  }
+
+  /** The sheet is not silent when the kinds of the cluster are not known. */
+  @Test
+  fun withoutTheKindsOfTheClusterThoseKnownAreNotRead() {
+    val row = Reaches.notRead.unread.single()
+    assertTrue(row, "Application" in row && "VolumeSnapshot" in row)
+    assertFalse("it is in no namespace", "NodePool" in row)
+  }
 
   @Test
   fun anAppReachesWhatItDeployedOutsideOfTheNamespace() {
@@ -104,6 +141,9 @@ class ReachingTest {
     assertEquals("What 2 of them deployed, or the data they stand for, may go with them.", Reaches.ofKind(kube, Karpenter.GROUP, "NodePool", pools)?.warning?.en())
     assertNull(Reaches.ofKind(kube, "example.com", "Widget", listOf(json("""{"kind":"Widget","spec":{}}"""))))
     assertNull(Reaches.ofKind(kube, Argo.GROUP, "Application", emptyList()))
+    val cut = Reaches.ofKind(kube, Karpenter.GROUP, "NodePool", pools, first = true)
+    assertEquals("What 2 of the first 3 deployed, or the data they stand for, may go with them.", cut?.warning?.en())
+    assertEquals("What goes with them is counted on the first 3.", cut?.note?.en())
   }
 
   @Test

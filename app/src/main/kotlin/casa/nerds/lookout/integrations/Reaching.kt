@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Ref
@@ -10,7 +11,6 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
 import java.io.IOException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
@@ -36,17 +36,43 @@ object Reaches {
   private val kinds: List<Reaching> =
     IntegrationModules.all.flatMap { it.reaching } + Reaching(VolumeSnapshots.GROUP, "VolumeSnapshot", "volumesnapshots") { kube, snapshots, _ -> VolumeSnapshots.losing(kube, snapshots) }
 
-  /** For the delete of [namespace]: null when nothing in it does. A kind that cannot be read is told as such. */
-  suspend fun ofNamespace(kube: KubeClient, versionOf: VersionOf, namespace: String): ModuleDelete? = coroutineScope {
-    val served = kinds.filter { it.plural != null && versionOf(it.group, it.kind) != null }
-    val read = served.map { kind -> async { kind.kind to counted(kube, versionOf, kind, namespace) } }.awaitAll()
-    val unread = read.filter { it.second == null }.map { it.first }
-    val taking = read.mapNotNull { (kind, count) -> if (count == null || count == 0) null else "$kind ($count)" }
-    if (unread.isEmpty() && taking.isEmpty()) null else ModuleDelete(unread = unread, warning = if (taking.isEmpty()) null else txt(R.string.delete_reach_namespace, taking.joinToString()))
+  /** For the delete of a namespace while the kinds the cluster serves are not known. */
+  val notRead: ModuleDelete
+    get() = ModuleDelete(unread = listOf(kinds.filter { it.plural != null }.joinToString { it.kind }))
+
+  /** How many of the cluster's own kinds are listed at most, a request each: the provider of a cloud may bring hundreds. */
+  const val OWN_KINDS = 40
+
+  /** How many of those kinds are named at most. */
+  private const val NAMED = 6
+
+  /**
+   * For the delete of [namespace]: null when nothing in it does. A kind that cannot be read is
+   * told as such, those of the cluster's own [served] ones on one row with those past [OWN_KINDS].
+   */
+  suspend fun ofNamespace(kube: KubeClient, versionOf: VersionOf, served: ApiCatalog, namespace: String): ModuleDelete? = coroutineScope {
+    val known = kinds.filter { it.plural != null && versionOf(it.group, it.kind) != null }.map { it to async { counted(kube, versionOf, it, namespace) } }
+    val own = served.kinds.filter { it.type.namespaced }.mapNotNull { kind -> IntegrationModules.reachingOf(kind)?.let { it to kind.type.version } }
+    val listed = own.take(OWN_KINDS).map { (kind, version) -> kind to async { counted(kube, { _, _ -> version }, kind, namespace) } }
+    val unread = known.filter { it.second.await() == null }.map { it.first.kind }
+    val ownUnread = listed.filter { it.second.await() == null }.map { it.first.kind } + own.drop(OWN_KINDS).map { it.first.kind }
+    val taking = (known + listed).mapNotNull { (kind, count) -> count.await()?.takeIf { it > 0 }?.let { "${kind.kind} ($it)" } }
+    if (unread.isEmpty() && ownUnread.isEmpty() && taking.isEmpty()) return@coroutineScope null
+    ModuleDelete(
+      unread = unread + listOfNotNull(ownUnread.takeIf { it.isNotEmpty() }?.let(::named)),
+      warning = if (taking.isEmpty()) null else txt(R.string.delete_reach_namespace, named(taking)),
+    )
   }
 
-  /** For the delete of [kind] of [group], which deletes each of its [objects] first: null when none does. All of them may when what they hold cannot be read. */
-  suspend fun ofKind(kube: KubeClient, group: String, kind: String, objects: List<JsonObject>): ModuleDelete? {
+  /** The first [NAMED] of [names], and how many more there are. */
+  private fun named(names: List<String>): String = names.take(NAMED).joinToString() + if (names.size > NAMED) " +${names.size - NAMED}" else ""
+
+  /**
+   * For the delete of [kind] of [group], which deletes each of its [objects] first: null when
+   * none does. All of them may when what they hold cannot be read. When these are but the
+   * [first] ones, it says so of all that is counted on them.
+   */
+  suspend fun ofKind(kube: KubeClient, group: String, kind: String, objects: List<JsonObject>, first: Boolean = false): ModuleDelete? {
     val known = kinds.firstOrNull { it.group == group && it.kind == kind }
     val count =
       when {
@@ -59,7 +85,14 @@ object Reaches {
             objects.size
           }
       }
-    return if (count == 0) null else ModuleDelete(warning = plural(R.plurals.delete_reach_kind, count, count))
+    val warning =
+      when {
+        count == 0 -> null
+        first -> plural(R.plurals.delete_reach_kind_first, count, count, objects.size)
+        else -> plural(R.plurals.delete_reach_kind, count, count)
+      }
+    val note = if (first) txt(R.string.delete_reach_first, objects.size) else null
+    return if (warning == null && note == null) null else ModuleDelete(warning = warning, note = note)
   }
 
   /** How many objects of [kind] in [namespace] take something outside of it; null when that cannot be read. */

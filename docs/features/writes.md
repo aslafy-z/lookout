@@ -307,8 +307,11 @@ own tool does:
   Kopiur and the ObjectBucketClaims whose data goes, and the objects of Rook
   above; a kind that could not be read is under "Not counted". A CRD says how
   many of its objects do, as its delete is that of each one: the machines of a
-  NodePool and the databases of a Database count there too. The managed
-  resources of Crossplane are told for their CRD only.
+  NodePool and the databases of a Database count there too, and when it has
+  more than 500 the sheet says that these are the first ones. The claims and
+  the managed resources of Crossplane are found by the categories of their
+  kinds in API discovery (`IntegrationModule.reachingOf`), 40 kinds at most:
+  the others are told as not read.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of

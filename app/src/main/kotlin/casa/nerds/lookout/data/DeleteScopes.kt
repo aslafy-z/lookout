@@ -70,7 +70,9 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
             val made = Deletes.customKind(crd)
             val objects = Deletes.customPath(crd)?.let { kube.raw(it) }
             val items = objects?.list("items").orEmpty().filterIsInstance<JsonObject>()
-            KindScope(made, objects?.let(Deletes::customCount), items.mapNotNull { it.text("metadata", "uid") }.toSet(), Reaches.ofKind(kube, crd.text("spec", "group").orEmpty(), made.orEmpty(), items))
+            val count = objects?.let(Deletes::customCount)
+            val first = count != null && (count.first > items.size || !count.second)
+            KindScope(made, count, items.mapNotNull { it.text("metadata", "uid") }.toSet(), Reaches.ofKind(kube, crd.text("spec", "group").orEmpty(), made.orEmpty(), items, first))
           }
         }
         .getOrNull()
@@ -78,7 +80,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   // Read as it is now. A read that fails leaves what the integration says of an object not read: its name stays to be typed.
   val module =
     async {
-      if (kind == "Namespace" && builtIn) return@async runCatching { call(Priority.USER) { kube -> Reaches.ofNamespace(kube, { of, served -> versionOf(of, served) }, name) } }.getOrNull()
+      if (kind == "Namespace" && builtIn) return@async runCatching { call(Priority.USER) { kube -> Reaches.ofNamespace(kube, { of, served -> versionOf(of, served) }, kindsServed(), name) } }.getOrDefault(Reaches.notRead)
       if (VolumeSnapshots.deletes(kind, group)) return@async runCatching { call(Priority.USER) { kube -> VolumeSnapshots.deleted(kube, kind, path) } }.getOrNull()
       val known = IntegrationModules.deletes(kind, group)
       val unread = known ?: told ?: return@async null

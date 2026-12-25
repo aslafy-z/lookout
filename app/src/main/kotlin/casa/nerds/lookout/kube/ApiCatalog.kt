@@ -10,9 +10,10 @@ import kotlinx.serialization.json.contentOrNull
  * preferred version of its group, or the first one that serves the kind when the preferred one
  * does not; [versions] are every version that serves it, in the group's order of preference;
  * [creates] says the server takes new objects of it; [resizes] that one takes other requests and
- * limits as it runs, a pod since Kubernetes 1.33.
+ * limits as it runs, a pod since Kubernetes 1.33. [categories] are the names that list it with
+ * others, as `kubectl get all` does.
  */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false) {
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false, val categories: List<String> = emptyList()) {
   val kind: String
     get() = type.kind
 
@@ -106,6 +107,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
                 shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 creates = "create" in verbs,
                 resizes = r.arr("subresources").any { (it as? JsonObject)?.str("subresource") == RESIZE },
+                categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
               )
             }
           }
@@ -132,6 +134,7 @@ class ApiCatalog(val kinds: List<ApiKind>) {
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
           creates = "create" in verbs,
           resizes = "$plural/$RESIZE" in names,
+          categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
         )
       }
     }

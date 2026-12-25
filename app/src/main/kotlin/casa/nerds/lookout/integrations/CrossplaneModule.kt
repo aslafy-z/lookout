@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.gone404
 import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.integrations.IntegrationReads.kept
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KindPage
@@ -118,6 +119,13 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = CrossplaneWrites.actions(obj, path)
 
   override fun deletes(obj: JsonObject): ModuleDelete? = CrossplaneDeletes.of(obj)
+
+  /** The claims, and what the providers manage. A composite in a namespace is made of objects of that namespace only: they are counted themselves. */
+  override fun reachingOf(kind: ApiKind): Reaching? =
+    if (kind.categories.none { it in REACHING }) null else Reaching.each(kind.type.group, kind.kind, kind.type.plural) { obj, _ -> CrossplaneDeletes.of(obj)?.warning != null }
+
+  /** The categories Crossplane gives the claims it defines, and each provider what it manages. */
+  private val REACHING = setOf("claim", "managed")
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = CrossplanePages.of(group, kind, obj, now)
 
