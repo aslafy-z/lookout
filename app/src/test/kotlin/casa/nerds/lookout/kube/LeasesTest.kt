@@ -60,6 +60,22 @@ class LeasesTest {
     assertNull(CustomKinds.instance(lease(null)).state)
   }
 
+  @Test
+  fun theOnePodThatHoldsALeaseLeadsTheOthers() {
+    val other = "shop-operator-6d5f7c9b8-9wqtz"
+    val pods = listOf(other, leader)
+    fun leads(vararg leases: JsonObject, of: List<String> = pods) = Leases.leader(leases.toList(), of, now)
+    val run = "_0b7d5a52-3f7e-4d0a-9a55-6f2b1c0e4d11"
+    assertEquals(leader, leads(lease(leader + run)))
+    assertEquals("words of its own after the pod", leader, leads(lease("$leader-external-shop-controller")))
+    assertEquals("two leases, one pod", leader, leads(lease(leader + run), lease(leader, name = "shop-webhook")))
+    assertNull("each has its share", leads(lease(leader + run, name = "shard-0"), lease(other + run, name = "shard-1")))
+    assertNull("not renewed", leads(lease(leader + run, renewed = "2026-12-24T11:48:00Z")))
+    assertNull("held by something else", leads(lease("worker-1"), lease(null)))
+    assertNull("a single pod leads nobody", leads(lease(leader + run), of = listOf(leader)))
+    assertEquals("db-1 is not db-10", "db-10", leads(lease("db-10"), of = listOf("db-1", "db-10")))
+  }
+
   /** The links of the page of [obj] on a cluster that has the pods [pods], and the pods asked for. */
   private suspend fun links(obj: JsonObject, vararg pods: String): Pair<List<Pair<String, Ref>>, List<String>> {
     val asked = mutableListOf<String>()
