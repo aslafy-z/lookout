@@ -60,8 +60,9 @@ data class EventsFeedState(
 /**
  * The events of one cluster for every screen that shows them: those kept on disk at once, then a
  * list, then a watch that runs while a screen collects [state]. Credentials that may not read
- * the events of the whole cluster get one list and one watch per namespace they may read. Watch
- * events are batched, so a busy cluster does not redraw screens on every one.
+ * the events of the whole cluster get one list and one watch per namespace they may read, and those
+ * that may list and not watch get a list every [relist]. Watch events are batched, so a busy cluster
+ * does not redraw screens on every one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class EventsFeed(
@@ -70,6 +71,7 @@ class EventsFeed(
   private val clusterKey: String,
   private val snapshots: Kept<EventsSnapshot>,
   private val retries: () -> StreamRetry = { StreamRetry() },
+  private val relist: Long = Resource.POLL,
   private val client: suspend () -> KubeClient,
 ) : Awaited {
   private val diagnosis = scope.coroutineContext[ReadDiagnosis]
@@ -221,6 +223,12 @@ class EventsFeed(
         retry.again(failed = false)
       } catch (e: Exception) {
         attempt++
+        if (e is KubeApiException && e.code == 403 && versions != null) {
+          // The list was given and the watch is refused: what was listed stands until the next list.
+          versions = null
+          delay(if (events.size > SNAPSHOT_EVENTS) relist * BUSY else relist)
+          continue
+        }
         batching?.cancel()
         if (e is KubeApiException && e.code == 410) versions = null
         current =
@@ -248,6 +256,9 @@ class EventsFeed(
 
     private const val SAVE_DELAY = 5_000L
     private const val BATCH = 300L
+
+    /** How many times more seldom a cluster of many events is listed again. */
+    private const val BUSY = 4
 
     /** How many events the snapshot keeps: enough for a cold start, which a list answer replaces soon after. */
     const val SNAPSHOT_EVENTS = 1_000
