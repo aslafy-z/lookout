@@ -436,6 +436,11 @@
     <string name="events_shown">%1$d of %2$d shown</string>
     <string name="clear_filters">Clear filters</string>
     <string name="events_none_match">No events match these filters.</string>
+    <!-- 1: how many events that are no warnings match the search, while only warnings show. -->
+    <plurals name="events_hidden_match">
+        <item quantity="one">No warning matches, %1$d other event does.</item>
+        <item quantity="other">No warning matches, %1$d other events do.</item>
+    </plurals>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
