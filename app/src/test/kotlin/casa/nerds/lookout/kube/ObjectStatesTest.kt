@@ -154,6 +154,18 @@ class ObjectStatesTest {
   }
 
   @Test
+  fun aPodAReadinessGateKeepsOutSaysWhichAndAsksForALookOnceNowListsIt() {
+    fun pod(since: String) =
+      unready(since).let { it.copy(spec = it.spec.copy(readinessGates = listOf(ReadinessGate("example.com/target"))), status = it.status.copy(containerStatuses = listOf(ContainerStatus("app", ready = true)))) }
+    val said = "Readiness gate example.com/target not met"
+    assertEquals(said, PodTrouble.of(pod("2026-12-22T07:59:30Z"), emptyList())?.en())
+    val fresh = ObjectStates.pod(pod("2026-12-22T07:59:30Z"), emptyList(), now)
+    assertEquals(said to PageHealth.PENDING, fresh.headline?.en() to fresh.health)
+    val long = ObjectStates.pod(pod("2026-12-22T07:00:00Z"), emptyList(), now)
+    assertEquals("Not ready for 1 h\n$said" to PageHealth.WARN, long.problem?.en() to long.health)
+  }
+
+  @Test
   fun aPodThatKubernetesHasAMachineForSaysWhich() {
     val pod = waiting("2026-12-22T07:59:30Z")
     val made = pod.copy(status = pod.status.copy(nominatedNodeName = "worker-2"))

@@ -59,6 +59,8 @@ data class PodSummary(
   val ended: Boolean = false,
   /** Its machine restarted not long ago, and its containers with it ([PodTable.markMachines]). */
   val withMachine: Boolean = false,
+  /** One of its readiness gates is not met, so it is not ready even with its containers ready ([KubePod.heldOut]). */
+  val gateClosed: Boolean = false,
 ) {
   /**
    * Between two crashes a crash-looping container runs for a moment and the line reads Running:
@@ -80,7 +82,7 @@ data class PodSummary(
       reason in KubePod.FAILING_WAIT_REASONS || reason == "Error" || reason == "OOMKilled" -> PodState.FAIL
       status == "Terminating" -> PodState.LEAVING
       status.startsWith("Init:") || status in PENDING -> PodState.PENDING
-      status == "Running" && ready < containers -> PodState.WARN
+      status == "Running" && (ready < containers || gateClosed) -> PodState.WARN
       status == "Running" -> PodState.OK
       else -> PodState.WARN
     }
@@ -131,7 +133,8 @@ data class PodSummary(
     val before = if (status == "Running" && restarts >= RepeatedFailures.TIMES && lastRestart != null && lastRestart < RepeatedFailures.WINDOW) ContainerState(terminated = StateTerminated()) else ContainerState()
     val statuses = List(containers.coerceAtLeast(1)) { i -> ContainerStatus(ready = i < ready, restartCount = if (i == 0) restarts else 0, state = if (i == 0) first else ContainerState(running = StateRunning()), lastState = if (i == 0) before else ContainerState()) }
     val scheduling = if (unscheduled && phase == "Pending") listOf(PodCondition("PodScheduled", "False", if (status == KubePod.GATED) KubePod.GATED else "Unschedulable")) else emptyList()
-    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, reason = status.takeIf { it == KubePod.EVICTED }, podIP = ip, containerStatuses = statuses, conditions = scheduling))
+    val held = if (gateClosed && phase == "Running") listOf(PodCondition("Ready", "False")) else emptyList()
+    return KubePod(meta.copy(name = name, namespace = namespace), PodSpec(nodeName = node), PodStatus(phase = phase, reason = status.takeIf { it == KubePod.EVICTED }, podIP = ip, containerStatuses = statuses, conditions = scheduling + held))
   }
 
   companion object {
@@ -219,11 +222,12 @@ object PodTable {
     val restarts = columns.indexOf("Restarts")
     val ip = columns.indexOf("IP")
     val node = columns.indexOf("Node")
+    val gates = columns.indexOf("Readiness Gates")
     val lines =
       table.rows.map { row ->
         fun cell(index: Int) = row.cells.getOrNull(index) as? JsonPrimitive
         val meta = row.source?.metadata
-        summary(cell(name), cell(ready), cell(status), cell(restarts), cell(ip), cell(node), meta?.namespace, meta?.name, meta ?: PodMeta())
+        summary(cell(name), cell(ready), cell(status), cell(restarts), cell(ip), cell(node), cell(gates), meta?.namespace, meta?.name, meta ?: PodMeta())
       }
     val age = columns.indexOf("Age")
     return markMachines(lines, table.rows.map { (it.cells.getOrNull(age) as? JsonPrimitive)?.contentOrNull })
@@ -241,7 +245,7 @@ object PodTable {
         val cells = cellsOf(r)
         val meta = (r["object"] as? JsonObject)?.get("metadata")?.jsonObject
         summary(
-          cell(cells, "Name"), cell(cells, "Ready"), cell(cells, "Status"), cell(cells, "Restarts"), cell(cells, "IP"), cell(cells, "Node"),
+          cell(cells, "Name"), cell(cells, "Ready"), cell(cells, "Status"), cell(cells, "Restarts"), cell(cells, "IP"), cell(cells, "Node"), cell(cells, "Readiness Gates"),
           meta?.get("namespace")?.jsonPrimitive?.contentOrNull,
           meta?.get("name")?.jsonPrimitive?.contentOrNull,
           meta?.let { runCatching { json.decodeFromJsonElement(PodMeta.serializer(), it) }.getOrNull() } ?: PodMeta(),
@@ -251,7 +255,7 @@ object PodTable {
   }
 
   /** One line from its cells; the name falls back to the one the row's object carries. */
-  private fun summary(name: JsonPrimitive?, ready: JsonPrimitive?, status: JsonPrimitive?, restarts: JsonPrimitive?, ip: JsonPrimitive?, node: JsonPrimitive?, namespace: String?, metaName: String?, meta: PodMeta): PodSummary {
+  private fun summary(name: JsonPrimitive?, ready: JsonPrimitive?, status: JsonPrimitive?, restarts: JsonPrimitive?, ip: JsonPrimitive?, node: JsonPrimitive?, gates: JsonPrimitive?, namespace: String?, metaName: String?, meta: PodMeta): PodSummary {
     val counts = ready?.contentOrNull.orEmpty().split('/')
     return PodSummary(
       namespace = namespace.orEmpty(),
@@ -265,6 +269,8 @@ object PodTable {
       restarts = restarts?.let { it.intOrNull ?: it.contentOrNull?.substringBefore(' ')?.toIntOrNull() } ?: 0,
       lastRestart = restarts?.contentOrNull?.let(::restartAge),
       meta = meta,
+      // "1/2" for one of two that is met, "<none>" for a pod without any.
+      gateClosed = gates?.contentOrNull?.split('/')?.let { it.size == 2 && it[0] != it[1] } == true,
     )
   }
 

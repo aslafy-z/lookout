@@ -157,7 +157,8 @@ sealed interface AttentionItem {
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
    * one ("Readiness probe failed: …"), [lost] the machines they are on when none of those is
-   * ready, [on] the one machine they are all on while another machine is open.
+   * ready, [on] the one machine they are all on while another machine is open, [gate] what keeps
+   * one of them out though its containers are ready.
    */
   @Serializable
   data class NotReadyWorkload(
@@ -168,6 +169,7 @@ sealed interface AttentionItem {
     val removal: NodeRemoval? = null,
     override val lost: List<String> = emptyList(),
     val on: String? = null,
+    val gate: ClosedGate? = null,
   ) : OfPods {
     override val severity: Severity
       get() = Severity.WARN
@@ -650,7 +652,7 @@ object Attention {
     pod.metadata.deletionTimestamp != null ||
       pod.problem != null ||
       pod.status.phase == "Pending" ||
-      (pod.status.phase == "Running" && pod.status.containerStatuses.any { !it.ready })
+      (pod.status.phase == "Running" && pod.unready)
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
   private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem.OfPods> {
@@ -660,8 +662,11 @@ object Attention {
       .groupBy { it.first.workload }
       .map { (workload, group) ->
         val sorted = group.sortedBy { it.second }
-        val warning = sorted.firstNotNullOfOrNull { (p, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
-        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning, removalOf(sorted.map { it.first }), lostOf(sorted.map { it.first }), onlyOn(sorted.map { it.first }))
+        val held = sorted.map { it.first }
+        fun warned(pod: KubePod) = warnings[pod.metadata.namespace.orEmpty() to pod.metadata.name]
+        // The gate and the warning are those of one pod: the longest out of which something is known.
+        val known = held.firstOrNull { it.closedGate != null || warned(it) != null }
+        AttentionItem.NotReadyWorkload(workload, held.map { it.metadata.name }, sorted.first().second.toString(), known?.let(::warned), removalOf(held), lostOf(held), onlyOn(held), known?.closedGate)
       }
       .sortedBy { it.since }
   }
@@ -885,7 +890,7 @@ object Attention {
    */
   fun troubled(lines: List<KubePod>, jobsOver: Set<Pair<String, String>> = emptySet()): List<KubePod> {
     val failing = eachWorkloadFirst(lines.filter { (it.problem != null || it.isUnschedulable) && !ofJobOver(it, jobsOver) })
-    val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.status.containerStatuses.any { c -> !c.ready } })
+    val notReady = eachWorkloadFirst(lines.filter { it.problem == null && it.status.phase == "Running" && it.unready })
     val first = failing.take(DETAILED - minOf(notReady.size, NOT_READY_KEPT))
     val told = first + notReady.take(DETAILED - first.size)
     val all = told + lines.filter { it.problem == null && it.status.phase == "Failed" && it.metadata.ownerReferences.isEmpty() }.take(DETAILED - told.size)
@@ -907,21 +912,23 @@ object Attention {
   private const val NOT_READY_KEPT = 8
 
   /**
-   * [lines] with, for each running pod still not ready, since when it was not when it was [read]
+   * [lines] with, for each running pod still not ready, since when it was not and by which gate when it was [read]
    * whole before: the line does not say, and its workload would leave Now until it is read again.
    * So does a pod that was [KubePod.lost], which stays so, and one that fails now and then
    * ([RepeatedFailures.spaced] at [now]) until its line counts one more restart, or says that it is not ready or asked to go.
    */
   fun withTimesOf(lines: List<KubePod>, read: List<KubePod>, now: Instant = Instant.now()): List<KubePod> {
     val lost = read.filter { it.metadata.uid.isNotEmpty() && it.lost }.associate { it.metadata.uid to it.status }
-    val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associate { it.metadata.uid to it.status.conditions.first { c -> c.type == "Ready" } }
+    val since = read.filter { it.metadata.uid.isNotEmpty() && it.notReadySince != null }.associateBy { it.metadata.uid }
     val again = read.filter { it.metadata.uid.isNotEmpty() && RepeatedFailures.spaced(it, now) }.associateBy { it.metadata.uid }
     if (since.isEmpty() && lost.isEmpty() && again.isEmpty()) return lines
     return lines.map { line ->
-      again[line.metadata.uid]?.takeIf { it.restarts == line.restarts && line.metadata.deletionTimestamp == null && line.status.phase == "Running" && line.status.containerStatuses.all { c -> c.ready } }?.let { return@map it }
+      again[line.metadata.uid]?.takeIf { it.restarts == line.restarts && line.metadata.deletionTimestamp == null && line.status.phase == "Running" && !line.unready }?.let { return@map it }
       lost[line.metadata.uid]?.let { return@map line.copy(status = it) }
-      val ready = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.status.containerStatuses.any { c -> !c.ready } } ?: return@map line
-      line.copy(status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + ready))
+      val whole = since[line.metadata.uid]?.takeIf { line.status.phase == "Running" && line.problem == null && line.unready } ?: return@map line
+      val gates = whole.spec.readinessGates
+      val kept = whole.status.conditions.filter { c -> c.type == "Ready" || gates.any { it.conditionType == c.type } }
+      line.copy(spec = line.spec.copy(readinessGates = gates), status = line.status.copy(conditions = line.status.conditions.filter { it.type != "Ready" } + kept))
     }
   }
 

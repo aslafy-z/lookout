@@ -5135,6 +5135,9 @@
     <!-- %1$s is the name of a scheduler: default-scheduler. -->
     <string name="pod_unseen">Its scheduler, %1$s, has written nothing on it yet</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
+    <!-- %1$s is the type of a condition the pod waits for, target-health.elbv2.k8s.aws/web, %2$s what the cluster says of it. -->
+    <string name="pod_gate_says">Readiness gate %1$s: %2$s</string>
+    <string name="pod_gate_closed">Readiness gate %1$s not met</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>

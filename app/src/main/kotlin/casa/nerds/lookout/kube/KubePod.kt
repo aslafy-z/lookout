@@ -101,6 +101,28 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   val unschedulableMessage: String?
     get() = status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message
 
+  /**
+   * Running with its containers ready, yet not ready itself: a readiness gate keeps it out of its
+   * Services, as a cloud load balancer that does not find it healthy ([closedGate] says which one),
+   * or its machine stopped answering, which leaves its containers as they were last told.
+   */
+  val heldOut: Boolean
+    get() = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "False" } && readyContainers.let { (ready, of) -> of > 0 && ready == of }
+
+  /** The first readiness gate not met of a pod that is [heldOut]; null when none is, and for a pod made of its line of the pod table, which does not name it. */
+  val closedGate: ClosedGate?
+    get() =
+      if (!heldOut) null
+      else
+        spec.readinessGates.firstNotNullOfOrNull { gate ->
+          val condition = status.conditions.firstOrNull { it.type == gate.conditionType }
+          if (condition?.status == "True") null else ClosedGate(gate.conditionType, condition?.message?.trim()?.ifEmpty { null } ?: condition?.reason?.ifEmpty { null })
+        }
+
+  /** Whether a container of it is not ready, or a readiness gate not met. */
+  val unready: Boolean
+    get() = status.containerStatuses.any { !it.ready } || heldOut
+
   /** The workload that owns this pod: a Deployment through its ReplicaSet, or the direct owner. */
   val workload: WorkloadRef
     get() {
@@ -226,6 +248,7 @@ data class PodSpec(
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
   val schedulingGates: List<NamedRef> = emptyList(),
+  val readinessGates: List<ReadinessGate> = emptyList(),
   /** The API server writes it on every pod: null on one made of its line of the pod table. */
   val schedulerName: String? = null,
 ) {
@@ -233,6 +256,12 @@ data class PodSpec(
   val sidecars: List<String>
     get() = initContainers.filter { it.restartPolicy == "Always" }.map { it.name }
 }
+
+/** A condition that must be True, next to the containers, for the pod to be ready. */
+@Serializable data class ReadinessGate(val conditionType: String = "")
+
+/** A [ReadinessGate] that is not met, by the [type] of its condition, and what that condition [says]. */
+@Serializable data class ClosedGate(val type: String, val says: String? = null)
 
 @Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 
