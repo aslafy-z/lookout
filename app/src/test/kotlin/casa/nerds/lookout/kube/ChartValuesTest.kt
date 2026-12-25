@@ -145,8 +145,132 @@ class ChartValuesTest {
   }
 
   @Test
+  fun whatHoldsItSaysItToo() {
+    val values =
+      """
+      passwords: [made-up-1, "made-up-2"]
+      apiTokens:
+      - made-up-3
+        # - made-up-4
+      - {name: ci, value: made-up-5}
+      global: {imagePullSecrets: [registry], apiKeys: [made-up-6]}
+      DB_PASSWORD: {value: made-up-7}
+      API_TOKEN:
+        value: made-up-8
+        description: of the shop
+      secrets:
+        web:
+          stringData:
+            user: made-up-9
+            port: {{ .Values.port }}
+            app.yaml: |
+              level: info
+          enabled: true
+      """
+        .trimIndent()
+    val shown =
+      """
+      passwords: ["<hidden, value 1>", "<hidden, value 2>"]
+      apiTokens:
+      - <hidden, value 3>
+        # - <hidden, value 4>
+      - {name: ci, value: "<hidden, value 5>"}
+      global: {imagePullSecrets: [registry], apiKeys: ["<hidden, value 6>"]}
+      DB_PASSWORD: {value: "<hidden, value 7>"}
+      API_TOKEN:
+        value: <hidden, value 8>
+        description: of the shop
+      secrets:
+        web:
+          stringData:
+            user: <hidden, value 9>
+            port: {{ .Values.port }}
+            app.yaml: |
+              <hidden, value 10>
+          enabled: true
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
+  fun aPrivateKeyIsOneUnderAnyName() {
+    val values =
+      """
+      tls:
+        privateKey: "-----BEGIN PRIVATE KEY-----
+      made-up
+      -----END PRIVATE KEY-----"
+        host: web
+      ingress:
+        secrets:
+        - name: web
+          key: |
+            -----BEGIN RSA PRIVATE KEY-----
+            made-up
+          certificate: |
+            -----BEGIN CERTIFICATE-----
+      app.yaml: |
+        tls:
+          key: |
+            -----BEGIN PRIVATE KEY-----
+            made up
+          host: web
+      run.sh: |
+        cat > key <<END
+        -----BEGIN PRIVATE KEY-----
+        made-up
+      """
+        .trimIndent()
+    val shown =
+      """
+      tls:
+        privateKey: "<hidden, value 1>"
+        host: web
+      ingress:
+        secrets:
+        - name: web
+          key: |
+            <hidden, value 2>
+          certificate: |
+            -----BEGIN CERTIFICATE-----
+      app.yaml: |
+        tls:
+          key: |
+            <hidden, value 3>
+          host: web
+      run.sh: |
+        <hidden, value 4>
+      """
+        .trimIndent()
+    assertEquals(shown, hidden(values))
+  }
+
+  @Test
+  fun aValueBetweenQuotesEndsWithThem() {
+    assertEquals("password: \"<hidden>\" # of the shop\nhost: db", hidden("password: \"made\nup\" # of the shop\nhost: db"))
+    assertEquals("password:\n  '<hidden>'\nhost: db", hidden("password:\n  'made\nup'\nhost: db"))
+    assertEquals("tokens:\n- \"<hidden, value 1>\"\n- <hidden, value 2>", hidden("tokens:\n- \"made\nhost: up\"\n- made-up"))
+    assertEquals("one that does not close ends with its line", "note: \"it\npassword: \"<hidden>\"", hidden("note: \"it\npassword: \"made-up\""))
+    assertEquals("password: \"<hidden>\"\nhost: db", hidden("password: \"made-up\nhost: db"))
+  }
+
+  @Test
+  fun aDefaultIsNoReference() {
+    for (value in listOf("\${DB_PASSWORD:-made-up}", "\${DB_PASSWORD:=made-up}", "{{ .Values.password | default \"made-up\" }}", "{{ .Values.user }}:made-up")) assertEquals(value, "password: <hidden>", hidden("password: $value"))
+    for (value in listOf("\${DB_PASSWORD}", "\${env:DB_PASSWORD}", "$(DB_PASSWORD)", "{{ .Values.password }}", "\"{{ .Values.user }}{{ .Values.password }}\"")) assertEquals(value, "password: $value", hidden("password: $value"))
+    assertEquals("db: {password: \"<hidden>\", token: {{ .Values.token }}, level: info}", hidden("db: {password: {{ .Values.password | default \"made-up\" }}, token: {{ .Values.token }}, level: info}"))
+  }
+
+  @Test
+  fun aNameThatEndsWithKeyIsOneOrNot() {
+    for (name in listOf("appKey", "jwtKey", "sessionKey", "cookie-key", "serviceKey", "serverKey", "deployKey", "consumerKey", "hmac_key", "ENCRYPTION_KEY", "tls.key", "erlangCookie")) assertTrue(name, ChartValues.isCredential(name))
+    for (name in listOf("key", "passwordKey", "topologyKey", "labelKey", "secretName", "cookie")) assertFalse(name, ChartValues.isCredential(name))
+  }
+
+  @Test
   fun aTextWithoutOneIsAsItIs() {
-    for (values in listOf("", "\n", "replicas: 2\n", "password: \"\"\n", "password:\n", "password: null", "secretName: web\ntokenTTL: 1h", "auth:\n  password: \${DB_PASSWORD}", "password: |", "a: {b: [", "}}", "a: }{ b: c")) {
+    for (values in listOf("", "\n", "replicas: 2\n", "password: \"\"\n", "password:\n", "password: null", "secretName: web\ntokenTTL: 1h", "auth:\n  password: \${DB_PASSWORD}", "password: |", "a: {b: [", "}}", "a: }{ b: c", "imagePullSecrets:\n- registry\nsecretKeys: {name: password}")) {
       assertEquals(values, hidden(values))
       assertTrue(values, ChartValues.textPaths(app(values)).isEmpty())
     }
@@ -223,13 +347,33 @@ class ChartValuesTest {
     assertEquals(listOf("spec.values.auth.password", "spec.values.env[0].value"), InlineCredentials.paths(live).map { InlineCredentials.text(it) })
     val base = YamlEdit.clean(live)
     val typed = YamlEdit.write(base)
-    assertTrue(typed, listOf("password: <hidden>", "existingSecret: web-login", "level: info").all { it in typed } && "made-up" !in typed)
+    assertTrue(typed, listOf("password: \"<hidden>\"", "existingSecret: web-login", "level: info").all { it in typed } && "made-up" !in typed)
     assertEquals(base, ok(YamlEdit.read(typed, base)))
-    refused(typed.replace("password: <hidden>", "host: <hidden>"), base)
+    refused(typed.replace("password: \"<hidden>\"", "host: \"<hidden>\""), base)
     val set = obj("""{"apiVersion":"helm.cattle.io/v1","kind":"HelmChart","metadata":{"name":"web"},"spec":{"set":{"db.password":"made-up","replicas":2}}}""")
     assertEquals(listOf(listOf("spec", "set", "db.password")), InlineCredentials.paths(set))
     val selector = obj("""{"kind":"Deployment","spec":{"terms":[{"key":"password","operator":"In","values":["a"]}]}}""")
     assertTrue("a list of values", InlineCredentials.paths(selector).isEmpty())
+  }
+
+  @Test
+  fun aFieldIsToldByWhatHoldsItToo() {
+    val live =
+      release(
+        """{"passwords":["made-up-1","made-up-2"],"imagePullSecrets":["registry"],"db":{"DB_PASSWORD":{"value":"made-up-3"}},"secrets":[{"name":"web","key":"-----BEGIN PRIVATE KEY-----\nmade-up\n"}],"web":{"stringData":{"user":"made-up-4"}}}"""
+      )
+    val at = listOf("passwords[0]", "passwords[1]", "db.DB_PASSWORD.value", "secrets[0].key", "web.stringData.user")
+    assertEquals(at.map { "spec.values.$it" }, InlineCredentials.paths(live).map { InlineCredentials.text(it) })
+    val base = YamlEdit.clean(live)
+    val typed = YamlEdit.write(base)
+    assertTrue(typed, "- registry" in typed && "made-up" !in typed)
+    assertEquals(base, ok(YamlEdit.read(typed, base)))
+    refused(typed.replace("user: \"<hidden>\"", "level: \"<hidden>\""), base)
+    val edited = ok(YamlEdit.read(typed.replace("- \"<hidden, item 2>\"", "- made-up-new\n    - \"<hidden, item 2>\""), base))
+    assertEquals(listOf("made-up-1", "made-up-new", "made-up-2"), (InlineCredentials.at(edited, listOf("spec", "values", "passwords")) as JsonArray).map { (it as JsonPrimitive).content })
+    val patch = ObjectEdits.change(live, edited)
+    assertTrue(patch.body, "made-up-new" in patch.body)
+    assertFalse(patch.shown, "made-up" in patch.shown)
   }
 
   /** Whatever the tree and the way it is written: each credential is hidden, nothing else is, and the text comes back as it was. */
@@ -238,13 +382,21 @@ class ChartValuesTest {
     val random = Random(7)
     val said = listOf("%s", "%s with a space", "%s: colon", "%s # hash", "- %s", "%s\nsecond line", "%s\n\nafter: a blank\n", "  %s first", "{%s}", "it's %s", "say \"%s\"", "%s, comma", "\"%s", "'%s'", "*%s", "%s\\")
     val secret = listOf("password", "adminPassword", "apiKey", "tls.key", "DB_PASSWORD")
-    val plain = listOf("host", "config", "passwordKey", "existingSecret", "secretName", "key")
+    val plain = listOf("host", "config", "passwordKey", "existingSecret", "secretName", "key", "imagePullSecrets")
     var count = 0
-    fun value(kind: String): JsonElement = JsonPrimitive(said.random(random).format("$kind${count++}x"))
+    fun value(kind: String, texts: List<String> = said): JsonElement = JsonPrimitive(texts.random(random).format("$kind${count++}x"))
+    fun held(): JsonElement =
+      when (random.nextInt(4)) {
+        0 -> JsonObject(mapOf("passwords" to JsonArray(List(random.nextInt(1, 4)) { value("hide") }), "level" to value("show")))
+        1 -> JsonObject(mapOf("API_TOKEN" to JsonObject(mapOf("value" to value("hide"), "note" to value("show")))))
+        2 -> JsonObject(mapOf("stringData" to JsonObject(mapOf("user" to value("hide"), "app" to JsonArray(listOf(value("hide")))))))
+        else -> JsonObject(mapOf("key" to value("hide", listOf("-----BEGIN PRIVATE KEY-----\n%s", "first\n-----BEGIN RSA PRIVATE KEY-----\n%s\n"))))
+      }
     fun tree(depth: Int): JsonElement =
-      when (random.nextInt(if (depth > 3) 1 else 4)) {
+      when (random.nextInt(if (depth > 3) 1 else 5)) {
         0 -> value("show")
         1 -> JsonArray(List(random.nextInt(4)) { if (random.nextBoolean()) JsonObject(mapOf("name" to JsonPrimitive("API_TOKEN"), "value" to value("hide"))) else JsonObject(mapOf("value" to value("show"), "name" to JsonPrimitive("LEVEL"))) })
+        2 -> held()
         else -> JsonObject((1..random.nextInt(1, 6)).associate { if (random.nextInt(3) == 0) secret.random(random) to value("hide") else plain.random(random) to tree(depth + 1) })
       }
     val pretty = Json { prettyPrint = true }

@@ -98,7 +98,7 @@ object InlineCredentials {
    */
   fun meant(obj: JsonObject, now: JsonObject, path: List<String>, value: JsonElement): JsonElement? {
     val said = WORD.matchEntire((value as? JsonPrimitive)?.contentOrNull.orEmpty())?.groupValues?.get(1) ?: return null
-    if (said.isEmpty()) return if (place(obj, path).isEmpty() && place(now, path).isEmpty()) at(now, path) else null
+    if (said.isEmpty()) return if (path in paths(obj) && place(obj, path).isEmpty() && place(now, path).isEmpty()) at(now, path) else null
     return alike(obj, path).firstOrNull { place(obj, it) == said }?.let { at(obj, it) }?.takeIf { word(now, path, it) != null }
   }
 

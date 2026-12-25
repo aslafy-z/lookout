@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * The credentials among the values of a chart typed in an object of any kind, told by the name of
- * their field. Those of values held as fields (`valuesObject`) are [NamedCredentials]'s. In values
+ * their field or of what holds them, or by being a private key. Those of values held as fields (`valuesObject`) are [NamedCredentials]'s. In values
  * held as a text of YAML a word stands for each, so the rest is read and changed as it is, and the
  * editor puts the credential back under the name it had.
  */
@@ -17,20 +17,37 @@ internal object ChartValues {
   /** Whether [value], in the field [field] of an object, is the values of a chart held as fields. */
   fun areFields(field: String, value: JsonElement): Boolean = field in FIELDS && value is JsonObject
 
-  /** The paths of the credentials of [values], held as fields, [path] being theirs. */
-  fun paths(values: JsonElement, path: List<String>): List<List<String>> =
-    when (values) {
+  /**
+   * The paths of the credentials of [values], held as fields, [path] being theirs, and of the words
+   * left in place of one. [holder] is the name of what holds [values], and [whole] whether all of it
+   * is a credential.
+   */
+  fun paths(values: JsonElement, path: List<String>, holder: String = "", whole: Boolean = false): List<List<String>> {
+    fun one(value: JsonPrimitive, key: String, named: Boolean): List<List<String>> {
+      val hidden = value != JsonNull && (InlineCredentials.isWord(value.content) || isOwn(value.content) && (whole || named || isPrivateKey(value.content)))
+      return if (hidden) listOf(path + key) else emptyList()
+    }
+    return when (values) {
       is JsonObject ->
         values.flatMap { (name, value) ->
-          if (value !is JsonPrimitive) paths(value, path + name) else if (value != JsonNull && hides(name, value.content)) listOf(path + name) else emptyList()
+          if (value is JsonPrimitive) one(value, name, isCredential(name) || name == "value" && holdsCredentials(holder)) else paths(value, path + name, name, whole || name == STRING_DATA)
         }
-      is JsonArray -> values.flatMapIndexed { i, item -> paths(item, path + "$i") }
+      is JsonArray -> values.flatMapIndexed { i, item -> if (item is JsonPrimitive) one(item, "$i", holdsCredentials(holder)) else paths(item, path + "$i", holder, whole) }
       else -> emptyList()
     }
+  }
 
-  /** Whether the [value] of the field [name] of a chart is a credential. Of the names a chart ends with `Key`, most are those of a label or of a field of a Secret. */
-  fun hides(name: String, value: String): Boolean =
-    ContainerStart.hides(name, value) && (!name.endsWith("key", ignoreCase = true) || KEY.containsMatchIn(name)) && !ELSEWHERE.matches(value)
+  /** Whether the field [name] of a chart is a credential. Of the names a chart ends with `Key`, most are those of a label or of a field of a Secret. */
+  fun isCredential(name: String): Boolean = ContainerStart.secret(name) && (!name.endsWith("key", ignoreCase = true) || KEY.containsMatchIn(name))
+
+  /** Whether the items of the list [name] are, `passwords: [a, b]`, and the `value` under it, `DB_PASSWORD: {value: x}`. Those of `imagePullSecrets` are names of Secrets. */
+  fun holdsCredentials(name: String): Boolean = (isCredential(name) || name.endsWith("s", ignoreCase = true) && isCredential(name.dropLast(1))) && !PULL_SECRETS.containsMatchIn(name)
+
+  /** Whether [value] is one of its own, and does not say where it comes from. */
+  fun isOwn(value: String): Boolean = ContainerStart.isOwn(value) && !ELSEWHERE.matches(value)
+
+  /** Whether [text] has a private key, which is a credential whatever its name. */
+  fun isPrivateKey(text: String): Boolean = PRIVATE_KEY.containsMatchIn(text)
 
   /** The paths, as [InlineCredentials.paths] gives them, of the texts of [obj] that hold a credential among the rest. */
   fun textPaths(obj: JsonObject): List<List<String>> = texts(obj, emptyList()).filter { (_, text) -> spots(text).any { !it.isWord } }.map { it.first }
@@ -62,13 +79,13 @@ internal object ChartValues {
   fun meant(edited: JsonObject, written: JsonObject, now: JsonObject): JsonObject {
     val held = held(written)
     val known = held.map { it.token }.distinct()
-    val named = held.mapTo(HashSet()) { it.token to it.name }
+    val named = held.flatMapTo(HashSet()) { spot -> spot.names.map { spot.token to it } }
     val still = held(now).mapTo(HashSet()) { it.token }
     return changed(edited) { text ->
       replaced(text) { spot ->
         val number = WORD.matchEntire(spot.value)?.groupValues?.get(1)
         val token = if (number == null) null else if (number.isEmpty()) known.singleOrNull() else known.getOrNull((number.toIntOrNull() ?: 0) - 1)
-        token?.takeIf { it in still && (it to spot.name) in named && spot.takes(it) }?.let(spot::unmasked)
+        token?.takeIf { it in still && spot.names.any { name -> (it to name) in named } && spot.takes(it) }?.let(spot::unmasked)
       }
     } as JsonObject
   }
@@ -116,15 +133,23 @@ internal object ChartValues {
 
   private fun spots(text: String): List<ChartSpot> = ChartLines(text).read()
 
+  /** What a Secret made by a chart is typed under: all of it is a credential, whatever the names in it. */
+  const val STRING_DATA = "stringData"
+
+  /** What the text of a private key has, also where a line is folded. */
+  val PRIVATE_KEY = Regex("""PRIVATE[\s\\]+KEY-----""")
+
   private val FIELDS = setOf("values", "valuesObject", "set")
   private val TEXTS = setOf("values", "valuesContent", "valuesTemplate")
   private val HOLDER = Regex("""\b(?:values|valuesObject|valuesContent|valuesTemplate|set)["']?\s*:""")
 
   /** The names ending with `key` that hold one: `apiKey`, `tls.key`, `ENCRYPTION_KEY`. */
-  private val KEY = Regex("""(?i:(?:api|access|account|auth|client|encryption|license|master|private|secret|shared|signing|ssh|storage|webhook)[_.-]?key|\.key)$|[A-Z0-9]_KEY$""")
+  private val KEY = Regex("""(?i:(?:access|account|api|app|auth|client|consumer|cookie|deploy|encryption|hmac|jwt|license|master|private|secret|server|service|session|shared|signing|ssh|storage|webhook)[_.-]?key|\.key)$|[A-Z0-9]_KEY$""")
 
-  /** What says where a credential comes from: a template, a variable. */
-  private val ELSEWHERE = Regex("""\{\{.*\}\}|\$\{[\w.:=-]+\}""")
+  private val PULL_SECRETS = Regex("""pull[_.-]?secrets?$""", RegexOption.IGNORE_CASE)
+
+  /** What says where a credential comes from: a template, a variable. One with a text of its own, a default, is one in clear. */
+  private val ELSEWHERE = Regex("""(?:\{\{[^\{\}"'`]*\}\})+|\$\{(?:env:)?[\w.]+\}""")
 
   private val WORD = Regex("""<hidden(?:, value (\d+))?>""")
   private val ANY_WORD = Regex("""<hidden(?:, [\w. ]*)?>""")
@@ -133,10 +158,22 @@ internal object ChartValues {
 /** What is written for a credential: the lines of a [block] without their indent, else the scalar with its quotes. */
 internal data class ChartToken(val text: String, val block: Boolean)
 
-/** A credential of a text, from [start] to [end], under [name]: its [value] without quotes. [flow] is within braces, [indent] that of the lines of a block. */
-internal class ChartSpot(val name: String, val start: Int, val end: Int, val token: ChartToken, val value: String, private val flow: Boolean, private val indent: String) {
+/**
+ * A credential of a text, from [start] to [end]: its [value] without quotes, under the [names] that
+ * say so, its own or that of what holds it. [flow] is within braces, [indent] that of the lines of a block.
+ */
+internal data class ChartSpot(
+  val names: Set<String>,
+  val start: Int,
+  val end: Int,
+  val token: ChartToken,
+  val value: String,
+  private val flow: Boolean,
+  private val indent: String,
+) {
   /** Whether a word is there in place of a credential. */
-  val isWord: Boolean = InlineCredentials.isWord(value)
+  val isWord: Boolean
+    get() = InlineCredentials.isWord(value)
 
   /** [word] as it is written here. Within braces a value without quotes ends at a comma. */
   fun written(word: String): String {
@@ -145,10 +182,14 @@ internal class ChartSpot(val name: String, val start: Int, val end: Int, val tok
   }
 
   /** Whether [other] is the same value here as where it was. */
-  fun takes(other: ChartToken): Boolean = other.block == token.block && (!flow || other.text.first() in "\"'" || other.text.none { it in ",[]{}" })
+  fun takes(other: ChartToken): Boolean = other.block == token.block && (!flow || other.text.first() in "\"'" || TEMPLATE.replace(other.text, "").none { it in ",[]{}" })
 
   /** What to write here for [other]. */
   fun unmasked(other: ChartToken): String = if (other.block) other.text.split('\n').joinToString("\n") { if (it.isBlank()) it else indent + it } else other.text
+
+  private companion object {
+    val TEMPLATE = Regex("""\{\{.*?\}\}""")
+  }
 }
 
 /**
@@ -158,13 +199,37 @@ internal class ChartSpot(val name: String, val start: Int, val end: Int, val tok
 private class ChartLines(private val text: String) {
   private data class Line(val start: Int, val end: Int)
 
-  /** An object of the text whose keys start at [column], for the item of a list that has a `name` and a `value`. */
-  private class Item(val column: Int) {
+  /** A key that starts at [column], for the items and the fields under it; [whole] when all it holds is a credential. */
+  private class Holder(val column: Int, val name: String, val whole: Boolean)
+
+  /** An object of the text whose keys start at [column], for the item of a list that has a `name` and a `value`; within braces, what they open, under [holder]. */
+  private class Item(val column: Int, val holder: Holder? = null, val isList: Boolean = false) {
     var name: Scalar? = null
     var value: Scalar? = null
   }
 
+  /** The items and the keys that go on, the deepest last. */
+  private class Open {
+    val items = ArrayDeque<Item>()
+    val holders = ArrayDeque<Holder>()
+
+    /** Those that start further than [column] end there, and with [another] key at that column the one before it. */
+    fun close(column: Int, another: Boolean) {
+      while (items.isNotEmpty() && items.last().column > column) {
+        val _ = items.removeLast()
+      }
+      while (holders.isNotEmpty() && holders.last().column.let { it > column || another && it == column }) {
+        val _ = holders.removeLast()
+      }
+    }
+
+    fun holder(column: Int): Holder? = holders.lastOrNull { it.column <= column }
+  }
+
   private class Scalar(val start: Int, val end: Int, val token: ChartToken, val value: String, val flow: Boolean = false, val indent: String = "")
+
+  /** A [spot], told by its text alone when [byText]. */
+  private class Found(val spot: ChartSpot, val byText: Boolean)
 
   private val lines: List<Line> = buildList {
     var from = 0
@@ -174,21 +239,33 @@ private class ChartLines(private val text: String) {
       from = to + 1
     }
   }
-  private val spots = mutableListOf<ChartSpot>()
+  private val found = mutableListOf<Found>()
+  private val open = Open()
 
-  /** The items that go on, the deepest last; those of the lines that are comments apart. */
-  private val open = ArrayDeque<Item>()
-  private val commented = ArrayDeque<Item>()
+  /** Those of the lines that are comments. */
+  private val commented = Open()
 
-  /** Where the last braces read whole end: the lines before it are done. */
+  /** Where the last value read whole ends, within braces or quotes: the lines before it are done. */
   private var past = 0
 
   /** In order, none within another: a key under a block that is a credential goes with it. */
   fun read(): List<ChartSpot> {
     lines.indices.forEach(::line)
+    val spots =
+      found
+        .groupBy { it.spot.start to it.spot.end }
+        .values
+        .map { same -> Found(same.first().spot.copy(names = same.flatMapTo(mutableSetOf()) { it.spot.names }.let { if (it.size > 1) it - "value" else it }), same.all { it.byText }) }
+        .sortedWith(compareBy({ it.spot.start }, { -it.spot.end }))
     val all = mutableListOf<ChartSpot>()
-    for (spot in spots.sortedWith(compareBy({ it.start }, { -it.end }))) if (all.isEmpty() || spot.start >= all.last().end) all += spot
+    for (one in spots) if ((all.isEmpty() || one.spot.start >= all.last().end) && !(one.byText && closer(one.spot, spots))) all += one.spot
     return all
+  }
+
+  /** Whether each private key within [spot], a longer text, is one of [spots] by itself. */
+  private fun closer(spot: ChartSpot, spots: List<Found>): Boolean {
+    val within = spots.map { it.spot }.filter { it !== spot && it.start >= spot.start && it.end <= spot.end }
+    return ChartValues.PRIVATE_KEY.findAll(text.substring(spot.start, spot.end)).all { key -> within.any { spot.start + key.range.first in it.start until it.end } }
   }
 
   private fun line(i: Int) {
@@ -196,49 +273,77 @@ private class ChartLines(private val text: String) {
     if (start < past) return
     val said = text.substring(start, end)
     val key = KEY.find(said)
-    val at = start + (key ?: MARKS.find(said))?.value.orEmpty().length
-    if (at < end && text[at] in "{[") return opened(at, end)
-    if (key == null) return braces(start, end)
-    val (before, written) = key.destructured
-    val column = before.length
-    val comment = '#' in before
-    val items = if (comment) commented else open
-    while (items.isNotEmpty() && (items.last().column > column || (items.last().column == column && '-' in before))) {
-      val _ = items.removeLast()
+    val match = key ?: MARKS.find(said)
+    val mark = match?.groupValues?.get(1).orEmpty()
+    val at = start + match?.value.orEmpty().length
+    val comment = '#' in mark
+    val within = if (comment) commented else open
+    val dash = mark.indexOf('-')
+    if (dash >= 0) within.close(dash, another = false)
+    // A template is a value of its own, not braces, where a value stands.
+    val opens = at < end && text[at] in "{[" && !(text.startsWith("{{", at) && (key != null || dash >= 0))
+    val first = mark.length - mark.trimStart(' ').length
+    if (key == null) {
+      val holder = within.holder(if (dash >= 0) dash else mark.length - 1) ?: if (comment) open.holder(if (dash >= 0) first else first - 1) else null
+      if (opens) return opened(at, end, holder)
+      val scalar = (if (dash < 0) null else scalar(i, at, if (comment) i else under(i, mark.lastIndexOf('-')))) ?: return braces(start, end)
+      take(Item(mark.length), null, scalar, holder)
+      return inside(scalar)
     }
+    val column = mark.length
+    within.close(column, another = true)
+    val above = within.holder(column - 1) ?: if (comment) open.holder(first - 1) else null
+    val name = key.groupValues[2].trim('"', '\'')
+    val holder = Holder(column, name, name == ChartValues.STRING_DATA || above?.whole == true)
+    if (opens) return opened(at, end, holder)
+    within.holders.addLast(holder)
     val scalar = scalar(i, at, if (comment) i else under(i, column)) ?: return
-    val item = items.lastOrNull()?.takeIf { it.column == column } ?: Item(column).also(items::addLast)
-    take(item, written.trim('"', '\''), scalar)
-    if (!scalar.token.block) braces(scalar.start, scalar.end)
+    val item = within.items.lastOrNull()?.takeIf { it.column == column } ?: Item(column).also(within.items::addLast)
+    take(item, name, scalar, above)
+    inside(scalar)
   }
 
-  /** What is within the braces or brackets opened at [at], over as many lines as they take; on that line alone, up to [end], when they do not close. */
-  private fun opened(at: Int, end: Int) {
-    val before = spots.size
-    val closed = flow(at, text.length)
+  /** What is within a [scalar]: a JSON, or the lines of a text between quotes, which may start at any column. */
+  private fun inside(scalar: Scalar) {
+    if (scalar.token.block) return
+    if ('\n' !in scalar.token.text || scalar.token.text[0] !in "\"'") return braces(scalar.start, scalar.end)
+    past = scalar.end
+    val from = scalar.start + 1
+    for (spot in ChartLines(text.substring(from, scalar.end - 1)).read()) found += Found(spot.copy(start = spot.start + from, end = spot.end + from), byText = false)
+  }
+
+  /** What is within the braces or brackets opened at [at] under [holder], over as many lines as they take; on that line alone, up to [end], when they do not close. */
+  private fun opened(at: Int, end: Int, holder: Holder?) {
+    val before = found.size
+    val closed = flow(at, text.length, holder)
     if (closed != null) {
       past = closed
     } else {
-      spots.subList(before, spots.size).clear()
-      braces(at, end)
+      found.subList(before, found.size).clear()
+      braces(at, end, holder)
     }
   }
 
   /** What is within braces from [start] to [end]: a JSON in a value, or a line that is not YAML. */
-  private fun braces(start: Int, end: Int) {
+  private fun braces(start: Int, end: Int, holder: Holder? = null) {
     var at = text.indexOf('{', start)
-    while (at in start until end) at = flow(at, end)?.let { text.indexOf('{', it) } ?: return
+    while (at in start until end) at = flow(at, end, holder)?.let { text.indexOf('{', it) } ?: return
   }
 
-  /** Reads what the brace or bracket at [start] opens, and gives where it ends; null when it does not before [end]. */
-  private fun flow(start: Int, end: Int): Int? {
+  /** Reads what the brace or bracket at [start] opens under [holder], and gives where it ends; null when it does not before [end]. */
+  private fun flow(start: Int, end: Int, holder: Holder?): Int? {
     val items = ArrayDeque<Item>()
     var key: String? = null
     var at = start
     while (at < end) {
       val c = text[at]
+      val item = items.lastOrNull()
+      val template = if (item != null && (key != null || item.isList) && text.startsWith("{{", at)) text.indexOf("}}", at).takeIf { it in 0 until end } else null
       when {
-        c == '{' || c == '[' -> items.addLast(Item(0))
+        template == null && (c == '{' || c == '[') -> {
+          val above = if (item == null) holder else if (key == null) item.holder else Holder(0, key, key == ChartValues.STRING_DATA || item.holder?.whole == true)
+          items.addLast(Item(0, above, isList = c == '['))
+        }
         c == '}' || c == ']' -> {
           val _ = items.removeLast()
           if (items.isEmpty()) return at + 1
@@ -246,10 +351,15 @@ private class ChartLines(private val text: String) {
         c == ',' || c == ':' || c.isWhitespace() -> Unit
         c == '#' && text[at - 1].isWhitespace() -> at = text.indexOf('\n', at).takeIf { it in 0 until end } ?: end
         else -> {
-          val scalar = inline(at, if (c == '"' || c == '\'') closing(at, end) ?: end else plainEnd(at, end), flow = true)
+          val to = if (template != null) plainEnd(template + 1, end) else if (c == '"' || c == '\'') closing(at, end) ?: end else plainEnd(at, end)
+          val scalar = inline(at, to, flow = true)
           at = scalar?.end ?: end
           val next = (at until end).firstOrNull { !text[it].isWhitespace() }
-          if (next != null && text[next] == ':') key = scalar?.value else if (key != null && scalar != null) take(items.last(), key, scalar)
+          when {
+            scalar == null || item == null -> Unit
+            template == null && next != null && text[next] == ':' -> key = scalar.value
+            key != null || item.isList -> take(item, key, scalar, item.holder)
+          }
           continue
         }
       }
@@ -270,32 +380,65 @@ private class ChartLines(private val text: String) {
       }
     } ?: end
 
-  /** Keeps [scalar], the value of [name] in [item], when that name says it is a credential, or the `name` beside it. */
-  private fun take(item: Item, name: String, scalar: Scalar) {
-    if (NONE.matches(scalar.token.text)) return
-    if (name == "name") item.name = scalar
+  /**
+   * Keeps [scalar], the value of [name] in [item] or an item of a list when that is null, under
+   * [holder], when a name says it is a credential, or it is a private key; the `name` beside it too.
+   */
+  private fun take(item: Item, name: String?, scalar: Scalar, holder: Holder?) {
+    if (!scalar.token.block && NONE.matches(scalar.token.text)) return
+    val isWord = InlineCredentials.isWord(scalar.value)
+    if (holder?.whole == true) {
+      if (isWord || ChartValues.isOwn(scalar.value)) add(setOf(name ?: holder.name), scalar)
+      return
+    }
+    if (name == "name" && '\n' !in scalar.token.text) item.name = scalar
     if (name == "value") item.value = scalar
-    val said = item.name
-    val value = item.value
-    if ((name == "name" || name == "value") && said != null && value != null && ContainerStart.hides(said.value, value.value)) add(said.value, value)
-    if (ChartValues.hides(name, scalar.value)) add(name, scalar)
+    val beside = item.name?.value?.takeIf { name == "value" }
+    val names = buildMap<String, Boolean> {
+      if (name != null) this[name] = ChartValues.isCredential(name)
+      if (holder != null && (name == null || name == "value")) this[holder.name] = ChartValues.holdsCredentials(holder.name)
+      if (beside != null) this[beside] = ContainerStart.secret(beside)
+    }
+    val telling = names.filterValues { it }.keys
+    when {
+      isWord -> add(names.keys, scalar)
+      !ChartValues.isOwn(scalar.value) -> Unit
+      telling.isNotEmpty() -> add(telling, scalar)
+      ChartValues.isPrivateKey(scalar.value) -> add(names.keys, scalar, byText = true)
+    }
+    val value = item.value ?: return
+    if (name == "name" && (InlineCredentials.isWord(value.value) || ContainerStart.secret(scalar.value) && ChartValues.isOwn(value.value))) add(setOf(scalar.value), value)
   }
 
-  private fun add(name: String, scalar: Scalar) {
-    spots += ChartSpot(name, scalar.start, scalar.end, scalar.token, scalar.value, scalar.flow, scalar.indent)
+  private fun add(names: Set<String>, scalar: Scalar, byText: Boolean = false) {
+    found += Found(ChartSpot(names.ifEmpty { setOf("") }, scalar.start, scalar.end, scalar.token, scalar.value, scalar.flow, scalar.indent), byText)
   }
 
   /** The scalar that starts at [at] on line [i] and may go on to line [last]; null for a list or an object under it, or for nothing. */
   private fun scalar(i: Int, at: Int, last: Int): Scalar? {
-    val rest = text.substring(at, lines[i].end)
+    val end = lines[i].end
+    val rest = text.substring(at, end)
     return when {
       BLOCK.matches(rest) -> if (last > i) block(i + 1, last) else null
-      rest.isBlank() || rest[0] == '#' -> if (last > i && startsText(i + 1)) block(i + 1, last) else null
-      rest[0] in "\"'" -> inline(at, closing(at, lines[last].end) ?: lines[i].end)
-      last > i -> inline(at, lines[last].end)
-      else -> inline(at, at + (COMMENT.find(rest)?.range?.first ?: rest.length))
+      rest.isBlank() || rest[0] == '#' -> if (last > i && startsText(i + 1)) below(i + 1, last) else null
+      rest[0] in "\"'" -> inline(at, quoted(at, if (last == i && '#' in text.substring(lines[i].start, at)) end else text.length) ?: end)
+      else -> {
+        val to = (i + 1..last).firstOrNull { startsWith(it, '#') }?.minus(1) ?: last
+        inline(at, if (to > i) lines[to].end else at + (COMMENT.find(rest)?.range?.first ?: rest.length))
+      }
     }
   }
+
+  /** The value that is on the lines from [from] to [last], under its key. */
+  private fun below(from: Int, last: Int): Scalar? {
+    val at = (from..last).first { !isBlank(it) }.let { lines[it].start + indentOf(it) }
+    val end = if (text[at] in "\"'") quoted(at, text.length) else null
+    return if (end == null) block(from, last) else inline(at, end)
+  }
+
+  /** Where the quote opened at [at] closes, which may be on a line that starts at any column; null when it does not before [limit], or when more than a comment follows on that line. */
+  private fun quoted(at: Int, limit: Int): Int? =
+    closing(at, limit)?.takeIf { end -> TAIL.matches(text.substring(end, text.indexOf('\n', end).let { if (it < 0) text.length else it })) }
 
   private fun inline(start: Int, end: Int, flow: Boolean = false): Scalar? {
     val written = text.substring(start, end).trimEnd()
@@ -337,6 +480,8 @@ private class ChartLines(private val text: String) {
     return null
   }
 
+  private fun startsWith(i: Int, c: Char): Boolean = (lines[i].start until lines[i].end).firstOrNull { !text[it].isWhitespace() }?.let { text[it] == c } == true
+
   private fun isBlank(i: Int): Boolean = (lines[i].start until lines[i].end).all { text[it].isWhitespace() }
 
   private fun indentOf(i: Int): Int = (lines[i].start until lines[i].end).takeWhile { text[it] == ' ' }.size
@@ -352,6 +497,9 @@ private class ChartLines(private val text: String) {
 
     val BLOCK = Regex("""[|>][-+\d]{0,2}\s*(?:#.*)?""")
     val COMMENT = Regex("""\s+#""")
+
+    /** What may follow a closed quote on its line. */
+    val TAIL = Regex("""\s*(?:\s#.*)?""")
 
     /** What holds nothing of its own, without quotes: an alias, a null. */
     val NONE = Regex("""\*[\w./-]+|~|null""")
