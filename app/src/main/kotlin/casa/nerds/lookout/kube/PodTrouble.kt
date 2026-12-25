@@ -55,8 +55,8 @@ object PodTrouble {
 
   private fun because(failure: PodFailure, log: String?, stop: Txt?): Txt? = failure.memory ?: stop ?: log?.let(::logged) ?: failure.said?.let(::raw)
 
-  /** The [line] of a log that says why its container stopped, after what it means when the system could not run the program at all. */
-  fun logged(line: String): Txt = if (EXEC_FORMAT in line) txt(R.string.pod_exec_format, line) else raw(line)
+  /** The [line] of a log that says why its container stopped, after what it means when the system could not run the program at all; a refusal of the API server in a few words. */
+  fun logged(line: String): Txt = if (EXEC_FORMAT in line) txt(R.string.pod_exec_format, line) else ApiRefusal.words(line) ?: raw(line)
 
   private const val EXEC_FORMAT = "exec format error"
 

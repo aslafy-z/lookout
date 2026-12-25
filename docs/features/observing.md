@@ -187,8 +187,9 @@ listed events carry as chips, the most frequent first with its count, the
 rest behind "more". The values of one kind add up, the kinds narrow each
 other, and a text field looks for every word typed in the object's name,
 the reason and the message. All of them combine; a line says how many
-rows show and clears the chips and the text. They stay when Android ends
-the process and the app comes back. Narrowing runs off the main
+rows show and clears the chips and the text; when no warning matches and
+other events do, it says how many and offers to show them. They stay when Android ends
+the process and the app comes back, but for the namespaces, which go with their cluster. Narrowing runs off the main
 thread over rows folded once, so a keystroke does not fold again. A
 message shows 3 lines; a tap on a longer one opens it whole in place, and
 again closes it. A tap anywhere else on the card opens the object, whose

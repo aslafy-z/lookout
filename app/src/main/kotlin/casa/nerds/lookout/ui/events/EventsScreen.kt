@@ -101,6 +101,7 @@ import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.line
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -113,6 +114,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.ui.components.StaleStrip
 import casa.nerds.lookout.data.talosEventsNotice
 import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.text.clockOf
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
 import casa.nerds.lookout.data.Notice
@@ -134,6 +136,13 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
   // The row last pressed, by key: beside its page it stays the marked one. Another cluster starts afresh.
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
   var tapped by rememberSaveable(cluster) { mutableStateOf<String?>(null) }
+  // The cluster the filters were chosen on, kept as they are: a switch made while the tab is away counts too.
+  var chosenOn by rememberSaveable { mutableStateOf(cluster) }
+  LaunchedEffect(cluster) {
+    if (cluster == null || cluster == chosenOn) return@LaunchedEffect
+    if (chosenOn != null) viewModel.leaveCluster()
+    chosenOn = cluster
+  }
   val clear = {
     text = ""
     viewModel.clearQuery()
@@ -182,6 +191,7 @@ fun EventsScreen(onOpenSettings: () -> Unit, navigate: (NavKey) -> Unit) {
           when {
             // A Talos machine that does not answer has its line even when no row shows.
             s.rows.isNotEmpty() || s.talos?.problems?.isNotEmpty() == true -> EventList(s, tapped, onClear = clear, fixes = clusterFixes(navigate, viewModel::refresh), navigate = navigate) { tapped = it }
+            s.hidden > 0 -> Empty(pluralStringResource(R.plurals.events_hidden_match, s.hidden, s.hidden), stringResource(R.string.events_show_all), viewModel::toggleWarnings)
             !filters.query.isEmpty -> Empty(stringResource(R.string.events_none_match), stringResource(R.string.clear_filters), clear)
             // Warnings only hide the events the cluster holds: the note shows them all.
             filters.warningsOnly && s.total > 0 -> Empty(stringResource(R.string.events_none_warning), stringResource(R.string.events_show_all), viewModel::toggleWarnings)
@@ -294,7 +304,7 @@ private fun subtitle(state: EventsUiState): String =
           state.problem != null -> null
           // Saved events carry their time, so they cannot pass for the current ones.
           state.stale && state.asOf != null ->
-            stringResource(R.string.events_as_of, java.time.format.DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(state.asOf).atZone(java.time.ZoneId.systemDefault())))
+            stringResource(R.string.events_as_of, clockOf(Instant.ofEpochMilli(state.asOf), rememberNow()).text())
           state.stale -> stringResource(R.string.events_updating)
           state.connected -> null
           else -> stringResource(R.string.events_reconnecting)
@@ -308,7 +318,7 @@ private fun subtitle(state: EventsUiState): String =
 private fun EventList(state: EventsUiState.Live, tapped: String?, onClear: () -> Unit, fixes: Map<Fix, () -> Unit>, navigate: (NavKey) -> Unit, onTap: (String) -> Unit) {
   // One row of the page beside the list is marked: one row reads as one selection.
   val marked = markedRow(state.rows, LocalPane.current.selected, tapped)
-  val now = Instant.now()
+  val now = rememberNow()
   val list = rememberLazyListState()
   // Rows narrowed otherwise start again from their top, where the line that counts them is. Not
   // on the way back from an object, when they are the rows that were left.

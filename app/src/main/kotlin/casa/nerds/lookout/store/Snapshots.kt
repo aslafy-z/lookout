@@ -100,6 +100,12 @@ data class NowSnapshot(
   val owners: List<SavedOwner> = emptyList(),
   /** The workload [firstFailureLog] was read for. */
   val firstFailureOf: WorkloadRef? = null,
+  /**
+   * When the app last read what a background read leaves out (epoch milliseconds): Talos, etcd, the
+   * volumes and disks the kubelets measure, the alerting rules. Null when that is [savedAt], as for
+   * the rest.
+   */
+  val appReadAt: Long? = null,
 )
 
 /** The object [app] (its page) that manages [workload]. */
@@ -141,7 +147,9 @@ class Snapshots<T>(context: Context, name: String, private val serializer: KSeri
       runCatching { json.decodeFromString(serializer, box.open(file(cluster).readBytes()).decodeToString()) }.getOrNull()
     }
 
-  /** Writes [value] whole or not at all: to a file beside it, then moved over it, so a reader or a crash never meets half a file. */
+  /** When the snapshot of [cluster] was last written (epoch milliseconds), told without opening it; null when there is none. */
+  suspend fun writtenAt(cluster: String): Long? = withContext(Dispatchers.IO) { file(cluster).lastModified().takeIf { it > 0 } }
+
   /** How many times each cluster's snapshot was forgotten: a write that began before the last [forget] is dropped. */
   private val epochs = HashMap<String, Int>()
 

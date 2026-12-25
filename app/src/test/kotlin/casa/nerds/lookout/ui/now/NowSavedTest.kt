@@ -51,6 +51,14 @@ class NowSavedTest {
   }
 
   @Test
+  fun whatTheAppReadBeforeKeepsItsTimeUntilItIsReadAgain() {
+    val held = snapshot.copy(appReadAt = READ - 1).assessed(emptyList(), READ, failedMeanwhile = false)
+    assertEquals("the volume is still the one of the snapshot", READ - 1, held.heldSince)
+    assertNull(held.copy(volumes = emptyList()).read(NowPart.OfCluster.VOLUMES).heldSince)
+    assertNull("the other parts have nothing to tell", held.copy(volumes = emptyList()).heldSince)
+  }
+
+  @Test
   fun aColdStartKeepsTheSavedPartsUntilTheirReadsAnswer() {
     val live = snapshot.assessed(emptyList(), READ, failedMeanwhile = false)
     assertEquals(listOf<AttentionItem>(full), live.volumes)

@@ -341,6 +341,42 @@ class KedaTest {
     assertEquals(listOf("TriggerAuthentication"), needing("broker-login").unread)
   }
 
+  /** An autoscaler of `orders`, from 1 to 12 replicas. */
+  private fun autoscaler(vararg conditions: String, name: String = "keda-hpa-orders", at: Int = 3) =
+    json(
+      """{"metadata":{"namespace":"shop","name":"$name"},"spec":{"scaleTargetRef":{"kind":"Deployment","name":"orders"},"minReplicas":1,"maxReplicas":12},""" +
+        """"status":{"currentReplicas":$at,"desiredReplicas":$at,"conditions":[${conditions.joinToString()}]}}"""
+    )
+
+  @Test
+  fun theRowOfAScaledObjectTellsItsAutoscalerToo() {
+    fun row(obj: JsonObject, hpa: JsonObject?) = Keda.row(obj, hpa).let { listOf(it.detail?.en(), it.ok, it.look) }
+    val active = scaler(ready, condition("Active", "True"))
+    val rest = scaler(ready, condition("Active", "False", "ScalerNotActive"))
+    val unread = autoscaler(condition("ScalingActive", "False", "FailedGetExternalMetric", "made up"))
+    assertEquals(listOf("ScaledObject · Active", true, false), row(active, null))
+    assertEquals(listOf("ScaledObject · Active · sets 3 replicas, 1 to 12", true, false), row(active, autoscaler()))
+    assertEquals("at 0 KEDA alone acts", listOf("ScaledObject · No trigger is active", true, false), row(rest, autoscaler(condition("ScalingActive", "False", "ScalingDisabled"), at = 0)))
+    assertEquals(listOf("ScaledObject · Active · At max 12 of 12", null, true), row(active, autoscaler(condition("ScalingLimited", "True", "TooManyReplicas"), at = 12)))
+    assertEquals("told by the one that stops", listOf("ScaledObject · 3 replicas, metrics not read", null, true), row(scaler(ready, condition("HPAActive", "False")), unread))
+    assertEquals(listOf("ScaledObject · On its fallback · sets 3 replicas, 1 to 12", null, true), row(scaler(ready, condition("Fallback", "True")), autoscaler()))
+    assertEquals("a trouble of its own first", listOf("ScaledObject · Cannot scale", null, true), row(scaler(condition("Ready", "False", "ScaledObjectCheckFailed")), unread))
+  }
+
+  @Test
+  fun anAutoscalerKedaMadeHasNoRowOfItsOwn() {
+    fun rows(hpa: JsonObject?, scaled: JsonObject): List<Pair<String, String?>> {
+      answer("""{"items":[$scaled]}""")
+      val of = PageObject("apps", "Deployment", "shop", "orders", listOf(Integration(IntegrationKind.KEDA, raw("")))) { JsonObject(emptyMap()) }
+      val guard = runBlocking { withTimeout(10_000) { KedaModule.guard(of, kube) { _, _ -> "v1alpha1" } } }
+      return IntegrationModules.guardRows(hpa, listOfNotNull(guard), emptyList(), listOfNotNull(hpa)).map { it.title to it.target?.kind }
+    }
+    val active = scaler(ready, condition("Active", "True"))
+    assertEquals(listOf("orders" to "ScaledObject"), rows(autoscaler(), active))
+    assertEquals("one a person made", listOf("web" to "HorizontalPodAutoscaler", "orders" to "ScaledObject"), rows(autoscaler(name = "web"), active))
+    assertEquals("paused", listOf("orders" to "ScaledObject"), rows(null, scaler(ready, annotations = """"autoscaling.keda.sh/paused":"true"""")))
+  }
+
   @Test
   fun aTargetIsADeploymentUnlessItSaysOtherwise() {
     fun target(ref: String) = Keda.target(json("""{"metadata":{"namespace":"shop"},"spec":{"scaleTargetRef":{$ref}}}"""))

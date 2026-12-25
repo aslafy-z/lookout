@@ -6,6 +6,7 @@ import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.integrations.Conditions.namespace
 import casa.nerds.lookout.integrations.Conditions.time
+import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
@@ -164,16 +165,24 @@ object Keda {
     return Ref(kind, obj.namespace(), name, group.takeUnless { ResourceTypes.forKind(kind)?.group == it })
   }
 
-  /** The row of [obj] on the page of the workload it scales. */
-  fun row(obj: JsonObject): Entry {
+  /** The name of the autoscaler [obj] made for its workload; null while it has none, as when it is paused. */
+  fun autoscaler(obj: JsonObject): String? = obj.text("status", "hpaName")?.ifEmpty { null }?.takeUnless { paused(obj, OBJECT) }
+
+  /** The row of [obj] on the page of the workload it scales, with what [hpa], the autoscaler it made, says there. */
+  fun row(obj: JsonObject, hpa: JsonObject? = null): Entry {
     val at = standing(obj, OBJECT)
     val name = obj.text("metadata", "name").orEmpty()
+    val sets = hpa?.let { Autoscalers.state(it) }
+    val stopped = sets != null && sets.trouble && !sets.held
+    // An autoscaler that stops says why; KEDA says that it does, unless it has a trouble of its own.
+    val told = if (stopped && at.trouble == null) listOf(sets.line) else listOfNotNull(at.said, sets?.line?.takeUnless { stopped || sets.off })
+    val look = at.health != null || sets?.trouble == true
     return Entry(
       name,
-      at.said?.let { txt(R.string.guard_row, raw(OBJECT), it) } ?: raw(OBJECT),
-      ok = true.takeIf { at.health == null && !at.paused },
+      if (told.isEmpty()) raw(OBJECT) else txt(R.string.guard_row, raw(OBJECT), told.joined(" · ")),
+      ok = true.takeIf { !look && !at.paused },
       target = Ref(OBJECT, obj.namespace(), name, GROUP),
-      look = at.health != null,
+      look = look,
     )
   }
 
@@ -184,7 +193,6 @@ object Keda {
     val min = spec.int("minReplicaCount") ?: 0
     val rest = spec.int("idleReplicaCount") ?: 0.takeIf { min == 0 }
     val cached = spec.list("triggers").any { it.text("useCachedMetrics") == "true" }
-    val autoscaler = obj.text("status", "hpaName")?.ifEmpty { null }?.takeUnless { at.paused }
     return KindPage(
       listOf(stat("$min", R.string.stat_min), stat("${spec.int("maxReplicaCount") ?: MAX}", R.string.stat_max)),
       listOfNotNull(
@@ -200,7 +208,7 @@ object Keda {
       triggers(obj, at),
       headline = at.said,
       problem = at.why,
-      links = listOfNotNull(target(obj)?.let { raw(it.kind.lowercase()) to it }, autoscaler?.let { txt(R.string.guard_autoscaler) to Ref("HorizontalPodAutoscaler", obj.namespace(), it) }) + authentications(obj),
+      links = listOfNotNull(target(obj)?.let { raw(it.kind.lowercase()) to it }, autoscaler(obj)?.let { txt(R.string.guard_autoscaler) to Ref("HorizontalPodAutoscaler", obj.namespace(), it) }) + authentications(obj),
       health = at.health,
       stopped = txt(R.string.rollout_paused).takeIf { at.paused },
     )

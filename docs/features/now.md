@@ -599,7 +599,9 @@ sentence of its kind when it answered and refused.
 Three or more items in the same trouble (workloads that keep crashing,
 that cannot pull their image, CronJobs with failed runs, NotReady nodes,
 apps out of sync, ...) show as one entry with their count and namespaces,
-as bad as the worst of them; a tap opens it in place on each item. When all
+as bad as the worst of them; a tap opens it in place on each item. The nodes
+of a zone that are all silent, while a node of another zone is ready, are one
+entry from two on, which names the zone ("Zone eu-west-1a is down · 3 nodes"). When all
 the pods of its workloads are on one machine while another machine is open,
 it names that machine ("all on worker-2"), which may be what fails. An
 Argo CD app has one item, told by its worst trouble: degraded or missing,
@@ -687,8 +689,11 @@ nodes, pods, Jobs, claims, warning events and the integrations Now
 lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux,
 Karpenter, Cluster Autoscaler, Helm); the warning events alone tell
 nothing of Cluster Autoscaler's words on a pod, which are Normal events;
-no watch, no log, no metric, and no Talos call: Talos and etcd items stay
-as Now last saw them. It saves the same encrypted snapshot Now saves, so
+no watch, no log, no metric, and no Talos call: what only the app reads
+(Talos, etcd, the volumes and disks that fill, the alerting rules) stays as
+Now last saw it, but for a machine that is not a node any more. Past 6 h
+its row says so ("Machine · seen Mon 14:02"). A cluster that Now saved
+less than a third of the interval ago is not read. A read saves the same encrypted snapshot Now saves, so
 the app opens on it. The widget is also drawn again whenever Now saves,
 a snooze changes, a cluster is put in use or removed, or the app lock
 turns. Removing the last widget stops the reads.
@@ -697,7 +702,7 @@ stale icon in the tone of the cause, and the title Now gives the failure
 ("As of Mon 14:02 · Connection timed out", "· Signed out", "· Credentials
 refused", "· Access denied"); one never read says "Cluster not read" and
 the title under it, with where to go ("Credentials refused. Open Lookout
-to see why."). It is asked less often after each failure (up
+to see why."), also when the background reads are off. It is asked less often after each failure (up
 to every 4 h); a lapsed sign-in and refused credentials are asked at the
 longest wait, as only the person can end them, in the app. Once the app
 read the cluster itself, that failure is over: the widget says no more of
