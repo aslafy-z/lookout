@@ -252,6 +252,19 @@ class AttentionTest {
   }
 
   @Test
+  fun theNodesOfAZoneThatIsDownNameIt() {
+    fun placed(name: String, zone: String?, ready: Boolean) =
+      KubeNode(NodeMeta(name, labels = listOfNotNull(zone?.let { Fleet.ZONE to it }).toMap()), status = NodeStatus(conditions = listOf(NodeCondition("Ready", if (ready) "True" else "Unknown"))))
+    fun zones(vararg nodes: KubeNode) = Attention.items(emptyList(), nodes.toList(), now).associate { (it as AttentionItem.NodeNotReady).node.metadata.name to it.zone }
+    val (b1, b2) = placed("b1", "b", false) to placed("b2", "b", false)
+    assertEquals(mapOf("b1" to "b", "b2" to "b"), zones(placed("a1", "a", true), b1, b2))
+    assertEquals("one of them is ready", mapOf("b1" to null), zones(placed("a1", "a", true), b1, placed("b2", "b", true)))
+    assertEquals("a zone of one node", mapOf("b1" to null), zones(placed("a1", "a", true), b1))
+    assertEquals("no zone is up", mapOf("b1" to null, "b2" to null), zones(b1, b2))
+    assertEquals("nodes without a zone", mapOf("x" to null, "y" to null), zones(placed("a1", "a", true), placed("x", null, false), placed("y", null, false)))
+  }
+
+  @Test
   fun aNodeUnderPressureCountsThePodsThatWaitForIt() {
     fun waits(name: String, taint: String) =
       pod(name, unschedulable = true).let { p -> p.copy(status = p.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "Unschedulable", "0/1 nodes are available: 1 node(s) had untolerated taint {$taint: }.")))) }

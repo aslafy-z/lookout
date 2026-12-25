@@ -1062,7 +1062,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         else -> stringResource(R.string.now_group_cronjobs, n)
       }
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
-    ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
+    ReasonClass.NOT_READY -> (group.items.first() as? AttentionItem.NodeNotReady)?.zone?.let { stringResource(R.string.now_group_zone, it, n) } ?: stringResource(R.string.now_group_nodes, n)
     ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.CLOSED -> stringResource(R.string.now_group_node_closed, n)

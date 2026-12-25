@@ -88,9 +88,16 @@ sealed interface AttentionItem {
   /**
    * A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that
    * are not healthy, [talosWhy] why the first to look at is not, [held] what would be an item of its own if its pods were not all on such nodes.
+   * [zone] is its zone when no node there is ready while one of another zone is: the zone may be what fails.
    */
   @Serializable
-  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList(), val held: List<HeldPods> = emptyList(), val talosWhy: String? = null) : AttentionItem {
+  data class NodeNotReady(
+    val node: KubeNode,
+    val talosServices: List<String> = emptyList(),
+    val held: List<HeldPods> = emptyList(),
+    val talosWhy: String? = null,
+    val zone: String? = null,
+  ) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -606,7 +613,9 @@ object Attention {
           AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy, PodTrouble.asked(group.first()))
         }
         .sortedBy { it.workload.name }
-    val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
+    val zones = zonesDown(nodes)
+    val notReady =
+      nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { n -> AttentionItem.NodeNotReady(n, zone = n.metadata.labels[Fleet.ZONE]?.takeIf { it in zones }) }
     val down = notReady.mapTo(HashSet()) { it.node.metadata.name }
     val mute = notReady.filter { it.node.isSilent }.mapTo(HashSet()) { it.node.metadata.name }
     // What the machines down hold is told on them, their one cause. A kubelet that still answers
@@ -692,6 +701,12 @@ object Attention {
       pod.problem != null ||
       pod.status.phase == "Pending" ||
       (pod.status.phase == "Running" && pod.unready)
+
+  /** The zones of [AttentionGroups.ZONE_MIN] nodes or more with none ready, while a node of another one is. */
+  private fun zonesDown(nodes: List<KubeNode>): Set<String> {
+    if (nodes.none { it.isReady }) return emptySet()
+    return nodes.groupBy { it.metadata.labels[Fleet.ZONE].orEmpty() }.filter { (zone, members) -> zone.isNotEmpty() && members.size >= AttentionGroups.ZONE_MIN && members.none { it.isReady } }.keys
+  }
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
   private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem.OfPods> {
