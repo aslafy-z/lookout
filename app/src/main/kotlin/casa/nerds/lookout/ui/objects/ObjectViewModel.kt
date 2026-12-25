@@ -1597,6 +1597,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         page = it
         it.headline?.let { h -> headline = h }
         problem = it.problem
+        found = it.found
         health = it.health
         links += it.links.map(::linkOf)
       }
