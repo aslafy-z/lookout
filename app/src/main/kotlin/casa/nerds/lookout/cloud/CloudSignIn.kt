@@ -36,8 +36,8 @@ sealed interface CloudInput {
     override fun toString() = "AwsKeys(<redacted>)"
   }
 
-  /** The [code] the MFA device [serial] shows. */
-  data class Mfa(val serial: String, val code: String) {
+  /** The [code] the MFA device [serial] shows, or null for the session that a code of it already opened for another cluster. */
+  data class Mfa(val serial: String, val code: String?) {
     override fun toString() = "Mfa(<redacted>)"
   }
 
@@ -67,7 +67,8 @@ sealed interface CloudInput {
  * One sign-in of a cloud for [session]'s cluster, as a flow of what to show; it ends on Done or
  * Failed. Every way checks the credentials before keeping them: the token they make is sent
  * where the cluster would send it (STS for EKS), or the cloud says whose they are.
- * [returnTo] is where the browser goes once Google's redirect is in.
+ * [returnTo] is where the browser goes once Google's redirect is in, [opened] gives the session
+ * another cluster has from an MFA code.
  */
 class CloudSignIn(
   private val session: CloudSession,
@@ -76,6 +77,7 @@ class CloudSignIn(
   private val returnTo: String,
   private val now: () -> Long = { System.currentTimeMillis() / 1000 },
   private val io: CoroutineDispatcher = Dispatchers.IO,
+  private val opened: (MfaUser) -> CloudCredentials.AwsKeys? = { null },
 ) {
   private val plugin = session.plugin
 
@@ -113,10 +115,16 @@ class CloudSignIn(
 
   /** An access key. A code of MFA serves once: what is kept then is the session it opens, not the key. */
   private suspend fun FlowCollector<SignInState>.keys(input: CloudInput.AwsKeys) {
-    val own = AwsCredentials(input.accessKeyId, input.secretAccessKey, input.sessionToken)
-    val session = input.mfa?.let { mfa -> withContext(io) { clients.sts.sessionToken(own, mfa.serial, mfa.code, input.region, Instant.ofEpochSecond(now())) } }
-    val keys = session?.credentials ?: own
-    keep(CloudCredentials.AwsKeys(keys.accessKeyId, keys.secretAccessKey, keys.sessionToken, input.roleArn, input.region, externalId = input.externalId, expiresAt = session?.expiresAt))
+    val own = CloudCredentials.AwsKeys(input.accessKeyId, input.secretAccessKey, input.sessionToken, input.roleArn, input.region, externalId = input.externalId)
+    val mfa = input.mfa ?: return keep(own)
+    val user = MfaUser(input.accessKeyId, mfa.serial)
+    if (mfa.code == null) {
+      val other = opened(user) ?: return emit(SignInState.Failed(txt(R.string.cloud_mfa_over)))
+      return keep(own.copy(accessKeyId = other.accessKeyId, secretAccessKey = other.secretAccessKey, sessionToken = other.sessionToken, expiresAt = other.expiresAt, mfa = user))
+    }
+    val key = AwsCredentials(input.accessKeyId, input.secretAccessKey, input.sessionToken)
+    val session = withContext(io) { clients.sts.sessionToken(key, mfa.serial, mfa.code, input.region, Instant.ofEpochSecond(now())) }
+    keep(own.copy(accessKeyId = session.credentials.accessKeyId, secretAccessKey = session.credentials.secretAccessKey, sessionToken = session.credentials.sessionToken, expiresAt = session.expiresAt, mfa = user))
   }
 
   /** AWS credentials: the token they make, and STS saying whose it is. */

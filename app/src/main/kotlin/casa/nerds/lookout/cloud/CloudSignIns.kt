@@ -38,6 +38,17 @@ class CloudSignIns(
       old?.takeIf { it.session.plugin == plugin } ?: CloudMinter(plugin, clients).let { minter -> Entry(CloudSession(plugin, minter, store(cluster)), minter) }
     }!!
 
+  /**
+   * The cluster other than [asking] that has the session of an MFA code of [mfa] with the most
+   * time left, and its credentials; null when none has over [SPARE] at [now]. Of the clusters
+   * whose [session] was read.
+   */
+  fun opened(mfa: MfaUser, asking: String, now: Long = System.currentTimeMillis() / 1000): Pair<String, CloudCredentials.AwsKeys>? =
+    entries.entries
+      .filter { it.key != asking }
+      .mapNotNull { (cluster, entry) -> (entry.session.method as? CloudCredentials.AwsKeys)?.takeIf { it.mfa == mfa && (it.expiresAt ?: 0) - now > SPARE }?.let { cluster to it } }
+      .maxByOrNull { (_, credentials) -> credentials.expiresAt ?: 0 }
+
   /** Starts a sign-in for [cluster] with what the person entered, in place of the one that runs. */
   @Synchronized
   fun start(cluster: String, plugin: CloudPlugin, input: CloudInput) {
@@ -46,7 +57,7 @@ class CloudSignIns(
     _running.value = RunningSignIn(cluster, SignInState.Starting)
     job =
       scope.launch {
-        CloudSignIn(entry.session, entry.minter, clients, returnTo).run(input).collect { state ->
+        CloudSignIn(entry.session, entry.minter, clients, returnTo, opened = { opened(it, cluster)?.second }).run(input).collect { state ->
           _running.value = RunningSignIn(cluster, state)
           if (state is SignInState.Done) onSignedIn(cluster)
         }
@@ -64,5 +75,10 @@ class CloudSignIns(
   fun forget(clusters: Collection<String>) {
     if (_running.value?.cluster in clusters) stop()
     clusters.forEach { entries.remove(it)?.session?.remove() }
+  }
+
+  companion object {
+    /** A session with less than this left, in seconds, is not worth keeping for another cluster: a new code gives 12 hours. */
+    const val SPARE = 1800L
   }
 }

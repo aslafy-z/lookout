@@ -90,11 +90,30 @@ class CloudSignInTest {
     val input = CloudInput.AwsKeys("AKIDEXAMPLE", "secret", null, role, "us-west-2", externalId = "abc", mfa = CloudInput.Mfa("arn:aws:iam::111122223333:mfa/ada", "123456"))
     assertFalse("123456" in input.toString() || "123456" in input.mfa.toString())
     assertTrue(signIn(CloudPlugin.Eks("my-cluster", "us-west-2")).first.run(input).toList().last() is SignInState.Done)
-    assertEquals(CloudCredentials.AwsKeys("ASIASESSION", "s", "st", role, "us-west-2", who = "arn:aws:iam::111122223333:user/ada", externalId = "abc", expiresAt = 1893456000), stored)
+    assertEquals(CloudCredentials.AwsKeys("ASIASESSION", "s", "st", role, "us-west-2", who = "arn:aws:iam::111122223333:user/ada", externalId = "abc", expiresAt = 1893456000, mfa = MfaUser("AKIDEXAMPLE", "arn:aws:iam::111122223333:mfa/ada")), stored)
     assertTrue(server.takeRequest().headers["authorization"]!!.contains("Credential=AKIDEXAMPLE/"))
     val assumed = server.takeRequest()
     assertTrue(assumed.headers["authorization"]!!.contains("Credential=ASIASESSION/"))
     assertTrue(assumed.body!!.utf8().endsWith("&ExternalId=abc"))
+  }
+
+  @Test
+  fun aSessionAlreadyOpenedServesWithoutACode() = runTest {
+    val user = MfaUser("AKIDEXAMPLE", "arn:aws:iam::111122223333:mfa/ada")
+    val other = CloudCredentials.AwsKeys("ASIASESSION", "s", "st", "arn:aws:iam::111122223333:role/other", "eu-west-3", who = "ada", expiresAt = 1893456000, mfa = user)
+    val input = CloudInput.AwsKeys("AKIDEXAMPLE", "secret", null, null, "us-west-2", mfa = CloudInput.Mfa(user.serial, null))
+    val clients = clients()
+    val plugin = CloudPlugin.Eks("my-cluster", "us-west-2")
+    val minter = CloudMinter(plugin, clients)
+    fun signIn(opened: CloudCredentials.AwsKeys?) = CloudSignIn(CloudSession(plugin, minter, store), minter, clients, "lookout-test:/back", opened = { asked -> opened.takeIf { asked == user } })
+    // It ended since the sheet offered it: nothing is asked, nothing is kept.
+    assertEquals("The session of that MFA code ended. Enter a new code.", (signIn(null).run(input).toList().last() as SignInState.Failed).message.en())
+    assertNull(stored)
+    assertEquals(0, server.requestCount)
+    // The session of the other cluster, with the role and the region of this one.
+    server.enqueue(MockResponse(body = arn))
+    assertTrue(signIn(other).run(input).toList().last() is SignInState.Done)
+    assertEquals(CloudCredentials.AwsKeys("ASIASESSION", "s", "st", null, "us-west-2", who = "arn:aws:iam::111122223333:user/ada", expiresAt = 1893456000, mfa = user), stored)
   }
 
   @Test

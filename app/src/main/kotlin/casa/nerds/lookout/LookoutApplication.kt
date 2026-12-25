@@ -18,8 +18,12 @@ import android.os.SystemClock
 import casa.nerds.lookout.cloud.CloudClients
 import casa.nerds.lookout.cloud.CloudInput
 import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
+import casa.nerds.lookout.cloud.MfaGiven
+import casa.nerds.lookout.cloud.MfaUser
+import casa.nerds.lookout.cloud.aws.AwsWay
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Drains
 import casa.nerds.lookout.data.EndedDrain
@@ -351,6 +355,15 @@ class LookoutApplication : Application() {
 
   /** The cloud session of [cluster], with its stored credentials read, or null when it signs in another way. */
   suspend fun cloudSession(cluster: StoredCluster): CloudSession? = cloudPlugin(cluster)?.let { plugin -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, plugin) } }
+
+  /** The other cluster whose MFA code serves the sign-in of [cluster] by [way] too, if any, once the credentials of every EKS cluster are read. */
+  suspend fun mfaGiven(cluster: StoredCluster, way: AwsWay.Keys): MfaGiven {
+    val user = way.mfaSerial?.let { MfaUser(way.keys.accessKeyId, it) } ?: return MfaGiven(null)
+    val stored = clusters.clusters.value
+    stored.filter { it.cloud == CloudProvider.EKS }.forEach { val _ = cloudSession(it) }
+    val (key, credentials) = cloudSignIns.opened(user, cluster.key) ?: return MfaGiven(null)
+    return MfaGiven(stored.firstOrNull { it.key == key }?.let(clusters::nameOf), credentials.expiresAt ?: 0)
+  }
 
   /** Starts the cloud sign-in of [cluster] with what the person entered, shown by its sheet. */
   suspend fun cloudSignIn(cluster: StoredCluster, input: CloudInput) {

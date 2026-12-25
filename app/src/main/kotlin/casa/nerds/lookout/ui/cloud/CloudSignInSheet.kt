@@ -47,7 +47,9 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.cloud.CloudInput
 import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.MfaGiven
 import casa.nerds.lookout.cloud.aws.AwsWay
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.oidc.SignInState
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.Button
@@ -62,6 +64,8 @@ import casa.nerds.lookout.ui.settings.AddConfigButtons
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.rememberConfigImports
 import casa.nerds.lookout.ui.theme.Mono
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.launch
 
 /**
@@ -179,7 +183,7 @@ private fun EksSignIn(plugin: CloudPlugin.Eks, cluster: StoredCluster, close: ()
   val way = profile?.let { imported?.way(it, plugin.region, plugin.roleArn) }
   var byHand by rememberSaveable { mutableStateOf(false) }
   if (!byHand && (way is AwsWay.Sso || way is AwsWay.Keys)) {
-    ProfileSignIn(way, submit)
+    ProfileSignIn(way, cluster, submit)
     TextButton(onClick = { byHand = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.cloud_aws_other)) }
   } else {
     when (way) {
@@ -197,7 +201,7 @@ private fun EksSignIn(plugin: CloudPlugin.Eks, cluster: StoredCluster, close: ()
 
 /** The sign-in an imported profile gives: what it is, the region when nothing gave it, and the button that starts it. */
 @Composable
-private fun ProfileSignIn(way: AwsWay, submit: (CloudInput) -> Unit) {
+private fun ProfileSignIn(way: AwsWay, cluster: StoredCluster, submit: (CloudInput) -> Unit) {
   val given =
     when (way) {
       is AwsWay.Sso -> way.region
@@ -219,13 +223,21 @@ private fun ProfileSignIn(way: AwsWay, submit: (CloudInput) -> Unit) {
       }
     }
     is AwsWay.Keys -> {
+      val app = LocalContext.current.applicationContext as LookoutApplication
       var code by remember { mutableStateOf("") }
+      var another by rememberSaveable { mutableStateOf(false) }
+      val opened by produceState<MfaGiven?>(null, way) { value = app.mfaGiven(cluster, way) }
+      val from = opened?.takeIf { !another }?.cluster
       Text(way.roleArn?.let { stringResource(R.string.cloud_method_aws_keys_role, it) } ?: stringResource(R.string.cloud_method_aws_keys), style = MaterialTheme.typography.titleSmall)
       if (given == null) Field(region, { region = it }, stringResource(R.string.cloud_field_aws_region))
-      way.mfaSerial?.let { MfaField(code, it) { typed -> code = typed } }
+      if (from != null) {
+        val left = remember(opened) { ObjectFacts.age(Duration.between(Instant.now(), Instant.ofEpochSecond(opened?.endsAt ?: 0))) }
+        Text(stringResource(R.string.cloud_mfa_given, from, left), style = MaterialTheme.typography.bodyMedium)
+        TextButton(onClick = { another = true }) { Text(stringResource(R.string.cloud_mfa_another)) }
+      } else if (opened != null) way.mfaSerial?.let { MfaField(code, it) { typed -> code = typed } }
       Kept()
-      MainButton(stringResource(R.string.cloud_check), enabled = region.isNotBlank() && (way.mfaSerial == null || code.length == MFA_DIGITS)) {
-        submit(CloudInput.AwsKeys(way.keys.accessKeyId, way.keys.secretAccessKey, way.keys.sessionToken, way.roleArn, region.trim(), way.externalId, way.mfaSerial?.let { CloudInput.Mfa(it, code) }))
+      MainButton(stringResource(R.string.cloud_check), enabled = region.isNotBlank() && (way.mfaSerial == null || from != null || code.length == MFA_DIGITS)) {
+        submit(CloudInput.AwsKeys(way.keys.accessKeyId, way.keys.secretAccessKey, way.keys.sessionToken, way.roleArn, region.trim(), way.externalId, way.mfaSerial?.let { serial -> CloudInput.Mfa(serial, code.takeIf { from == null }) }))
         // A code serves once.
         code = ""
       }
