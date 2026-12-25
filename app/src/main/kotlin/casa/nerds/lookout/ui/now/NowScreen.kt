@@ -391,6 +391,13 @@ private fun NowContent(
   val entries = s.list?.entries.orEmpty()
   // A failing workload names its owner from the first frame, as the snapshot kept it.
   val owned = s.withSavedOwners()
+  // While something fails, what was deployed about when it began.
+  val before =
+    remember(entries, owned.owners, s.changes) {
+      val listed = entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
+      val managers = listed.mapNotNull { owned.ownerOf(it)?.target }.toSet()
+      JustBefore.of(listed, s.changes.values.flatten(), now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
+    }
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
   OfferRest(s.key, settled = s.list != null && s.savedAt == null || s.problem != null, entries, s.key) { entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }.mapNotNull { it.target(s.key) } }
@@ -604,10 +611,6 @@ private fun NowContent(
       if (!comingUp.isEmpty) item(key = "coming-up") { ComingUpSection(comingUp, s.key, now, navigate) }
       if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) }
     } else if (!pane.compact) {
-      // While something fails, what was deployed about when it began.
-      val listed = entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
-      val managers = listed.mapNotNull { owned.ownerOf(it)?.target }.toSet()
-      val before = JustBefore.of(listed, s.changes.values.flatten(), now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
       if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) }
     }
   }
