@@ -201,7 +201,10 @@ own tool does:
 - Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
   a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
   change), built-in or custom: Delete, last in the menu of the bar, in the
-  error color; on a pod it is Delete pod and keeps its button. The sheet
+  error color; on a pod it is Delete pod and keeps its button, and the sheet
+  says what follows: another pod by its controller, none for a bare one, the
+  same one again for a static pod (its kubelet runs it from a file), nothing
+  stopped for one that has ended, as an evicted pod. The sheet
   lists what becomes of the things around it, a group for each and a row a
   kind or an object. "Deleted with it": the objects it owns at any depth, by
   kind with their count, from the index Search follows `of:` through (read

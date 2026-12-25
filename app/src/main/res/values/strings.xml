@@ -2034,6 +2034,8 @@
     <string name="write_scale_effect">Changes how many pods run.</string>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_bare">Nothing owns this pod: it is gone for good, not replaced. Data on emptyDir volumes is lost.</string>
+    <string name="write_delete_pod_effect_static">Its machine runs it from a file, not the cluster: its containers go on, and the pod is listed again.</string>
+    <string name="write_delete_pod_effect_ended">This pod has ended: no container stops. Its logs go with it.</string>
     <string name="write_target">%1$s · cluster %2$s</string>
     <string name="write_replicas">%1$d → %2$d replicas</string>
     <!-- What a screen reader calls the buttons of a count. -->

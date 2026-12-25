@@ -43,8 +43,8 @@ sealed interface WriteAction {
 
   /**
    * Deletes the object at [path], a [kind] of [group], and only the one the page read as [uid].
-   * What it owns goes after it, in the background, as kubectl deletes. A pod a controller
-   * [owned] is replaced by it. [force] is for a pod past its grace period: the API server
+   * What it owns goes after it, in the background, as kubectl deletes. [after] is what follows
+   * the delete of a pod. [force] is for a pod past its grace period: the API server
    * forgets it at once, without waiting for its kubelet. Sent only with a fresh unlock, see
    * [casa.nerds.lookout.data.Unlocked].
    */
@@ -56,7 +56,7 @@ sealed interface WriteAction {
     override val name: String,
     val uid: String?,
     val force: Boolean = false,
-    val owned: Boolean = false,
+    val after: PodAfter = PodAfter.BARE,
   ) : WriteAction
 
   /** Deleting a node shell pod Lookout created; any other pod is refused, see [KubeNodeShell.deleteOptions]. Sent only with a fresh unlock. */
