@@ -151,8 +151,11 @@ class ScaleMovedException(val live: Int, from: Int, cause: Throwable? = null) : 
  * when the document had no name); a delete gives [stays], null when the object is gone, else the
  * finalizers that hold it (none when only its grace period does). [caution] is what could not be
  * checked of the change and may still hold it, or what it leads to that the API server does not refuse, its own warnings included. [ahead] are the requests that go before it.
+ * [body] is the one sent, [raw], without the credentials it holds.
  */
-data class Sent(val method: String, val path: String, val body: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null, val ahead: List<Sent> = emptyList())
+data class Sent(val method: String, val path: String, private val raw: String?, val diff: List<DiffLine>? = null, val created: String? = null, val stays: List<String>? = null, val caution: Txt? = null, val ahead: List<Sent> = emptyList()) {
+  val body: String? = raw?.let(NamedCredentials::hidden)
+}
 
 /**
  * The calls that change the objects of a cluster. Each one can run as a server-side dry run
@@ -209,14 +212,14 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         val path = ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name)
         val pod = get(path)
         // The dry run is asked for in the options too; the request shown is the one that deletes.
-        send("DELETE", path, KubeNodeShell.deleteOptions(pod, dryRun), JSON, dryRun).copy(body = KubeNodeShell.deleteOptions(pod))
+        send("DELETE", path, KubeNodeShell.deleteOptions(pod, dryRun), JSON, dryRun).copy(raw = KubeNodeShell.deleteOptions(pod))
       }
       is ModuleWrite -> action.send(Calls(dryRun, versionOf))
       is WriteAction.Cordon -> send("PATCH", ResourceTypes.forKind("Node")!!.path(null, action.name), WorkloadWrites.cordon(action.cordon), MERGE, dryRun)
       // The dry run is asked for in the delete options too; the request shown is the one that evicts.
       is WriteAction.Evict ->
         send("POST", Drain.evictionPath(action.namespace, action.name), Drain.eviction(action.namespace, action.name, action.uid, dryRun), JSON, dryRun)
-          .copy(body = Drain.eviction(action.namespace, action.name, action.uid))
+          .copy(raw = Drain.eviction(action.namespace, action.name, action.uid))
       is WriteAction.CronSuspend -> {
         val path = ResourceTypes.forKind("CronJob")!!.path(action.namespace, action.name)
         val sent = send("PATCH", path, WorkloadWrites.cronSuspend(action.suspend), MERGE, dryRun)

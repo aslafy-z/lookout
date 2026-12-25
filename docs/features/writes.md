@@ -432,7 +432,9 @@ own tool does:
     field of dots offers no copy or cut, the keyboard is asked for a
     password (so it keeps and suggests nothing), and the value is kept out
     of the state Android saves of the screen. The request on the
-    confirmation shows `••••••••` in place of each value, and the diff
+    confirmation shows `••••••••` in place of each value, as any request does for
+    a credential told by its name (the way back to a revision, which sends a
+    whole pod template, included), and the diff
     says `<hidden>` for a value that stays and `<hidden, new value>` for
     one that changes. The copy of the manifest that `kubectl apply` keeps in
     the `kubectl.kubernetes.io/last-applied-configuration` annotation, which
@@ -586,13 +588,15 @@ own tool does:
   meanwhile offers to copy it. A creation that stopped on the way keeps its
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
-  credential in clear (a Secret, a VMUser), or whose text or object holds the
+  credential in clear (a Secret, a VMUser), or whose text or object holds one by
+  its name (the variable `DB_PASSWORD`, a parameter or a header named so) or the
   login of an address, is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
   names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
   list in the first item of another), so an item moved or copied takes its own
   along, also in a text kept over a newer object. A word is refused where it
-  stands for nothing: under another key, in a list without its item, in a new
+  stands for nothing: under another key, under a name that shows its value, in a
+  list without its item, in a new
   object, or for a value that was changed meanwhile. The login of an address,
   in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
   with its number (`<hidden, login 2>`) in an object that holds several. The rest
@@ -609,7 +613,9 @@ own tool does:
   Duplicate on any other object but a Secret. On the page of an object that
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
-  reads in place. It is not offered for an object a controller made, which
+  reads in place. The credentials it held in clear are words in that text,
+  which take their values back as it is sent; a Duplicate leaves them to be
+  set. It is not offered for an object a controller made, which
   only that controller makes again. Two pages offer what their object is
   kept for, as a text already filled, under what is left to set in it, and
   what to know folded under that; with nothing left to set, the first thing

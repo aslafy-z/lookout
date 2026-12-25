@@ -85,6 +85,17 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun anObjectMadeAgainKeepsThem() {
+    val gone = YamlCreate.duplicate(licensed, again = true)
+    val text = YamlEdit.write(gone)
+    assertFalse(text.contains("fake-license-key"))
+    val single = ResourceType("VMSingle", "operator.victoriametrics.com", "v1beta1", "vmsingles", true)
+    val made = (YamlCreate.read(text, ApiCatalog(listOf(ApiKind(single, "vmsingle", emptyList()))), "mon", gone) as CreateRead.Ok).objects.single().obj
+    assertEquals(gone, made)
+    assertFalse(YamlCreate.shown(made).contains("fake-license-key"))
+  }
+
+  @Test
   fun aSecretAnObjectOfCrossplaneWritesIsMaskedToo() {
     fun wrapper(kind: String) =
       Json.parseToJsonElement("""{"apiVersion":"kubernetes.m.crossplane.io/v1alpha1","kind":"Object","spec":{"forProvider":{"manifest":{"kind":"$kind","metadata":{"name":"a"},"stringData":{"password":"not-a-real-one"}}}},"status":{"atProvider":{"manifest":{"kind":"$kind","data":{"password":"bm90LWEtcmVhbA=="}}}}}""").jsonObject

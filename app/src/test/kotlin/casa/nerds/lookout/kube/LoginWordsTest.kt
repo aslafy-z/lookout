@@ -121,6 +121,16 @@ class LoginWordsTest {
   }
 
   @Test
+  fun anObjectMadeAgainKeepsItsLogin() {
+    val gone = YamlCreate.duplicate(applied, again = true)
+    val text = YamlEdit.write(gone)
+    assertFalse(text, "not-a-real" in text)
+    fun read(text: String) = YamlCreate.read(text, null, "shop", gone)
+    assertEquals(config, (read(text) as CreateRead.Ok).objects.single().obj)
+    assertEquals("for the host it is for", CreateProblem.Yaml(YamlProblem.Hidden), (read(text.replace("@db/", "@elsewhere/")) as CreateRead.Bad).problem)
+  }
+
+  @Test
   fun aPageAndAFormShowNoLogin() {
     assertEquals(listOf("database" to true, "level" to false), KindPages.configMap(config).values.map { it.key to it.hidden })
     val site = obj("""{"apiVersion":"example.com/v1","kind":"Site","metadata":{"name":"a"},"spec":{"url":"$web","title":"Shop"}}""")
