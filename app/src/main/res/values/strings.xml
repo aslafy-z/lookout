@@ -320,6 +320,7 @@
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
     <string name="now_group_ap_unreached">%1$d Services whose address no machine announces</string>
     <string name="now_group_ap_overlap">%1$d address pools overlap another</string>
+    <string name="now_group_kq_closed">%1$d queues that let nothing in</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
@@ -3336,6 +3337,48 @@
     <string name="object_endpoints_ready">%1$d of %2$d endpoints ready</string>
     <string name="object_service_no_ready_pod">No ready pod behind this Service: connections to it fail.</string>
     <string name="service_no_address">No address for its load balancer</string>
+
+    <!-- Kueue: the queues that hold Jobs back until there is room for them -->
+    <string name="kq_waits">Waits in the queue</string>
+    <string name="kq_never">Never let in as it is</string>
+    <string name="kq_checks">Has its quota, waits for a check</string>
+    <string name="kq_in">Let in</string>
+    <string name="kq_in_at_once">Let in at once</string>
+    <!-- A length of time: 12 min -->
+    <string name="kq_in_after">Let in after %1$s</string>
+    <string name="kq_out">Taken out of the queue</string>
+    <string name="kq_finished">Finished</string>
+    <string name="kq_failed">Failed</string>
+    <string name="kq_closed">Lets nothing in</string>
+    <string name="kq_behind">Its ClusterQueue lets nothing in</string>
+    <string name="kq_hold">Stopped: nothing new goes in</string>
+    <string name="kq_drain">Stopped and emptied: nothing goes in</string>
+    <string name="kq_no_cluster_queue">There is no ClusterQueue %1$s</string>
+    <string name="kq_empty">Nothing waits or runs in it.</string>
+    <string name="kq_no_local">No LocalQueue feeds it: nothing can get in.</string>
+    <string name="kq_strict">Strict: the first holds back those behind it</string>
+    <string name="kq_every">Every one</string>
+    <string name="kq_none">None: it has no namespace selector</string>
+    <!-- How much of a quota, its cap: 12 of 32 reserved -->
+    <string name="kq_reserved">%1$s of %2$s reserved</string>
+    <string name="kq_borrowed">%1$s borrowed</string>
+    <string name="kq_waiting">%1$d waiting</string>
+    <plurals name="kq_pods">
+        <item quantity="one">%1$d pod</item>
+        <item quantity="other">%1$d pods</item>
+    </plurals>
+    <string name="stat_kq_in">let in</string>
+    <string name="stat_kq_waiting">waiting</string>
+    <string name="label_kq_cohort">Cohort</string>
+    <string name="label_kq_order">Order</string>
+    <string name="label_kq_put_back">Put back</string>
+    <string name="link_kq_queue">queue</string>
+    <string name="link_kq_cluster_queue">cluster queue</string>
+    <string name="list_kq_queue">Queue</string>
+    <string name="list_kq_workloads">In the queue</string>
+    <string name="list_kq_quotas">Quotas</string>
+    <string name="list_kq_local">Fed by</string>
+    <string name="list_kq_asks">Asks for</string>
 
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>
