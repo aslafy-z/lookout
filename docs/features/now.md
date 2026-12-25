@@ -104,7 +104,9 @@ each with the count of the ExternalSecrets that read from it and of the
 PushSecrets that write to it, those that got no value from it or did not reach
 it having no item of their own, PushSecrets that never pushed (red), that could
 not push again, whose refresh is late, or whose Secret is gone with what they
-had pushed (amber), ExternalSecrets that never made
+had pushed (amber), ClusterExternalSecrets and ClusterPushSecrets that could not
+make their object in a namespace (amber), with the namespaces and why,
+ExternalSecrets that never made
 their Secret (red), and those whose Secret keeps older values as it cannot
 be refreshed, or whose refresh is late by a whole interval and at least
 15 min (amber), each with the key of the store that fails and why, from its
