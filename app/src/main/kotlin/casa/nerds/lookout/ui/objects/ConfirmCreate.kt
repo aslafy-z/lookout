@@ -1,5 +1,7 @@
 package casa.nerds.lookout.ui.objects
 
+import androidx.compose.foundation.layout.ColumnScope
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,7 +95,7 @@ fun ConfirmCreate(
   var error by remember { mutableStateOf<Notice?>(null) }
   LaunchedEffect(batch) { batch.check { action, dryRun -> send(action, dryRun, null) } }
   val count = objects.size
-  val title = if (count == 1) stringResource(R.string.create_title) else pluralStringResource(R.plurals.create_title_many, count, count)
+  val title = if (count == 1) stringResource(R.string.create_title, objects[0].type.kind, objects[0].name) else pluralStringResource(R.plurals.create_title_many, count, count)
 
   // Once something was sent the sheet closes with its button only: a swipe would hide what was created and what was not.
   val pinned by rememberUpdatedState(busy || batch.started)
@@ -103,10 +105,10 @@ fun ConfirmCreate(
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SheetTitle(title)
-          OnCluster(target)
-          Text(stringResource(if (count == 1) R.string.create_effect else R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
-          Details(listOf(stringResource(R.string.create_detail)))
+          Selectable { SheetTitle(title) }
+          OnCluster(target, namespace = objects.singleOrNull()?.namespace.orEmpty())
+          if (count > 1) Text(stringResource(R.string.create_effect_many), style = MaterialTheme.typography.bodyMedium)
+          Details(listOf(stringResource(if (count == 1) R.string.create_detail else R.string.create_detail_many)))
           objects.forEachIndexed { i, o -> DocumentBlock(o, batch.steps[i], batch.said[i], batch.requests[i], batch.created[i], count > 1) { batch.key(i)?.let { onOpen(it, batch.all) } } }
         }
       }
@@ -124,7 +126,8 @@ fun ConfirmCreate(
       // Stopped on the way: the text is still there to fix or to send again.
       val stopped = batch.failed != null || batch.unconfirmed != null
       val refused = !batch.started && batch.checked && !batch.accepted
-      Selectable(enabled = refused || stopped) {
+      // An only document created is told with its Open button.
+      if (count > 1 || !batch.all) Selectable(enabled = refused || stopped) {
         Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || stopped) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       }
       error?.let { NoticeView(it) }
@@ -146,7 +149,7 @@ fun ConfirmCreate(
           },
           modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
-          Text(stringResource(R.string.write_confirm))
+          Text(unlockTo(stringResource(R.string.create_kind_title)))
         }
         TextButton(onClick = onBack, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.create_back)) }
       } else if (batch.done) {
@@ -159,25 +162,41 @@ fun ConfirmCreate(
   }
 }
 
-/** One document: what it creates and where, how far it is, and the request, its body folded when there are several. */
+/** One document of several: what it creates and where, how far it is, and the request. An only one is named by the sheet, and tells its result alone. */
 @Composable
 private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request: Sent?, created: String?, several: Boolean, onOpen: () -> Unit) {
+  val content: @Composable ColumnScope.() -> Unit = {
+    // The line over the button says how an only document goes until it has an answer of its own.
+    if (several || step.answered) StepRow(o, step, said, created, several, onOpen)
+    request?.caution?.let { CheckCaution(it) }
+    // The request as the dry run checked it, else as it will be sent: the same method, path and body.
+    RequestBlock(listOf(request ?: Sent("POST", o.path, YamlCreate.shown(o.obj))))
+  }
+  if (!several) return Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
   Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        HealthGlyph(
-          when (step) {
-            CreateStep.ACCEPTED, CreateStep.CREATED -> Health.OK
-            CreateStep.REFUSED, CreateStep.FAILED -> Health.FAIL
-            CreateStep.UNCONFIRMED, CreateStep.NOT_SENT -> Health.WARN
-            else -> Health.PENDING
-          }
-        )
-        Column(Modifier.weight(1f)) {
-          Selectable { Text(listOfNotNull(o.namespace, o.name).joinToString("/"), fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-          Text(if (several) "${o.type.kind} · " + stringResource(R.string.create_document, o.document, o.line) else o.type.kind, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (step == CreateStep.CREATED) FilledTonalButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_open)) }
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+  }
+}
+
+/** Whether the API server answered on this document, or could have. */
+private val CreateStep.answered
+  get() = this in setOf(CreateStep.REFUSED, CreateStep.CREATED, CreateStep.FAILED, CreateStep.UNCONFIRMED)
+
+@Composable
+private fun StepRow(o: NewObject, step: CreateStep, said: String?, created: String?, several: Boolean, onOpen: () -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    HealthGlyph(
+      when (step) {
+        CreateStep.ACCEPTED, CreateStep.CREATED -> Health.OK
+        CreateStep.REFUSED, CreateStep.FAILED -> Health.FAIL
+        CreateStep.UNCONFIRMED, CreateStep.NOT_SENT -> Health.WARN
+        else -> Health.PENDING
+      }
+    )
+    Column(Modifier.weight(1f)) {
+      if (several) {
+        Selectable { Text(listOfNotNull(o.namespace, o.name).joinToString("/"), fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
+        Text("${o.type.kind} · " + stringResource(R.string.create_document, o.document, o.line), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
       val failing = step == CreateStep.REFUSED || step == CreateStep.FAILED
       Selectable(enabled = failing || step == CreateStep.UNCONFIRMED) {
@@ -198,19 +217,7 @@ private fun DocumentBlock(o: NewObject, step: CreateStep, said: String?, request
           color = if (failing) MaterialTheme.colorScheme.error else if (step == CreateStep.UNCONFIRMED) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      request?.caution?.let { CheckCaution(it) }
-      // The request as the dry run checked it, else as it will be sent: the same method, path and body.
-      val shown = request ?: Sent("POST", o.path, YamlCreate.shown(o.obj))
-      Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-          Selectable { Text("${shown.method} ${shown.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-          shown.body?.let { body ->
-            val text = @Composable { Selectable { Text(body, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
-            if (several) Details { text() } else text()
-          }
-        }
-      }
     }
+    if (step == CreateStep.CREATED) FilledTonalButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.create_open)) }
   }
 }

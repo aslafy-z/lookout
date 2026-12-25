@@ -115,7 +115,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var stopped by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   var unlocking by remember { mutableStateOf(false) }
-  val title = stringResource(R.string.drain_title)
+  val title = stringResource(R.string.drain_title, node)
   val askNotifications = rememberNotificationsAsk()
 
   LaunchedEffect(withBare) {
@@ -146,7 +146,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
           unlocking = true
           askNotifications()
-          val proof = requireUnlock(context, title, node, cluster)
+          val proof = requireUnlock(context, title, "", cluster)
           unlocking = false
           error = null
           stopped = false
@@ -178,16 +178,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SheetTitle(title)
+          Selectable { SheetTitle(title) }
           OnCluster(cluster)
-          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-              }
-              CopyButton(stringResource(R.string.copy_node_name)) { node }
-            }
-          }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
           DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->

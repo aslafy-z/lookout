@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.Txt
@@ -27,7 +28,13 @@ interface ModuleWrite : WriteAction {
   /** The word on the button that starts it. */
   @get:StringRes val label: Int
 
+  /** What it does, with the name of its object: "Sync %1$s". */
   @get:StringRes val title: Int
+
+  /** What the page says once it is accepted and nothing more is known of its end: "Sync asked". */
+  @get:StringRes
+  val done: Int
+    get() = R.string.write_accepted
 
   /** What it does, in a line. */
   @get:StringRes val effect: Int

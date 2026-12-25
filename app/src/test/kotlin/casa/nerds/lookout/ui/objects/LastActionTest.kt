@@ -7,7 +7,6 @@ import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.raw
-import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -24,17 +23,17 @@ class LastActionTest {
   @Test
   fun aChangeOfAWorkloadIsOnlySentUntilItIsReadAgain() = runTest {
     val rolls = CompletableDeferred<Boolean>()
-    launch { last.sent("web", "Done: web") { rolls.await() } }
+    launch { last.sent("Scaled 1 → 3") { rolls.await() } }
     runCurrent()
-    assertEquals(ActionNotices.info(txt(R.string.write_sent, "web")), last.notice)
+    assertEquals(ActionNotices.info(raw("Scaled 1 → 3")), last.notice)
     rolls.complete(false)
     runCurrent()
-    assertEquals(ActionNotices.done(raw("Done: web")), last.notice)
+    assertEquals(ActionNotices.done(raw("Scaled 1 → 3")), last.notice)
   }
 
   @Test
   fun aRolloutHasItsBlockToTellTheRest() = runTest {
-    last.sent("web", "Done: web") { true }
+    last.sent("Scaled 1 → 3") { true }
     assertNull(last.notice)
   }
 
@@ -62,7 +61,7 @@ class LastActionTest {
   @Test
   fun aNewerAnswerStays() = runTest {
     val rolls = CompletableDeferred<Boolean>()
-    launch { last.sent("web", "Done: web") { rolls.await() } }
+    launch { last.sent("Scaled 1 → 3") { rolls.await() } }
     runCurrent()
     val failed = ActionNotices.failed(raw("no"))
     last.told(failed)
@@ -101,7 +100,7 @@ class LastActionTest {
 
   @Test
   fun whatStillAsksForSomethingIsThereOnTheWayBack() {
-    last.told(ActionNotices.done(raw("Done: web")))
+    last.told(ActionNotices.done(raw("Scaled 1 → 3")))
     last.left()
     assertNull(last.notice)
 

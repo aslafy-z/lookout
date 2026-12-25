@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import kotlinx.coroutines.CancellationException
 import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.background
@@ -141,6 +142,7 @@ fun SilenceSheet(start: List<AmMatcher>, why: String, alerts: List<AmAlert>, ale
   val until = duration?.let { clockOf(startsAt + it, startsAt).text() }
   AlertWriteSheet(
     title = stringResource(R.string.silence_title),
+    unlock = stringResource(R.string.silence_unlock),
     alertmanager = alertmanager,
     action = action,
     hint = hint?.let { stringResource(it) },
@@ -204,6 +206,7 @@ fun LongerSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSen
   val until = action?.let { clockOf(it.endsAt, now).text() }.orEmpty()
   AlertWriteSheet(
     title = stringResource(R.string.silence_longer_title),
+    unlock = stringResource(R.string.silence_longer_unlock),
     alertmanager = alertmanager,
     action = action,
     hint = null,
@@ -224,6 +227,7 @@ fun LongerSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSen
 fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
   AlertWriteSheet(
     title = stringResource(R.string.silence_expire_title),
+    unlock = stringResource(R.string.silence_expire_unlock),
     alertmanager = alertmanager,
     action = remember(silence.id) { AlertWrite.Expire(silence.id) },
     hint = null,
@@ -288,6 +292,8 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
 @Composable
 private fun AlertWriteSheet(
   title: String,
+  /** What its button says. */
+  unlock: String,
   alertmanager: String,
   action: AlertWrite?,
   hint: String?,
@@ -337,19 +343,7 @@ private fun AlertWriteSheet(
         }
       }
       content()
-      shown?.let { sent ->
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-              }
-            }
-          }
-        }
-      }
+      shown?.let { RequestBlock(listOf(it)) }
       Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       error?.let { NoticeView(it) }
@@ -375,7 +369,7 @@ private fun AlertWriteSheet(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(R.string.write_confirm))
+        Text(unlock)
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }

@@ -145,6 +145,9 @@ object SetClaims {
     override val title
       get() = R.string.write_grow_title
 
+    override val done
+      get() = R.string.write_grow_done
+
     override val effect
       get() = R.string.write_set_grow_effect
 

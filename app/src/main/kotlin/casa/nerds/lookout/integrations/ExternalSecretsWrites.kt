@@ -29,7 +29,10 @@ object ExternalSecretsWrites {
       get() = R.string.write_es_refresh
 
     override val title
-      get() = R.string.write_es_refresh_title
+      get() = R.string.write_refresh_title
+
+    override val done
+      get() = R.string.write_refresh_done
 
     override val effect
       get() = R.string.write_es_refresh_effect

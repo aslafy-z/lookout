@@ -164,6 +164,13 @@ class DeletesTest {
   }
 
   @Test
+  fun aClaimThatCouldNotBeReadIsNotSaidToTakeNothing() {
+    val timeout = ReadFailure(FailureKind.NO_ANSWER, raw("The cluster did not answer."), raw("timeout"))
+    assertNull(said("PersistentVolumeClaim", null, DeleteScope(claimUnread = timeout))[Fate.DELETED])
+    assertEquals("one without a volume takes nothing", emptyList<String>(), said("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList()))[Fate.DELETED])
+  }
+
+  @Test
   fun aClaimSaysWhoMountsItAndWhatBecomesOfItsVolume() {
     fun claim(policy: String?, vararg pods: String) = said("PersistentVolumeClaim", null, DeleteScope(mountedBy = pods.toList(), volume = "pv-1", reclaimPolicy = policy)) - Fate.NOT_COUNTED
     assertEquals(mapOf(Fate.DELETED to listOf("pv/pv-1 reclaimPolicy: Delete"), Fate.HOLDS to listOf("pod/db-0", "pod/db-1")), claim("Delete", "db-0", "db-1"))

@@ -1107,10 +1107,17 @@ it (the log's "Colors from the log" and "Wrap long lines").
   creation the one in use when it opened), else the one in use when it
   opened. It keeps that cluster and its write while it is open, so a
   switch meanwhile changes neither what it names nor where it sends
-  (`rememberSheetCluster`). The target card under it names the object
-  and its namespace, not the cluster again. The device unlock that
-  follows names the same cluster in its title, "On homelab", what is done
-  and to what under it (`requireUnlock`).
+  (`rememberSheetCluster`). The title says what is done and to what, "Scale
+  web", "Delete Deployment web" (`titleOf`, `ui/objects/WriteWords.kt`), so
+  no card names the object again; its namespace comes before the cluster,
+  "shop on ● homelab". The device unlock that follows names the same cluster
+  in its title, "On homelab", and the title of the sheet with the namespace
+  under it (`requireUnlock`). The button says the unlock and its verb,
+  "Unlock and scale" (`unlockTo`).
+- Once a change is accepted its page says what changed, "Scaled 1 → 3", or
+  what was asked when a controller has still to do it, "Restart asked"
+  (`doneOf`; `ModuleWrite.done` for an integration), never "Done", nor the
+  name the page has in its title.
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
   passed is a green note, or a gray one that asks for another count while a
@@ -2270,7 +2277,12 @@ What stays out of the bar:
   to know before confirming (what changes, what it reaches, whether it
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
-  reach without scrolling.
+  reach without scrolling. No line is there for what a figure or a list of
+  the sheet says already, and how Lookout checks and sends is under Details.
+- **The request** a sheet sends is one block (`RequestBlock`,
+  `ui/components/RequestBlock.kt`): its method and path always in view, a
+  body of more than 120 characters folded under them ("Body, 14 lines"), and
+  Copy, which takes it whole.
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
   the unfolded row of a running container, Logs on

@@ -252,8 +252,9 @@ own tool does:
   `reclaimPolicy`, under what the policy does with it (with Delete, a red
   line says that the data is lost), and "Holds it until gone", the pods
   that still mount it; credentials that may not list the pods of its
-  namespace get the volume all the same, and a gray notice saying so. A
-  claim no pod mounts says under "Still named by" which workloads would (one
+  namespace get the volume all the same, and a gray notice saying so. When
+  the claim cannot be read, the sheet says in red that what becomes of its
+  data is not known, and why. A claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
   hibernated): they start no pod without it, but for a StatefulSet, which
   makes a new and empty claim in the place of one it made. A ConfigMap or a
@@ -589,8 +590,8 @@ own tool does:
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
   credential in clear (a Secret, a VMUser), or whose text or object holds one by
-  its name (the variable `DB_PASSWORD`, a parameter or a header named so) or the
-  login of an address, is kept in memory only. In the text
+  its name (the variable `DB_PASSWORD`, a parameter, a header or a field of
+  chart values named so) or the login of an address, is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
   names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
   list in the first item of another), so an item moved or copied takes its own
@@ -601,7 +602,10 @@ own tool does:
   in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
   with its number (`<hidden, login 2>`) in an object that holds several. The rest
   of the address can be changed, and the login goes along; with another host or
-  scheme it is refused, and typed again. A
+  scheme it is refused, and typed again. So are the credentials within a text of
+  chart values: `password: <hidden, value 2>`, with the quotes and the comments
+  around it as they were. The rest of the text is edited in place, and such a word
+  goes with its field, under the name it had. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
@@ -747,9 +751,10 @@ own tool does:
   /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
   `fieldValidation=Strict`, as kubectl creates. Every document is checked
   with a server-side dry run first, one after the other, each with its line
-  (accepted, or refused in the API server's words) and its request (the
-  body under Details when there are several); Confirm stays off until all of
-  them pass. For a Pod or a workload whose labels a Service of its namespace
+  (accepted, or refused in the API server's words) and its request, a long
+  body folded under it; the button stays off until all of them pass. An only
+  document is named by the title of the sheet and has no line of its own
+  before the API server's answer. For a Pod or a workload whose labels a Service of its namespace
   selects while other pods run behind that Service, as a duplicate has those of
   its original, the check names the Service in amber: the new pods get a share
   of its traffic. One screen lock, then the requests go in the order of the

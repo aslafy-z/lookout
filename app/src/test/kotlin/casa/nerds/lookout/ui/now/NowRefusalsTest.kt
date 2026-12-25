@@ -102,6 +102,7 @@ class NowRefusalsTest {
     val refused = setOf(Listed.PODS, Listed.NODES, Listed.JOBS, Listed("cert-manager.io", "certificates"), Listed("cert-manager.io", "clusterissuers", namespaced = false))
     val shop = AccessView(everyNamespace = false, namespaces = listOf("shop"), nodes = false, refused = refused)
     assertEquals(listOf("shop"), NowRefusals.within(shop))
+    assertEquals("the namespace of the context gives nothing, and shop is read", listOf("shop"), NowRefusals.within(shop.copy(namespaces = listOf("default", "shop"), closed = setOf("default"), aside = "default")))
     assertEquals("a namespace refuses the Jobs", emptyList<String>(), NowRefusals.within(shop.copy(inPart = setOf(Listed.JOBS))))
     assertEquals("the pods are read in the whole cluster, the Jobs in shop alone", emptyList<String>(), NowRefusals.within(shop.copy(everyNamespace = true)))
     assertEquals(emptyList<String>(), NowRefusals.within(shop.copy(namespaces = emptyList())))

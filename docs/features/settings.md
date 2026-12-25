@@ -174,15 +174,20 @@ namespaces hold, with no failure line for the rest. A
 the others are not asked. A list refused as a whole, a kind without a
 namespace (nodes, namespaces, storage classes) or one no namespace lets
 read, is refused, never empty: its read fails as not allowed, as any
-page that reads it says. Machines says once that nodes cannot be listed.
+page that reads it says. Machines says once that nodes may not be listed,
+with See access. When Browse found nothing and some kinds were refused, it
+says that these credentials may not read everything, with See access, in
+place of "0 objects"; nor does it count while a list it needs fails. A new
+object is offered the namespaces read, an empty one too.
 A cluster just added says it under its name, "Answers · Kubernetes v1.34.0 ·
 reads shop only"; when nothing can be read before a namespace is named, or
 nothing in the one its context names ("may not list pods in default"), that
 line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
-kubeconfig says so, the added ones have Remove; a name where nothing may be
+kubeconfig says so, and when its pods are refused, the added ones have Remove; a name where nothing may be
 read, a typo most of the time, is not added and says so; the namespaces the
-other contexts of the same server and user name are offered, a tap each), and names, a line each,
+other contexts of the same server and user name, in the file kept or in one
+imported since, are offered, a tap each), and names, a line each,
 the lists refused across the cluster and the integrations Now cannot read.
 The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
 Job) or of a PodDisruptionBudget whose pods may not be listed shows the
@@ -378,8 +383,17 @@ in Settings.
 - **Add a cluster**: a kubeconfig from a file, the clipboard or QR codes,
   or shared from another app.
 - **Clusters found**: every cluster of the kubeconfig, ticked. What is
-  unticked is not stored, credentials included. The pencil gives a name
-  (a cloud's long context starts with the cluster's own) and a color. One
+  unticked is not stored, credentials included. Contexts that differ by
+  their namespace only (the same server, reached the same way with the same
+  credentials) are one row, "prod" with "3 namespaces · shop, billing, ops":
+  one cluster is stored, under the context already on this device, else the
+  one without a namespace, else the one in use, and the others' namespaces
+  are read with its own when the credentials may not list across the
+  cluster. One removed by hand on the cluster page stays off when the file
+  is imported again, and the row does not count it; a name new in the file
+  comes in. The pencil gives a name (a cloud's long context starts with the
+  cluster's own; two rows never start with the same one) and a color, and
+  keeps the contexts of a row apart, a cluster each. One
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its

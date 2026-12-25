@@ -50,7 +50,7 @@ object NowRefusals {
    * nothing found there is quiet, for who has no more than them on purpose. Empty when a list is
    * missing, or when only some lists are held to them.
    */
-  fun within(access: AccessView): List<String> = access.namespaces.takeIf { !access.everyNamespace && READ.none { it.namespaced && access.missing(it) } }.orEmpty()
+  fun within(access: AccessView): List<String> = (access.namespaces - setOfNotNull(access.aside)).takeIf { !access.everyNamespace && READ.none { it.namespaced && access.missing(it) } }.orEmpty()
 
   /** The lists Now reads of [kind], each through the access of the connection; none for an integration read otherwise (through a service, one object). */
   fun lists(kind: IntegrationKind): Set<Listed> =

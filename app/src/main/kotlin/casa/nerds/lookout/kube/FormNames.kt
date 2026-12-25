@@ -69,6 +69,10 @@ object FormNames {
         Offer(o.name, elsewhere ?: named.sets["kind"].orEmpty(), named.sets + across)
       }
 
+  /** The namespaces to offer: those of the cluster among [found], or without their list those of its objects and those [access] is held to, which may hold nothing yet. */
+  fun namespaces(found: List<IndexedObject>, access: AccessView?): List<Offer> =
+    (found.mapNotNull { if (it.kind == "Namespace") it.name else it.namespace } + access?.takeIf { it.missing(Listed.NAMESPACES) }?.namespaces.orEmpty()).distinct().sorted().map { Offer(it) }
+
   /** Those of [offered] that hold [typed], the ones that start with it first; none once it is one of them whole, unless picking it would fill more than the name. */
   fun matching(offered: List<Offer>, typed: String): List<Offer> =
     offered.filter { typed in it.text }.sortedByDescending { it.text.startsWith(typed) }.let { found -> if (found.any { it.text == typed } && found.none { it.text == typed && it.sets.isNotEmpty() }) emptyList() else found }

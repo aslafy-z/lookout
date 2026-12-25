@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.orbit
 
+import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.data.toNotice
+import casa.nerds.lookout.data.Scope
+import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.integrations.Firing
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.IntegrationModules
@@ -126,6 +130,10 @@ sealed interface FleetUiState {
     /** The disks Now tells of, as their kubelets told, by the name of the machine, for rows painted after they arrived. */
     val disks: Map<String, DiskFill> = emptyMap(),
   ) : FleetUiState {
+    /** What stands in place of the machines, or over those the Talos API tells, when the credentials may not list the nodes. */
+    val nodesRefused: Notice?
+      get() = if (noNodeAccess) FailureKind.FORBIDDEN.toNotice().copy(body = txt(R.string.read_list_refused, Listed.NODES.resource), scope = if (aloneShown == null) Scope.PAGE else Scope.SECTION) else null
+
     val summary: FleetSummary?
       get() = machines?.let(Fleet::summary)
 

@@ -98,6 +98,27 @@ class ClusterStoreTest {
   }
 
   @Test
+  fun aNamespaceRemovedByHandStaysOffWhenItsFileIsImportedAgain() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val key = s.clusters.value.single().key
+    s.setNamespaces(key, listOf("typed"))
+    assertTrue(s.takeNamespaces(key, listOf("billing", "ops")))
+    assertEquals(listOf("typed", "billing", "ops"), s.namespaces.value[key])
+    s.setNamespaces(key, listOf("typed", "billing"))
+    // As the next start reads them.
+    val again = store()
+    assertFalse("nothing new in the file", again.takeNamespaces(key, listOf("billing", "ops")))
+    assertEquals(listOf("typed", "billing"), again.namespaces.value[key])
+    assertEquals("still offered", listOf("billing", "ops"), again.namedNamespaces.value[key])
+    assertTrue(again.takeNamespaces(key, listOf("billing", "ops", "search")))
+    assertEquals(listOf("typed", "billing", "search"), again.namespaces.value[key])
+    val _ = again.remove(again.clusters.value.single().fileId)
+    assertEquals(emptyMap<String, List<String>>(), again.namedNamespaces.value)
+    assertEquals(emptyMap<String, List<String>>(), store().namedNamespaces.value)
+  }
+
+  @Test
   fun aFileWithOneContextMoreGivesTheStoredOnesNewCredentialsAndAddsTheOther() = runTest {
     // The first run stores the ticked contexts only; the whole file comes back a month later.
     val s = store()
