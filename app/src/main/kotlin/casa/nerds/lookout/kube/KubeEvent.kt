@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -102,6 +103,17 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   val notReadySince: Instant?
     get() = status.conditions.firstOrNull { it.type == "Ready" && it.status != "True" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
+  /**
+   * Since when this node is joining the cluster at [now]: it was made less than [JOINING] ago and was never ready, as its
+   * kubelet registers it before the network of the cluster has started on it. Null for any other.
+   */
+  fun joiningSince(now: Instant): Instant? {
+    val made = instant(metadata.creationTimestamp)?.takeIf { now.isBefore(it + JOINING) } ?: return null
+    val ready = status.conditions.firstOrNull { it.type == "Ready" }?.takeIf { it.status == "False" } ?: return null
+    // Its condition is as old as the node: one that was ready and is no more has a later one.
+    return made.takeIf { instant(ready.lastTransitionTime)?.isAfter(made + REGISTERING) != true }
+  }
+
   /** Its kubelet stopped answering: what the API server asks of it waits until it is back. */
   val isSilent: Boolean
     get() = status.conditions.any { it.type == "Ready" && it.status == SILENT }
@@ -147,6 +159,11 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
   private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   companion object {
+    /** How long the network and the drivers of a new node take to start, their images to pull included. */
+    private val JOINING = Duration.ofMinutes(5)
+
+    /** How long after a node is made its kubelet writes its first conditions, at the most. */
+    private val REGISTERING = Duration.ofSeconds(30)
     private val CLOSING = setOf("NoSchedule", "NoExecute")
     private val STARTUP_TAINTS = setOf("node.cloudprovider.kubernetes.io/uninitialized", "node.kubernetes.io/network-unavailable", "karpenter.sh/unregistered", "cni.istio.io/not-ready")
 
@@ -168,6 +185,7 @@ data class NodeMeta(
   val annotations: Map<String, String> = emptyMap(),
   /** The one thing kept of the managed fields. */
   @SerialName("managedFields") @Serializable(with = NodeWritesOnly::class) val writes: NodeWrites = NodeWrites(),
+  val creationTimestamp: String? = null,
 )
 
 @Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")

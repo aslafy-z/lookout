@@ -519,7 +519,7 @@ object Attention {
         .groupBy { it.workload }
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }) }
         .sortedBy { it.workload.name }
-    val notReady = nodes.filterNot { it.isReady }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
+    val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
     val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
       AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
     }

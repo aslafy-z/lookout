@@ -112,6 +112,7 @@ import casa.nerds.lookout.kube.PodContainer
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.CronJobRuns
 import casa.nerds.lookout.kube.LabelSelectors
@@ -1486,9 +1487,10 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
       val isReady = ready?.path("status")?.str() == "True"
       val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
-      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
+      val joins = KubeClient.json.decodeFromJsonElement(KubeNode.serializer(), raw).joiningSince(Instant.now()) != null
+      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_joining).takeIf { joins }, txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
       if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-      health = if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
+      health = if (joins) PageHealth.PENDING else if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
     }
 
   /** An autoscaler, a budget over pods, or a namespace. */
