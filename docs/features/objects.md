@@ -231,9 +231,11 @@ they were not read, its EndpointSlices one row each, an endpoint not ready that 
 these pods; ports, with "no container declares it" on one whose number is
 none of those its pods declare, where each declares some; the workloads of
 its pods as chips, two when they share its requests; traffic kept to the
-pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local. With no ready endpoint it says why: "No pod has
-app=web", or a named port that no pod has, whose slices Kubernetes
-writes as ready and without the port; a load balancer that still has no
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local.
+With no ready endpoint it says why: "No pod has app=web" with the workload that
+is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
+otherwise; none is named when several are as close), or a named port that no pod
+has, whose slices Kubernetes writes as ready and without the port; a load balancer that still has no
 address after 10 minutes says so, with why when its conditions or the
 last warning about it tell),
 EndpointSlices (discovery.k8s.io/v1: its Service, address type and ports,
