@@ -89,6 +89,10 @@ import casa.nerds.lookout.kube.NodeAsks
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.PathApp
+import casa.nerds.lookout.kube.PathReads
+import casa.nerds.lookout.kube.PathReport
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
@@ -1078,6 +1082,28 @@ class ClusterData(
   /** The group and version of each schema of [kind] kept on the device, of [group] when given, read last first: what the page that explains it offers offline. */
   suspend fun heldSchemaVersions(group: String?, kind: String): List<Pair<String, String>> =
     heldLists?.schemas?.read(key)?.versions(group, kind).orEmpty()
+
+  /**
+   * The kinds of network policy this cluster serves in a version Lookout reads. Calico's API
+   * server serves its policies under projectcalico.org; without it, they are read from its
+   * CRDs, never both.
+   */
+  suspend fun policyTypes(): List<ResourceType> {
+    val found =
+      NetworkPolicies.POD_KINDS.mapNotNull { (group, kind) ->
+        val version = runCatching { versionOf(group, kind) }.getOrNull() ?: return@mapNotNull null
+        runCatching { kindOf(kind, group) }.getOrNull()?.takeIf { it.type.group == group }?.type?.copy(version = version)
+      }
+    val api = found.any { it.group == NetworkPolicies.CALICO }
+    return found.filter { !(api && it.group == NetworkPolicies.CALICO_CRD) }
+  }
+
+  /** What the network policies make of the traffic between the apps [a] and [b] ([PathReads]). */
+  suspend fun policyPath(a: PathApp, b: PathApp): PathReport {
+    val types = policyTypes()
+    val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> runCatching { kindOf(kind, NetworkPolicies.ADMIN) }.getOrNull()?.type }
+    return call(Priority.USER) { kube -> PathReads.read(kube, types, admin, a, b) }
+  }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
   suspend fun kindOf(kind: String, group: String?): ApiKind? {

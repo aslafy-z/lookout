@@ -742,7 +742,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           val at = KnownVersions.pageRead(known.type, data::versionOf)
           draft = DraftId(stored.key, at.type.path(key.namespace, key.name))
           val found = app.integrations.found.value.orEmpty()
-          val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) policyTypes(data) else emptyList()
+          val policyTypes = if ((key.kind == "Pod" || key.kind == "Namespace") && key.group.isNullOrEmpty()) data.policyTypes() else emptyList()
           // The policies of a pod read the catalog right before.
           val resizes = key.builtIn == "Pod" && data.catalog.last.value.value?.find("Pod", "")?.resizes == true
           // The Services come from a read of their own, outside the page's turn of the queue: it takes one.
@@ -1701,21 +1701,6 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     } catch (e: Exception) {
       Result.failure(ReadFailedException(app.failure(e)))
     }
-
-  /**
-   * The kinds of network policy this cluster serves in a version Lookout reads, for a pod's page.
-   * Calico's API server serves its policies under projectcalico.org; without it, they are read
-   * from its CRDs, never both.
-   */
-  private suspend fun policyTypes(data: ClusterData): List<ResourceType> {
-    val found =
-      NetworkPolicies.POD_KINDS.mapNotNull { (group, kind) ->
-        val version = runCatching { data.versionOf(group, kind) }.getOrNull() ?: return@mapNotNull null
-        runCatching { data.kindOf(kind, group) }.getOrNull()?.takeIf { it.type.group == group }?.type?.copy(version = version)
-      }
-    val api = found.any { it.group == NetworkPolicies.CALICO }
-    return found.filter { !(api && it.group == NetworkPolicies.CALICO_CRD) }
-  }
 
   /**
    * The Jobs the CronJob [cronJob] of [namespace] started, each read by its name: their owners

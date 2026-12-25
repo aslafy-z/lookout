@@ -28,6 +28,10 @@ object NetworkPolicies {
       CALICO_CRD to setOf("NetworkPolicy", "GlobalNetworkPolicy"),
     )
 
+  /** The policies of the administrators of a cluster, which come before or after the others: their kinds, which Lookout does not read. */
+  const val ADMIN = "policy.networking.k8s.io"
+  val ADMIN_KINDS = listOf("ClusterNetworkPolicy", "AdminNetworkPolicy", "BaselineAdminNetworkPolicy")
+
   fun isPolicy(group: String, kind: String): Boolean = KINDS[group]?.contains(kind) == true
 
   /** The kinds of policy a pod's page asks for, by group. */

@@ -212,6 +212,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
   }
   val done = { text: String -> last.told(ActionNotices.done(raw(text))) }
   var shell by remember { mutableStateOf<ShellAsk?>(null) }
+  var reaching by remember { mutableStateOf(false) }
   var debugging by remember { mutableStateOf<ShellAsk?>(null) }
   // The lists of the Overview unfolded in place past their first rows, by key.
   var unfolded by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -286,6 +287,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           command = null
           shell = null
           debugging = null
+          reaching = false
           forwarding = false
           if (remaking == d.uid) recreating = true
           remaking = null
@@ -397,6 +399,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly, refused = !mayShell) { shell = ShellAsk(shellPods, null) } },
             part.shell?.let { tools -> PageAction(tools.label, ActionRole.READ, enabled = tools.pods.any { it.runningContainers.isNotEmpty() } && !readOnly, refused = !mayShell) { shell = ShellAsk(tools.pods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, refused = !changes.may(Right.FORWARD), menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
+            // The network policies between this app and another, read and not tried: a read-only cluster answers too.
+            logPod?.takeIf { it.workload.kind != "Node" }?.let { PageAction(stringResource(R.string.netpath_action), ActionRole.READ, menu = true, enabled = (off == null || off == ActionsOff.READ_ONLY || off == ActionsOff.CREDENTIALS) && gone == null) { reaching = true } },
             last.made?.let { made -> PageAction(stringResource(made.open), ActionRole.READ) { navigate(made.key) } },
             volumeFiles?.let { files -> PageAction(stringResource(R.string.machine_files), ActionRole.READ, enabled = files.open != null && gone == null) { files.open?.let(navigate) } },
             d.explain?.let { PageAction(stringResource(R.string.explain_open), ActionRole.READ, menu = true, folded = d.schemaFolded) { navigate(it) } },
@@ -561,6 +565,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               opened?.let(navigate)
             }
           }
+          if (reaching) logPod?.let { pod -> PathSheet(pod, { to -> reaching = false; navigate(to) }) { reaching = false } }
           debugging?.let { ask ->
             DebugContainerFlow(ask.pods.single(), ask.container) { opened ->
               debugging = null
