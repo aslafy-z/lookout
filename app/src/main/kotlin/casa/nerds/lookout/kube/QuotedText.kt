@@ -65,6 +65,17 @@ internal class QuotedText(private val raw: String, private val quote: Char) {
     fun coded(mark: Char, within: String): String =
       within.fold("$mark") { said, outer -> if (outer == '\'') said.replace("'", "''") else said.replace("\\", "\\\\").replace("\"", "\\\"") }
 
+    /** Where the quote opened at [at] of [text] closes, after it; null when it does not before [limit]. */
+    fun closing(text: String, at: Int, limit: Int): Int? {
+      val quote = text[at]
+      var i = at + 1
+      while (i < limit) {
+        if (quote == '"' && text[i] == '\\') i++ else if (text[i] == quote) if (quote == '\'' && i + 1 < limit && text[i + 1] == quote) i++ else return i + 1
+        i++
+      }
+      return null
+    }
+
     private val BLANK_LINE = Regex("""\n[ \t\r]*\n""")
     private const val HEX = "0123456789abcdefABCDEF"
 

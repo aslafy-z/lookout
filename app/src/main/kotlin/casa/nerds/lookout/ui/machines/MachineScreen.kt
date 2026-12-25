@@ -316,8 +316,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // What the Overview starts with: the state of the machine, what is wrong with it and the alerts about it.
           val told: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              // Its pressures are among its conditions, right under.
-              val look = machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }
+              // What its node reports is among its conditions, right under.
+              val look = machine?.takeIf { it.rank == MachineRank.LOOK && it.reports.isEmpty() }?.let { why(it) }?.takeIf { it.look }
               val ofNode = detail?.card()
               // A machine in trouble says its state and why in one card.
               val card =

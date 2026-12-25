@@ -52,8 +52,9 @@ page too. A Talos resource type on every machine opens from a machine:
 the screen of a type on one machine (a shortcut of its System tab, or the
 type picker behind "all types") has **On every machine** in its bar,
 where the cluster has more than one Talos machine; Search (`is:talos`) and
-the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
-DiskPressure, PIDPressure) needs a look and says which. A machine rebooted
+the Talos page lead there as well. A tap on a machine opens its page. A machine whose node reports a pressure (MemoryPressure,
+DiskPressure, PIDPressure) or, for 5 min, another problem (KernelDeadlock,
+StorageReady=False) needs a look and says which. A machine rebooted
 from the app takes the blue ring and says "Rebooting for 1 min, asked here"
 in place of NotReady, a silent Talos API and its services, for as long as it
 is followed (10 min at most). A machine whose Node was made less than 5 min
@@ -77,7 +78,7 @@ pool" group, and the summary line counts the label values in place of
 the sites). Beyond 12 (`FleetLayout`,
 `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
 thing to know of it when there is one, the worst first (NotReady and for
-how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
+how long, a silent Talos API, a critical alert about the machine by its name, a pressure or another problem its node reports, cordoned, unhealthy Talos
 services, a KubeSpan link down, a disk nearly full, a finding of the fleet's health, a load
 above its CPUs, memory pressure from 10 %, another filesystem from 85 % full,
 a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the

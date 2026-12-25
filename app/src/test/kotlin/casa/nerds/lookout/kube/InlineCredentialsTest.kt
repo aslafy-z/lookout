@@ -32,8 +32,8 @@ class InlineCredentialsTest {
     assertEquals(listOf(listOf("spec", "license", "key")), InlineCredentials.paths(licensed))
     assertTrue(InlineCredentials.isSpecField(user, "bearerToken"))
     assertFalse(InlineCredentials.isSpecField(user, "username"))
-    // A field of the same name in another group says nothing of a credential.
-    assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "example.com/v1", "kind": "VMUser", "spec": {"password": "x"}}""")))
+    // The same field of a kind of that name in another group says nothing of a credential.
+    assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "example.com/v1", "kind": "VMSingle", "spec": {"license": {"key": "x"}}}""")))
     assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "v1", "kind": "ConfigMap", "data": {"password": "x"}}""")))
   }
 

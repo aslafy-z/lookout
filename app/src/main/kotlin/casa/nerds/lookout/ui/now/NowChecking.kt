@@ -83,7 +83,7 @@ data class NowChecking(
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LeavingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
-        is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.conditions.isEmpty() }
+        is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.onlyDisk }
         is AttentionItem.Alert -> NowPart.ALERTS
         is AttentionItem.AlertRules -> NowPart.OfCluster.ALERT_RULES
         is TalosItem -> NowPart.OfTalos(item.read)

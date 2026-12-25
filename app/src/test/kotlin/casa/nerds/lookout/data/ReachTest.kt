@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.text.raw
 import java.net.ConnectException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +26,15 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ReachTest {
   private fun failure(kind: FailureKind) = ReadFailure(kind, raw(kind.name), raw(kind.name))
+
+  @Test
+  fun aFewNamespacesAreAskedWhatTheyAllow() {
+    fun access(every: Boolean, vararg namespaces: String) = AccessView(everyNamespace = every, namespaces = namespaces.toList(), nodes = false)
+    assertEquals(listOf("shop", "blog"), heldTo(access(false, "shop", "blog")))
+    assertNull("they read the whole cluster", heldTo(access(true)))
+    assertNull("none is known", heldTo(access(false)))
+    assertNull("too many to ask", heldTo(access(false, *Array(11) { "team-$it" })))
+  }
 
   @Test
   fun thePhonesNetworkIsToldAtOnceBothWays() = runTest {

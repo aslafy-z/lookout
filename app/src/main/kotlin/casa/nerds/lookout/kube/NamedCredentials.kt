@@ -11,9 +11,34 @@ import kotlinx.serialization.json.JsonPrimitive
  * The credentials an object of any kind holds in an item of a list that has a `name` and a `value`,
  * told by the name: a variable of a container, a parameter of a chart, a header a route asks for.
  * Its page hides the same ones ([ContainerStart.hides], [HeaderNames]). So are those of the values
- * of a chart held as fields ([ChartValues]).
+ * of a chart held as fields ([ChartValues]), and, in an object of a kind Lookout does not know, any
+ * field told by the same names: there is no page, and no list of its credentials, to say which they are.
  */
 internal object NamedCredentials {
+
+  /** Their paths in [obj], a whole object, as [InlineCredentials.paths] gives them. */
+  fun of(obj: JsonObject): List<List<String>> =
+    paths(obj) + if (isUnknown(obj)) ChartValues.paths(JsonObject(obj - NOT_OWN), emptyList()).filterNot { isCount(it.last(), InlineCredentials.at(obj, it)) } else emptyList()
+
+  /** Whether [obj] is a whole object, of a kind Lookout has no designed code for. */
+  fun isUnknown(obj: JsonObject): Boolean {
+    val version = obj.text("apiVersion") ?: return false
+    val kind = obj.text("kind") ?: return false
+    return !isKnown(version.substringBefore('/', ""), kind)
+  }
+
+  /** Whether [text], a YAML being typed that may not parse yet, is of such a kind, or of none so far. */
+  fun mayBeUnknown(text: String): Boolean {
+    val groups = API_VERSION.findAll(text).map { it.groupValues[1].substringBefore('/', "") }.toSet()
+    val kinds = KIND.findAll(text).map { it.groupValues[1] }.toSet()
+    return kinds.isEmpty() || kinds.any { kind -> groups.none { isKnown(it, kind) } }
+  }
+
+  /** The schema of a CustomResourceDefinition has fields of any name, and none of their values. */
+  private fun isKnown(group: String, kind: String): Boolean = KnownVersions.of(group, kind) != null || ResourceTypes.forKind(kind)?.group == group || group == Deletes.CRD_GROUP
+
+  /** Whether [value] is how many passed: `pass: 3`, in the summary of a report. */
+  private fun isCount(name: String, value: JsonElement?): Boolean = name.equals("pass", ignoreCase = true) && value is JsonPrimitive && !value.isString
 
   /** Their paths in [value], as [InlineCredentials.paths] gives them, [path] being that of [value]. */
   fun paths(value: JsonElement?, path: List<String> = emptyList()): List<List<String>> =
@@ -35,8 +60,8 @@ internal object NamedCredentials {
 
   /** [body], a request as JSON, with [JsonPatch.MASK] in place of its credentials, and without the logins of its addresses. */
   fun hidden(body: String): String {
-    val read = if ("\"value" in body || "\"set\"" in body) runCatching { Json.parseToJsonElement(body) }.getOrNull() else null
-    val masked = read?.let { ChartValues.masked(paths(it).fold(it) { held, path -> InlineCredentials.changed(held, path, JsonPrimitive(JsonPatch.MASK)) }, JsonPatch.MASK) }
+    val read = if (HOLDS.any { it in body }) runCatching { Json.parseToJsonElement(body) }.getOrNull() else null
+    val masked = read?.let { ChartValues.masked((if (it is JsonObject) of(it) else paths(it)).fold(it) { held, path -> InlineCredentials.changed(held, path, JsonPrimitive(JsonPatch.MASK)) }, JsonPatch.MASK) }
     // Its own layout, a line for each operation of a patch, where there is nothing to hide.
     return Logins.hidden(if (masked == null || masked == read) body else masked.toString())
   }
@@ -46,6 +71,16 @@ internal object NamedCredentials {
     val value = item.text("value").orEmpty()
     return if (asked) value.isNotEmpty() && HeaderNames.mayLetIn(name) else ContainerStart.hides(name, value)
   }
+
+  /** What a request that may have one has: an item with a `value`, the values of a chart, or an object whole. */
+  private val HOLDS = listOf("\"value", "\"set\"", "\"apiVersion\"")
+
+  /** The fields every object has, whose names are not its kind's. */
+  private val NOT_OWN = setOf("apiVersion", "kind", "metadata")
+
+  /** The kind of an object and its version in a text, not those of what a field names in a block. */
+  private val API_VERSION = Regex("""(?m)(?:^|[\{,]\s*)["']?apiVersion["']?\s*:\s*["']?([\w./-]+)""")
+  private val KIND = Regex("""(?m)(?:^|[\{,]\s*)["']?kind["']?\s*:\s*["']?(\w+)""")
 
   /** The names of the lists, or of what holds them, that say what a request has: its headers and its query parameters. */
   private val ASKED = Regex("header|queryParam", RegexOption.IGNORE_CASE)

@@ -47,6 +47,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.FoldChevron
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.LocalOpens
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -243,13 +244,16 @@ internal fun EndpointRow(e: Endpoint, namespace: String?, navigate: (NavKey) -> 
 }
 
 /**
- * A line of a kind's own list. One naming an object opens it; one with more to tell unfolds it.
+ * A line of a kind's own list. One naming an object opens it, unless the credentials may not read
+ * that object ([LocalOpens]); one with more to tell unfolds it.
  * One with the address of a published host has a control that hands it to [browse]. [glyphs]
  * says that the list tells health: an entry that says nothing of its own then has the blue ring
  * of what is not known yet (a Job that runs), so the names of the list stay in one column.
  */
 @Composable
-internal fun EntryRow(e: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
+internal fun EntryRow(entry: Entry, glyphs: Boolean, navigate: (NavKey) -> Unit, browse: (String) -> Unit) {
+  val opens = LocalOpens.current
+  val e = if (entry.target?.let { opens(ObjectKey(it.kind, it.namespace, it.name, it.group)) } == false) entry.copy(target = null) else entry
   val target: NavKey? = e.target?.let { ObjectKey(it.kind, it.namespace, it.name, it.group) } ?: e.search?.let(::SearchKey)
   // An entry with more to tell and nowhere to go unfolds in place on a tap anywhere on it.
   val folds = e.tap == RowTap.UNFOLD
