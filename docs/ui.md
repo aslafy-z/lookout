@@ -447,9 +447,10 @@ From top to bottom, each part only when the page has it:
    when the tab changes. The namespace of the object comes last, on every
    page of an object in one (`withNamespace`): the objects around it tell
    more. An object outside every namespace (a machine, a volume, a
-   StorageClass) that the credentials may not read keeps its place as a name
-   to copy, without the border of a chip (`rememberOpens`); a machine still
-   opens when Talos is paired.
+   StorageClass, a ClusterRole, a ClusterIssuer) that the credentials may not
+   read keeps its place as a name to copy, without the border of a chip
+   (`rememberOpens`); a machine still opens when Talos is paired. A row of the
+   page's lists follows the same rule, without its chevron (`LocalOpens`).
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.
@@ -2239,8 +2240,10 @@ it a list of `PageAction` and never lays out action buttons itself.
   it shows; for a kind without a namespace, from that of the first namespace
   read, which holds the rights given across the cluster. When the API server
   cannot tell every rule, and for a change of an integration, the action
-  stays on and its sheet tells what is refused. A copy (Duplicate, Create again) stays on, as it may go to another
-  namespace.
+  stays on and its sheet tells what is refused. A copy (Duplicate, Create
+  again) stays on, as it may go to another namespace. It is dimmed too for
+  credentials that do not read the whole cluster, once none of the namespaces
+  Lookout knows of lets anything be written (`rememberCreateOff`).
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind. The one

@@ -17,6 +17,9 @@ import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Changes
+import casa.nerds.lookout.ui.components.LocalOpens
+import casa.nerds.lookout.ui.components.rememberCreateOff
 import casa.nerds.lookout.ui.components.rememberOpens
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
@@ -78,6 +81,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -208,9 +212,17 @@ import casa.nerds.lookout.kube.PodEnd
 import casa.nerds.lookout.kube.PodTurns
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
+  // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
+  // A Namespace is changed with the rights given in it.
+  val changes = rememberChanges(if (key.kind == "Namespace" && key.group.isNullOrEmpty()) key.name else key.namespace)
+  CompositionLocalProvider(LocalOpens provides rememberOpens(changes)) { ObjectBody(key, changes, onBack, navigate, openTab, above) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ObjectBody(key: ObjectKey, changes: Changes, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val page = LocalPageReads.current
@@ -312,16 +324,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (remaking == d.uid) recreating = true
           remaking = null
         }
-        // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
-        // A Namespace is changed with the rights given in it.
-        val changes = rememberChanges(if (key.kind == "Namespace" && key.group.isNullOrEmpty()) key.name else key.namespace)
         val off = changes.off
         val mayPatch = changes.may(Right.on(d.path))
         val mayDelete = changes.may(Right.on(d.path, "delete"))
         val mayShell = changes.may(Right.SHELL)
-        val opens = rememberOpens(changes)
-        // A copy may go to another namespace, where they may do more.
-        val copyOff = rememberActionsOff()
+        val copyOff = rememberCreateOff(changes)
         val readOnly = off != null || gone != null
         val again = if (gone != null) createAgain(key, d.edits?.obj) else null
         // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
@@ -539,7 +546,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate, opens)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
           ways = ways,
           state =
@@ -706,10 +713,11 @@ private fun ObjectDetail.listed(): Set<NavKey> =
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
-/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. One whose target does not open ([opens]) is a name to copy. */
+/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. One whose target does not open ([LocalOpens]) is a name to copy. */
 @Composable
-fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit, opens: (NavKey) -> Boolean = { true }) {
+fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
   if (links.isEmpty()) return
+  val opens = LocalOpens.current
   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> if (opens(link.target)) LinkChip(link) { navigate(link.target) } else NamedOnly(link) } }
 }
 
