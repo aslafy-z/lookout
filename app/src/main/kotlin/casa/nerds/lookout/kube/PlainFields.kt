@@ -19,7 +19,7 @@ object PlainFields {
    * The credentials of a known kind ([InlineCredentials]) and the logins of addresses are replaced by a word.
    */
   fun page(obj: JsonObject): KindPage? {
-    val own = JsonObject(LoginWords.hidden(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(YamlView.HIDDEN) }) - TOLD)
+    val own = JsonObject(LoginWords.hidden(ChartValues.hidden(InlineCredentials.replaced(obj) { _, _ -> JsonPrimitive(YamlView.HIDDEN) })) - TOLD)
     val spec = own["spec"] as? JsonObject
     val alone = spec != null && own.size == 1
     val rows = YamlFields.of(YamlView.plain(filled(if (alone) spec else own))).map(::row)

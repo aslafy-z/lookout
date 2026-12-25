@@ -39,7 +39,7 @@ object EditForm {
    * than a form can show. An object that sets nothing but what is set once has a form without fields, to add others to.
    */
   fun of(type: ResourceType, schema: KindSchema, obj: JsonObject): Start? {
-    val reader = Reader(type, schema, InlineCredentials.held(obj) + LoginWords.paths(obj))
+    val reader = Reader(type, schema, InlineCredentials.held(obj) + ChartValues.textPaths(obj) + LoginWords.paths(obj))
     // What the object is comes before its labels.
     for ((key, value) in obj.entries.sortedBy { it.key == "metadata" }) {
       if (key == "metadata") for (map in METADATA) ((value as? JsonObject)?.get(map) as? JsonObject)?.let { reader.texts(it, listOf(key, map)) }

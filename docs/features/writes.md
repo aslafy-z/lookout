@@ -589,8 +589,8 @@ own tool does:
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
   credential in clear (a Secret, a VMUser), or whose text or object holds one by
-  its name (the variable `DB_PASSWORD`, a parameter or a header named so) or the
-  login of an address, is kept in memory only. In the text
+  its name (the variable `DB_PASSWORD`, a parameter, a header or a field of
+  chart values named so) or the login of an address, is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
   names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
   list in the first item of another), so an item moved or copied takes its own
@@ -601,7 +601,10 @@ own tool does:
   in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
   with its number (`<hidden, login 2>`) in an object that holds several. The rest
   of the address can be changed, and the login goes along; with another host or
-  scheme it is refused, and typed again. A
+  scheme it is refused, and typed again. So are the credentials within a text of
+  chart values: `password: <hidden, value 2>`, with the quotes and the comments
+  around it as they were. The rest of the text is edited in place, and such a word
+  goes with its field, under the name it had. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
