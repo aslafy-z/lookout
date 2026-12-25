@@ -25,8 +25,12 @@ internal object NamedCredentials {
       else -> emptyList()
     }
 
-  /** Whether [text], a YAML being typed, has a credential right after its name. */
-  fun isIn(text: String): Boolean = PAIR.findAll(text).any { pair -> pair.groupValues.let { (_, name, value) -> !InlineCredentials.isWord(value) && ContainerStart.hides(name, value) } }
+  /** Whether [text], a YAML being typed that may not parse yet, has a credential beside its name, in either order. */
+  fun isIn(text: String): Boolean {
+    val asked = ASKED.containsMatchIn(text)
+    fun shows(name: String, value: String) = !InlineCredentials.isWord(value) && (ContainerStart.hides(name, value) || asked && HeaderNames.mayLetIn(name))
+    return VALUE_AFTER.findAll(text).any { shows(it.groupValues[1], it.groupValues[2]) } || VALUE_BEFORE.findAll(text).any { shows(it.groupValues[2], it.groupValues[1]) }
+  }
 
   /** [body], a request as JSON, with [JsonPatch.MASK] in place of its credentials, and without the logins of its addresses. */
   fun hidden(body: String): String {
@@ -45,6 +49,8 @@ internal object NamedCredentials {
   /** The names of the lists, or of what holds them, that say what a request has: its headers and its query parameters. */
   private val ASKED = Regex("header|queryParam", RegexOption.IGNORE_CASE)
 
-  /** A name and the value under it, as an item of a list has them. */
-  private val PAIR = Regex("""\bname["']?\s*:\s*["']?([\w.-]+)["']?\s*,?\s*["']?value["']?\s*:\s*["']?([^\s"',}]+)""")
+  /** What may stand between the two in an item of a list: comments, and a few plain fields such as `type: Exact`. */
+  private const val BETWEEN = """(?:#[^\n]*\n\s*|["']?\w+["']?\s*:[^\n,\{\}\[\]]*[\n,]\s*){0,4}?"""
+  private val VALUE_AFTER = Regex("""\bname["']?\s*:\s*["']?([\w.-]+)["']?\s*,?\s*$BETWEEN["']?value["']?\s*:\s*["']?([^\s"',}]+)""")
+  private val VALUE_BEFORE = Regex("""\bvalue["']?\s*:\s*["']?([^\s"',}]+)[^\n\}]*?[\n,]\s*$BETWEEN["']?name["']?\s*:\s*["']?([\w.-]+)""")
 }

@@ -140,6 +140,44 @@ class NamedCredentialsTest {
   }
 
   @Test
+  fun anObjectMadeAgainKeepsItsValues() {
+    val gone = YamlCreate.duplicate(live, again = true)
+    val text = YamlEdit.write(gone)
+    assertTrue(text, "<hidden, item 1.2>" in text && "<hidden, item 1.3>" in text && "not-a-real" !in text)
+    val made = (YamlCreate.read(text, null, "shop", gone) as CreateRead.Ok).objects.single().obj
+    assertEquals(gone, made)
+    assertFalse("not-a-real" in YamlCreate.shown(made))
+    assertTrue("beside another object", YamlCreate.read("$text---\napiVersion: v1\nkind: Namespace\nmetadata:\n  name: shop\n", null, "shop", gone) is CreateRead.Ok)
+    for (bad in listOf(YamlCreate.read(text, null, "shop"), YamlCreate.read(text.replace("DB_PASSWORD", "DB_HOST"), null, "shop", gone))) {
+      assertEquals(CreateProblem.Yaml(YamlProblem.Hidden), (bad as CreateRead.Bad).problem)
+    }
+  }
+
+  @Test
+  fun aYamlBeingTypedShowsOneInAnyOrderOfItsFields() {
+    val shown =
+      listOf(
+        "- value: abc\n  name: DB_PASSWORD",
+        """[{"value": "abc", "name": "DB_PASSWORD"}]""",
+        "- name: DB_PASSWORD # of the shop\n  value: abc",
+        "- name: DB_PASSWORD\n  # of the shop\n  value: abc",
+        "httpHeaders:\n- name: Authorization\n  value: Basic abc",
+        "headers:\n- name: Authorization\n  type: Exact\n  value: Basic abc",
+        "headers:\n- value: Basic abc\n  type: Exact\n  name: Authorization",
+      )
+    for (text in shown) assertTrue(text, InlineCredentials.mayShow(text))
+    val plain =
+      listOf(
+        "- name: LOG_LEVEL\n  value: info\n- name: DB_PASSWORD\n  valueFrom:\n    secretKeyRef:\n      name: db\n      key: password",
+        "- value: <hidden, item 1.2>\n  name: DB_PASSWORD",
+        """[{"name": "LOG_LEVEL", "value": "info"}, {"name": "DB_PASSWORD", "valueFrom": {}}]""",
+        "httpHeaders:\n- name: Authorization\n  value: <hidden, item 1.1>",
+        "httpHeaders:\n- name: X-Team\n  value: shop",
+      )
+    for (text in plain) assertFalse(text, InlineCredentials.mayShow(text))
+  }
+
+  @Test
   fun aYamlBeingTypedShowsOneByItsName() {
     for (text in listOf("env:\n- name: DB_PASSWORD\n  value: abc", """env: [{"name": "DB_PASSWORD", "value": "abc"}]""", "- {name: api-token, value: abc}")) assertTrue(text, InlineCredentials.mayShow(text))
     for (text in listOf("- name: DB_PASSWORD\n  value: <hidden, item 1.2>", "- name: DB_PASSWORD\n  value: \"\"", "- name: DB_PASSWORD\n  valueFrom: {}", "- name: LOG_LEVEL\n  value: info")) assertFalse(text, InlineCredentials.mayShow(text))

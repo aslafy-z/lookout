@@ -87,19 +87,21 @@ object YamlCreate {
    * kinds, then in [catalog]; a namespaced object without a namespace goes to [namespace], and
    * its body says so. A kind of the whole cluster loses a namespace written on it, as kubectl
    * drops it. A `kind: List`, what kubectl prints for several objects, gives each of its items.
+   * [base] is the object the text makes again ([duplicate]), empty for a text of new objects: the
+   * words of the text that stand for its credentials and logins take their values back.
    */
-  fun read(text: String, catalog: ApiCatalog?, namespace: String): CreateRead {
+  fun read(text: String, catalog: ApiCatalog?, namespace: String, base: JsonObject = JsonObject(emptyMap())): CreateRead {
     val made = mutableListOf<NewObject>()
     val seen = mutableMapOf<List<String?>, Int>()
     for (doc in split(text)) {
       val at = doc.line - 1
       val problem: CreateRead.Bad? =
         YamlEdit.parse(doc.text, { CreateRead.Bad(it.line?.plus(at), made.size + 1, CreateProblem.Yaml(it.problem)) }) { obj, line ->
-          val items = listed(obj) ?: return@parse one(obj, doc.line, { line(it) + at }, catalog, namespace, made, seen)
+          val items = listed(obj) ?: return@parse one(obj, base, doc.line, { line(it) + at }, catalog, namespace, made, seen)
           items.withIndex().firstNotNullOfOrNull { (i, item) ->
             val from = line("items.$i") + at
             if (item !is JsonObject) CreateRead.Bad(from, made.size + 1, CreateProblem.Yaml(YamlProblem.NotAnObject))
-            else one(YamlEdit.clean(item), from, { line("items.$i.$it") + at }, catalog, namespace, made, seen)
+            else one(YamlEdit.clean(item), base, from, { line("items.$i.$it") + at }, catalog, namespace, made, seen)
           }
         }
       if (problem != null) return problem
@@ -110,8 +112,9 @@ object YamlCreate {
   /** The objects of [obj] when it is a `kind: List`, else null. */
   private fun listed(obj: JsonObject): List<JsonElement>? = if (obj.text("kind") == "List" && obj.text("apiVersion") == "v1") (obj["items"] as? JsonArray).orEmpty() else null
 
-  /** Adds the object [obj] asks for to [made], or tells why it is none; it starts on line [start], and [line] gives the one of a field. */
-  private fun one(obj: JsonObject, start: Int, line: (String) -> Int, catalog: ApiCatalog?, namespace: String, made: MutableList<NewObject>, seen: MutableMap<List<String?>, Int>): CreateRead.Bad? {
+  /** Adds the object [typed] asks for to [made], or tells why it is none; it starts on line [start], and [line] gives the one of a field. */
+  private fun one(typed: JsonObject, base: JsonObject, start: Int, line: (String) -> Int, catalog: ApiCatalog?, namespace: String, made: MutableList<NewObject>, seen: MutableMap<List<String?>, Int>): CreateRead.Bad? {
+    val obj = if (base.isNotEmpty() && typed.text("kind") == base.text("kind")) YamlEdit.unmasked(typed, base) else typed
     val document = made.size + 1
     fun bad(field: String, problem: CreateProblem) = CreateRead.Bad(line(field), document, problem)
     val metadata = obj["metadata"] as? JsonObject
@@ -133,7 +136,7 @@ object YamlCreate {
       seen[key]?.let { first -> return bad("metadata.name", CreateProblem.Twice(first)) }
       seen[key] = document
     }
-    InlineCredentials.onlyWord(obj)?.let { return bad(it.joinToString("."), CreateProblem.Yaml(YamlProblem.Hidden)) }
+    InlineCredentials.onlyWord(obj, base)?.let { return bad(it.joinToString("."), CreateProblem.Yaml(YamlProblem.Hidden)) }
     val meta = JsonObject(if (ns == null) metadata - "namespace" else metadata + ("namespace" to JsonPrimitive(ns)))
     made += NewObject(document, start, type, ns, name ?: generateName!!, name == null, collection(type, ns), YamlView.withoutHiddenApplied(JsonObject(obj + ("metadata" to meta))))
     return null
@@ -173,7 +176,8 @@ object YamlCreate {
    * set, as are the login of an address and the value of a name: the editor writes a word for
    * those, which no creation takes.
    *
-   * [again] is for an object that left the cluster: it takes back its own name, a generated one too.
+   * [again] is for an object that left the cluster: it takes back its own name, a generated one
+   * too, and its credentials, which may be nowhere else ([read]).
    */
   fun duplicate(obj: JsonObject, again: Boolean = false): JsonObject {
     val clean = YamlEdit.clean(obj)
@@ -215,8 +219,9 @@ object YamlCreate {
         else -> spec
       }
     }
+    val made = JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value })
     // A credential held in clear is not copied: the copy would carry it.
-    return InlineCredentials.without(JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value }))
+    return if (again) made else InlineCredentials.without(made)
   }
 
   /** The text a new object of [type] starts from: its kind and an empty name, in [namespace] for a namespaced kind. Empty without a kind. */

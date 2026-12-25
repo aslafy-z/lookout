@@ -144,7 +144,7 @@ object YamlEdit {
    * [edited] with each value the editor showed as a word and left so put back as [base] holds
    * it: the credentials, the logins, and the last-applied annotation of an object of any kind.
    */
-  private fun unmasked(edited: JsonObject, base: JsonObject, written: JsonObject): JsonObject {
+  fun unmasked(edited: JsonObject, base: JsonObject, written: JsonObject = base): JsonObject {
     val whole = LoginWords.meant(InlineCredentials.replaced(edited) { path, value -> InlineCredentials.meant(written, base, path, value) ?: value }, written, base)
     return if (YamlView.appliedHidden(base)) whole else YamlView.withoutHiddenApplied(whole)
   }

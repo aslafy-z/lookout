@@ -613,7 +613,9 @@ own tool does:
   Duplicate on any other object but a Secret. On the page of an object that
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
-  reads in place. It is not offered for an object a controller made, which
+  reads in place. The credentials it held in clear are words in that text,
+  which take their values back as it is sent; a Duplicate leaves them to be
+  set. It is not offered for an object a controller made, which
   only that controller makes again. Two pages offer what their object is
   kept for, as a text already filled, under what is left to set in it, and
   what to know folded under that; with nothing left to set, the first thing
