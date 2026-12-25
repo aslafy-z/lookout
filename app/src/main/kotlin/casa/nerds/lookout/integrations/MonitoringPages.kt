@@ -152,7 +152,7 @@ object MonitoringPages {
       if (report.failed.isNotEmpty()) rows += row(R.string.mon_label_not_asked, report.failed.map { (scraper, why) -> listOf(raw(scraper), why).joined(": ") }.joined("\n"))
     }
 
-    val refused = MonitoringRefusals.problem(obj, kind)
+    val refused = MonitoringRefusals.problem(obj, kind, now)
     val headline =
       when {
         mine.isNotEmpty() -> txt(R.string.mon_targets_up, up, mine.size)

@@ -8,6 +8,8 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Duration
+import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -18,7 +20,7 @@ data class MonitoringRefusal(val why: Txt, val by: String?, val everywhere: Bool
  * The rules, scrapes and alert routes that a monitoring operator leaves out of what it gives its
  * servers, as they are wrong: the object stays in the cluster as if it worked, and only its status
  * tells that no alert of it can fire. As the Prometheus operator v0.96 and the VictoriaMetrics
- * operator v0.76 write it.
+ * operators v0.48 to v0.76 write it.
  */
 object MonitoringRefusals {
   /** The kinds besides the scrapes that a server runs from, by group. */
@@ -27,16 +29,32 @@ object MonitoringRefusals {
   /** The end of the type of a condition of the VictoriaMetrics operator, after `<name>.<namespace>.<kind>` of the server. */
   private const val APPLIED = ".victoriametrics.com/Applied"
 
+  /**
+   * How long an answer of the VictoriaMetrics operator holds. It dates again, each hour or so, those
+   * of the servers that run, and leaves that of a deleted one on the object.
+   */
+  private val HOLDS: Duration = Duration.ofHours(5)
+
   /** The servers of the Prometheus operator, by the plural its bindings name them by. */
   private val SERVERS = mapOf("prometheuses" to "Prometheus", "prometheusagents" to "Prometheus agent", "thanosrulers" to "ThanosRuler", "alertmanagers" to "Alertmanager")
 
   /** What refused [obj]; null when each server that picks it took it, and while the operator has yet to read its last change. */
-  fun of(obj: JsonObject): MonitoringRefusal? {
+  fun of(obj: JsonObject, now: Instant): MonitoringRefusal? {
     val answers = (bindings(obj) + conditions(obj)).filter { (_, c) -> current(obj, c) }
-    val refused = answers.filter { (_, c) -> c.at("status")?.text() == "False" }
-    refused.firstOrNull()?.let { (by, c) -> return MonitoringRefusal(raw(c.at("message")?.text()?.trim().orEmpty()), by, everywhere = refused.size == answers.size) }
-    if (obj.at("status", "updateStatus")?.text() != "failed") return null
-    return MonitoringRefusal(obj.at("status", "reason")?.text()?.trim()?.ifEmpty { null }?.let(::raw) ?: txt(R.string.intg_operator_failed), null, everywhere = true)
+    if (answers.isEmpty()) return unread(obj)
+    val held = answers.filter { (_, c) -> Conditions.time(c.at("lastUpdateTime")).let { it == null || Duration.between(it, now) < HOLDS } }
+    val refused = held.filter { (_, c) -> c.at("status")?.text() == "False" }
+    val (by, c) = refused.firstOrNull() ?: return null
+    return MonitoringRefusal(raw(c.at("message")?.text()?.trim().orEmpty()), by, everywhere = refused.size == held.size)
+  }
+
+  /** The refusal of an [obj] the VictoriaMetrics operator could not read itself, or, before its v0.51, that any of its servers refused: no server is named. */
+  private fun unread(obj: JsonObject): MonitoringRefusal? {
+    val status = obj.at("status") ?: return null
+    val state = status.at("updateStatus")?.text() ?: status.at("status")?.text()
+    if (state != "failed" || !current(obj, status)) return null
+    val why = listOf("reason", "lastSyncError").firstNotNullOfOrNull { status.at(it)?.text()?.trim()?.ifEmpty { null } }
+    return MonitoringRefusal(why?.let(::raw) ?: txt(R.string.intg_operator_failed), null, everywhere = true)
   }
 
   /** [refusal] of an object of [kind] in words: what it stops, when no server has the object, then who refused it and why. */
@@ -52,7 +70,7 @@ object MonitoringRefusals {
   }
 
   /** The problem of the page of [obj], of [kind]; null when nothing refused it. */
-  fun problem(obj: JsonObject, kind: String): Txt? = of(obj)?.let { said(it, kind) }
+  fun problem(obj: JsonObject, kind: String, now: Instant = Instant.now()): Txt? = of(obj, now)?.let { said(it, kind) }
 
   /** What each server of the Prometheus operator that picks [obj] answered, with its name. */
   private fun bindings(obj: JsonObject): List<Pair<String, JsonElement>> =

@@ -19,14 +19,14 @@ class MonitoringRefusalsTest {
     Json.parseToJsonElement("""{"kind":"$kind","metadata":{"namespace":"mon","name":"web","generation":$generation,"creationTimestamp":"$created"},"spec":{"groups":[]},"status":$status}""").jsonObject
 
   /** What a server of the VictoriaMetrics operator v0.76 answers on an object it picks. */
-  private fun applied(server: String, ok: Boolean, seen: Int = 3) =
-    """{"type":"$server.victoriametrics.com/Applied","status":"${if (ok) "True" else "False"}","reason":"ConfigParsedAndApplied","observedGeneration":$seen${if (ok) "" else ""","message":"$error""""}}"""
+  private fun applied(server: String, ok: Boolean, seen: Int = 3, at: String = "2026-12-25T03:10:00Z") =
+    """{"type":"$server.victoriametrics.com/Applied","lastUpdateTime":"$at","status":"${if (ok) "True" else "False"}","reason":"ConfigParsedAndApplied","observedGeneration":$seen${if (ok) "" else ""","message":"$error""""}}"""
 
   /** The same of the Prometheus operator v0.96. */
   private fun bound(resource: String, name: String, ok: Boolean, seen: Int = 3) =
     """{"group":"monitoring.coreos.com","resource":"$resource","name":"$name","namespace":"mon","conditions":[{"type":"Accepted","status":"${if (ok) "True" else "False"}","observedGeneration":$seen${if (ok) "" else ""","reason":"InvalidConfiguration","message":"$error""""}}]}"""
 
-  private fun said(o: JsonObject, kind: String) = MonitoringRefusals.problem(o, kind)?.en()
+  private fun said(o: JsonObject, kind: String) = MonitoringRefusals.problem(o, kind, now)?.en()
 
   @Test
   fun aRuleNoServerTookSaysThatItDoesNotRunAndWhy() {
@@ -52,6 +52,29 @@ class MonitoringRefusalsTest {
     assertNull("an operator that writes no status", said(obj("ServiceMonitor", "{}"), "ServiceMonitor"))
     assertNull("it answers to the version before", said(obj("VMRule", """{"conditions":[${applied("main.mon.vmalert", ok = false, seen = 2)}]}"""), "VMRule"))
     assertNull(said(obj("PrometheusRule", """{"bindings":[${bound("prometheuses", "k8s", ok = false, seen = 2)}]}"""), "PrometheusRule"))
+  }
+
+  @Test
+  fun theAnswerOfADeletedServerIsLeftOut() {
+    val before = "2026-12-24T22:30:00Z"
+    val gone = applied("old.mon.vmalert", ok = false, at = before)
+    assertNull(said(obj("VMRule", """{"updateStatus":"failed","reason":"$error","conditions":[$gone]}"""), "VMRule"))
+    assertNull(said(obj("VMRule", """{"conditions":[$gone,${applied("main.mon.vmalert", ok = true)}]}"""), "VMRule"))
+    val took = applied("old.mon.vmalert", ok = true, at = before)
+    assertEquals("None of its rules runs. vmalert main refused it: $error", said(obj("VMRule", """{"conditions":[$took,${applied("main.mon.vmalert", ok = false)}]}"""), "VMRule"))
+  }
+
+  @Test
+  fun anOperatorBeforeTheConditionsTellsItInItsStatusAlone() {
+    assertEquals("None of its rules runs. $error", said(obj("VMRule", """{"status":"failed","lastSyncError":"$error"}"""), "VMRule"))
+    assertNull(said(obj("VMRule", """{"status":"operational"}"""), "VMRule"))
+  }
+
+  @Test
+  fun aFailureOfTheVersionBeforeSaysNothingOfThisOne() {
+    val old = applied("main.mon.vmalert", ok = false, seen = 2)
+    assertNull(said(obj("VMRule", """{"observedGeneration":2,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
+    assertEquals("the operator could not read the change", "None of its rules runs. $error", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
   }
 
   @Test

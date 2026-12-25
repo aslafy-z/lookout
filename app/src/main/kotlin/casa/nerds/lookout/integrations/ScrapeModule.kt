@@ -76,8 +76,6 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
 
   override val watched = Monitoring.SCRAPE_KINDS.mapValues { (group, kinds) -> (kinds + MonitoringRefusals.KINDS[group].orEmpty()).toSet() }
 
-  override val pace = ReadPace.WORKLOADS
-
   override val reasonClass = "scrape"
 
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): ScrapeLists = read(kube, versionOf, SharedLists.None)
@@ -87,9 +85,10 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
     val objects =
       // A kind refused across the cluster reads as none here; the access keeps the refusal, and Now counts these scrapes as read in part.
       Monitoring.SCRAPE_KINDS.flatMap { (group, kinds) -> kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList())) } } }.awaitAll()
+    val now = Instant.now()
     val refused =
       MonitoringRefusals.KINDS.flatMap { (group, kinds) ->
-        kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList()).filter { MonitoringRefusals.of(it) != null }) } }
+        kinds.map { k -> async { ScrapeObjects(group, k, runCatching { MonitoringReads.list(kube, versionOf, group, k) }.getOrDefault(emptyList()).filter { MonitoringRefusals.of(it, now) != null }) } }
       }.awaitAll()
     if (objects.all { it.items.isEmpty() }) return@coroutineScope ScrapeLists(emptyList(), ScrapeReport(emptyList(), emptyList()), emptyMap(), refused)
     val report = async { MonitoringReads.report(kube, MonitoringReads.scrapers(kube, versionOf, shared.found())) }
@@ -121,7 +120,7 @@ object ScrapeModule : IntegrationModule<ScrapeLists> {
 
   /** The item of an object of [kind] that no server took; null when one did, and for an object made just now, whose Secret may still come. */
   private fun refusal(group: String, kind: String, obj: JsonObject, now: Instant): AttentionItem.OfModule? {
-    val refusal = MonitoringRefusals.of(obj)?.takeIf { it.everywhere && !Conditions.settingUp(obj, now) } ?: return null
+    val refusal = MonitoringRefusals.of(obj, now)?.takeIf { it.everywhere && !Conditions.settingUp(obj, now) } ?: return null
     val (namespace, name) = Attention.named(obj)
     return AttentionItem.OfModule(this.kind, kind, group, namespace, name, MonitoringRefusals.said(refusal, kind), failing = false, Reason.REFUSED)
   }
