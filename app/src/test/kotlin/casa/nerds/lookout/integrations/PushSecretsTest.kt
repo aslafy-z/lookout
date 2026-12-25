@@ -107,13 +107,33 @@ class PushSecretsTest {
 
   @Test
   fun theSheetOfASecretSaysWhatGoesFromTheStoreAfterIt() {
-    val labelled = push("by-label", selector = """{"secret":{"selector":{"matchLabels":{"app":"db"}}}}""")
-    val all = listOf(push(), push("kept", policy = "None"), push("once", every = "0s"), labelled)
+    val all = listOf(push(), push("kept", policy = "None"), push("empty", pushed = ""))
     val said = PushSecrets.followed(all, "db")
     assertEquals("At its next refresh, the PushSecret to-vault erases from vault what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).", said?.warning?.en())
     assertTrue(said!!.typed)
     assertNull(PushSecrets.followed(all, "other"))
     assertNull(PushSecrets.followed(all.drop(1), "db"))
+    val once = PushSecrets.followed(listOf(push("once", every = "0s")), "db")
+    assertEquals("The next time it changes, the PushSecret once erases from vault what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).", once?.warning?.en())
+  }
+
+  @Test
+  fun oneThatPicksByLabelMayEraseOrForgetWhatItPushed() {
+    val selector = """{"secret":{"selector":{"matchLabels":{"app":"db"}}}}"""
+    val each = push("each", selector = selector, spec = ""","dataTo":[{"storeRef":{"name":"vault"}}]""")
+    val same = push("same", selector = selector, spec = ""","data":[{"match":{"secretKey":"user","remoteRef":{"remoteKey":"db"}}}]""")
+    val db = mapOf("app" to "db")
+    val several = mapOf("db" to db, "db-2" to db, "web" to emptyMap())
+    val said = PushSecrets.followed(listOf(each), "db", several)
+    assertEquals("The PushSecret each may erase from vault what it pushed from this Secret, as the other Secrets it picks do not hold it.", said?.warning?.en())
+    assertNull("which places are its own is not known", said?.note)
+    assertTrue(said!!.typed)
+    assertNull("every Secret is pushed to the same places", PushSecrets.followed(listOf(same), "db", several))
+    assertNull("not one it picks", PushSecrets.followed(listOf(each), "web", several))
+    val last = PushSecrets.followed(listOf(each), "db", mapOf("db" to db, "web" to emptyMap()))
+    assertNull(last?.warning)
+    assertEquals("What the PushSecret each pushed from it stays in vault, and is not erased with the PushSecret either: it forgets it with the last Secret it picks.", last?.note?.en())
+    assertFalse(last!!.typed)
   }
 
   @Test
@@ -145,10 +165,16 @@ class PushSecretsTest {
   fun theDeleteOfASecretReadsThePushSecretsOfItsNamespace() = runBlocking {
     val server = FakeServer()
     var refused = false
+    var item = push()
+    val asked = mutableListOf<String>()
     server.dispatcher = { request ->
-      if (refused) MockResponse(code = 403, body = """{"kind":"Status","code":403}""")
-      else if (request.url.encodedPath == "/apis/external-secrets.io/v1alpha1/namespaces/shop/pushsecrets") MockResponse(body = """{"items":[${push()}]}""")
-      else MockResponse(code = 404, body = "{}")
+      val path = request.url.encodedPath
+      synchronized(asked) { asked += path }
+      when {
+        refused || path == "/api/v1/namespaces/shop/secrets" -> MockResponse(code = 403, body = """{"kind":"Status","code":403}""")
+        path == "/apis/external-secrets.io/v1alpha1/namespaces/shop/pushsecrets" -> MockResponse(body = """{"items":[$item]}""")
+        else -> MockResponse(code = 404, body = "{}")
+      }
     }
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
     val served: VersionOf = { _, _ -> "v1alpha1" }
@@ -156,6 +182,9 @@ class PushSecretsTest {
     assertTrue(ExternalSecretsModule.followed(secret, kube, served)?.warning != null)
     assertNull("no such kind in the cluster", ExternalSecretsModule.followed(secret, kube) { _, _ -> null })
     assertNull(ExternalSecretsModule.followed(Ref("ConfigMap", "shop", "db"), kube, served))
+    assertFalse(asked.any { it.endsWith("/secrets") })
+    item = push(selector = """{"secret":{"selector":{"matchLabels":{"app":"db"}}}}""")
+    assertEquals("which Secrets it picks is not known", listOf("Secret"), ExternalSecretsModule.followed(secret, kube, served)?.unread)
     refused = true
     assertEquals(listOf("PushSecret"), ExternalSecretsModule.followed(secret, kube, served)?.unread)
   }

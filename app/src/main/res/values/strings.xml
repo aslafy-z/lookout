@@ -2144,10 +2144,12 @@
     </plurals>
     <string name="delete_ps_kept">What it pushed stays in the store.</string>
     <!-- The delete of a Secret; %1$s is a PushSecret, %2$s a store. -->
-    <plurals name="delete_ps_source">
-        <item quantity="one">At its next refresh, the PushSecret %1$s erases from %2$s what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</item>
-        <item quantity="other">At their next refresh, the PushSecrets %1$s erase from %2$s what they pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</item>
-    </plurals>
+    <string name="delete_ps_source">At its next refresh, the PushSecret %1$s erases from %2$s what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</string>
+    <string name="delete_ps_source_once">The next time it changes, the PushSecret %1$s erases from %2$s what it pushed from this Secret, unless it is back by then (External Secrets 2.3 and later).</string>
+    <!-- It picks its Secrets by their labels, and pushes others too. -->
+    <string name="delete_ps_picked">The PushSecret %1$s may erase from %2$s what it pushed from this Secret, as the other Secrets it picks do not hold it.</string>
+    <!-- It picks its Secrets by their labels, and this is the only one left. -->
+    <string name="delete_ps_forgotten">What the PushSecret %1$s pushed from it stays in %2$s, and is not erased with the PushSecret either: it forgets it with the last Secret it picks.</string>
     <!-- %1$s lists the names of secrets in a store. -->
     <string name="delete_ps_places">Erased there: %1$s</string>
     <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.Conditions.condition
 import casa.nerds.lookout.integrations.Conditions.isTrue
@@ -69,9 +70,14 @@ object PushSecrets {
   /** Whether [obj] pushed something, and erases it from its stores when it goes. */
   fun erases(obj: JsonObject): Boolean = obj.text("spec", "deletionPolicy") == "Delete" && pushed(obj).isNotEmpty()
 
-  /** Whether [obj] does so too once the Secret [name] is gone, which it looks at each time it refreshes, and at no other. */
-  private fun erasesWithout(obj: JsonObject, name: String): Boolean =
-    erases(obj) && secretOf(obj) == name && (obj.text("spec", "refreshInterval") == null || ExternalSecretsPages.interval(obj) != null)
+  /** Whether [obj] does, and picks its Secrets by their labels. */
+  fun picks(obj: JsonObject): Boolean = erases(obj) && secretOf(obj) == null && obj.at("spec", "selector", "secret", "selector") != null
+
+  /** Whether each Secret [obj] picks has places of its own in the stores: what one of them gave is erased by a push of the others. */
+  private fun spreads(obj: JsonObject): Boolean = obj.list("spec", "dataTo").any { it.text("remoteKey").isNullOrEmpty() }
+
+  /** Whether [obj] looks at its Secret again only when it changes itself. */
+  private fun once(obj: JsonObject): Boolean = obj.text("spec", "refreshInterval") != null && ExternalSecretsPages.interval(obj) == null
 
   /** Whether the Secret of [obj] is gone, and what it pushed with it. */
   fun sourceGone(obj: JsonObject): Boolean = obj.condition("Ready").let { it != null && !it.isTrue() && it.text("reason") == SOURCE_GONE }
@@ -172,13 +178,25 @@ object PushSecrets {
     }
   }
 
-  /** What is said of the delete of the Secret [name], which [all] of its namespace may push: null when none erases anything for it. */
-  fun followed(all: List<JsonObject>, name: String): ModuleDelete? {
-    val erasing = all.filter { erasesWithout(it, name) }.ifEmpty { return null }
-    val given = erasing.flatMap { pushed(it) }
-    val warning = plural(R.plurals.delete_ps_source, erasing.size, erasing.joinToString { it.text("metadata", "name").orEmpty() }, stores(given))
-    return ModuleDelete(warning = warning, note = places(given), typed = true)
+  /**
+   * What is said of the delete of the Secret [name], which [all] of its namespace may push: null
+   * when none does anything of it. Those that name it erase what they pushed. Of those that pick
+   * it by its labels, from the labels of the [secrets] of the namespace, the push of another
+   * Secret erases what is not its own, and one with no other Secret left forgets what it pushed.
+   */
+  fun followed(all: List<JsonObject>, name: String, secrets: Map<String, Map<String, String>> = emptyMap()): ModuleDelete? {
+    val erasing = all.filter { erases(it) && secretOf(it) == name }
+    val labels = secrets[name]
+    val picking = if (labels == null) emptyList() else all.filter { picks(it) && pushes(it, name, labels) }
+    val (shared, alone) = picking.partition { obj -> secrets.any { (other, of) -> other != name && pushes(obj, other, of) } }
+    val warnings = erasing.map { said(if (once(it)) R.string.delete_ps_source_once else R.string.delete_ps_source, it) } + shared.filter(::spreads).map { said(R.string.delete_ps_picked, it) }
+    val notes = listOfNotNull(erasing.flatMap { pushed(it) }.ifEmpty { null }?.let(::places)) + alone.map { said(R.string.delete_ps_forgotten, it) }
+    if (warnings.isEmpty() && notes.isEmpty()) return null
+    return ModuleDelete(warning = warnings.ifEmpty { null }?.joined("\n"), note = notes.ifEmpty { null }?.joined("\n"), typed = warnings.isNotEmpty())
   }
+
+  /** The [sentence] of [obj], with the stores it pushed to. */
+  private fun said(@StringRes sentence: Int, obj: JsonObject): Txt = txt(sentence, obj.text("metadata", "name").orEmpty(), stores(pushed(obj)))
 
   private fun stores(pushed: List<Pushed>): String = pushed.map { it.store.name }.distinct().joinToString()
 

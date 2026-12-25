@@ -25,6 +25,7 @@ import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.at
@@ -51,6 +52,8 @@ data class ExternalSecretsLists(
 /** The stores that do not answer, the ExternalSecrets that made no Secret or no longer refresh it, and the PushSecrets that do not reach their stores. */
 object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
   override val kind = IntegrationKind.EXTERNAL_SECRETS
+
+  private val SECRETS_OF_KUBERNETES = ResourceType("Secret", "", "v1", "secrets", namespaced = true)
 
   /** What [groupTitle] tells the PushSecrets by: never pushed, and pushed before. */
   private const val NOT_PUSHED = "not-pushed"
@@ -167,7 +170,11 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
   override suspend fun followed(of: Ref, kube: KubeClient, versionOf: VersionOf): ModuleDelete? {
     val namespace = of.namespace?.takeIf { of.kind == "Secret" && of.group.isNullOrEmpty() } ?: return null
     val read = runCatching { IntegrationReads.within(kube, versionOf, GROUP, PushSecrets.KIND, PushSecrets.PLURAL, namespace) }.getOrNull()
-    return if (read == null) ModuleDelete(unread = listOf(PushSecrets.KIND)) else PushSecrets.followed(read, of.name)
+    if (read == null) return ModuleDelete(unread = listOf(PushSecrets.KIND))
+    // The labels of the Secrets are read only for one that picks by them.
+    val secrets = if (read.none(PushSecrets::picks)) emptyMap() else runCatching { kube.listMetadata(SECRETS_OF_KUBERNETES, namespace).associate { it.name to it.labels } }.getOrNull()
+    val told = PushSecrets.followed(read, of.name, secrets.orEmpty())
+    return if (secrets == null) (told ?: ModuleDelete()).copy(unread = listOf("Secret")) else told
   }
 
   override fun deletes(kind: String, group: String?): ModuleDelete? = ModuleDelete(typed = true).takeIf { kind == PushSecrets.KIND && (group == null || group == GROUP) }

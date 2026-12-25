@@ -18,8 +18,8 @@ object ServedWith {
   private const val INGRESSES = "/apis/networking.k8s.io/v1"
   private const val TLS = "kubernetes.io/tls"
 
-  /** The types a Secret somebody wrote may have: the others are kept by Helm or by Kubernetes, or hold a login to a registry. */
-  private val WRITTEN = setOf(null, "Opaque", TLS, "kubernetes.io/basic-auth")
+  /** The types a Secret somebody wrote may have: the others are kept by Helm or by Kubernetes. */
+  private val WRITTEN = setOf(null, "Opaque", TLS, "kubernetes.io/basic-auth", "kubernetes.io/ssh-auth", "kubernetes.io/dockerconfigjson", "kubernetes.io/dockercfg")
 
   /** Whether [secret] holds a certificate a host may be served with. */
   fun certificate(secret: JsonObject): Boolean = secret.text("type") == TLS || secret.at("data", "tls.crt") != null
