@@ -37,22 +37,37 @@ internal object CommandLines {
     var from = 0
     val told = text.split(LINE_END).flatMap { line -> given(line).map { spot(text, it.names, from + it.start, from + it.end) }.also { from += line.length + 1 } }
     val all = mutableListOf<ChartSpot>()
-    for (one in (read + told).sortedWith(compareBy({ it.start }, { -it.end }))) {
+    for (one in (read.filterNot { isPut(it.value) } + told).sortedWith(compareBy({ it.start }, { -it.end }))) {
       val last = all.lastOrNull()
-      when {
-        last == null || one.start >= last.end -> all += one
-        one.end > last.end -> all[all.lastIndex] = spot(text, last.names + one.names, last.start, one.end)
-        one.start == last.start && one.end == last.end -> all[all.lastIndex] = last.copy(names = last.names + one.names)
-      }
+      if (last == null || one.start >= last.end) all += one else all[all.lastIndex] = joined(text, last, one)
     }
     return all
   }
 
-  /** [text], a command on a line, with [word] in place of the credentials it gives. */
+  /** What [last] and [one], which starts within it, are together: a word in place of a credential, or the same value without the quotes of a script around it, is told by [one] alone. */
+  private fun joined(text: String, last: ChartSpot, one: ChartSpot): ChartSpot {
+    val names = last.names + one.names
+    return when {
+      one.isWord -> one.copy(names = names)
+      one.end > last.end -> spot(text, names, last.start, one.end)
+      one.start == last.start && one.end == last.end -> last.copy(names = names)
+      bare(one.value) == bare(last.value) -> one.copy(names = names)
+      else -> last
+    }
+  }
+
+  /** [value] without the quotes a script writes around it: `"'$PASSWORD'"` leaves its own for what it puts there. */
+  private fun bare(value: String): String = value.trim('"', '\'', '\\')
+
+  /** Whether a shell puts [value] there, a command or a variable. */
+  private fun isPut(value: String): Boolean = bare(value).let { LineSettings.isShell(it, 0, it.length) }
+
+  /** [text], a command on a line, with [word] in place of the credentials it gives; a word that is there already stays. */
   fun hidden(text: String, word: String): String = buildString {
     var from = 0
-    for (one in given(text)) {
-      append(text, from, one.start).append(word)
+    for (one in given(text).map { spot(text, it.names, it.start, it.end) }) {
+      if (one.isWord) continue
+      append(text, from, one.start).append(one.written(word))
       from = one.end
     }
     append(text, from, text.length)
@@ -123,9 +138,8 @@ internal object CommandLines {
     while (end > start + 1 && line[end - 1].let { last -> last in "}])" && value.none { it in "{[(" } || last in "\"'" && value.count { it == last } == 1 }) end--
     if (end <= start) return null
     val said = spot(line, setOf(name), start, end)
-    // `"'$PASSWORD'"` leaves the quotes of a script for what it puts there.
-    val own = said.value.trim('"', '\'', '\\')
-    val elsewhere = if (said.token.quote == null) LineSettings.isShell(own, 0) || LineSettings.isShell(line, start) else LineSettings.isShell(own, 0, own.length)
+    val own = bare(said.value)
+    val elsewhere = isPut(own) || said.token.quote == null && (LineSettings.isShell(own, 0) || LineSettings.isShell(line, start))
     return if (elsewhere || !ChartValues.isOwn(own)) null else Given(said.names, match.range.first, start, end)
   }
 
@@ -161,7 +175,7 @@ internal object CommandLines {
   private val FLAG = Regex("""(?<![\w./$-])(--?[A-Za-z][\w.-]*|"--?[A-Za-z][\w.-]*"|'--?[A-Za-z][\w.-]*')$BLANK(?!-|\\(?:\s|$))($WORD|"[^"]*"?|'[^']*'?|[^\s;|&`]+)""")
 
   /** The text SQL gives as a password, `PASSWORD 'x'`, `IDENTIFIED BY 'x'`, also as a script writes its quotes between single ones: `'\''x'\''`. */
-  private val SQL = Regex("""\b(?:PASSWORD|IDENTIFIED(?:[ \t]++WITH[ \t]++\S++)?[ \t]++BY)[ \t]*+\(?[ \t]*+(?:'\\''|'"'"')?($WORD|(?<='\\'')[^']+|(?<='"'"')[^']+|'[^']*+(?:''[^']*+)*+'?)""", RegexOption.IGNORE_CASE)
+  private val SQL = Regex("""(?<![\w$\{.-])(?:PASSWORD|IDENTIFIED(?:[ \t]++WITH[ \t]++\S++)?[ \t]++BY)(?:[ \t]++\(?|\()[ \t]*+(?:'\\''|'"'"')?($WORD|(?<='\\'')[^']+|(?<='"'"')[^']+|'[^']*+(?:''[^']*+)*+'?)""", RegexOption.IGNORE_CASE)
 
   /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
   private const val AUTHORIZATION = """(?i:authorization)["']?\s*[=:]\s*["']?"""

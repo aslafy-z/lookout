@@ -67,7 +67,7 @@ class CommandLinesTest {
         "mysql -e \"CREATE USER web IDENTIFIED BY 'made-up-1'; FLUSH PRIVILEGES\"" to "mysql -e \"CREATE USER web IDENTIFIED BY '<hidden>'; FLUSH PRIVILEGES\"",
         "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY 'made-up-1'\"" to "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY '<hidden>'\"",
       )
-    for ((line, hidden) in lines) assertEquals(line, hidden to hidden, shown(line))
+    assertEquals(lines.joinToString("\n") { (_, hidden) -> "$hidden\n$hidden" }, lines.joinToString("\n") { (line, _) -> shown(line).toList().joinToString("\n") })
   }
 
   @Test
@@ -89,7 +89,7 @@ class CommandLinesTest {
         "psql -c \"ALTER USER web PASSWORD NULL\"",
         "kubectl delete secret 'web-login'",
       )
-    for (line in lines) assertEquals(line, line to line, shown(line))
+    assertEquals(lines.joinToString("\n") { "$it\n$it" }, lines.joinToString("\n") { shown(it).toList().joinToString("\n") })
   }
 
   @Test
@@ -237,8 +237,8 @@ class CommandLinesTest {
         line += listOf(" ", " ", " && ", "; ", " | ", "\n", " \\\n  ").random(random) + parts.random(random).replace("@", "hide${count}x").replace("#", "show${count}x")
         count++
       }
-      val written = shown(line).first
-      assertFalse("$line\n---\n$written", hide.containsMatchIn(written))
+      val (written, page) = shown(line)
+      assertFalse("$line\n---\n$written", hide.containsMatchIn(written) || hide.containsMatchIn(page))
       assertEquals("$line\n---\n$written", show.findAll(line).map { it.value }.toList(), show.findAll(written).map { it.value }.toList())
     }
   }
