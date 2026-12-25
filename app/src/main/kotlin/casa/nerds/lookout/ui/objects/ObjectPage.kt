@@ -88,6 +88,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.tapWhen
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
@@ -412,7 +413,7 @@ fun ValueRow(v: KeyValue, section: String, sensitive: Boolean = false, bottom: D
   val secret = v.hidden || sensitive
   SecureWindow(secret && shown && value != null)
   SensitiveCopies(secret) {
-    Column(Modifier.fillMaxWidth().clickable(enabled = folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().tapWhen(folds) { open = !open }.heightIn(min = 56.dp).padding(top = 8.dp, bottom = bottom), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         Selectable(Modifier.weight(1f)) {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

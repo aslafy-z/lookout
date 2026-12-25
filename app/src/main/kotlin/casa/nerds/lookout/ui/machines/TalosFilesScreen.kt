@@ -4,6 +4,8 @@ import casa.nerds.lookout.talos.FolderSizes
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.EmptyNote
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -224,7 +226,8 @@ private fun Directory(dir: TalosPath.Directory, path: String, open: (String) -> 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 24.dp)) {
     if (path != "/") {
       item(key = "..") {
-        Text("..", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { open("$path/..") }.padding(vertical = 12.dp))
+        val up = stringResource(R.string.files_folder_above)
+        Text("..", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clickable { open("$path/..") }.padding(vertical = 12.dp).semantics { contentDescription = up })
       }
     }
     if (dir.entries.isEmpty()) item { EmptyNote(stringResource(R.string.files_empty)) }

@@ -295,7 +295,7 @@ in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
-failed (`failedStat`), as the glyphs of the rows under it. The label of a
+failed (`failedStat`), with the glyph of that state after it. The label of a
 count follows it, "1 backend", "2 backends" (`countStat`). The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
@@ -880,7 +880,10 @@ own corners.
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
-health glyph in front where the object says something of its health.
+health glyph in front where the object says something of its health. A row
+that opens nothing is read as text, not as a button that is off (`tapWhen`),
+and the row whose page shows beside the list is marked for a screen reader
+as for the eye (`shownBeside`).
 
 What was typed in Search is marked in each row found, in its name and in its
 namespace, every word, as the filter of a log marks its matches
@@ -1082,8 +1085,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   the corners of a card at its top. Its state comes from `rememberSheetState`
   (`ui/components/SheetState.kt`): it opens expanded, with no half-open stop.
 - Its title is a heading for a screen reader (`SheetTitle`), and what its
-  button answers in red is a live region (`AnswerError`): the focus is
-  still on the button.
+  button answers in red is read out (`AnswerError`): the focus is still on
+  the button. What has to be heard as it comes takes `Modifier.readOut`
+  (`ui/components/ReadOut.kt`), never a live region set on what just came,
+  which a screen reader is not told of.
 - It says what its action does in one line, with what a person has to know
   before confirming (what changes, what it reaches, whether it can be
   undone). The rest goes under a `Details` fold, so the button is in
@@ -1442,10 +1447,10 @@ machine refuses is gray and not told as a machine that does not answer.
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
 open them), and a fix the screen cannot do is not shown.
 
-A screen reader hears an expanded, compact or inline notice as a live
-region, at once when the tone is critical and when idle otherwise. The age
-of stale content is not read out (the headline says the clock time), so
-its count does not read the notice again every minute.
+A screen reader reads out the title and the reason of an expanded, compact
+or inline notice as it comes and when they change, at once when the tone is
+critical and when idle otherwise. The age of stale content is not read out:
+the headline says the clock time.
 
 On a page that reads the Talos API, the fix for refused credentials opens
 the Talos page, where the talosconfig is mended, and "See access" is not
