@@ -30,15 +30,9 @@ class MachineStartTest {
     assertNull("two days ago", restarted("2026-12-23T07:00:00Z"))
     assertNull("a machine added today started for the first time", restarted("2026-12-25T07:00:00Z", Instant.parse("2026-12-25T07:02:00Z")))
     assertNull("its Node was not read", restarted("2026-12-25T07:00:00Z", null))
+    assertNull("its kubelet started before its clock was set", restarted("2026-12-25T13:00:00Z"))
+    assertEquals("two clocks", "2026-12-25T10:01:00Z", restarted("2026-12-25T10:01:00Z"))
     assertNull(MachineStart.restarted(null, made, now))
-  }
-
-  @Test
-  fun theLaterOfTwoReadsCounts() {
-    val before = Instant.parse("2026-12-01T07:00:00Z")
-    assertEquals(now, MachineStart.latest(before, now))
-    assertEquals(now, MachineStart.latest(now, null))
-    assertNull(MachineStart.latest(null, null))
   }
 
   @Test

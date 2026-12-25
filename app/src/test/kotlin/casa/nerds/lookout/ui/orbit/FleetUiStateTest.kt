@@ -32,16 +32,17 @@ class FleetUiStateTest {
   private fun rows(vararg names: String) = Fleet.machines(names.map(::node), now)
 
   @Test
-  fun theLaterStartToldByAKubeletOrATalosApiStaysOnTheRowsMadeAfter() {
+  fun theStartATalosApiTellsComesBeforeThatOfItsKubelet() {
     val before = Instant.parse("2026-12-01T08:00:00Z")
     val after = Instant.parse("2026-12-08T11:00:00Z")
     val state =
       FleetUiState.Ready("demo", "demo")
-        .withStarts(mapOf("cp-1" to before, "w-1" to after))
         .withTalos("cp-1") { it.copy(started = after) }
+        .withStarts(mapOf("cp-1" to before, "w-1" to after))
         .withRows(rows("cp-1", "w-1", "w-2"))
     assertEquals(listOf(after, after, null), state.machines!!.map { it.started })
-    assertEquals(listOf(after, before, null), state.withRows(rows("cp-1", "w-1", "w-2")).withStarts(mapOf("w-1" to before)).machines!!.map { it.started })
+    assertEquals(listOf(after, before, null), state.withStarts(mapOf("w-1" to before)).machines!!.map { it.started })
+    assertEquals("no talosconfig any more", listOf(before, after, null), state.withoutTalos().machines!!.map { it.started })
   }
 
   @Test

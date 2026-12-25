@@ -21,7 +21,6 @@ import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayoutChoice
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.Fold
-import casa.nerds.lookout.kube.MachineStart
 import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.store.MachinesView
 import casa.nerds.lookout.ui.now.NowRefusals
@@ -124,7 +123,7 @@ sealed interface FleetUiState {
 
     /** The rows made anew from the node list, with what was read of each machine so far. */
     fun withRows(fresh: List<FleetMachine>): Ready {
-      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).startedAt(starts[m.name]).alerted(alerts.values) }
+      val rows = fresh.map { m -> (talosByMachine[m.name]?.let(m::told) ?: m).copy(usage = usage?.byNode?.get(m.name)).dated(this).alerted(alerts.values) }
       return copy(machines = Fleet.withReboots(podsByMachine?.let { Fleet.withPods(rows, it) } ?: rows, reboots))
     }
 
@@ -135,7 +134,7 @@ sealed interface FleetUiState {
     fun withAlerts(source: IntegrationKind, byHost: Map<String, List<String>>): Ready = (alerts + (source to byHost)).let { all -> copy(alerts = all, machines = machines?.map { it.alerted(all.values) }) }
 
     /** When each machine last started, as its kubelet told, on its row and kept for the rows made later. */
-    fun withStarts(starts: Map<String, Instant>): Ready = copy(starts = starts, machines = machines?.map { it.startedAt(starts[it.name]) })
+    fun withStarts(starts: Map<String, Instant>): Ready = copy(starts = starts).let { s -> s.copy(machines = machines?.map { it.dated(s) }) }
 
     /** The machines of [roster], each keeping what its Talos API told so far. */
     fun withRoster(roster: List<RosterMachine>): Ready {
@@ -149,7 +148,7 @@ sealed interface FleetUiState {
     /** What the Talos API told about the machine [name], changed by [change]: on its row, and kept for the rows made later. */
     fun withTalos(name: String, change: (FleetTalos) -> FleetTalos): Ready {
       val told = change(talosByMachine[name] ?: FleetTalos())
-      return copy(talosByMachine = talosByMachine + (name to told), machines = machines?.map { if (it.name == name) it.told(told) else it })
+      return copy(talosByMachine = talosByMachine + (name to told)).let { s -> s.copy(machines = machines?.map { if (it.name == name) it.told(told).dated(s) else it }) }
     }
 
     /** The rows without what the Talos API told, once no talosconfig is paired. */
@@ -242,9 +241,10 @@ data class TalosAlone(val machine: RosterMachine, val talos: FleetTalos = FleetT
 private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) = copy(criticalAlerts = alerts.flatMap { byHost -> setOfNotNull(name, address).flatMap { byHost[it].orEmpty() } }.distinct())
 
 private fun FleetMachine.told(t: FleetTalos) =
-  copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake).startedAt(t.started)
+  copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
-private fun FleetMachine.startedAt(told: Instant?) = copy(started = MachineStart.latest(started, told))
+/** With its start as [s] has it: from its Talos API, which reads it live, else from its kubelet. */
+private fun FleetMachine.dated(s: FleetUiState.Ready) = copy(started = s.talosByMachine[name]?.started ?: s.starts[name])
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the

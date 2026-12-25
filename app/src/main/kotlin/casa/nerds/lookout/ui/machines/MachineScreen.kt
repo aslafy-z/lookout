@@ -217,8 +217,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // The machine as its row in Machines judges it, from the same reads.
   val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
   val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
-  // Its Talos API and its kubelet both tell when it started: a machine without the one, or that does not answer, has the other.
-  val started = MachineStart.latest(info.value?.started, if (detail?.room != null) loaded(rememberMachineUse(key.name)).value?.started else null)
+  // Its Talos API reads when it started live; its kubelet, asked for its disks too, has it for a machine without one, or whose own does not answer.
+  val kubelet = if (detail?.room != null) loaded(rememberMachineUse(key.name)).value else null
+  val started = remember(info.value, kubelet) { MachineStart.past(info.value?.started ?: kubelet?.started, Instant.now()) }
   val restarted = remember(started, kubeNode?.metadata?.creationTimestamp) { MachineStart.restarted(started, instant(kubeNode?.metadata?.creationTimestamp), Instant.now()) }
   val findings = remember(key.name, address, talosHealth, restarted) { FleetHealth.of(key.name, address, talosHealth, restarted) }
   val machine =

@@ -13,8 +13,13 @@ object MachineStart {
 
   /** [started] when it was a restart that is still news: a machine whose Node was [made] after it started for the first time. */
   fun restarted(started: Instant?, made: Instant?, now: Instant): Instant? =
-    started?.takeIf { made != null && it.isAfter(made) && Duration.between(it, now) < NEWS }
+    past(started, now)?.takeIf { made != null && it.isAfter(made) && Duration.between(it, now) < NEWS }
 
-  /** The later of two starts told by different reads: the other is of before a restart. */
-  fun latest(one: Instant?, other: Instant?): Instant? = listOfNotNull(one, other).maxOrNull()
+  /**
+   * [started] unless it is still to come: a kubelet works it out as it starts and keeps it, and a
+   * board without a clock of its own has the wrong time by then.
+   */
+  fun past(started: Instant?, now: Instant): Instant? = started?.takeIf { it.isBefore(now + SLACK) }
+
+  private val SLACK = Duration.ofMinutes(5)
 }
