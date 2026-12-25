@@ -32,8 +32,8 @@ object Leases {
   fun page(obj: JsonObject, now: Instant): KindPage {
     val holder = holder(obj)
     val renewed = time(obj, "renewTime")
-    val lasts = obj.text("spec", "leaseDurationSeconds")?.toLongOrNull()?.let(Duration::ofSeconds)
-    val late = renewed != null && lasts != null && now.isAfter(renewed + lasts + GRACE)
+    val lasts = duration(obj)
+    val late = expired(obj, now)
     val hands = obj.text("spec", "leaseTransitions")?.toIntOrNull() ?: 0
     return KindPage(
       rows =
@@ -45,9 +45,28 @@ object Leases {
           hands.takeIf { it > 0 }?.let { row(R.string.label_lease_hands, plural(R.plurals.lease_hands, it, it)) },
         ),
       headline = txt(if (holder == null) R.string.lease_nobody else if (late) R.string.lease_late else R.string.lease_held),
-      problem = if (holder != null && late) txt(R.string.lease_late_since, ObjectFacts.age(Duration.between(renewed, now))) else null,
+      problem = if (holder != null && renewed != null && late) txt(R.string.lease_late_since, ObjectFacts.age(Duration.between(renewed, now))) else null,
       health = if (late) PageHealth.WARN else null,
     )
+  }
+
+  /** Whether the holder of [obj] let its time pass without a renewal. */
+  private fun expired(obj: JsonObject, now: Instant): Boolean {
+    val renewed = time(obj, "renewTime") ?: return false
+    return now.isAfter(renewed + (duration(obj) ?: return false) + GRACE)
+  }
+
+  private fun duration(obj: JsonObject): Duration? = obj.text("spec", "leaseDurationSeconds")?.toLongOrNull()?.let(Duration::ofSeconds)
+
+  /**
+   * The one of [pods], by name, that does the work the others stand by for: it alone holds one of the
+   * [leases] of their namespace. Some clients put words of their own after the name of the pod. Null for a
+   * single pod, and when several hold one: they share the work.
+   */
+  fun leader(leases: List<JsonObject>, pods: List<String>, now: Instant): String? {
+    if (pods.size < 2) return null
+    val holders = leases.filterNot { expired(it, now) }.mapNotNull(::holder)
+    return pods.filter { pod -> holders.any { it == pod || it.startsWith("$pod-") || it.startsWith("${pod}_") } }.singleOrNull()
   }
 
   /**

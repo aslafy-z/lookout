@@ -185,7 +185,10 @@ does not end, what it changed of the one before, "image 1.4 → 1.5 · env
 LOG_LEVEL", names and never a value; containers with images and
 resources, and their rollout, see [A rollout, live](#a-rollout-live);
 the strategy is under Details, and comes first with how many pods are
-updated while a partition or OnDelete holds some back), ReplicaSets (the
+updated while a partition or OnDelete holds some back; on how many
+machines and zones its copies run, from two of them on, is under Details
+too, and moves up when a single machine or zone holds them all, "Runs on
+only n1", as its loss stops the workload), ReplicaSets (the
 Deployment revision they hold, containers; no strategy, they roll nothing
 out), Pods
 (containers ready in the headline, its sidecars counted with them as
@@ -500,7 +503,10 @@ A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
 once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The list of leases names the holder of each.
+the device may differ. The list of leases names the holder of each. On the page
+of a workload with several pods, the row of the one that holds a lease of the
+namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
+the one to read. Nothing is said when several hold one, as they share the work.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page
@@ -869,7 +875,10 @@ here and in the command), what the spec sets of its user ("user 1000
 what it holds ("/data: pvc/data-db-0", eight at most and without the token
 every pod has), and the probes: what is asked, how often,
 how long it waits for an answer and after how many failures it acts, without
-the headers of a request. Over the containers, as on the page of
+the headers of a request. When the pods of a workload run several builds of
+one image reference, as a tag was pushed again between two pulls, the row
+says how many and lists the start of each digest with its pods; machines
+with different processors are not compared. Over the containers, as on the page of
 a pod, **Resources** says what the pods that run use now, together, of
 what they ask for and may use: a line for CPU and for memory ("420m / 2",
 "420m, asks 1" without a limit) with a bar that ends at the limit, amber

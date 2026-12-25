@@ -23,7 +23,9 @@ import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.DaemonNodes
+import casa.nerds.lookout.kube.PodSpread
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.ImageBuilds
 import casa.nerds.lookout.kube.Replicas
 import casa.nerds.lookout.kube.RolloutPhase
 import casa.nerds.lookout.kube.RolloutPods
@@ -276,6 +278,8 @@ data class ObjectDetail(
   val room: NodeRoom? = null,
   /** Why [pods] is empty when the credentials may not list the pods a workload or a budget picks: the page shows the rest. */
   val podsRefused: ReadFailure? = null,
+  /** The one of [pods] that leads the others ([Leases.leader]). */
+  val leader: String? = null,
   /** Why the endpoints of a Service could not be read: [endpoints] is then empty and says nothing. */
   val endpointsUnread: ReadFailure? = null,
   /** spec.replicas of a workload, the starting point of a scale. */
@@ -889,13 +893,13 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return held?.readAt
   }
 
+  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
+
   /**
    * What is left of an object the API server no longer has: for a pod or a workload, its lines in
    * the log store, and for any the ways to what is still there. A rollout or an operation that was
    * followed on it ends here.
    */
-  private fun notServed() = TxtException(key.group?.let { txt(R.string.error_kind_not_served_in, key.kind, it) } ?: txt(R.string.error_kind_not_served, key.kind))
-
   private suspend fun gone(): ObjectUiState.Gone {
     data?.pages?.take(key.toString())
     rolling.value = false
@@ -1032,6 +1036,12 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     // The autoscaler of a workload and the budgets over its pods; a cluster that does not let them be listed leaves them out.
     val autoscalerList = async { if (ns != null && key.kind in KubeWrites.SCALABLE && type.group == "apps") items(runCatching { client.raw("/apis/autoscaling/v2/namespaces/$ns/horizontalpodautoscalers") }.getOrNull()) else emptyList() }
     val budgetList = async { if (ns != null && key.kind in GUARDED && type.group == "apps") items(runCatching { client.raw("/apis/policy/v1/namespaces/$ns/poddisruptionbudgets") }.getOrNull()) else emptyList() }
+    // Which of several pods leads is told by the leases of their namespace.
+    val leaseList =
+      async {
+        val several = ns != null && key.kind in GUARDED && type.group == "apps" && workloadPods.await()?.pods.orEmpty().size > 1
+        if (several) items(runCatching { client.raw("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull()) else emptyList()
+      }
     // A namespace's own page reads its pods, quotas and limit ranges.
     val namespaced = key.kind == "Namespace" && type.group.isEmpty()
     val namespacePodList = async { if (namespaced) WorkloadPods.readOrFailure { client.listPods(key.name).items } else null }
@@ -1156,6 +1166,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = family.podsRefused,
+      leader = Leases.leader(leaseList.await(), pods.map { it.metadata.name }, Instant.now()),
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
@@ -1368,13 +1379,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Job" -> KindPages.job(raw)
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
-      }
+      }.let { it.copy(entries = ImageBuilds.told(it.entries, pods, data?.nodes?.last?.value?.value.orEmpty())) }
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
       }
+      val nodes = data?.nodes?.last?.value?.value.orEmpty()
+      if (key.kind in PodSpread.KINDS) {
+        PodSpread.of(pods, nodes)?.let { spread ->
+          val line = txt(R.string.label_runs_on) to spread.said
+          // A detail, unless the loss of one machine or one zone takes every copy.
+          if (spread.narrow) page = page?.let { it.copy(rows = it.rows + line) } else facts = facts + line
+        }
+      }
       if (key.kind == "DaemonSet" && podsRefused == null) {
-        val leftOut = DaemonNodes.leftOut(raw, data?.nodes?.last?.value?.value.orEmpty(), pods)
+        val leftOut = DaemonNodes.leftOut(raw, nodes, pods)
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(leftOut)) }
       }
       links += templateLinks(raw, key.kind, ns)
