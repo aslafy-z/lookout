@@ -271,8 +271,8 @@ private fun MachineRow(m: FleetMachine, talos: Boolean, navigate: (NavKey) -> Un
       Usage(m)
       LoadLine(m)
       ShortLines(m)
-      // What the kubelet says it runs short of, in its words: it is why the machine needs a look.
-      if (m.pressures.isNotEmpty()) Text(m.pressures.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+      // What the node reports against itself, in its words: it is why the machine needs a look.
+      if (m.reports.isNotEmpty()) Text(m.reports.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
       m.closed?.let { Text(stringResource(R.string.now_node_closed, ObjectFacts.age(Duration.between(it.since, now)), it.taint), style = MaterialTheme.typography.bodySmall) }
       // A DaemonSet or a static pod that breaks on it: it runs because of the machine, so it is why the machine needs a look.
       if (m.nodePods.isNotEmpty()) Text(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -122,6 +122,13 @@ class NodeDisksTest {
   }
 
   @Test
+  fun anotherProblemOfTheMachineIsToldWithItsDisk() {
+    val stuck = AttentionItem.NodePressure("n1", emptyList(), problems = listOf("KernelDeadlock"), said = "task umount blocked for more than 300 seconds")
+    assertEquals(listOf(stuck), told(VolumeUse(), stuck))
+    assertEquals("Disk 92 % full \u00b7 8Gi left\nReports KernelDeadlock\ntask umount blocked for more than 300 seconds", words(told(use("n1" to NodeDisks(disk(92))), stuck).single()))
+  }
+
+  @Test
   fun aPressureThatEndedLeavesNothingOnceThereIsRoom() {
     assertTrue(told(use("n1" to NodeDisks(disk(61), pressed = true))).isEmpty())
     val memory = AttentionItem.NodePressure("n1", listOf("MemoryPressure"))

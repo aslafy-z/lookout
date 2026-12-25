@@ -341,7 +341,7 @@ internal fun why(m: FleetMachine): Why? {
     !m.ready -> Why(stringResource(R.string.fleet_not_ready_for, m.notReadyFor?.let(ObjectFacts::age) ?: "?"), failing = true)
     m.talosError != null -> Why(m.talosError.text(), failing = true)
     m.criticalAlerts.isNotEmpty() -> Why(m.criticalAlerts.joinToString(", "))
-    m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
+    m.reports.isNotEmpty() -> Why(m.reports.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
     m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
     // Behind a pod that fails on it, which is most often what was to take the taint away.

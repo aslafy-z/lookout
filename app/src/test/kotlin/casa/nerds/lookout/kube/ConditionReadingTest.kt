@@ -174,14 +174,14 @@ class ConditionReadingTest {
         )
         .associate { it.type to ConditionReadings.read(it).verdict }
     // What the node problem detector sets on every node of a managed cluster: a healthy one has them all False.
-    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "VMEventScheduled", "KernelDeadlock", "MemoryPressure")
+    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "KernelDeadlock", "MemoryPressure")
     assertEquals(setOf(Verdict.FINE), verdicts("v1", *detector.map { it to "False" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.LOOK), verdicts("v1", *detector.map { it to "True" }.toTypedArray()).values.toSet())
     // Those that say a part works, and Ready itself.
     assertEquals(mapOf("Ready" to Verdict.FINE, "KernelReady" to Verdict.FINE, "EtcdIsVoter" to Verdict.FINE), verdicts("v1", "Ready" to "True", "KernelReady" to "True", "EtcdIsVoter" to "True"))
     assertEquals(mapOf("Ready" to Verdict.BROKEN, "KernelReady" to Verdict.LOOK), verdicts("v1", "Ready" to "False", "KernelReady" to "False"))
-    // What Kubernetes keeps for the person who looks after the machine.
-    val upkeep = listOf("GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    // What Kubernetes keeps for the person who looks after the machine, and what a cloud is about to do to it.
+    val upkeep = listOf("GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress", "VMEventScheduled")
     assertEquals(setOf(Verdict.WAITING), verdicts("v1", *upkeep.map { it to "True" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", *upkeep.map { it to "False" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", "Drained" to "True", "MaintenancePlanned" to "True").values.toSet())
