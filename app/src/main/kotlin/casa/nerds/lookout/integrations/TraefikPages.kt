@@ -290,7 +290,7 @@ object TraefikPages {
     val lost =
       secrets.firstOrNull(related::lacks)?.let { it.name to missing(it.kind) }
         ?: chained.firstNotNullOfOrNull { it.lost(related) }
-        ?: fate?.takeIf { it.lost }?.state?.let { errors?.name.orEmpty() to it }
+        ?: fate?.takeIf { it.lost }?.state?.let { errors.name to it }
     val said = lost?.let { (name, state) -> state.headline?.let { raw("$name: ") + it } }
     val rows = (obj.at("spec") as? JsonObject)?.entries?.firstOrNull()?.let { (type, conf) -> settings(type, conf) }.orEmpty()
     return KindPage(
