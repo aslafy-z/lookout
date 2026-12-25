@@ -121,7 +121,7 @@ object VolumeSnapshots {
   suspend fun deleted(client: KubeClient, kind: String, path: String): ModuleDelete? =
     try {
       val obj = client.raw(path)
-      if (kind == CONTENT) goes(obj) { snapshotOf(client, obj, path) } else contentOf(client, obj, path)?.let { goes(obj, it) }
+      if (kind == CONTENT) goes(obj) { isGone(client, obj, path) } else contentOf(client, obj, path)?.let { goes(obj, it) }
     } catch (_: IOException) {
       ModuleDelete(note = txt(R.string.snapshot_delete_unread))
     }
@@ -136,11 +136,15 @@ object VolumeSnapshots {
     return there(client, "${path.substringBefore("/namespaces/")}/volumesnapshotcontents/${ApiPath.segment(name)}")
   }
 
-  /** The VolumeSnapshot the content [obj] at [path] is bound to; null when it is gone, one made since under its name included. */
-  private suspend fun snapshotOf(client: KubeClient, obj: JsonObject, path: String): JsonObject? {
+  /** Whether the VolumeSnapshot the content [obj] at [path] is bound to is gone, one made since under its name included. One that cannot be read is not. */
+  private suspend fun isGone(client: KubeClient, obj: JsonObject, path: String): Boolean {
     val ref = obj.at("spec", "volumeSnapshotRef")
-    val found = there(client, "${path.substringBefore("/volumesnapshotcontents/")}/namespaces/${ApiPath.segment(ref.text("namespace").orEmpty())}/volumesnapshots/${ApiPath.segment(ref.text("name").orEmpty())}")
-    return found?.takeIf { it.text("metadata", "uid") == ref.text("uid") }
+    val snapshot = "${path.substringBefore("/volumesnapshotcontents/")}/namespaces/${ApiPath.segment(ref.text("namespace").orEmpty())}/volumesnapshots/${ApiPath.segment(ref.text("name").orEmpty())}"
+    return try {
+      there(client, snapshot)?.text("metadata", "uid") != ref.text("uid")
+    } catch (_: IOException) {
+      false
+    }
   }
 
   /** The object at [path], null when there is none. */
@@ -150,6 +154,13 @@ object VolumeSnapshots {
     } catch (e: KubeApiException) {
       if (e.code == 404) null else throw e
     }
+
+  /** How many of [snapshots] take their data with them, by the contents of the cluster, read at once. */
+  suspend fun losing(client: KubeClient, snapshots: List<JsonObject>): Int {
+    val api = snapshots.firstNotNullOfOrNull { it.text("apiVersion") } ?: return snapshots.size
+    val lost = client.raw("/apis/$api/volumesnapshotcontents").list("items").filter { it.text("spec", "deletionPolicy") == "Delete" }.mapNotNull { it.text("spec", "volumeSnapshotRef", "uid")?.ifEmpty { null } }.toSet()
+    return snapshots.count { it.text("metadata", "uid") in lost }
+  }
 
   /**
    * What a delete of [snapshot] does to its data, by the deletion policy of [content]; null when
@@ -167,14 +178,14 @@ object VolumeSnapshots {
   /**
    * What a delete of the VolumeSnapshotContent [content] by itself does to the data it leads to. One
    * bound to a VolumeSnapshot is held until the delete of that one has marked it, whatever its
-   * policy: never, once the [snapshot] is gone. One given by hand and not bound yet is not held.
+   * policy: never, once that one [isGone]. One given by hand and not bound yet is not held.
    */
-  suspend fun goes(content: JsonObject, snapshot: suspend () -> JsonObject?): ModuleDelete {
+  suspend fun goes(content: JsonObject, isGone: suspend () -> Boolean): ModuleDelete {
     val ref = content.at("spec", "volumeSnapshotRef")
     val free = ref.text("uid").isNullOrEmpty() && content.at("spec", "source", "snapshotHandle") != null
     return when {
       !free && content.at("metadata", "annotations", MARKED) == null ->
-        ModuleDelete(note = txt(if (snapshot() == null) R.string.snapshot_delete_content_stuck else R.string.snapshot_delete_content_waits, ref.text("name").orEmpty()))
+        ModuleDelete(note = txt(if (isGone()) R.string.snapshot_delete_content_stuck else R.string.snapshot_delete_content_waits, ref.text("name").orEmpty()))
       deletesData(content) -> ModuleDelete(warning = txt(R.string.snapshot_delete_lost))
       else -> ModuleDelete(note = txt(R.string.snapshot_delete_content_kept))
     }

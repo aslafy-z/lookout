@@ -51,6 +51,9 @@ object KopiurModule : IntegrationModule<KopiurLists> {
   /** The namespaced kinds read, with their plurals, in the order of [KopiurLists]. */
   private val KINDS = listOf("SnapshotSchedule" to "snapshotschedules", "Snapshot" to "snapshots", "Repository" to "repositories", "Restore" to "restores", "Maintenance" to "maintenances")
 
+  /** The deletion policies of a Snapshot that leave the kopia snapshot in its repository. */
+  private val KEEPING = setOf("Retain", "Orphan")
+
   private val SHARED = Listed(KopiurPages.GROUP, "clusterrepositories", namespaced = false)
 
   private const val POLICIES = "snapshotpolicies"
@@ -165,6 +168,8 @@ object KopiurModule : IntegrationModule<KopiurLists> {
   /** A Snapshot's finalizer deletes the kopia snapshot with it, unless its deletionPolicy keeps it. */
   override fun deletes(kind: String, group: String?): ModuleDelete? =
     if (kind == "Snapshot" && group == KopiurPages.GROUP) ModuleDelete(effect = R.string.delete_effect_kopiur_snapshot) else null
+
+  override val reaching: List<Reaching> = listOf(Reaching.each(KopiurPages.GROUP, "Snapshot", "snapshots") { obj, _ -> obj.text("spec", "deletionPolicy") !in KEEPING })
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = if (group == KopiurPages.GROUP) KopiurWrites.actions(kind, obj, path) else emptyList()
 

@@ -62,6 +62,41 @@ class PodRoomsTest {
     assertEquals("it names no one machine to open", null, row?.target)
   }
 
+  private fun gpuPod(cpu: String, message: String) =
+    json(
+      """{"metadata":{"name":"web","namespace":"shop"},"spec":{"containers":[{"name":"app","resources":{"requests":{"cpu":"$cpu","$GPU":"1"}}}]},"status":{"conditions":[{"type":"PodScheduled","status":"False","message":"$message"}]}}"""
+    )
+
+  private fun gpuNode(name: String, gpus: String?) =
+    json("""{"metadata":{"name":"$name"},"status":{"allocatable":{"cpu":"4","pods":"110"${gpus?.let { ",\"$GPU\":\"$it\"" }.orEmpty()}},"conditions":[{"type":"Ready","status":"True"}]}}""")
+
+  private fun room(pod: JsonObject, nodes: List<JsonObject>, asked: Map<String, NodeAsks> = emptyMap()) =
+    PodRooms.of(pod, PodRooms.open(pod, nodes, emptyList()), asked)?.let { r -> listOf(r.title.en()) + r.rows.map { "${it.title}: ${it.detail?.en()}" } }
+
+  @Test
+  fun aDeviceNoMachineHasIsNamed() {
+    val pod = gpuPod("1", "0/3 nodes are available: 3 Insufficient $GPU. preemption: 0/3 nodes are available.")
+    assertEquals(listOf("No machine it may run on has $GPU", "n1, n2: no device plugin offers it"), room(pod, listOf(gpuNode("n1", null), gpuNode("n2", null))))
+    assertEquals(
+      "the kubelet says 0 once the plugin is gone, or all it has is broken",
+      listOf("No machine it may run on has $GPU", "n1: no device plugin offers it", "n2: its device plugin offers none now"),
+      room(pod, listOf(gpuNode("n1", null), gpuNode("n2", "0"))),
+    )
+    assertEquals("one has it", listOf("Closest to have room", "n2: $GPU: asks 1, 0 left"), room(pod, listOf(gpuNode("n1", null), gpuNode("n2", "1")), mapOf("n2" to NodeAsks(mapOf(GPU to 1.0), emptyMap(), emptyMap()))))
+    val large = gpuPod("16", "0/1 nodes are available: 1 Insufficient $GPU, 1 Insufficient cpu.")
+    assertEquals(listOf("No machine it may run on has $GPU", "n1: cpu: asks 16, 4 in all \u00b7 no device plugin offers it"), room(large, listOf(gpuNode("n1", null))))
+    assertEquals(listOf("No machine it may run on is large enough", "n1: cpu: asks 16, 4 in all"), room(pod("16", "0"), listOf(gpuNode("n1", null))))
+  }
+
+  /** A DeviceClass gives it (`extendedResourceName`): the machines have none of it, and the scheduler does not count it as short. */
+  @Test
+  fun aDeviceTheSchedulerDoesNotMissIsNotToldToBe() {
+    val pod = gpuPod("1", "0/1 nodes are available: 1 Insufficient cpu.")
+    assertEquals(listOf("Closest to have room", "n1: cpu: asks 1, 500m left"), room(pod, listOf(gpuNode("n1", null)), mapOf("n1" to asked(3.5, 0.0))))
+    val shared = gpuPod("1", "0/1 nodes are available: 1 Insufficient $GPU.shared.")
+    assertNull("another device of a longer name is", room(shared, listOf(gpuNode("n1", null)), mapOf("n1" to asked(1.0, 0.0))))
+  }
+
   @Test
   fun aMachineClosedToThePodIsLeftOut() {
     val tainted = node("n2", spec = """{"taints":[{"key":"dedicated","value":"db","effect":"NoSchedule"}]}""")
@@ -101,5 +136,6 @@ class PodRoomsTest {
 
   private companion object {
     const val GI = 1024.0 * 1024 * 1024
+    const val GPU = "example.com/gpu"
   }
 }

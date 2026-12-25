@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.WorkloadLive
+import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
@@ -261,6 +262,13 @@ interface IntegrationModule<R> {
   /** What goes with the object of [uid] at [path], of a [kind] that [deletes] knows, read now; null when it is not the integration's after all. */
   suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? = deletes(kind, group)
 
+  /** The kinds whose objects take more with them than the cluster deletes itself: the sheets of a Namespace and of a CustomResourceDefinition say so. */
+  val reaching: List<Reaching>
+    get() = emptyList()
+
+  /** The same of a [kind] of the cluster's own, by what discovery says of it; null when it is not the integration's, or its objects take nothing more. */
+  fun reachingOf(kind: ApiKind): Reaching? = null
+
   /** The title of a card of several items in the same [trouble]; it takes their count, then [trouble]. Null keeps each a card of its own. */
   @StringRes fun groupTitle(trouble: String): Int?
 }
@@ -488,6 +496,9 @@ object IntegrationModules {
 
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }
+
+  /** [IntegrationModule.reachingOf] of the module that knows [kind] by what discovery says of it. */
+  fun reachingOf(kind: ApiKind): Reaching? = all.firstNotNullOfOrNull { it.reachingOf(kind) }
 
   /** [IntegrationModule.deletes] of the module that knows [obj] by its shape. */
   fun deletes(obj: JsonObject): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(obj) }

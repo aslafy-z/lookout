@@ -20,7 +20,7 @@ class ApiCatalogTest {
           {"resource":"deployments","responseKind":{"group":"","version":"","kind":"Deployment"},"scope":"Namespaced","singularResource":"deployment","verbs":["get","list","watch"],"shortNames":["deploy"]}
         ]}]},
         {"metadata":{"name":"cert-manager.io"},"versions":[{"version":"v1","resources":[
-          {"resource":"certificates","responseKind":{"kind":"Certificate"},"scope":"Namespaced","singularResource":"certificate","verbs":["list"],"shortNames":["cert","certs"]},
+          {"resource":"certificates","responseKind":{"kind":"Certificate"},"scope":"Namespaced","singularResource":"certificate","verbs":["list"],"shortNames":["cert","certs"],"categories":["cert-manager"]},
           {"resource":"clusterissuers","responseKind":{"kind":"ClusterIssuer"},"scope":"Cluster","singularResource":"clusterissuer","verbs":["list"]}
         ]},{"version":"v1beta1","resources":[]}]},
         {"metadata":{"name":"other.example.com"},"versions":[{"version":"v1","resources":[
@@ -38,6 +38,14 @@ class ApiCatalogTest {
     assertEquals(listOf("Deployment", "Certificate", "ClusterIssuer", "Certificate"), catalog.kinds.map { it.kind })
     val issuer = catalog.kinds.single { it.kind == "ClusterIssuer" }
     assertEquals(ResourceType("ClusterIssuer", "cert-manager.io", "v1", "clusterissuers", namespaced = false), issuer.type)
+  }
+
+  @Test
+  fun aKindHasTheCategoriesTheClusterGivesIt() {
+    assertEquals(listOf("cert-manager"), catalog.resolve("cert")!!.categories)
+    assertEquals(emptyList<String>(), catalog.resolve("deploy")!!.categories)
+    val listed = ApiCatalog.fromResourceList("s3.aws.m.example.org", "v1beta1", json("""{"resources":[{"name":"buckets","kind":"Bucket","namespaced":true,"verbs":["list"],"categories":["crossplane","managed"]}]}"""))
+    assertEquals(listOf("crossplane", "managed"), listed.single().categories)
   }
 
   @Test

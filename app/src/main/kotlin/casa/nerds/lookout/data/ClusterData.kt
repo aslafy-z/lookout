@@ -1005,6 +1005,9 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
+  /** The kinds the cluster serves, for what the delete of a namespace takes. */
+  internal suspend fun kindsServed(): ApiCatalog = servedKinds.get()
+
   override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }
 
   private val schemas = ConcurrentHashMap<String, List<SchemaField>>()

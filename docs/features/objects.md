@@ -201,7 +201,8 @@ conditions) and the node Kubernetes plans to run it on (one
 that waits for room lists the machines the closest to have it, those short
 of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
-have in all when none is large enough; `kube/PodRooms.kt`, for a pod open
+have in all when none is large enough, or that none has the device it asks
+for, and whether a device plugin offers it; `kube/PodRooms.kt`, for a pod open
 to 10 machines at most, as the pods of each are read), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
@@ -759,7 +760,8 @@ last error in plain words and the scraper's own under it, or not scraped
 yet, a target of a pod opening it. The headline counts the targets up;
 one that selects nothing says where it looked. A Service's or a Pod's page
 lists under "Scraped by" the ServiceMonitors, PodMonitors and VM scrapes
-that pick it. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
+that pick it. A scrape, a rule, an alert route or a VMUser that an operator
+refused says which server does without it, and the error. Prometheus, PrometheusAgent, Alertmanager and ThanosRuler
 show replicas ready of those wanted, version (the spec's, else what the
 pods run), retention, storage (the claim template's size, links to the
 claims), the external URL opening in the browser, remote writes,

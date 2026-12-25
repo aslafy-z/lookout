@@ -2142,6 +2142,17 @@
     <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
     <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
     <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
+    <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->
+    <string name="delete_reach_namespace">What these hold outside of the namespace may go with them: %1$s.</string>
+    <plurals name="delete_reach_kind">
+        <item quantity="one">What %1$d of them deployed, or the data it stands for, may go with it.</item>
+        <item quantity="other">What %1$d of them deployed, or the data they stand for, may go with them.</item>
+    </plurals>
+    <plurals name="delete_reach_kind_first">
+        <item quantity="one">What %1$d of the first %2$d deployed, or the data it stands for, may go with it.</item>
+        <item quantity="other">What %1$d of the first %2$d deployed, or the data they stand for, may go with them.</item>
+    </plurals>
+    <string name="delete_reach_first">What goes with them is counted on the first %1$d.</string>
     <string name="delete_effect_claim">The claim is deleted; its volume follows its reclaim policy.</string>
     <string name="delete_force_effect">The API server forgets the pod now, without waiting for its node to say the containers stopped.</string>
     <string name="delete_force_warning">Its containers may still run on the node, out of sight. A StatefulSet may start a pod of the same name elsewhere meanwhile: two pods with one identity.</string>
@@ -4841,7 +4852,10 @@
     <string name="pod_ended_deadline">Stopped at its deadline</string>
     <string name="pod_ended_refused">Refused by its node</string>
     <string name="pod_room_closest">Closest to have room</string>
-    <string name="pod_room_too_small">No machine is large enough</string>
+    <string name="pod_room_too_small">No machine it may run on is large enough</string>
+    <string name="pod_room_absent">No machine it may run on has %1$s</string>
+    <string name="pod_room_no_plugin">no device plugin offers it</string>
+    <string name="pod_room_none_now">its device plugin offers none now</string>
     <string name="pod_room_left">%1$s: asks %2$s, %3$s left</string>
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
@@ -5320,6 +5334,13 @@
     <string name="mon_now_down">%1$d of %2$d targets down: %3$s</string>
     <string name="now_group_scrapes_down">%1$d scrapes with targets down</string>
     <string name="now_group_scrapes_failing">%1$d scrapes with every target down</string>
+    <string name="now_group_mon_refused">%1$d rules, scrapes or alert routes refused by their operator</string>
+    <!-- A rule, a scrape or an alert route its operator refused: what it stops, a full stop, then "vmalert main refused it: the error". -->
+    <string name="mon_refused_rules">None of its rules runs</string>
+    <string name="mon_refused_scrape">Nothing of it is scraped</string>
+    <string name="mon_refused_routes">None of its routes is used</string>
+    <string name="mon_refused_user">It gives no access</string>
+    <string name="mon_refused_by">%1$s refused it: %2$s</string>
     <string name="now_group_scrapes_nothing">%1$d scrapes that select nothing</string>
     <plurals name="mon_relabelings">
         <item quantity="one">%1$d relabeling</item>

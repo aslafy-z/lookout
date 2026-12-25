@@ -123,13 +123,12 @@ object MetricsPages {
           lines = lines.takeIf { it.isNotEmpty() }?.joined("\n"),
         )
       }
-    val failed = obj.at("status", "updateStatus")?.text() == "failed"
     return KindPage(
       listOf(countStat(entries.size, R.plurals.stat_groups), countStat(alerts, R.plurals.stat_alerts), countStat(records, R.plurals.stat_records)),
       listTitle = txt(R.string.list_groups),
       entries = entries,
       headline = (count(alerts + records, R.plurals.intg_rules) ?: txt(R.string.intg_no_rule)).let { rules -> count(entries.size, R.plurals.intg_groups)?.let { txt(R.string.intg_rules_in_groups, rules, it) } ?: rules },
-      problem = if (failed) obj.at("status", "reason")?.text()?.let(::raw) ?: txt(R.string.intg_operator_failed) else null,
+      problem = MonitoringRefusals.problem(obj, "PrometheusRule"),
     )
   }
 

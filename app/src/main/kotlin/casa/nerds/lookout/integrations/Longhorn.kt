@@ -48,7 +48,9 @@ object Longhorn {
   const val TARGET = "BackupTarget"
   const val TARGETS = "backuptargets"
   const val BACKUP = "Backup"
+  const val BACKUPS = "backups"
   const val BACKUP_VOLUME = "BackupVolume"
+  const val BACKUP_VOLUMES = "backupvolumes"
 
   /** The label under which Longhorn deletes a backup in the cluster alone, and leaves it in its store. */
   const val KEPT_IN_STORE = "longhorn.io/delete-custom-resource-only"

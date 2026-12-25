@@ -29,6 +29,13 @@ internal object FluxDeletes {
   /** What goes with [obj], a Kustomization or a HelmRelease, as its spec and its status tell. */
   fun of(obj: JsonObject): ModuleDelete = if (obj.at("kind")?.text() == RELEASE) release(obj) else kustomization(obj)
 
+  /** Whether [obj] takes with it something it applied outside of [namespace], anything at all when that is null. */
+  fun reaches(obj: JsonObject, namespace: String?): Boolean {
+    if (of(obj).goes.isEmpty()) return false
+    val away = namespace == null || obj.at("spec", "kubeConfig") != null || listOfNotNull(obj.text("status", "storageNamespace"), obj.text("spec", "targetNamespace")).any { it.isNotEmpty() && it != namespace }
+    return away || FluxPages.inventory(obj).orEmpty().any { Reaching.outside(it, namespace) }
+  }
+
   private fun kustomization(obj: JsonObject): ModuleDelete {
     val inventory = FluxPages.inventory(obj).orEmpty()
     if (inventory.isEmpty()) return ModuleDelete()

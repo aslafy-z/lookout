@@ -156,9 +156,18 @@ object LonghornModule : IntegrationModule<LonghornLists> {
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? {
     val said = deletes(kind, group)
     if (said == null || kind == VOLUME) return said
-    val kept = kube.raw(path).at("metadata", "labels", Longhorn.KEPT_IN_STORE) != null
-    return if (kept) ModuleDelete(note = txt(R.string.delete_lh_kept)) else said
+    return if (staysInStore(kube.raw(path))) ModuleDelete(note = txt(R.string.delete_lh_kept)) else said
   }
+
+  private fun staysInStore(backup: JsonObject): Boolean = backup.at("metadata", "labels", Longhorn.KEPT_IN_STORE) != null
+
+  /** The data of its volumes is on the disks of the machines, and that of its backups in a store. */
+  override val reaching: List<Reaching> =
+    listOf(
+      Reaching.each(GROUP, VOLUME, VOLUMES) { _, _ -> true },
+      Reaching.each(GROUP, BACKUP, Longhorn.BACKUPS) { backup, _ -> !staysInStore(backup) },
+      Reaching.each(GROUP, BACKUP_VOLUME, Longhorn.BACKUP_VOLUMES) { volume, _ -> !staysInStore(volume) },
+    )
 
   override fun groupTitle(trouble: String): Int =
     when (trouble) {

@@ -224,4 +224,13 @@ class LonghornTest {
     }
     assertEquals("a volume has no copy in a store", LonghornModule.deletes("Volume", Longhorn.GROUP), sheet("Volume", label))
   }
+
+  @Test
+  fun theDeleteOfItsNamespaceCountsTheDataThatGoes() {
+    val kept = json("""{"metadata":{"name":"kept","labels":{"longhorn.io/delete-custom-resource-only":"true"}}}""")
+    val gone = json("""{"metadata":{"name":"gone"}}""")
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val counts = LonghornModule.reaching.associate { kind -> kind.kind to runBlocking { kind.count(kube, listOf(kept, gone), "longhorn-system") } }
+    assertEquals(mapOf("Volume" to 2, "Backup" to 1, "BackupVolume" to 1), counts)
+  }
 }
