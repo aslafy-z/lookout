@@ -214,7 +214,8 @@ own tool does:
   namespace get the volume all the same, and a gray notice saying so. A
   claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
-  hibernated): they start no pod without it. For
+  hibernated): they start no pod without it, but for a StatefulSet, which
+  makes a new and empty claim in the place of one it made. For
   an Argo CD Application with the `resources-finalizer.argocd.argoproj.io`
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it

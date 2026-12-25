@@ -50,8 +50,9 @@ object Services {
 
   /**
    * Whether the number [port] of [service] sends to is declared by none of [pods], those it picks,
-   * though each declares some: most often the wrong number. A container may open a port it does not
-   * declare, so this is no proof. A headless Service sends nothing to it.
+   * though each of their containers declares some: most often the wrong number. A container may
+   * open a port it does not declare, so this is no proof, and nothing is said of one that declares
+   * none beside a proxy that does. A headless Service sends nothing to it.
    */
   fun undeclared(service: JsonObject, port: JsonElement, pods: List<KubePod>): Boolean {
     val number = (port.text("targetPort") ?: port.text("port"))?.toIntOrNull() ?: return false
@@ -59,7 +60,7 @@ object Services {
     val protocol = port.text("protocol") ?: "TCP"
     return pods.all { pod ->
       val declared = (pod.spec.containers + pod.spec.initContainers).flatMap { it.ports }
-      declared.isNotEmpty() && declared.none { it.containerPort == number && it.protocol == protocol }
+      declared.isNotEmpty() && pod.spec.containers.all { it.ports.isNotEmpty() } && declared.none { it.containerPort == number && it.protocol == protocol }
     }
   }
 

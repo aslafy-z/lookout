@@ -34,6 +34,18 @@ class ServiceMakersTest {
   }
 
   @Test
+  fun aLabelTheWholeReleaseSharesDoesNotTellAWorkload() {
+    val chart = json("""{"metadata":{"name":"shop-web","namespace":"shop"},"spec":{"selector":{"app.kubernetes.io/name":"web","app.kubernetes.io/instance":"shop"}}}""")
+    val redis = "StatefulSet" to workload("shop-redis", 1, "app.kubernetes.io/name" to "redis", "app.kubernetes.io/instance" to "shop")
+    assertNull(ServiceMakers.of(chart, listOf(redis)))
+    val web = "Deployment" to workload("front", 1, "app.kubernetes.io/name" to "web", "app.kubernetes.io/instance" to "shop-2")
+    assertEquals("front", ServiceMakers.of(chart, listOf(redis, web))?.workload?.name)
+    // It asks for nothing else: the one that has it is the one.
+    val all = json("""{"metadata":{"name":"any","namespace":"shop"},"spec":{"selector":{"app.kubernetes.io/instance":"shop"}}}""")
+    assertEquals("shop-redis", ServiceMakers.of(all, listOf(redis))?.workload?.name)
+  }
+
+  @Test
   fun workloadsAsCloseAsEachOtherAreNotPickedFrom() {
     val a = "Deployment" to workload("a", 1, "tier" to "front")
     val b = "Deployment" to workload("b", 1, "tier" to "front")

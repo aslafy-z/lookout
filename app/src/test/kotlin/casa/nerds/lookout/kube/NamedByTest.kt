@@ -52,6 +52,17 @@ class NamedByTest {
   }
 
   @Test
+  fun aWorkloadThatRunsWithoutItSaysHowManyPodsItHas() {
+    fun set(status: String) = json("""{"metadata":{"name":"db","namespace":"shop"},"spec":{"replicas":2,"volumeClaimTemplates":[{"metadata":{"name":"data"}}],"template":{"spec":{}}},"status":$status}""")
+    fun of(status: String) = said(NamedBy.of(listOf("StatefulSet" to set(status)), Ref("PersistentVolumeClaim", "shop", "data-db-2"))).single()
+    assertEquals("db: StatefulSet · 2 replicas, none uses it", of("""{"replicas":2}"""))
+    assertEquals("db: StatefulSet · 1 replica, not using it", of("""{"replicas":1}"""))
+    assertEquals("db: StatefulSet · no pod now", of("""{"replicas":0}"""))
+    val agent = json("""{"metadata":{"name":"agent","namespace":"shop"},"spec":{"template":{"spec":$claim}},"status":{"currentNumberScheduled":3}}""")
+    assertEquals(listOf("agent: DaemonSet · 3 replicas, none uses it"), said(NamedBy.of(listOf("DaemonSet" to agent), Ref("PersistentVolumeClaim", "shop", "data"))))
+  }
+
+  @Test
   fun noneIsSaidOnlyWhenEachKindWasRead() {
     val server = FakeServer()
     val client = KubeClient(server.url("").toString().trimEnd('/'), server.client)

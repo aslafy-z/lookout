@@ -42,6 +42,7 @@ class ProbeStopsTest {
   @Test
   fun aRunThatEndedByItselfNamesNoProbe() {
     assertEquals("of a run before", null, said(stopped.copy(lastTimestamp = "2026-12-24T09:58:00Z")))
+    assertEquals("of the run after, which it stops now", null, said(stopped.copy(lastTimestamp = "2026-12-24T10:06:00Z")))
     assertEquals("of the other container", null, said(event("Killing", "Container proxy failed liveness probe, will be restarted", "10:02:00Z")))
     assertEquals("of an earlier pod of that name", null, said(event("Killing", "Container web failed liveness probe, will be restarted", "10:02:00Z", uid = "p0")))
     assertEquals("a pod asked to go", null, said(event("Killing", "Stopping container web", "10:02:00Z")))

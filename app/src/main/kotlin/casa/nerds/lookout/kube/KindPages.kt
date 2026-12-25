@@ -141,10 +141,19 @@ data class KindPage(
   val next: Drafted? = null,
   val stopped: Txt? = null,
 ) {
-  /** This page without the rows one of its [links] says already: the same label, as [say] words it, over the same object (its name, or `Kind/name`). */
+  /**
+   * This page without the rows one of its [links] says already: the same label, as [say] words it,
+   * over the same name. A row that says the kind too (`ClusterIssuer/letsencrypt`) leaves it to the
+   * chip, as its label.
+   */
   fun withoutLinked(say: (Txt) -> String): KindPage {
-    val linked = links.flatMapTo(HashSet()) { (label, ref) -> say(label).lowercase().let { listOf(it to ref.name, it to "${ref.kind}/${ref.name}") } }
-    return copy(rows = rows.filterNot { (label, value) -> value is Txt.Raw && say(label).lowercase() to value.value in linked })
+    fun said(label: Txt) = say(label).lowercase()
+    val told = rows.mapNotNullTo(HashSet()) { (label, value) -> (value as? Txt.Raw)?.let { said(label) to it.value } }
+    val linked = links.flatMapTo(HashSet()) { (label, ref) -> said(label).let { listOf(it to ref.name, it to "${ref.kind}/${ref.name}") } }
+    return copy(
+      rows = rows.filterNot { (label, value) -> value is Txt.Raw && said(label) to value.value in linked },
+      links = links.map { (label, ref) -> (if (said(label) to "${ref.kind}/${ref.name}" in told) raw(ref.kind.lowercase()) else label) to ref },
+    )
   }
 }
 

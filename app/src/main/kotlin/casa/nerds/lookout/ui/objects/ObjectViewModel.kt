@@ -1474,7 +1474,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         health = state.health
       }
       if (problem != null && picked?.pods?.isEmpty() == true)
-        ServiceMakers.of(raw, NamedBy.workloads(client, key.namespace).filterNotNull().flatten())?.let { maker ->
+        // The closest is told only among all of them: one kind that could not be read may hold it.
+        NamedBy.workloads(client, key.namespace).takeIf { null !in it }?.let { ServiceMakers.of(raw, it.filterNotNull().flatten()) }?.let { maker ->
           links += Link(raw(maker.workload.kind.lowercase()), maker.workload.name, ObjectKey(maker.workload.kind, key.namespace, maker.workload.name))
           problem = if (maker.off) maker.said else listOfNotNull(problem, maker.said).joined("\n")
         }
@@ -1550,18 +1551,26 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
   /** The [page] of a ConfigMap or a Secret, with who reads it. */
   private suspend fun ofRead(client: KubeClient, raw: JsonObject, page: KindPage, readerPods: Deferred<Readers.Pods?>): Family {
     val pods = readerPods.await()
-    val readers = pods?.items?.let { Readers.list(raw, key.kind, it) }?.let { if (it.entries.isEmpty()) Readers.unread(it, NamedBy.read(client, Ref(key.kind, key.namespace, key.name))) else it }
+    suspend fun named() = NamedBy.read(client, Ref(key.kind, key.namespace, key.name))
+    val read = pods?.items?.let { Readers.list(raw, key.kind, it) }
+    val readers =
+      when {
+        read == null -> if (pods?.items != null && Readers.aside(raw, key.kind)) Readers.named(named()) else null
+        read.entries.isEmpty() -> Readers.unread(read, named())
+        else -> read
+      }
     return ofPage(page.copy(lists = page.lists + listOfNotNull(readers))).apply { podsRefused = pods?.refused }
   }
 
   /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */
   private fun ofPage(own: KindPage): Family =
     Family(raw(key.kind)).apply {
-      page = own.withoutLinked(Words::say)
+      val shown = own.withoutLinked(Words::say)
+      page = shown
       headline = own.headline ?: headline
       problem = own.problem
       health = own.health
-      links += own.links.map(::linkOf)
+      links += shown.links.map(::linkOf)
     }
 
   private suspend fun ofAccount(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
@@ -1622,8 +1631,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (key.builtIn == "ResourceQuota" && ns != null) quotas = QuotaReads.uses(client, ns, listOf(raw), WorkloadPods.readOrFailure { client.listPods(ns).items }.pods)
       // A legacy Endpoints object opens on the plain page; its Service lists the slices that replace it.
       if (key.kind == "Endpoints" && type.group.isEmpty()) links += Link(txt(R.string.link_svc), key.name, ObjectKey("Service", ns, key.name))
-      designedPage?.let {
-        page = it.withoutLinked(Words::say)
+      designedPage?.withoutLinked(Words::say)?.let {
+        page = it
         ObjectStates.designed(ObjectState(headline, problem, health), it).let { state ->
           headline = state.headline ?: headline
           problem = state.problem

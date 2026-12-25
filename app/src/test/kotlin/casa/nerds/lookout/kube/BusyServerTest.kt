@@ -65,6 +65,14 @@ class BusyServerTest {
   }
 
   @Test
+  fun aProbeTakesTheRefusalForAnAnswer() {
+    busy("5")
+    client.newCall(Request.Builder().url(server.url("/version")).tag(KubeClient.Probe::class.java, KubeClient.Probe).build()).execute().use { assertEquals(429, it.code) }
+    assertEquals(0L, waited)
+    assertEquals(1, server.requestCount)
+  }
+
+  @Test
   fun aCallNoLongerWantedStopsWaiting() {
     repeat(5) { busy("5") }
     val call = client.newBuilder().apply { interceptors()[0] = BusyServer { throw AssertionError("it waits") } }.build().newCall(Request.Builder().url(server.url("/api/v1/pods")).build())
