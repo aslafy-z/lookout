@@ -88,8 +88,9 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
   val read = remember(data, key.node, path, refusal) { if (refusal == null) data?.talosPath(key.node, path) else null }
   val pull = rememberPull(read)
   val open: (String) -> Unit = { navigate(TalosFilesKey(key.node, key.machine, TalosFileGate.normalize(it))) }
-  val transfer = rememberFileTransfer(data, key.node, key.machine)
   val count = rememberFolderCount(data, key.node, path)
+  // The action bar says what the last of the two came to.
+  val transfer = rememberFileTransfer(data, key.node, key.machine, onStart = count::hush)
   var goTo by rememberSaveable { mutableStateOf(false) }
   // The file whose sheet is open: one of a directory that has no preview.
   var sheet by remember { mutableStateOf<FileTarget?>(null) }
@@ -167,7 +168,12 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
       listOfNotNull(
         if (running != null) PageAction(stringResource(R.string.files_cancel), ActionRole.READ) { transfer.cancel() } else null,
         if (count.now != null) PageAction(stringResource(R.string.files_sizes_stop), ActionRole.READ) { count.stop() }
-        else (found as? TalosPath.Directory)?.takeIf { FolderSizes.counted(it.entries).isNotEmpty() }?.let { dir -> PageAction(stringResource(R.string.files_sizes), ActionRole.READ, enabled = running == null) { count.start(dir) } },
+        else (found as? TalosPath.Directory)?.takeIf { FolderSizes.counted(it.entries).isNotEmpty() }?.let { dir ->
+          PageAction(stringResource(R.string.files_sizes), ActionRole.READ, enabled = running == null) {
+            transfer.hush()
+            count.start(dir)
+          }
+        },
         if (locked != null && revealed == null) PageAction(stringResource(R.string.files_preview), ActionRole.READ, primary = true, enabled = unlockable && !revealing, onClick = reveal) else null,
         file?.let { PageAction(stringResource(R.string.files_download), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.download(it) } },
         file?.let { PageAction(stringResource(R.string.files_share), ActionRole.READ, enabled = running == null && (locked == null || unlockable)) { transfer.share(it) } },
@@ -179,8 +185,8 @@ fun TalosFilesScreen(key: TalosFilesKey, onBack: () -> Unit, navigate: (NavKey) 
           pull()
         },
       ),
-      reason = transfer.failure ?: count.failure?.told(R.string.files_not_counted)?.text() ?: if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
-      notice = transfer.notice?.let { ActionNotices.done(raw(it)) },
+      reason = if (refusal != null) stringResource(R.string.files_nothing_to_refresh) else null,
+      notice = (transfer.failure?.let { raw(it) } ?: count.failure?.told(R.string.files_not_counted))?.let { ActionNotices.failed(it) } ?: transfer.notice?.let { ActionNotices.done(raw(it)) },
     )
   }
   if (goTo) {

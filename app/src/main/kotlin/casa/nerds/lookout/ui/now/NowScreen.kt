@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.ui.components.saidOf
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.ClusterDns
@@ -326,7 +327,8 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
             Text(itemName(item), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(id.kind, id.namespace, until).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          TextButton(onClick = { onUnsnooze(item) }) { Text(stringResource(R.string.now_unsnooze)) }
+          val word = stringResource(R.string.now_unsnooze)
+          TextButton(onClick = { onUnsnooze(item) }, modifier = Modifier.saidOf(word, itemName(item))) { Text(word) }
         }
       }
     }
@@ -1150,15 +1152,15 @@ private fun GroupLines(group: AttentionEntry.Group, title: String, where: String
       }
       // Snooze keeps the right edge, where every row has it.
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).size(20.dp).rotate(if (open) 270f else 90f))
-      onSnooze?.let { SnoozeButton(icons, it, Modifier.align(Alignment.CenterVertically)) }
+      onSnooze?.let { SnoozeButton(title, icons, it, Modifier.align(Alignment.CenterVertically)) }
     }
   }
 }
 
-/** Opens the choice of how long to set an item aside: on its right edge, under the thumb. */
+/** Opens the choice of how long to set an item aside ([of], its name): on its right edge, under the thumb. */
 @Composable
-private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(R.drawable.ic_snooze), contentDescription = stringResource(R.string.now_snooze), tint = tint) }
+private fun SnoozeButton(of: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(R.drawable.ic_snooze), contentDescription = stringResource(R.string.now_snooze) + " " + of, tint = tint) }
 }
 
 /** A group names this many namespaces or objects, then counts the rest. */
@@ -1304,7 +1306,7 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
         val state = if (LocalRowSelected.current) LocalContentColor.current else checkedColor(MaterialTheme.colorScheme.error)
         CheckedText(FailingWords.headline(item, failure, rememberNow(RETRY_TICK)).text(), style = MaterialTheme.typography.labelLarge, color = state)
       }
-      SnoozeButton(soft, onSnooze)
+      SnoozeButton(item.workload.name, soft, onSnooze)
     }
     if (cause != null) {
       val tap = if (cause.from == Cause.From.LOG && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
@@ -1371,7 +1373,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
-    SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
+    SnoozeButton(item.workload.name, MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }
 
@@ -1411,7 +1413,7 @@ private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: St
       CheckedText(detail, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
+    SnoozeButton(title, MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }
 

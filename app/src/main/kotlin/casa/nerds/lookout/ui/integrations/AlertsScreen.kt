@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.AlertmanagerModule
@@ -175,7 +176,6 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
               }
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (gone && wanted != null) item(key = "gone") { GoneAlert(wanted, navigate) }
-                notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.ENDED) item(key = "ended") { Text(stringResource(R.string.alerts_ended_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -208,7 +208,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
             }
           }
         }
-        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }), reason = off?.reason())
+        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }), reason = off?.reason(), notice = notice?.let { ActionNotices.done(raw(it)) })
       }
     }
   }
