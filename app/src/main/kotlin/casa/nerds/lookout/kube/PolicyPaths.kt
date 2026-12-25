@@ -91,11 +91,12 @@ object PolicyPaths {
 
   /** What the policies that pick [held] make of the traffic of [direction] with [other], on [port] of [target]. */
   private fun passage(held: PathEnd, other: PathEnd, target: PathEnd, port: PodPort?, direction: TrafficDirection, policies: List<Policy>): Passage {
-    if (held.onHost) return Passage(Passage.State.UNTOLD)
+    if (held.onHost) return Passage(if (policies.any { p -> p.specs.any { reaches(p, it, held, direction) } }) Passage.State.UNTOLD else Passage.State.OPEN)
     val isolating = LinkedHashSet<Policy>()
     val allowed = LinkedHashMap<Policy, Boolean>()
     val denied = LinkedHashSet<Policy>()
-    val maybe = LinkedHashSet<Policy>()
+    val maybeIsolating = LinkedHashSet<Policy>()
+    val maybeAllowed = LinkedHashSet<Policy>()
     val maybeDenied = LinkedHashSet<Policy>()
     for (p in policies) for (spec in p.specs) {
       val picks = picks(p, spec, held)
@@ -105,13 +106,13 @@ object PolicyPaths {
         maybeDenied += p
         continue
       }
-      if (direction in spec.governs) if (picks == true) isolating += p else maybe += p
+      if (direction in spec.governs) if (picks == true) isolating += p else maybeIsolating += p
       for (r in rules) {
         val hit = both(anyOf(r.peers.map { peer(it, p.family, other) }), portOf(r.ports, port, target))
         val denies = r.action == PolicyAction.DENY
         when {
           hit == false -> Unit
-          hit == null || picks == null -> if (denies) maybeDenied += p else maybe += p
+          hit == null || picks == null -> if (denies) maybeDenied += p else maybeAllowed += p
           denies -> denied += p
           else -> allowed[p] = r.l7.isNotEmpty() && allowed[p] != false
         }
@@ -121,11 +122,17 @@ object PolicyPaths {
       denied.isNotEmpty() -> Passage(Passage.State.DENIED, denied.toList())
       maybeDenied.isNotEmpty() -> Passage(Passage.State.UNTOLD, maybeDenied.toList())
       allowed.isNotEmpty() -> Passage(Passage.State.ALLOWED, allowed.keys.toList(), someRequests = allowed.values.all { it })
-      maybe.isNotEmpty() -> Passage(Passage.State.UNTOLD, maybe.toList())
+      // What nothing isolates needs no rule to let it through.
+      maybeAllowed.isNotEmpty() && (isolating.isNotEmpty() || maybeIsolating.isNotEmpty()) -> Passage(Passage.State.UNTOLD, maybeAllowed.toList())
       isolating.isNotEmpty() -> Passage(Passage.State.CLOSED, isolating.toList())
+      maybeIsolating.isNotEmpty() -> Passage(Passage.State.UNTOLD, maybeIsolating.toList())
       else -> Passage(Passage.State.OPEN)
     }
   }
+
+  /** Whether [spec] of [p] may say something of the traffic of [direction] of [end], a pod on the network of its machine: by its labels, or by its machine. */
+  private fun reaches(p: Policy, spec: PolicySpec, end: PathEnd, direction: TrafficDirection): Boolean =
+    (direction in spec.governs || spec.rules.any { it.direction == direction }) && (spec.nodes || picks(p, spec, end) != false)
 
   /** Whether [spec] of [p] picks the pod of [end]; null when it cannot be told. */
   private fun picks(p: Policy, spec: PolicySpec, end: PathEnd): Boolean? = if (spec.nodes) false else both(scope(spec.scope, end), spec.selects.matches(labels(p.family, end)))
@@ -152,8 +159,9 @@ object PolicyPaths {
   }
 
   private fun inRange(range: PolicyPeer.Cidr, ips: List<String>): Boolean? {
-    val held = ips.map { ip -> IpRange.holds(range.cidr, ip) == true && range.except.none { IpRange.holds(it, ip) == true } }
-    return if (ips.isNotEmpty() && held.none { it }) false else null
+    // An address left out by one of the exceptions is out, whatever the others say.
+    fun out(ip: String) = IpRange.holds(range.cidr, ip) == false || range.except.any { IpRange.holds(it, ip) == true }
+    return if (ips.isNotEmpty() && ips.all(::out)) false else null
   }
 
   /** Whether [port] of [target] is among [ports]; null for a port not known that the rule limits. */

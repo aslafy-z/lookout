@@ -83,13 +83,40 @@ class PolicyPathsTest {
   fun whatDependsOnMoreIsNotTold() {
     val db = made("db", """{"containers":[{"ports":[{"containerPort":5432}]}]}""")
     val byAddress = policy("""{"podSelector":{},"policyTypes":["Egress"],"egress":[{"to":[{"ipBlock":{"cidr":"10.0.0.0/8"}}]}]}""", "lan")
-    assertEquals(listOf("? TCP 5432: Cannot be told: rules by address, by Service or in an order in lan"), rows(made("web"), db, listOf(byAddress)))
+    assertEquals(listOf("? TCP 5432: Cannot be told: rules by address, by Service, by cluster or in an order in lan"), rows(made("web"), db, listOf(byAddress)))
     assertEquals("not its address", listOf("- TCP 5432: Not let out: no rule for it in lan"), rows(made("web"), db.copy(ips = listOf("192.0.2.7")), listOf(byAddress)))
     val calico = policy("""{"selector":"app == 'db'","order":10,"ingress":[{"action":"Allow"}]}""", "tiered", NetworkPolicies.CALICO, "NetworkPolicy")
-    assertEquals(listOf("? TCP 5432: Cannot be told: rules by address, by Service or in an order in tiered"), rows(made("web"), db, listOf(calico)))
+    assertEquals(listOf("? TCP 5432: Cannot be told: rules by address, by Service, by cluster or in an order in tiered"), rows(made("web"), db, listOf(calico)))
     assertEquals("it does not hold the way out of web", listOf("+ TCP 5432: No policy holds it back"), rows(made("db"), made("web", """{"containers":[{"ports":[{"containerPort":5432}]}]}"""), listOf(calico)))
     val agent = made("agent", """{"hostNetwork":true,"containers":[]}""")
-    assertEquals(listOf("? TCP 5432: agent is on the network of its machine: policies may not hold it"), rows(agent, db, emptyList()))
+    assertEquals("nothing picks it", listOf("+ TCP 5432: No policy holds it back"), rows(agent, db, emptyList()))
+    val closed = policy("""{"podSelector":{"matchLabels":{"app":"agent"}},"policyTypes":["Egress"]}""", "closed")
+    assertEquals(listOf("? TCP 5432: agent is on the network of its machine: policies might not apply to it"), rows(agent, db, listOf(closed)))
+    val misread = policy("""{"podSelector":{},"policyTypes":["Egress"],"egress":[{"to":[{"ipBlock":{"cidr":"10.0.0/8"}}]}]}""", "lan")
+    assertEquals("a range it cannot read", null, PolicyPaths.between(made("web"), db, listOf(misread)).single().through)
+  }
+
+  @Test
+  fun whatCiliumKnowsAloneIsNotGuessed() {
+    val db = made("db", """{"containers":[{"ports":[{"containerPort":80},{"containerPort":9090}]}]}""")
+    fun told(spec: String, from: String = "web") = rows(made(from), db, listOf(policy(spec, "p", NetworkPolicies.CILIUM, "CiliumNetworkPolicy")))
+    val untold = listOf("? TCP 80, TCP 9090: Cannot be told: rules by address, by Service, by cluster or in an order in p")
+    val mesh = """{"endpointSelector":{},"ingress":[{"fromEndpoints":[{"matchLabels":{"app":"web","io.cilium.k8s.policy.cluster":"north"}}]}]}"""
+    assertEquals(untold, told(mesh))
+    assertEquals("its own labels are enough", listOf("- TCP 80, TCP 9090: Not let in: no rule for it in p"), told(mesh, from = "api"))
+    assertEquals(untold, told("""{"endpointSelector":{},"ingress":[{"fromCIDRSet":[{"cidrGroupSelector":{"matchLabels":{"site":"lan"}}}],"toPorts":[{"ports":[{"port":"80"},{"port":"9090"}]}]}]}"""))
+    assertEquals(
+      "it isolates nothing",
+      listOf("+ TCP 80, TCP 9090: No policy holds it back"),
+      told("""{"endpointSelector":{},"enableDefaultDeny":{"ingress":false},"ingress":[{"fromCIDRSet":[{"cidrGroupRef":"lan"}]}]}"""),
+    )
+  }
+
+  @Test
+  fun requestsNarrowTheirOwnPortsOnly() {
+    val db = made("db", """{"containers":[{"ports":[{"containerPort":80},{"containerPort":9090}]}]}""")
+    val some = policy("""{"endpointSelector":{},"ingress":[{"toPorts":[{"ports":[{"port":"80","protocol":"TCP"}],"rules":{"http":[{"path":"/public"}]}},{"ports":[{"port":"9090","protocol":"TCP"}]}]}]}""", "some", NetworkPolicies.CILIUM, "CiliumNetworkPolicy")
+    assertEquals(listOf("+ TCP 80: Let in by some, for some requests only", "+ TCP 9090: Let in by some"), rows(made("web"), db, listOf(some)))
   }
 
   @Test

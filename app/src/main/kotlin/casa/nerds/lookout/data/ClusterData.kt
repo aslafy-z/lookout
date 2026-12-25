@@ -1086,13 +1086,18 @@ class ClusterData(
   /**
    * The kinds of network policy this cluster serves in a version Lookout reads. Calico's API
    * server serves its policies under projectcalico.org; without it, they are read from its
-   * CRDs, never both.
+   * CRDs, never both. A kind that cannot be looked up is left out, or fails it all when the caller must be [certain].
    */
-  suspend fun policyTypes(): List<ResourceType> {
+  suspend fun policyTypes(certain: Boolean = false): List<ResourceType> {
     val found =
       NetworkPolicies.POD_KINDS.mapNotNull { (group, kind) ->
-        val version = runCatching { versionOf(group, kind) }.getOrNull() ?: return@mapNotNull null
-        runCatching { kindOf(kind, group) }.getOrNull()?.takeIf { it.type.group == group }?.type?.copy(version = version)
+        try {
+          versionOf(group, kind)?.let { version -> kindOf(kind, group)?.takeIf { it.type.group == group }?.type?.copy(version = version) }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          if (certain) throw e else null
+        }
       }
     val api = found.any { it.group == NetworkPolicies.CALICO }
     return found.filter { !(api && it.group == NetworkPolicies.CALICO_CRD) }
@@ -1100,8 +1105,8 @@ class ClusterData(
 
   /** What the network policies make of the traffic between the apps [a] and [b] ([PathReads]). */
   suspend fun policyPath(a: PathApp, b: PathApp): PathReport {
-    val types = policyTypes()
-    val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> runCatching { kindOf(kind, NetworkPolicies.ADMIN) }.getOrNull()?.type }
+    val types = policyTypes(certain = true)
+    val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> kindOf(kind, NetworkPolicies.ADMIN)?.type }
     return call(Priority.USER) { kube -> PathReads.read(kube, types, admin, a, b) }
   }
 
