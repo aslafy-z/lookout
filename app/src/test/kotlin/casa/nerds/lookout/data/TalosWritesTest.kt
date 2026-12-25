@@ -4,6 +4,7 @@ import casa.nerds.lookout.text.en
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosOp
 import dev.talos.api.machine.Machine
+import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,6 +54,15 @@ class TalosWritesTest {
     assertTrue(e is IllegalStateException)
     assertTrue(e!!.en().contains("os:admin or os:operator"))
     assertTrue(followed.isEmpty())
+  }
+
+  @Test
+  fun aDefragmentWhoseAnswerIsLostIsReadAgainAndNotToldAsAFailure() = runTest {
+    answer = { throw IOException("unexpected end of stream") }
+    val op = TalosOp.EtcdDefragment("10.5.0.2")
+    val e = runCatching { writes().send(op, "worker-1", freshProof()) }.exceptionOrNull()
+    assertTrue(e is TalosUnanswered)
+    assertEquals(listOf<TalosOp>(op), followed)
   }
 
   @Test

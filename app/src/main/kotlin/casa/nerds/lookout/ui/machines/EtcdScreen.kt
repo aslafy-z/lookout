@@ -47,7 +47,6 @@ import casa.nerds.lookout.ui.components.TextButton
 import androidx.compose.foundation.layout.heightIn
 import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.EtcdMemberView
-import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -115,7 +114,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
           }
         }
         // A member that did not say its id has none: its address tells it apart.
-        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader, defragment = { asked = Asked(TalosOp.EtcdDefragment(v.member.address ?: key.node), v.member.hostname, Etcd.beforeDefragment(r, v)) }.takeIf { Etcd.defragments(r, v) }, changes = !readOnly) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
+        items(r.members, key = { "${it.member.id}|${it.member.address}|${it.member.hostname}" }) { v -> MemberCard(v, isLeader = v.member.hostname == r.leader, defragment = { asked = Asked(TalosOp.EtcdDefragment(v.member.address ?: key.node), v.member.hostname) }.takeIf { Etcd.defragments(r, v) }, changes = !readOnly) { navigate(MachineKey(v.member.address, v.member.hostname)) } }
       }
     } }
     ActionBar(
@@ -125,7 +124,7 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
         // etcd keeps one list of alarms: any member that answers clears it.
         reading?.takeIf(Etcd::disarms)?.let { r ->
           val to = leader ?: r.members.firstOrNull { it.status != null }
-          PageAction(stringResource(R.string.talos_disarm), ActionRole.CHANGE, enabled = !readOnly && to != null) { to?.let { asked = Asked(TalosOp.EtcdAlarmDisarm(it.member.address ?: key.node), it.member.hostname, Etcd.beforeDisarm(r)) } }
+          PageAction(stringResource(R.string.talos_disarm), ActionRole.CHANGE, enabled = !readOnly && to != null) { to?.let { asked = Asked(TalosOp.EtcdAlarmDisarm(it.member.address ?: key.node), it.member.hostname) } }
         },
         // Sent to the leader's own machine: only the leader can give the leadership away.
         PageAction(stringResource(R.string.talos_forfeit), ActionRole.CHANGE, enabled = !readOnly && leader != null && voters > 1) {
@@ -155,21 +154,20 @@ fun EtcdScreen(key: EtcdKey, onBack: () -> Unit, navigate: (NavKey) -> Unit) {
     TalosOpSheet(
       a.op,
       a.machine,
-      guarded = false,
+      guarded = a.op is TalosOp.EtcdDefragment || a.op is TalosOp.EtcdAlarmDisarm,
       drainNode = null,
       onSent = {
         asked = null
         notice = it
       },
-      note = a.note,
     ) { _, _ ->
       asked = null
     }
   }
 }
 
-/** A change to etcd asked of the member on [machine], with what to know of it first. */
-private class Asked(val op: TalosOp, val machine: String, val note: Txt? = null)
+/** A change to etcd asked of the member on [machine]. */
+private class Asked(val op: TalosOp, val machine: String)
 
 @Composable
 private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, defragment: (() -> Unit)?, changes: Boolean, onMachine: () -> Unit) {
@@ -180,7 +178,7 @@ private fun MemberCard(v: EtcdMemberView, isLeader: Boolean, defragment: (() -> 
         HealthGlyph(
           when {
             s == null -> Health.FAIL
-            v.alarms.isNotEmpty() || s.errors.isNotEmpty() -> Health.WARN
+            v.alarms.isNotEmpty() || s.troubles.isNotEmpty() -> Health.WARN
             else -> Health.OK
           }
         )

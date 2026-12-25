@@ -2,6 +2,7 @@ package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.Txt
@@ -18,7 +19,11 @@ data class EtcdMemberStatus(
   val errors: List<String>,
   val isLearner: Boolean,
   val protocolVersion: String,
-)
+) {
+  /** What is wrong with this member itself: etcd repeats every alarm raised, whichever member did, among the errors of each. */
+  val troubles: List<String>
+    get() = errors.filterNot { "alarm:" in it }
+}
 
 /** One member as the screen shows it: its list entry, and its status and alarms when it answered. */
 data class EtcdMemberView(val member: TalosEtcdMember, val status: EtcdMemberStatus?, val alarms: List<String>, val error: Txt?)
@@ -76,27 +81,53 @@ object Etcd {
   /** Whether the database of [v] is offered to be defragmented: it has space to give back, or etcd is over its quota. */
   fun defragments(read: EtcdReading, v: EtcdMemberView): Boolean = v.status != null && (fragmented(v.status) || NOSPACE in read.alarms)
 
-  /** What to know before the member [v] is defragmented, which answers nothing meanwhile; null when the others hold etcd. */
-  fun beforeDefragment(read: EtcdReading, v: EtcdMemberView): Txt? {
+  /**
+   * What defragmenting the member [v] does to etcd, as it answers nothing meanwhile; null is one
+   * that was not found. Refused when it would take the quorum while another one can be brought
+   * back, unless etcd is over its quota: it takes no write then, and this is what gives it room.
+   */
+  fun defragmenting(read: EtcdReading, v: EtcdMemberView?): QuorumVerdict {
+    if (v == null) return QuorumVerdict.Refused(txt(R.string.quorum_member_unknown))
+    if (v.member.isLearner) return QuorumVerdict.Safe(txt(R.string.quorum_not_a_voter))
     val others = read.members.filter { it !== v && !it.member.isLearner }
-    val silent = others.filter { it.status == null }
+    val away = others.filterNot(Quorum::healthy)
+    val left = others.size - away.size
     return when {
-      others.isEmpty() -> txt(R.string.talos_defrag_alone)
-      silent.isNotEmpty() -> txt(R.string.talos_defrag_silent, silent.joinToString { it.member.hostname })
-      v.member.hostname == read.leader -> txt(R.string.talos_defrag_leader)
-      else -> null
+      others.isEmpty() -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_alone))
+      left < read.quorum && away.isNotEmpty() && NOSPACE !in read.alarms ->
+        QuorumVerdict.Refused(listOf(txt(R.string.quorum_would_lose, left, others.size + 1, read.quorum), Quorum.bringBack(away)).joined(" "))
+      left < read.quorum -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_short))
+      away.isNotEmpty() -> QuorumVerdict.NoMargin(Quorum.bringBack(away))
+      v.member.hostname == read.leader -> QuorumVerdict.NoMargin(txt(R.string.talos_defrag_leader))
+      else -> QuorumVerdict.Safe(txt(R.string.talos_defrag_kept))
     }
   }
 
   /** Whether the alarms of etcd can be cleared once there is room: CORRUPT is not a matter of room, and clearing it hides a member whose data differs. */
   fun disarms(read: EtcdReading): Boolean = read.alarms == setOf(NOSPACE)
 
-  /** What to do before the alarm is cleared; null when no member has space to give back. */
-  fun beforeDisarm(read: EtcdReading): Txt? =
-    read.members.filter { v -> v.status?.let(::fragmented) == true }.takeIf { it.isNotEmpty() }?.let { left -> txt(R.string.talos_disarm_first, left.joinToString { it.member.hostname }) }
+  /**
+   * What clearing the alarms does: refused beside another alarm than [NOSPACE], as Talos clears
+   * all of them. etcd holds the size of the whole file against the quota, so each member with
+   * space to give back is named, whatever share of its database that is.
+   */
+  fun disarming(read: EtcdReading): QuorumVerdict {
+    val others = read.alarms - NOSPACE
+    if (others.isNotEmpty()) return QuorumVerdict.Refused(txt(R.string.talos_disarm_other, others.joinToString()))
+    val full = read.members.filter { v -> v.status?.let(::roomy) == true }
+    val silent = read.members.filter { it.status == null }
+    val first =
+      listOfNotNull(
+        full.takeIf { it.isNotEmpty() }?.let { txt(R.string.talos_disarm_first, it.joinToString { v -> v.member.hostname }) },
+        silent.takeIf { it.isNotEmpty() }?.let { txt(R.string.talos_disarm_silent, it.joinToString { v -> v.member.hostname }) },
+      )
+    return if (first.isEmpty()) QuorumVerdict.Safe(txt(R.string.talos_disarm_ready)) else QuorumVerdict.NoMargin(first.joined(" "))
+  }
 
   /** Whether defragmenting [s] would give back space worth asking for. */
-  fun fragmented(s: EtcdMemberStatus): Boolean = s.dbSize > 0 && s.dbSize - s.dbSizeInUse >= FRAGMENTED_BYTES && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED
+  fun fragmented(s: EtcdMemberStatus): Boolean = roomy(s) && 1 - s.dbSizeInUse.toDouble() / s.dbSize > FRAGMENTED
+
+  private fun roomy(s: EtcdMemberStatus): Boolean = s.dbSize - s.dbSizeInUse >= FRAGMENTED_BYTES
 
   /**
    * What Now's tile counts of [read]: the members etcd lists, or, when the list does not answer,
@@ -137,7 +168,8 @@ object Etcd {
         if (fragmented(s)) {
           add(txt(R.string.etcd_fragmented, m.member.hostname, percent(1 - s.dbSizeInUse.toDouble() / s.dbSize)))
         }
-        s.errors.forEach { e -> add(raw("${m.member.hostname}: $e")) }
+        // The alarms are said above; its errors tell them when the list of alarms could not be read.
+        (if (alarms.isEmpty()) s.errors else s.troubles).forEach { e -> add(raw("${m.member.hostname}: $e")) }
       }
       if (voters > 1 && voters % 2 == 0) add(txt(R.string.etcd_even_voters, voters, voters - 1))
     }

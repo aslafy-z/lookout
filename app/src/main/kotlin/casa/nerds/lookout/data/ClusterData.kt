@@ -122,7 +122,6 @@ import casa.nerds.lookout.store.HeldLists
 import casa.nerds.lookout.store.savedFor
 import casa.nerds.lookout.talos.CosiResource
 import casa.nerds.lookout.talos.CosiWatchState
-import casa.nerds.lookout.talos.EtcdMemberView
 import casa.nerds.lookout.talos.EtcdMembers
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.GrpcException
@@ -476,16 +475,16 @@ class ClusterData(
    * does not answer, of the endpoint: what the quorum guard of a reboot or a restart of etcd
    * counts. Read at once, ahead of the queue: a person waits on it before a change.
    */
-  suspend fun etcdNow(node: String?): List<EtcdMemberView> =
+  suspend fun etcdNow(node: String?): EtcdMembers =
     talosCall {
       val talos = talos()
       try {
-        talos.etcdViews(node).views
+        talos.etcdViews(node)
       } catch (e: CancellationException) {
         throw e
       } catch (e: Exception) {
         if (node == null) throw e
-        talos.etcdViews(null).views
+        talos.etcdViews(null)
       }
     }
 

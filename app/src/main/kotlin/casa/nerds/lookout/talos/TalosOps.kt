@@ -7,6 +7,9 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.Txt
 import dev.talos.api.machine.Machine
+import java.io.IOException
+import java.net.ConnectException
+import java.net.UnknownHostException
 
 /**
  * A change Lookout asks of a Talos machine, reached through [node] (null for the endpoint
@@ -78,6 +81,9 @@ object TalosOps {
   private const val GRPC_PERMISSION_DENIED = 7
   private const val BRIEF = 240
 
+  /** No status at all, a call cancelled, a deadline passed, a server that went away: none is the machine's answer to the call. */
+  private val UNANSWERED = setOf(-1, 1, 4, 14)
+
   /** The call [op] makes, field by field as it is sent, for a person to read before confirming. */
   fun shown(op: TalosOp): Txt =
     (listOfNotNull(op.node?.let { "node: $it" }, op.method).map(::raw) + op.fields().map { raw("  $it") }.ifEmpty { listOf(raw("  ") + txt(R.string.talos_op_no_field)) }).joined("\n")
@@ -109,6 +115,15 @@ object TalosOps {
       else -> txt(R.string.talos_machine_answered, brief(said.ifEmpty { "status ${grpc.code}" }))
     }
   }
+
+  /** Whether [e] ended [op] before the machine answered, which may be at work all the same: only for what it answers once done. */
+  fun unanswered(op: TalosOp, e: Throwable): Boolean =
+    op.patient &&
+      when (e) {
+        is GrpcException -> e.code in UNANSWERED
+        is ConnectException, is UnknownHostException -> false
+        else -> e is IOException
+      }
 
   private fun brief(said: String): String = if (said.length <= BRIEF) said else said.take(BRIEF / 3) + " … " + said.takeLast(BRIEF * 2 / 3)
 }
