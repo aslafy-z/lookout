@@ -189,9 +189,10 @@ data class AwsConfig(
     fun looksLike(text: String): Boolean = SECTION.containsMatchIn(text) || ANY_SECTION.find(text)?.let { KEY_LINE.find(text, it.range.last + 1) } != null
 
     // Any app may share the text they read: each stays on one line, so the time they take grows with the text and no faster.
-    private val SECTION = Regex("""^[ \t]*\[[ \t]*(?:default[ \t]*|(?:profile|sso-session)[ \t][^\]\r\n]*)][ \t]*(?:[#;].*)?$""", RegexOption.MULTILINE)
-    private val ANY_SECTION = Regex("""^[ \t]*\[[^\]\r\n]+][ \t]*(?:[#;].*)?$""", RegexOption.MULTILINE)
-    private val KEY_LINE = Regex("""^[ \t]*aws_access_key_id[ \t]*[=:]""", RegexOption.MULTILINE)
+    // A space is any but a line's end: a file copied from a page may be indented with no-break spaces.
+    private val SECTION = Regex("""^[^\S\r\n]*\[[^\S\r\n]*(?:default[^\S\r\n]*|(?:profile|sso-session)[^\S\r\n][^\]\r\n]*)][^\S\r\n]*(?:[#;].*)?$""", RegexOption.MULTILINE)
+    private val ANY_SECTION = Regex("""^[^\S\r\n]*\[[^\]\r\n]+][^\S\r\n]*(?:[#;].*)?$""", RegexOption.MULTILINE)
+    private val KEY_LINE = Regex("""^[^\S\r\n]*aws_access_key_id[^\S\r\n]*[=:]""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     private fun isCredentials(ini: Ini): Boolean =
       ini.sections.keys.none { it.startsWith("profile ") || it.startsWith("sso-session ") || it.startsWith("services ") } &&

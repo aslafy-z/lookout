@@ -57,7 +57,7 @@ class PastedConfigTest {
 
   @Test
   fun theFilesOfTheAwsCliAreTold() {
-    for (text in listOf("[default]\nregion = eu-west-3\n", "# mine\n\n  [ profile dev ] # work\nregion = eu-west-3\n", "[sso-session work]\r\nsso_region = eu-west-3\r\n", "\n[work]\n\naws_access_key_id = AKIDEXAMPLE\n", "[a]\n[b]\n  aws_access_key_id=AKIDEXAMPLE\n")) assertEquals(text, PastedConfig.AWS, PastedConfig.of(text))
+    for (text in listOf("[default]\nregion = eu-west-3\n", "# mine\n\n  [ profile dev ] # work\nregion = eu-west-3\n", "[sso-session work]\r\nsso_region = eu-west-3\r\n", "\n[work]\n\naws_access_key_id = AKIDEXAMPLE\n", "[a]\n[b]\n  aws_access_key_id=AKIDEXAMPLE\n", "[work]\nAWS_ACCESS_KEY_ID = AKIDEXAMPLE\n")) assertEquals(text, PastedConfig.AWS, PastedConfig.of(text))
     for (text in listOf("[work]\nname = x\n", "aws_access_key_id = AKIDEXAMPLE\n", "[profile]\n")) assertEquals(text, PastedConfig.UNKNOWN, PastedConfig.of(text))
   }
 
