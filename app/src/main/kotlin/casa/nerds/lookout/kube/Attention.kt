@@ -720,8 +720,8 @@ object Attention {
     val leaving =
       claims
         .mapNotNull { c ->
-          val asked = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
-          if (asked == null || c.status.phase == "Lost") null else asked to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, asked.toString(), c.metadata.finalizers)
+          val since = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
+          if (since == null || c.status.phase == "Lost") null else since to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, since.toString(), c.metadata.finalizers)
         }
         .sortedBy { it.first }
         .map { it.second }
