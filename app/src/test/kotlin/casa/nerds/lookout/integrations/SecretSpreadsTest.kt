@@ -32,8 +32,8 @@ class SecretSpreadsTest {
     )
   }
 
-  private fun push(policy: String, vararg reached: String, stores: String = """{"kind":"ClusterSecretStore","name":"vault"}""") =
-    json("""{"apiVersion":"external-secrets.io/v1alpha1","metadata":{"name":"certs"},"spec":{"pushSecretSpec":{"deletionPolicy":"$policy","secretStoreRefs":[$stores]}},"status":{"provisionedNamespaces":[${reached.joinToString { "\"$it\"" }}]}}""")
+  private fun push(policy: String, vararg reached: String, stores: String = """{"kind":"ClusterSecretStore","name":"vault"}""", failed: String = "") =
+    json("""{"apiVersion":"external-secrets.io/v1alpha1","metadata":{"name":"certs"},"spec":{"pushSecretSpec":{"deletionPolicy":"$policy","secretStoreRefs":[$stores]}},"status":{"provisionedNamespaces":[${reached.joinToString { "\"$it\"" }}],"failedNamespaces":[$failed]}}""")
 
   private fun page(obj: JsonObject) = SecretSpreads.page(obj, "ClusterExternalSecret", now)
 
@@ -69,6 +69,7 @@ class SecretSpreadsTest {
     assertEquals("No ExternalSecret made or updated in 2 namespaces: a, b", said(spread(emptyList(), "a" to exists, "b" to "forbidden")))
     assertEquals("The namespaces could not be read: forbidden", said(spread(emptyList(), "unknown" to "forbidden")))
     assertNull("tried again at once", said(spread(emptyList(), "a" to "Operation cannot be fulfilled: the object has been modified; please apply your changes")))
+    assertEquals("failed to get target Namespaces", said(spread(emptyList(), conditions = """{"type":"Ready","status":"False","message":"failed to get target Namespaces"}""")))
     assertNull("just made", said(spread(emptyList(), created = "2026-12-24T23:59:00Z", conditions = "")))
   }
 
@@ -88,5 +89,8 @@ class SecretSpreadsTest {
     assertEquals(null to "Its PushSecrets in 2 namespaces go with it. What they pushed stays in the store.", kept.warning?.en() to kept.note?.en())
     assertFalse(kept.typed)
     assertNull(SecretSpreads.deleted(push("Delete")).warning)
+    val refused = SecretSpreads.deleted(push("Delete", failed = """{"namespace":"shop","reason":"the webhook does not answer"}"""))
+    assertEquals("The PushSecrets it made before go with it, and External Secrets may erase from vault what they pushed.", refused.warning?.en())
+    assertTrue(refused.typed)
   }
 }

@@ -2159,6 +2159,8 @@
         <item quantity="one">Its PushSecret in %1$d namespace goes with it, and External Secrets erases from %2$s what it pushed.</item>
         <item quantity="other">Its PushSecrets in %1$d namespaces go with it, and External Secrets erases from %2$s what they pushed.</item>
     </plurals>
+    <!-- It failed in every namespace, where one it made before may still be; %1$s is a store. -->
+    <string name="delete_ess_may_erase">The PushSecrets it made before go with it, and External Secrets may erase from %1$s what they pushed.</string>
     <plurals name="delete_ess_kept">
         <item quantity="one">Its PushSecret in %1$d namespace goes with it. What it pushed stays in the store.</item>
         <item quantity="other">Its PushSecrets in %1$d namespaces go with it. What they pushed stays in the store.</item>

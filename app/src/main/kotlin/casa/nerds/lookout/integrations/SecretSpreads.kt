@@ -59,8 +59,10 @@ object SecretSpreads {
     return listOf(obj.text("status", field), obj.text("spec", field)).firstOrNull { !it.isNullOrEmpty() } ?: obj.text("metadata", "name").orEmpty()
   }
 
-  private fun failures(obj: JsonObject): List<Failure> =
-    obj.list("status", "failedNamespaces").map { Failure(it.text("namespace").orEmpty(), it.text("reason").orEmpty().trim()) }.filterNot { RETRIED in it.why }
+  /** The namespaces it failed in, those it tries again at once left out. */
+  private fun failures(obj: JsonObject): List<Failure> = failed(obj).filterNot { RETRIED in it.why }
+
+  private fun failed(obj: JsonObject): List<Failure> = obj.list("status", "failedNamespaces").map { Failure(it.text("namespace").orEmpty(), it.text("reason").orEmpty().trim()) }
 
   /** The namespaces that have what [obj] makes. */
   private fun reached(obj: JsonObject): List<String> = obj.list("status", "provisionedNamespaces").mapNotNull { it.text() }
@@ -77,6 +79,8 @@ object SecretSpreads {
   private fun problem(obj: JsonObject, kind: String, now: Instant): Txt? {
     val ready = obj.condition("Ready") ?: return if (settingUp(obj, now)) null else txt(R.string.intg_no_ready_condition)
     if (ready.isTrue()) return null
+    // Without a namespace, it could not tell which ones it is for: its condition says so.
+    if (failed(obj).isEmpty()) return ready.text("message")?.ifEmpty { null }?.let(::raw) ?: txt(R.string.state_not_ready)
     val failures = failures(obj)
     if (failures.isEmpty()) return null
     failures.singleOrNull { it.namespace == NO_NAMESPACE }?.let { return txt(R.string.ess_no_namespaces, it.why) }
@@ -122,18 +126,16 @@ object SecretSpreads {
     )
   }
 
-  /** Whether the PushSecrets [obj] makes erase from their stores what they pushed when they go with it. */
-  fun erases(obj: JsonObject): Boolean = obj.template(PUSHES).text("deletionPolicy") == "Delete" && reached(obj).isNotEmpty()
+  /** Whether the PushSecrets [obj] makes erase from their stores what they pushed when they go with it. One it failed to update may be there, as it was before. */
+  fun erases(obj: JsonObject): Boolean = obj.template(PUSHES).text("deletionPolicy") == "Delete" && (reached(obj).isNotEmpty() || failed(obj).isNotEmpty())
 
   /** What is said of the delete of the ClusterPushSecret [obj]: its PushSecrets go with it, and what they pushed with them, or not. */
   fun deleted(obj: JsonObject): ModuleDelete {
     val count = reached(obj).size
+    val stores = stores(obj, PUSHES).joinToString { it.name }.ifEmpty { null }?.let(::raw) ?: txt(R.string.ess_its_stores)
     return when {
+      erases(obj) -> ModuleDelete(warning = if (count > 0) plural(R.plurals.delete_ess_erased, count, count, stores) else txt(R.string.delete_ess_may_erase, stores), typed = true)
       count == 0 -> ModuleDelete()
-      erases(obj) -> {
-        val stores = stores(obj, PUSHES).joinToString { it.name }.ifEmpty { null }?.let(::raw) ?: txt(R.string.ess_its_stores)
-        ModuleDelete(warning = plural(R.plurals.delete_ess_erased, count, count, stores), typed = true)
-      }
       else -> ModuleDelete(note = plural(R.plurals.delete_ess_kept, count, count))
     }
   }
