@@ -75,7 +75,7 @@ class AnalysisCredentialsTest {
       listOf("plugin.example/metrics.apiKey", "plugin.example/metrics.targets[1].password", "plugin.example/metrics.headers.X-Team"),
       of(""""plugin":{"example/metrics":{"address":"http://metrics:9090","apiKey":"example","targets":[{"name":"a"},{"password":"example"}],"secretKeyRef":{"name":"metrics","key":"token"},"headers":{"X-Team":"example","Accept":"text/plain"}}}"""),
     )
-    assertEquals("a Job is a pod template", emptyList<String>(), of(""""job":{"spec":{"template":{"spec":{"containers":[{"name":"k6","env":[{"name":"TOKEN","value":"example"}]}]}}}}"""))
+    assertEquals("a Job is a pod template", listOf("job.spec.template.spec.containers[0].env[1].value"), of(""""job":{"spec":{"template":{"spec":{"containers":[{"name":"k6","env":[{"name":"password","valueFrom":{"secretKeyRef":{"name":"a","key":"password"}}},{"name":"TOKEN","value":"example"}]}]}}}}"""))
   }
 
   @Test

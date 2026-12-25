@@ -58,6 +58,13 @@ class ContainerStartTest {
   }
 
   @Test
+  fun aNameThatOnlySoundsLikeACredentialShowsItsValue() {
+    val names = listOf("TOKEN_TTL", "PASSWORD_MIN_LENGTH", "token.expiration", "db.password.ref", "auth.existingSecret", "auth.existingSecretPasswordKey", "secretName", "passwordSecretRef", "tokenExpirationSeconds")
+    assertEquals(names.map { "$it=15" }, environment(*names.map { set(it, "15") }.toTypedArray()))
+    assertEquals(listOf("automountServiceAccountToken=false", "DB_PASSWORD=<hidden>"), environment(set("automountServiceAccountToken", "false"), set("DB_PASSWORD", "15")))
+  }
+
+  @Test
   fun aCredentialInAHeaderIsNotShown() {
     fun value(text: String) = environment(set("X", text)).single().removePrefix("X=")
     assertEquals("Authorization=Basic <hidden>,tenant=shop", value("Authorization=Basic dXNlcjpw,tenant=shop"))

@@ -160,7 +160,9 @@ it holds, and one named as a credential (`password`, `apiToken`) is hidden
 until Show. In a sentence, a condition or an event of any object, the login of an
 address reads `<hidden>`: `https://<hidden>@git.example.com/web`. It does in the
 YAML too until Show, and a value that holds one (of a ConfigMap, a label, an
-annotation) is hidden until Show. The rest of its status is in the YAML. When its status tells an
+annotation) is hidden until Show. So is, in the YAML of an object of any kind, the
+value of an item whose name says a credential: a variable of a container, a parameter of
+a chart, a header of a route or a probe. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is

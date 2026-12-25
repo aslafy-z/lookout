@@ -169,8 +169,9 @@ object YamlCreate {
    * selector and labels a Job was given, the hash labels a pod got from its workload). A Service
    * without an address (headless) stays so. Named `<name>-copy`, so a dry run in the same
    * namespace passes; a name made from `generateName` is left for the API server to make again.
-   * The credentials it holds in clear ([InlineCredentials.held]) are left out, for the person to
-   * set, as the login of an address is: the editor writes a word for it, which no creation takes.
+   * The credentials it holds in clear ([InlineCredentials.without]) are left out, for the person to
+   * set, as are the login of an address and the value of a name: the editor writes a word for
+   * those, which no creation takes.
    *
    * [again] is for an object that left the cluster: it takes back its own name, a generated one too.
    */
@@ -214,7 +215,7 @@ object YamlCreate {
         else -> spec
       }
     }
-    // A credential held in clear is not copied: the copy would carry it, or the word the editor writes for it.
+    // A credential held in clear is not copied: the copy would carry it.
     return InlineCredentials.without(JsonObject(clean.mapValues { (key, value) -> if (key == "metadata") JsonObject(meta) else if (key == "spec" && spec != null) spec else value }))
   }
 
