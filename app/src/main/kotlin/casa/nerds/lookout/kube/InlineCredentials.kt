@@ -17,7 +17,7 @@ import kotlinx.serialization.json.contentOrNull
  * those kinds may repeat one, in the address of a request that failed. In any kind, the values
  * whose name says that they are one ([NamedCredentials]), at any depth in a kind it does not know. The copy of the object
  * `kubectl apply` keeps in an annotation holds them too. Those within a longer text, the values of
- * a chart ([ChartValues]) or an address ([LoginWords]), have a word of their own.
+ * a chart ([ChartValues]), a command ([CommandLines]) or an address ([LoginWords]), have a word of their own.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
  */
 object InlineCredentials {
@@ -46,7 +46,7 @@ object InlineCredentials {
   fun named(text: String): Boolean = NAMED.containsMatchIn(text)
 
   /** Whether [text], a YAML being typed, may show a credential: by the kind it names, by the name of a value, or in the login of an address. */
-  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text) || NamedCredentials.isIn(text) || ChartValues.mayShow(text)
+  fun mayShow(text: String): Boolean = named(text) || Logins.isIn(text) || NamedCredentials.isIn(text) || CommandLines.isIn(text) || ChartValues.mayShow(text)
 
   /** The paths of the credentials [obj] sets. */
   fun held(obj: JsonObject): List<List<String>> = paths(obj).filter { path -> at(obj, path).let { it is JsonPrimitive && it != JsonNull } }
