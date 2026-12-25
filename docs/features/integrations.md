@@ -21,7 +21,7 @@ have pages of their own, and Now tells what is wrong with them (see
 | Loki | Its Service | | The history of logs |
 | Alertmanager | Its Service | | The Alerts view, silences, the alerts that page on Now |
 | vmalert | Its Service | | On Now, alerting rules that do not evaluate |
-| Prometheus operator | `monitoring.coreos.com` | v1, v1alpha1 | On Now, scrapes with targets down and rules refused |
+| Prometheus operator | `monitoring.coreos.com` | v1, v1alpha1 | The scrapes that pick a Service or a Pod, on its page; on Now, those with targets down and the rules refused |
 | VictoriaMetrics operator | `operator.victoriametrics.com` | v1beta1 | The same as the Prometheus operator |
 | Argo CD | `argoproj.io`, when it serves Applications | v1alpha1 | The Argo CD apps view and tile, sync, refresh, roll back |
 | Argo Rollouts | `argoproj.io`, when it serves Rollouts | v1alpha1 | Updates step by step and what measures them; promote, abort, retry, restart, pause |
@@ -34,7 +34,7 @@ have pages of their own, and Now tells what is wrong with them (see
 | External Secrets | `external-secrets.io` | v1, v1beta1; PushSecrets v1alpha1 | The ExternalSecret behind a Secret; refresh |
 | Sealed Secrets | `bitnami.com` | v1alpha1 | The SealedSecret behind a Secret |
 | Policy reports of Kyverno and Kubewarden | `wgpolicyk8s.io`, `openreports.io` | v1alpha2, v1alpha1 | On an object's page, the policies it does not follow; nothing on Now |
-| CloudNativePG | `postgresql.cnpg.io` | v1 | Restart, switch primary, back up now, grow its volumes |
+| CloudNativePG | `postgresql.cnpg.io` | v1 | Restart, switch primary, lift a fence, back up now, grow its volumes, suspend and resume a schedule |
 | Gateway API | `gateway.networking.k8s.io` | v1, v1beta1; TCP and UDP routes v1, v1alpha2; TLS routes v1, v1alpha3, v1alpha2 | The routes to a Service, on its page |
 | Envoy Gateway | `gateway.envoyproxy.io` | v1alpha1 | The policies that apply, on the page of a route or a Gateway |
 | Traefik | `traefik.io` | v1alpha1 | The routes to a Service, on its page |
