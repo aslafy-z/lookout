@@ -980,8 +980,9 @@ place:
   the new pods against the old ones:
   - Deployment: the new ReplicaSet and each old one that still has pods, with
     how many of their pods are ready; a tap opens the ReplicaSet. The bar is
-    the new pods that are ready, of the replicas wanted: a new ReplicaSet
-    alone, at its full size, has no count of its own.
+    the new pods that are ready, of the replicas wanted. While every pod is a
+    new one the headline of the page counts them, and the block says no
+    count: a new ReplicaSet alone, at its full size, has none either.
   - StatefulSet: the pods on the update revision and on the current one, by
     the names of the revisions. A partition is told by its consequence ("Pods
     below ordinal 2 keep the current revision"). With its pods in order
