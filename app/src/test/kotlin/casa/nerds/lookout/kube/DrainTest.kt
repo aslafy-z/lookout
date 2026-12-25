@@ -299,6 +299,33 @@ class DrainTest {
   }
 
   @Test
+  fun aPlanTellsWhatEachJobLosesWithItsPod() {
+    fun ofJob(name: String, meta: String = "", phase: String = "Running", api: String = "batch/v1") =
+      json("""{"metadata":{"name":"$name-x","namespace":"shop","uid":"u-$name","ownerReferences":[{"apiVersion":"$api","kind":"Job","name":"$name","controller":true}]$meta},"spec":{"nodeName":"n1"},"status":{"phase":"$phase"}}""")
+    fun job(name: String, spec: String, failed: Int = 0) = json("""{"metadata":{"name":"$name","namespace":"shop"},"spec":{$spec},"status":{"active":1,"failed":$failed}}""")
+    fun put(action: String) = """"backoffLimit":0,"podFailurePolicy":{"rules":[{"action":"$action","onPodConditions":[{"type":"DisruptionTarget","status":"True"}]}]}"""
+    val third = ""","annotations":{"batch.kubernetes.io/job-index-failure-count":"2"}"""
+    val pods =
+      listOf(
+        ofJob("import"), ofJob("load"), ofJob("late"), ofJob("ignored"), ofJob("strict"), ofJob("grid", third), ofJob("wide"), ofJob("unread"),
+        ofJob("done", phase = "Succeeded"), ofJob("leaving", ""","deletionTimestamp":"2026-12-25T01:00:00Z""""), ofJob("train", api = "batch.volcano.sh/v1alpha1"), pod("web-1"),
+      )
+    val limits = """"backoffLimit":2147483647,"backoffLimitPerIndex":2"""
+    val jobs =
+      listOf(
+        job("import", """"backoffLimit":0"""), job("load", """"backoffLimit":6""", failed = 1), job("late", """"backoffLimit":2""", failed = 2), job("ignored", put("Ignore")), job("strict", put("FailJob")),
+        job("grid", limits), job("wide", limits), job("done", """"backoffLimit":0"""), job("leaving", """"backoffLimit":0"""), job("train", """"backoffLimit":0"""),
+      )
+    assertEquals(listOf("import", "load", "late", "ignored", "strict", "grid", "wide", "unread"), Drain.jobs(pods).map { it.second })
+    val told = Drain.withJobs(plan(pods), pods, jobs)
+    assertEquals(
+      mapOf("import" to JobCost.LAST, "load" to JobCost.TRY, "late" to JobCost.LAST, "strict" to JobCost.POLICY, "grid" to JobCost.INDEX, "wide" to JobCost.TRY),
+      told.pods.mapNotNull { p -> p.cost?.let { p.name.removeSuffix("-x") to it } }.toMap(),
+    )
+    assertEquals(3, told.failingJobs)
+  }
+
+  @Test
   fun thePlanTellsWhatIsToBePlacedAgainAndWhere() {
     fun with(name: String, cordoned: Boolean = false, pool: String = "a") =
       json("""{"metadata":{"name":"$name","labels":{"pool":"$pool"}},"spec":{"unschedulable":$cordoned},"status":{"allocatable":{"cpu":"3900m","memory":"2Ki","pods":"110"},"conditions":[{"type":"Ready","status":"True"}]}}""")
