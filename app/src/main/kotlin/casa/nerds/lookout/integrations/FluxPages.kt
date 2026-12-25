@@ -107,11 +107,9 @@ object FluxPages {
    */
   private fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> {
     val kept = status.list("history")
-    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return kept.mapIndexedNotNull { i, entry ->
       val revision = entry.text("metadata", "revision") ?: return@mapIndexedNotNull null
-      // Manifests that came back keep the date of their first time: they came after the ones before them were last applied.
-      val came = listOfNotNull(time(entry, "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+      val came = came(kept, i)
       val before = kept.drop(i + 1).firstOrNull { it.text("digest") != entry.text("digest") }?.text("metadata", "revision")
       val commit = revision.substringAfterLast(':')
       Entry(
@@ -123,7 +121,37 @@ object FluxPages {
   }
 
   /** The way a reconciliation that went well ended, in the history Flux keeps. */
+  /** When the manifests of the entry [i] of the history [kept] came. Those that came back keep the date of their first time: they came after the ones before them were last applied. */
+  private fun came(kept: List<JsonElement>, i: Int): Instant? {
+    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    return listOfNotNull(time(kept[i], "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+  }
+
+  /**
+   * When each set of manifests of the Kustomization [obj] was applied, with its revision, the newest
+   * first, as Flux 2.7 and later keep it. One whose health checks failed was applied; one that was
+   * refused was not. A set is told once, at the first time, whatever ways it ended since.
+   */
+  internal fun changes(obj: JsonObject): List<Pair<Instant, String?>> {
+    val kept = obj.at("status").list("history")
+    val sets = mutableListOf<MutableList<Int>>()
+    for (i in kept.indices) {
+      if (i > 0 && kept[i - 1].text("digest") == kept[i].text("digest")) {
+        sets.last() += i
+      } else {
+        sets += mutableListOf(i)
+      }
+    }
+    return sets.mapNotNull { set ->
+      val first = set.lastOrNull { kept[it].text("lastReconciledStatus") in APPLIED } ?: return@mapNotNull null
+      came(kept, first)?.let { it to kept[first].text("metadata", "revision") }
+    }
+  }
+
   private const val SUCCEEDED = "ReconciliationSucceeded"
+
+  /** How a reconciliation that applied the manifests ends. */
+  private val APPLIED = setOf(SUCCEEDED, "HealthCheckFailed", "PruneFailed")
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a

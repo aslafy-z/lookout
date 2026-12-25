@@ -626,6 +626,8 @@
     <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
     <string name="now_change_argo">Argo CD app · synced</string>
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
+    <string name="now_change_flux">Flux Kustomization · applied</string>
+    <string name="now_change_flux_revision">Flux Kustomization · applied %1$s</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>

@@ -5,12 +5,14 @@ import casa.nerds.lookout.integrations.IntegrationReads.kept
 import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
+import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.Subject
@@ -18,6 +20,7 @@ import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -93,6 +96,15 @@ object FluxModule : IntegrationModule<FluxLists> {
     val images = read.images.flatMap { (kind, items) -> of(kind, items, now, before) }
     return byCause(ofSources(read.sources, deployed, now, before) + deployed + images, read).sortedBy { it.severity }
   }
+
+  /** What the Kustomizations applied lately. A release is told by Helm. */
+  override fun changes(read: FluxLists, now: Instant): List<Change> =
+    read.kustomizations.flatMap { obj ->
+      val (namespace, name) = Attention.named(obj)
+      FluxPages.changes(obj).filter { (at, _) -> QuietNow.recent(at, now) }.map { (at, revision) ->
+        Change(KUSTOMIZATION, FluxPages.KUSTOMIZE, namespace, name, revision?.let { txt(R.string.now_change_flux_revision, FluxPages.shortRevision(it)) } ?: txt(R.string.now_change_flux), at)
+      }
+    }
 
   private fun AttentionItem.OfModule.subject() = Subject(kind, namespace, name)
 

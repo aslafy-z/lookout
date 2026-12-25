@@ -129,6 +129,23 @@ class FluxPagesTest {
     assertEquals(List(2) { "https://github.com/acme/homelab/compare/$a...$b" }, rows.take(2).map { it.url })
   }
 
+  /** What Now says of the [history] of a Kustomization, with when. */
+  private fun told(vararg history: String): List<Pair<String, String>> =
+    FluxModule.changes(FluxLists(listOf(json("""{"metadata":{"namespace":"flux-system","name":"apps"},"status":{"history":[${history.joinToString(",")}]}}""")), emptyList(), emptyList()), now).map { it.said.en() to it.at.toString() }
+
+  @Test
+  fun nowTellsTheManifestsAppliedThisWeek() {
+    assertEquals(
+      listOf("Flux Kustomization · applied main@9c0d3e5" to "2026-12-24T11:48:00Z", "Flux Kustomization · applied main@4be1a7f" to "2026-12-20T12:00:00Z"),
+      told(kept("22", "24T11:48", "24T11:58", b), kept("11", "20T12:00", "24T11:38", a), kept("33", "10T12:00", "20T11:50", b)),
+    )
+    assertEquals("once, whatever ways it ended", listOf("2026-12-24T11:40:00Z"), told(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "HealthCheckFailed")).map { it.second })
+    assertEquals("refused, then applied", listOf("2026-12-24T11:50:00Z"), told(kept("22", "24T11:50", "24T11:58", b), kept("22", "24T11:40", "24T11:45", b, "ReconciliationFailed")).map { it.second })
+    assertEquals("refused", emptyList<Any>(), told(kept("22", "24T11:40", "24T11:45", b, "ReconciliationFailed")))
+    assertEquals("came back", "2026-12-24T11:38:00Z", told(kept("11", "20T12:00", "24T11:58", a), kept("22", "24T09:00", "24T11:38", b)).first().second)
+    assertEquals(emptyList<Any>(), told())
+  }
+
   @Test
   fun aFluxThatKeepsNoHistoryHasNoList() {
     assertEquals(emptyList<Entry>(), changes())

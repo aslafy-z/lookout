@@ -593,17 +593,18 @@ Velero's own rule: the first time of its cron after its last backup,
 of each Kopiur SnapshotSchedule within the hour, at the time Kopiur wrote
 in its status (jitter included), suspended ones aside; the next backup of
 each CloudNativePG ScheduledBackup within the hour, as its operator wrote
-it) and "Changed lately" (the last sync of each Argo CD app
-and the latest deployed revision of each Helm release, within 7 days, the
+it) and "Changed lately" (the last sync of each Argo CD app, the last
+manifests each Flux Kustomization applied, from the history Flux 2.7 and
+later keep, and the latest deployed revision of each Helm release, within 7 days, the
 newest first). A section with nothing to tell is not shown, and both go
 as soon as an item is listed.
 
 While a workload fails, is not ready, is short of replicas or does not
 start, or the DNS or a part of the control plane is down, a section under
-the items, "Changed just before" (`kube/JustBefore.kt`), lists what Argo CD
-and Helm changed from an hour before it began to 10 min after, three lines
-at most and one for each app: first the app or the release that manages what
-fails, then the closest before it. It says when, not that it is the cause.
+the items, "Changed just before" (`kube/JustBefore.kt`), lists what Argo CD,
+Flux and Helm changed from an hour before it began to 10 min after, three lines
+at most and one for each app: first the app, the
+Kustomization or the release that manages what fails, then the closest before it. It says when, not that it is the cause.
 What has failed for over a day has none.
 
 ## Home-screen widget
