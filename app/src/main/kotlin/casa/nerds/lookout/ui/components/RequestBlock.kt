@@ -36,8 +36,9 @@ fun RequestBlock(requests: List<Sent>) =
     requests.forEach { one ->
       RequestLines("${one.method} ${one.path}")
       one.body?.let { body ->
-        if (foldsBody(body)) body.lines().size.let { n -> Details(title = pluralStringResource(R.plurals.request_body, n, n)) { RequestLines(body) } }
-        else RequestLines(body)
+        val lines = body.lines().size
+        if (!foldsBody(body)) RequestLines(body)
+        else Details(title = if (lines > 1) pluralStringResource(R.plurals.request_body, lines, lines) else stringResource(R.string.request_body_long, body.length)) { RequestLines(body) }
       }
     }
   }

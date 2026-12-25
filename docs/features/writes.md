@@ -252,8 +252,9 @@ own tool does:
   `reclaimPolicy`, under what the policy does with it (with Delete, a red
   line says that the data is lost), and "Holds it until gone", the pods
   that still mount it; credentials that may not list the pods of its
-  namespace get the volume all the same, and a gray notice saying so. A
-  claim no pod mounts says under "Still named by" which workloads would (one
+  namespace get the volume all the same, and a gray notice saying so. When
+  the claim cannot be read, the sheet says in red that what becomes of its
+  data is not known, and why. A claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
   hibernated): they start no pod without it, but for a StatefulSet, which
   makes a new and empty claim in the place of one it made. A ConfigMap or a

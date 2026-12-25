@@ -21,7 +21,7 @@ class WriteWordsTest {
     assertEquals("Restart web" to "Restart asked", said(WriteAction.Restart("Deployment", "shop", "web")))
     assertEquals("Cordon worker-1" to "Cordoned", said(WriteAction.Cordon("worker-1", cordon = true)))
     assertEquals("Suspend backup" to "Suspended", said(WriteAction.CronSuspend("shop", "backup", suspend = true)))
-    assertEquals("Roll back web" to "Back to revision 4", said(WriteAction.Rollback("shop", "web", "web-1", 5, emptyList(), 4, emptyList())))
+    assertEquals("Roll back web" to "Rollback to revision 4 asked", said(WriteAction.Rollback("shop", "web", "web-1", 5, emptyList(), 4, emptyList())))
     assertEquals("Turn auto-sync off for media" to "Auto-sync off", said(ArgoWrites.AutoSync("argocd", "media", on = false)))
   }
 
@@ -34,10 +34,10 @@ class WriteWordsTest {
 
   @Test
   fun aDeleteLeavesItsEffectToTheListOfWhatGoesWithIt() {
-    fun effect(kind: String, uncounted: Boolean = false) = deleteEffect(WriteAction.Delete("/x", kind, null, "shop", "web", "u"), uncounted)
+    fun effect(kind: String, unread: Boolean = false) = deleteEffect(WriteAction.Delete("/x", kind, null, "shop", "web", "u"), unread)
     assertNull(effect("ConfigMap"))
     assertNull(effect("PersistentVolumeClaim"))
-    assertEquals(R.string.delete_effect_claim, effect("PersistentVolumeClaim", uncounted = true))
+    assertEquals(R.string.delete_effect_claim, effect("PersistentVolumeClaim", unread = true))
     assertEquals(R.string.delete_effect_namespace, effect("Namespace"))
   }
 

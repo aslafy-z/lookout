@@ -171,7 +171,7 @@ fun ConfirmDelete(
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Selectable { SheetTitle(titleOf(action).text()) }
         OnCluster(target, namespace = action.namespace)
-        val effect = next ?: deleteEffect(action, uncounted = goesFailed != null)?.let { stringResource(it) }
+        val effect = next ?: deleteEffect(action, unread = (goes == null && !counting) || goes?.claimUnread != null)?.let { stringResource(it) }
         effect?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -241,6 +241,7 @@ fun ConfirmDelete(
 private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?, late: Boolean) {
   FateCard {
     (scope?.uncounted ?: failed)?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+    scope?.claimUnread?.let { Selectable { Text(stringResource(R.string.delete_claim_unread, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
     if (scope != null) {
       Deletes.fates(action.kind, action.group, scope).forEach { (fate, rows) -> FateRows(stringResource(fate.title), rows) }
       scope.module?.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -296,13 +297,13 @@ private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): S
 
 /** The one line that says what a delete of [a] does. */
 @StringRes
-internal fun deleteEffect(a: WriteAction.Delete, uncounted: Boolean = false): Int? {
+internal fun deleteEffect(a: WriteAction.Delete, unread: Boolean = false): Int? {
   val builtIn = a.group.isNullOrEmpty()
   return when {
     a.force -> R.string.delete_force_effect
     a.kind == "Pod" && builtIn -> a.after.effect
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
-    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim.takeIf { uncounted }
+    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim.takeIf { unread }
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
     else -> IntegrationModules.deletes(a.kind, a.group)?.effect
   }

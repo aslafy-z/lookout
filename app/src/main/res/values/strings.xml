@@ -2327,6 +2327,7 @@
     <string name="delete_fate_named">Still named by</string>
     <string name="delete_named_owner">its owner</string>
     <string name="delete_fate_not_counted">Not counted</string>
+    <string name="delete_claim_unread">What becomes of its data could not be read: %1$s</string>
     <string name="delete_policy_unread">reclaimPolicy not read</string>
     <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
     <string name="delete_argo_asks">Argo CD then waits for approval, given on the page of this app.</string>
@@ -2884,6 +2885,7 @@
         <item quantity="one">Body, %1$d line</item>
         <item quantity="other">Body, %1$d lines</item>
     </plurals>
+    <string name="request_body_long">Body, %1$d characters</string>
     <string name="write_option_prune">Prune</string>
     <string name="write_option_preview">Dry run</string>
     <string name="write_option_out_of_sync">Only out-of-sync</string>
@@ -3194,7 +3196,7 @@
     <string name="write_cron_resume_due">A run came due while it was suspended: it starts a Job as soon as it is resumed.</string>
     <string name="write_rollback">Roll back</string>
     <string name="write_rollback_title">Roll back %1$s</string>
-    <string name="write_rollback_done">Back to revision %1$d</string>
+    <string name="write_rollback_done">Rollback to revision %1$d asked</string>
     <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
     <string name="write_rollback_recreate_effect">Puts back the pod template of the revision picked below. Its strategy is Recreate: all its pods stop before new ones start, and nothing answers until one is ready.</string>
     <string name="write_rollback_partition_effect">Puts back the pod template of the revision picked below. Its update strategy has a partition: only the pods from that ordinal up take it, the others stay as they are.</string>
@@ -4871,7 +4873,7 @@
     <string name="set_claims_unused">no replica uses it</string>
     <string name="write_class_grow">Let its volumes grow</string>
     <string name="write_class_grow_title">Let the volumes of %1$s grow</string>
-    <string name="write_class_grow_done">Its volumes can grow</string>
+    <string name="write_class_grow_done">Growth allowed</string>
     <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
     <string name="write_set_grow_effect">Grows the volume of each replica, which cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
     <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. For new replicas to get this size too: change it in the manifest, run kubectl delete statefulset --cascade=orphan (pods and volumes stay), then apply it again.</string>
