@@ -523,6 +523,12 @@ key in the store, the one that fails marked, with the cause its last event
 gives), SecretStores and ClusterSecretStores (what is behind them, how they sign
 in, the namespaces served, and the ExternalSecrets that read from them); a
 Secret filled by an ExternalSecret that does not own it links to it;
+the pools of load balancer addresses, CiliumLoadBalancerIPPool and MetalLB's
+IPAddressPool (how many addresses are given and left, its ranges, which
+Services may have one, and those that do; a Cilium pool that overlaps another
+says which, as it gives no address), and on a LoadBalancer Service the pool its
+address is from and the machine that announces it on the network, by the lease
+of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
 CloudNativePG Clusters
 (primary, instances with the fenced ones, WAL archiving, what plans their
 backups, the last one that succeeded and those kept, and how far each healthy

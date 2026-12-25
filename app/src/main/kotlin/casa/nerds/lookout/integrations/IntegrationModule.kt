@@ -337,7 +337,7 @@ class ModuleRead(
 
 object IntegrationModules {
   /** In the order Now lists their items of the same severity. */
-  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, EnvoyGatewayModule, CertManagerModule, ExternalSecretsModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
+  val all: List<IntegrationModule<*>> = listOf(ArgoModule, RookCephModule, KarpenterModule, ClusterAutoscalerModule, VpaModule, ScrapeModule, CloudNativePgModule, FluxModule, GatewayApiModule, EnvoyGatewayModule, AddressPoolsModule, CertManagerModule, ExternalSecretsModule, VeleroModule, KopiurModule, CrossplaneModule, HelmModule, AlertmanagerModule)
 
   /** Those that tell of alerts. */
   val alerting: List<IntegrationModule<*>> = all.filter { it.firing(null) != null }

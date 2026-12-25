@@ -101,6 +101,12 @@ their Secret (red), and those whose Secret keeps older values as it cannot
 be refreshed, or whose refresh is late by a whole interval and at least
 15 min (amber), each with the key of the store that fails and why, from its
 last event, read only while one has a trouble: its conditions do not say it,
+LoadBalancer Services whose address no machine announces while a
+CiliumL2AnnouncementPolicy asks for it (red): no lease of it is held, or its
+machine has not renewed it for over 5 min, named with how long ago; not one
+that keeps its traffic to the machines of its pods, nor before Kubernetes 1.31,
+which does not pick Services by type; and the Cilium pools that overlap another
+and so give no address (amber),
 Gateways that no controller took or programmed for over 5 min, or with a
 listener whose conditions are not met (no certificate, a port in conflict),
 each with the count of the routes that go through nothing else, HTTPRoutes
