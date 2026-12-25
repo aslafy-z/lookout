@@ -157,13 +157,13 @@ object ArgoRollouts {
     return obj.text("status", "currentPodHash")?.ifEmpty { null }.let { it != null && it != stable }
   }
 
-  private fun steps(obj: JsonObject): List<JsonElement> = obj.list("spec", "strategy", "canary", "steps")
+  fun steps(obj: JsonObject): List<JsonElement> = obj.list("spec", "strategy", "canary", "steps")
 
   /** The place, from 0, of the step [obj] is at; past the last one once they are all done. */
-  private fun reached(obj: JsonObject): Int = (obj.at("status").int("currentStepIndex") ?: 0).coerceIn(0, steps(obj).size)
+  fun reached(obj: JsonObject): Int = (obj.at("status").int("currentStepIndex") ?: 0).coerceIn(0, steps(obj).size)
 
   /** What stands for the whole traffic in the weights of [obj]. */
-  private fun whole(obj: JsonObject): Int = obj.at("spec", "strategy", "canary", "trafficRouting").int("maxTrafficWeight")?.takeIf { it > 0 } ?: 100
+  fun whole(obj: JsonObject): Int = obj.at("spec", "strategy", "canary", "trafficRouting").int("maxTrafficWeight")?.takeIf { it > 0 } ?: 100
 
   /** How much of the traffic the new version of [obj] is to get, in percent: as its router says, else as its steps ask, all of it past the last one. */
   private fun weight(obj: JsonObject): String? {
@@ -230,7 +230,6 @@ object ArgoRollouts {
       ),
       listOfNotNull(
         where.until?.takeIf { it.isAfter(now) }?.let { row(R.string.label_rollouts_until, ObjectFacts.moment(it, now)) },
-        command(where, obj)?.let { (label, line) -> row(label, line) },
         obj.text("metadata", "annotations", REVISION)?.let { row(R.string.label_revision, it) },
       ),
       txt(R.string.list_rollouts_versions).takeIf { read },
@@ -251,22 +250,6 @@ object ArgoRollouts {
       details = listOfNotNull(strategy(obj)?.let { row(R.string.label_strategy, it) }),
       stopped = txt(R.string.rollout_paused).takeIf { where.phase == Phase.STOPPED },
     )
-  }
-
-  /**
-   * What to run for an update that waits for a person, with the plugin of kubectl that Argo Rollouts
-   * comes with. Its `promote` also takes a Rollout paused in its spec out of the step it is at, so
-   * that one is only told to go on.
-   */
-  private fun command(where: Standing, obj: JsonObject): Pair<Int, String>? {
-    val name = obj.text("metadata", "name") ?: return null
-    val of = name + obj.namespace()?.let { " -n $it" }.orEmpty()
-    return when (where.phase) {
-      Phase.WAITS -> R.string.label_rollouts_promote to "kubectl argo rollouts promote $of"
-      Phase.STOPPED -> R.string.label_rollouts_promote to "kubectl patch rollout $of --type merge -p '{\"spec\":{\"paused\":false}}'"
-      Phase.ABORTED -> R.string.label_rollouts_retry to "kubectl argo rollouts retry rollout $of"
-      else -> null
-    }
   }
 
   private fun links(obj: JsonObject): List<Pair<Txt, Ref>> {
@@ -349,7 +332,7 @@ object ArgoRollouts {
   }
 
   /** A step as its spec has it: the one field it sets, and what to, a weight as its share of the [whole]. */
-  private fun named(step: JsonElement, whole: Int): String {
+  fun named(step: JsonElement, whole: Int): String {
     val field = (step as? JsonObject)?.keys?.firstOrNull() ?: return "?"
     val of = step.at(field)
     val said =

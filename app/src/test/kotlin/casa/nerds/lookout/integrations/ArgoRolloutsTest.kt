@@ -151,7 +151,6 @@ class ArgoRolloutsTest {
     assertEquals(listOf("Waits to be promoted", null), listOf(said?.headline, said?.problem))
     assertEquals(PageHealth.WARN, page?.health)
     assertEquals(listOf("7/7" to "step", "50%" to "to the new version", "6/5" to "pods ready"), said?.stats?.map { it.value to it.label })
-    assertTrue("${said?.rows}", ("To go on" to "kubectl argo rollouts promote shop -n shop") in said?.rows.orEmpty())
     assertEquals(
       listOf(
         listOf("shop-7d9f4b6c58", "new · revision 12 · 2 of 3 ready", null, "registry.example.com/shop/web:2.4.0"),
@@ -186,15 +185,8 @@ class ArgoRolloutsTest {
     val stopped = ArgoRollouts.rollout(rollout(aborted, status = ""","phase":"Degraded","abort":true,"readyReplicas":3"""), now)
     assertEquals(PageHealth.WARN, stopped.health)
     assertEquals(listOf("3/3" to "pods ready"), stopped.en().stats.map { it.value to it.label })
-    assertTrue(("To try again" to "kubectl argo rollouts retry rollout web -n shop") in stopped.en().rows)
     assertEquals(PageHealth.FAIL, ArgoRollouts.rollout(rollout(aborted, available = 0), now).health)
-  }
-
-  @Test
-  fun aRolloutPausedInItsSpecIsToldToGoOnWithoutLeavingItsStep() {
-    val page = ArgoRollouts.rollout(rollout(spec = ""","paused":true""", status = ""","phase":"Paused","currentStepIndex":0"""), now).en()
-    assertEquals("Paused", page.headline)
-    assertTrue("${page.rows}", ("To go on" to "kubectl patch rollout web -n shop --type merge -p '{\"spec\":{\"paused\":false}}'") in page.rows)
+    assertEquals("Paused", ArgoRollouts.rollout(rollout(spec = ""","paused":true""", status = ""","phase":"Paused","currentStepIndex":0"""), now).en().headline)
   }
 
   @Test
