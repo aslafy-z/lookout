@@ -70,7 +70,7 @@ class FormWordsTest {
     assertEquals("a rule about paths names no resource", listOf("resources", "apiGroups"), CreateForm.of(clusterRole, body(clusterRole)).filter { it.optional }.map { it.label })
     val typed = mapOf("metadata.name" to "reader", "rules.[0].resources" to "pods, pods/log", "rules.[0].verbs" to "get, list", "rules.[0].apiGroups" to "\"\"")
     val text = CreateForm.text(role, "shop", body(role), fields, typed, English::of).text
-    val made = (YamlCreate.read(text, null, "shop") as CreateRead.Ok).objects.single().obj
-    assertEquals("""[{"resources":["pods","pods/log"],"verbs":["get","list"],"apiGroups":[""]}]""", made["rules"].toString())
+    val made = (YamlCreate.read(text, ApiCatalog(listOf(ApiKind(role, "role", emptyList()))), "shop") as CreateRead.Ok).objects.single().obj
+    assertEquals(KubeClient.json.parseToJsonElement("""[{"apiGroups":[""],"resources":["pods","pods/log"],"verbs":["get","list"]}]"""), made["rules"])
   }
 }
