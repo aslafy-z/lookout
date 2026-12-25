@@ -98,6 +98,7 @@ data class NowChecking(
         is AttentionItem.VolumeLeft -> NowPart.OfWatch(ClusterWatch.VOLUMES)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
         is AttentionItem.NoAddress -> NowPart.OfWatch(ClusterWatch.ADDRESSES)
+        is AttentionItem.NotReadyObject -> NowPart.OfWatch(ClusterWatch.OTHER_KINDS)
       }
   }
 }
@@ -143,7 +144,7 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         val (machines, etcd) = known ?: return@told flowOf(TALOS)
         waiting(
           machines.flatMap { listOf(NowPart.OfTalos(TalosRead.SERVICES) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosHealth(it)) } +
-            etcd?.let { listOf(NowPart.OfTalos(TalosRead.ETCD) to data.etcdMembers(it.node), NowPart.OfTalos(TalosRead.ETCD) to data.etcdAlarms(it.node)) }.orEmpty()
+            listOfNotNull(etcd?.let { NowPart.OfTalos(TalosRead.ETCD) to data.etcdMembers(it.node) })
         )
       }
   }

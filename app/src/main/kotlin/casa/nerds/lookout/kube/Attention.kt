@@ -314,6 +314,13 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** An object of a kind Lookout does not know that says it is not ready ([OtherKinds]): [since] when the cluster tells it, and what [said] why. */
+  @Serializable
+  data class NotReadyObject(val kind: String, val group: String, val namespace: String, val name: String, val since: String? = null, val said: String? = null) : AttentionItem {
+    override val severity: Severity
+      get() = Severity.WARN
+  }
+
   /** A Service that asks for a load balancer and has no address, with what [said] why. */
   @Serializable
   data class NoAddress(val namespace: String, val name: String, val said: String? = null) : AttentionItem {
@@ -796,6 +803,7 @@ object Attention {
         is AttentionItem.PendingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.WaitingRequest -> listOfNotNull(SigningRequests.node(requester)?.let { Subject("Node", "", it) })
         is AttentionItem.NoAddress -> listOf(Subject("Service", namespace, name))
+        is AttentionItem.NotReadyObject -> listOf(Subject(kind, namespace, name))
         is AttentionItem.StuckAutoscaler -> listOf(Subject("HorizontalPodAutoscaler", namespace, name))
         is AttentionItem.LostClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))
         is AttentionItem.LeavingClaim -> listOf(Subject("PersistentVolumeClaim", namespace, name))

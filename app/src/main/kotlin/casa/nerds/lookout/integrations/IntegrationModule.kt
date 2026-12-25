@@ -61,6 +61,10 @@ interface IntegrationModule<R> {
   /** The kinds whose trouble [problems] tells, by group: a pin of one with no item is known to be fine. */
   val watched: Map<String, Set<String>>
 
+  /** Whether what Now says of the objects of [kind] is the module's own to tell: those it reads, and those it has a page for. */
+  fun tells(kind: ApiKind): Boolean =
+    kind.kind in watched[kind.type.group].orEmpty() || known.any { it.group == kind.type.group && it.kind == kind.kind } || lists.any { it.group == kind.type.group && it.resource == kind.type.plural }
+
   /** How often [read] is made while Now shows. */
   val pace: ReadPace
     get() = ReadPace.SLOW
@@ -499,6 +503,9 @@ object IntegrationModules {
 
   /** [IntegrationModule.deletes] of the module that knows [kind] of [group]. */
   fun deletes(kind: String, group: String?): ModuleDelete? = all.firstNotNullOfOrNull { it.deletes(kind, group) }
+
+  /** Whether a module tells of the objects of [kind] ([IntegrationModule.tells]). */
+  fun tells(kind: ApiKind): Boolean = all.any { it.tells(kind) }
 
   /** [IntegrationModule.reachingOf] of the module that knows [kind] by what discovery says of it. */
   fun reachingOf(kind: ApiKind): Reaching? = all.firstNotNullOfOrNull { it.reachingOf(kind) }

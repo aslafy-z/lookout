@@ -3,10 +3,14 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.text.en
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
@@ -19,6 +23,8 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -194,6 +200,17 @@ class KubeExecTest {
     server.enqueue(shell(ExecChannel.V4, received))
     exec().tty("media", "web-1", "app", listOf("sh")).events.first()
     assertEquals(0, received.next().size)
+  }
+
+  @Test
+  fun leavingATerminalThatStillConnectsDropsTheConnection() = runTest {
+    val received = LinkedBlockingQueue<ByteArray>()
+    server.enqueue(shell(ExecChannel.V5, received).newBuilder().headersDelay(1, TimeUnit.SECONDS).build())
+    val opening = launch(Dispatchers.IO) { exec().tty("media", "web-1", "app", listOf("sh")).events.collect {} }
+    assertNotNull(withContext(Dispatchers.IO) { server.takeRequest(5, TimeUnit.SECONDS) })
+    opening.cancelAndJoin()
+    // Neither stdin nor the socket is closed in good order: no shell was there to see it.
+    assertNull(withContext(Dispatchers.IO) { received.poll(2, TimeUnit.SECONDS) })
   }
 
   @Test

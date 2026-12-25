@@ -8,7 +8,6 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -23,8 +22,8 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** A debug container could not be started; the message says why, in the cluster's words where it gave any. */
-class DebugContainerException(txt: Txt) : TxtException(txt)
+/** A debug container does not run; the message says why, in the cluster's words where it gave any. [over] when it never will: it ended. */
+class DebugContainerException(txt: Txt, val over: Boolean = false) : TxtException(txt)
 
 /** Where a debug container stands: [running], or not yet or no longer, with the kubelet's [reason] and [message]. */
 data class DebugState(val running: Boolean, val terminated: Boolean = false, val reason: String? = null, val message: String? = null)
@@ -58,16 +57,17 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
       Sent("PATCH", path, body)
     }
 
-  /** Returns once the debug container [name] of [pod] runs; fails in the kubelet's words when it cannot start, or after [START_POLLS] looks. */
+  /** Returns once the debug container [name] of [pod] runs; fails in the kubelet's words when it cannot start, or when it still does not run at the end of [awaitStart]. */
   suspend fun awaitRunning(namespace: String, pod: String, name: String) {
     var last = DebugState(running = false)
-    repeat(START_POLLS) {
-      last = state(get(namespace, pod), name)
-      if (last.running) return
-      if (last.terminated || last.reason in FATAL_REASONS) throw DebugContainerException(listOfNotNull(last.reason, last.message).joinToString(": ").ifEmpty { null }?.let(::raw) ?: txt(R.string.debug_container_stopped_at_once))
-      delay(POLL_MS)
-    }
-    throw DebugContainerException(txt(R.string.debug_container_not_running_yet, name) + last.reason?.let { " ($it)" }.orEmpty())
+    val start =
+      awaitStart {
+        last = state(get(namespace, pod), name)
+        if (!last.running && (last.terminated || last.reason in FATAL_REASONS))
+          throw DebugContainerException(listOfNotNull(last.reason, last.message).joinToString(": ").ifEmpty { null }?.let(::raw) ?: txt(R.string.debug_container_stopped_at_once), over = last.terminated)
+        last.running
+      }
+    if (!start.runs) throw DebugContainerException(txt(R.string.debug_container_not_running_yet, name) + (start.silence?.message ?: last.reason)?.let { " ($it)" }.orEmpty())
   }
 
   private suspend fun get(namespace: String, pod: String): JsonObject =
@@ -85,8 +85,6 @@ class KubeDebug(private val server: String, private val http: OkHttpClient) {
 
     private const val NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
     private const val STRATEGIC_MERGE = "application/strategic-merge-patch+json"
-    private const val POLL_MS = 1_000L
-    private const val START_POLLS = 90
 
     /** The user and group the debug container runs as: `nobody`, so that it passes `runAsNonRoot` with an image built to run as root. */
     private const val NOBODY = 65534

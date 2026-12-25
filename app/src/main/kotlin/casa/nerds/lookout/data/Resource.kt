@@ -276,6 +276,7 @@ class Resource<T>(
       val read = ++reads
       readWait = stronger(asked, overdue(startedAt))
       publishWait()
+      val gen = generation
       _state.update { it.copy(refreshing = true) }
       scope
         .async {
@@ -284,18 +285,24 @@ class Resource<T>(
             triedAt = clock()
             val value = queue.run(t) { fetch() }
             val at = clock()
-            _state.value = Loaded(value, at, live = streaming)
-            told = true
-            keep(value, at)
+            unlessCleared(gen) {
+              // What the stream told since the read left is newer than what the read found.
+              val streamed = _state.value.takeIf { streaming && it.live && it.fetchedAt > startedAt }
+              _state.value = streamed?.copy(error = null, refreshing = false) ?: Loaded(value, at, live = streaming)
+              if (streamed == null) keep(value, at)
+              told = true
+            }
           } catch (e: Exception) {
             // A timeout or a cancelled call inside the read is a failed read; only the read itself being cancelled ends it.
             if (e is CancellationException && !isActive) {
-              _state.update { it.copy(refreshing = false) }
+              unlessCleared(gen) { _state.update { it.copy(refreshing = false) } }
               throw e
             }
             val failure = scope.coroutineContext[ReadDiagnosis]?.of(e) ?: ReadFailure.of(e)
-            _state.update { it.copy(error = failure, refreshing = false) }
-            told = true
+            unlessCleared(gen) {
+              _state.update { it.copy(error = failure, refreshing = false) }
+              told = true
+            }
           } finally {
             settled(read, startedAt, told)
           }
@@ -306,6 +313,9 @@ class Resource<T>(
           it.invokeOnCompletion { queue.leave(t) }
         }
     }
+
+  /** Does [set] for a read that left at [gen], unless a [clear] came since: what it found is of what was forgotten (another identity, say). */
+  private inline fun unlessCleared(gen: Int, set: () -> Unit) = synchronized(this) { if (gen == generation) set() }
 
   /**
    * A person chose to see this read (a chart's window, say): it is read now at [Priority.USER],
