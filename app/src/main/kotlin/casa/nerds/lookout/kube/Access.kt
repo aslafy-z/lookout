@@ -40,7 +40,7 @@ data class Listed(val group: String, val resource: String, val namespaced: Boole
 }
 
 /** A list the credentials may not read: refused across the cluster and in every namespace tried, or a list without namespaces refused. */
-class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(txt(R.string.read_list_refused, what.resource), cause)
+class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(RoleRefusal.list(what), cause)
 
 /** Nothing has told yet what the credentials may read: no access review answered and no list reached the API server. */
 class AccessUnknownException : TxtIOException(txt(R.string.read_access_unknown))

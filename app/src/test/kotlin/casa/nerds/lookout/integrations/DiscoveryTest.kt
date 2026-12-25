@@ -233,7 +233,7 @@ class DiscoveryTest {
   fun helmSaysWhatIsMissingWhereSecretsCannotBeListed() {
     val unread = Discovery.fromHelm(HelmSeen.DENIED).single()
     assertEquals(true, unread.unread)
-    assertEquals("cannot list Secrets", unread.detail.en())
+    assertEquals("may not list Secrets", unread.detail.en())
   }
 
   @Test

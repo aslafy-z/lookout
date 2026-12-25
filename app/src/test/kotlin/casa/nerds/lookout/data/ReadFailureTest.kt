@@ -282,6 +282,19 @@ class ReadFailureTest {
   }
 
   @Test
+  fun aRefusedReadNamesWhatTheRoleMayNotDo() {
+    fun sentence(e: Throwable) = ReadFailure.of(e).sentence.en()
+    val events = "events is forbidden: User \"jo\" cannot list resource \"events\" in API group \"\" at the cluster scope"
+    val list = ReadFailure.of(ListRefusedException(Listed.EVENTS, KubeApiException(403, events)))
+    assertEquals("These credentials may not list events.", list.sentence.en())
+    assertEquals("the server's own words stay", events, list.said.en())
+    assertEquals("an access review said so", "These credentials may not list events.", sentence(ListRefusedException(Listed.EVENTS)))
+    assertEquals("These credentials may not list events.", sentence(KubeApiException(403, events)))
+    assertEquals("These credentials may not get pods/log in shop.", sentence(KubeApiException(403, "pods \"web-1\" is forbidden: User \"jo\" cannot get resource \"pods/log\" in API group \"\" in the namespace \"shop\"")))
+    assertEquals("These credentials may not read this.", sentence(KubeApiException(403, "forbidden: User \"jo\" cannot get path \"/metrics\"")))
+  }
+
+  @Test
   fun aKubeletTheApiServerDoesNotReachIsNoTroubleOfTheApiServer() {
     val words = "Get \"https://192.0.2.5:10250/containerLogs/shop/web/app?follow=true\": dial tcp 192.0.2.5:10250: i/o timeout"
     val failure = ReadFailure.of(KubeApiException(500, words))
