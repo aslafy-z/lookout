@@ -5926,6 +5926,8 @@
     <string name="placed_beside">Same %1$s as %2$s</string>
     <!-- %2$s is maxSkew: by how many pods two nodes, or two zones, may differ. -->
     <string name="placed_spread">Spread by %1$s, max skew %2$s</string>
+    <!-- %3$s is minDomains: how many zones, at least, the pods are to spread over. -->
+    <string name="placed_spread_over">Spread by %1$s, max skew %2$s, min domains %3$s</string>
     <string name="placed_any_pod">any pod</string>
     <string name="placed_node">node</string>
     <string name="placed_zone">zone</string>

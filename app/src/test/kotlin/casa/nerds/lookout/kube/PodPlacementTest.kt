@@ -28,6 +28,9 @@ class PodPlacementTest {
     val db = """{"matchLabels": {"app": "db"}}"""
     assertEquals(listOf("No node shared with app=db", "No zone shared with app=db"), told(affinity("podAntiAffinity", term(db), term(db), term(db, key = "topology.kubernetes.io/zone"))))
     assertEquals("of another namespace", listOf("No node shared with app=web"), told(affinity("podAntiAffinity", term("""{"matchLabels": {"app": "web"}}""", more = """, "namespaces": ["staging"]"""))))
+    val web = """{"matchLabels": {"app": "web"}}"""
+    assertEquals("maybe of others only", listOf("No node shared with app=web"), told(affinity("podAntiAffinity", term(web, more = """, "namespaceSelector": {"matchLabels": {"team": "a"}}"""))))
+    assertEquals("of every namespace, its own too", listOf("One per node (app=web)"), told(affinity("podAntiAffinity", term(web, more = """, "namespaceSelector": {}"""))))
     assertEquals(listOf("Same node as app=db"), told(affinity("podAffinity", term(db))))
   }
 
@@ -38,6 +41,7 @@ class PodPlacementTest {
     assertEquals("a term without a selector picks no pod", emptyList<String>(), told(affinity("podAntiAffinity", term(null))))
     val constraints = """"topologySpreadConstraints": [{"maxSkew": 1, "topologyKey": "topology.kubernetes.io/zone", "whenUnsatisfiable": "DoNotSchedule"}, {"maxSkew": 2, "topologyKey": "kubernetes.io/hostname", "whenUnsatisfiable": "ScheduleAnyway"}]"""
     assertEquals(listOf("Spread by zone, max skew 1"), told(constraints))
+    assertEquals(listOf("Spread by zone, max skew 1, min domains 3"), told(constraints.replaceFirst("\"maxSkew\": 1", "\"maxSkew\": 1, \"minDomains\": 3")))
     assertEquals(emptyList<String>(), told(""""nodeName": "worker-1""""))
   }
 }

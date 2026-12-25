@@ -23,7 +23,7 @@ internal object PodPlacement {
   /** The pods one with these [labels] shares no node or zone with: "One per node (app=web)" when it is one of them itself. */
   fun apart(affinity: JsonElement?, labels: Map<String, String>): List<Txt> =
     terms(affinity, "podAntiAffinity") { term, place, pods ->
-      val own = LabelSelectors.matches(term.at("labelSelector"), labels) && term.list("namespaces").isEmpty()
+      val own = LabelSelectors.matches(term.at("labelSelector"), labels) && picksOwnNamespace(term)
       txt(if (own) R.string.placed_one_per else R.string.placed_apart, place, pods)
     }
 
@@ -32,7 +32,18 @@ internal object PodPlacement {
 
   /** How evenly it spreads by its [constraints]: "Spread by zone, max skew 1". */
   fun spread(constraints: List<JsonElement>): List<Txt> =
-    constraints.filter { it.text("whenUnsatisfiable") != "ScheduleAnyway" }.map { txt(R.string.placed_spread, place(it), it.text("maxSkew") ?: "1") }
+    constraints.filter { it.text("whenUnsatisfiable") != "ScheduleAnyway" }.map { c ->
+      val skew = c.text("maxSkew") ?: "1"
+      // With fewer zones than that, the scheduler counts one more, empty: a pod then waits though the others are even.
+      c.text("minDomains")?.let { txt(R.string.placed_spread_over, place(c), skew, it) } ?: txt(R.string.placed_spread, place(c), skew)
+    }
+
+  /** Whether [term] is about the pods of the namespace of its own pod, for sure: a selector of some namespaces may leave it out. */
+  private fun picksOwnNamespace(term: JsonElement): Boolean =
+    when (val selector = term.at("namespaceSelector") as? JsonObject) {
+      null -> term.list("namespaces").isEmpty()
+      else -> selector.isEmpty()
+    }
 
   private fun terms(affinity: JsonElement?, kind: String, said: (JsonElement, Txt, Txt) -> Txt): List<Txt> =
     // A term without a selector picks no pod.
