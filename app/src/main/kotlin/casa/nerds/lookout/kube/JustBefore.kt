@@ -4,8 +4,8 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * What the deploy tools changed about when something of Now began to fail, the first question of
- * who is called. It says when each change was made, never that it is the cause.
+ * What the deploy tools changed, and which machines restarted, about when something of Now began to
+ * fail, the first question of who is called. It says when each change was made, never that it is the cause.
  */
 object JustBefore {
   /** A change is told this long before a failure at most. */
@@ -32,6 +32,7 @@ object JustBefore {
         .sortedWith(compareBy({ !manages(it.first) }, { it.second }))
         .map { it.first }
         .distinctBy { it.ref }
+        .let(MachineStart::together)
     return Shown(near.take(SHOWN), (near.size - SHOWN).coerceAtLeast(0))
   }
 

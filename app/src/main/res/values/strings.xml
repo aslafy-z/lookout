@@ -686,6 +686,12 @@
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
     <string name="now_change_flux">Flux Kustomization · new manifests</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
+    <!-- A machine that restarted, by itself or not; then several of them, named over this line. -->
+    <string name="now_change_restarted">Machine restarted</string>
+    <plurals name="now_change_restarted_together">
+        <item quantity="one">%1$d machine restarted</item>
+        <item quantity="other">%1$d machines restarted</item>
+    </plurals>
     <string name="now_change_rollout">Rollout · new version in place</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>

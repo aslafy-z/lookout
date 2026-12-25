@@ -28,6 +28,7 @@ import casa.nerds.lookout.kube.CronRuns
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.MachineStart
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.kube.JobHistory
@@ -172,6 +173,8 @@ sealed interface NowUiState {
     val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
     /** What the integration modules say changed lately, by integration. */
     val changes: Map<IntegrationKind, List<Change>> = emptyMap(),
+    /** The machines that restarted lately, one line each ([MachineStart.changes]). Never saved: it is told live. */
+    val restarts: List<Change> = emptyList(),
     /** The object that manages each workload an integration does: a failing workload's item opens it. */
     val owners: Map<WorkloadRef, Owner> = emptyMap(),
     /** The owners a snapshot kept, of its failing workloads: until their integration is read again ([withSavedOwners]). */
@@ -194,7 +197,7 @@ sealed interface NowUiState {
     }
 
     val lately: Shown<Change>
-      get() = QuietNow.lately(comingUp.shown.size, changes.values.flatten())
+      get() = QuietNow.lately(comingUp.shown.size, changes.values.flatten(), restarts)
 
     /** While the latest read of the nodes or pods failed: when what is shown was read. It is not now. */
     val notReadSince: Long?
@@ -442,6 +445,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
     launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use) + Attention.disks(use, Instant.now()), volumesAhead = QuietNow.volumes(use), volumesUnmeasured = use.unmeasured).read(NowPart.OfCluster.VOLUMES) } } }
+    launch {
+      combine(data.volumeUse.state.mapNotNull { it.value?.starts }, data.nodes.state.mapNotNull { it.value }) { starts, all -> MachineStart.changes(starts, all, Instant.now()) }
+        .distinctUntilChanged()
+        .collect { told -> update { it.copy(restarts = told) } }
+    }
     // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
     launch {
       data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
