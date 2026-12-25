@@ -210,7 +210,7 @@ object ArgoRolloutsWrites {
     override val admission
       get() = AdmissionOp("UPDATE")
 
-    override suspend fun send(api: WriteApi): Sent = api.patch(path, restart(Instant.now()))
+    override suspend fun send(api: WriteApi): Sent = api.patch(path, restart(api.clusterNow()))
   }
 
   /**

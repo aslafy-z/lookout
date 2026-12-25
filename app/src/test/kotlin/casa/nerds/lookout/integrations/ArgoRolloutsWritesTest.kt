@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
+import okhttp3.Headers.Companion.headersOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -126,6 +127,10 @@ class ArgoRolloutsWritesTest {
     assertEquals("""{"spec":{"restartAt":"2026-12-25T08:00:07Z"}}""", ArgoRolloutsWrites.restart(Instant.parse("2026-12-25T08:00:07.913Z")))
     val request = sent(restart(text())!!, text()).orEmpty()
     assertTrue(request, Regex("""PATCH  \{"spec":\{"restartAt":"[-0-9]+T[0-9:]+Z"}}""").matches(request))
+    // The time of the server, not that of a phone that is late.
+    server.dispatcher = { asked -> MockResponse(headers = if (asked.url.encodedPath == "/version") headersOf("Date", "Fri, 01 Jan 2100 10:00:00 GMT") else headersOf(), body = "{}") }
+    val done = KubeWrites(server.url("").toString().trimEnd('/'), server.client).apply(restart(text())!!, dryRun = false)
+    assertEquals("""{"spec":{"restartAt":"2100-01-01T10:00:00Z"}}""", done.body)
   }
 
   private val server = FakeServer()

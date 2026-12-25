@@ -839,8 +839,8 @@ own tool does:
   the pause is not the one its page showed, an abort or a retry when the version
   is not. One paused in its spec offers Resume only: the update of a canary
   stands still until then. The sheet of a pause says what it does not hold for
-  each strategy. Restart (`spec.restartAt`) has the controller evict the pods
-  made before, as many at once as `maxUnavailable` allows and one at least: the
+  each strategy. Restart (`spec.restartAt`, the time of the API server) has the
+  controller evict the pods made before, as many at once as `maxUnavailable` allows and one at least: the
   sheet gives that number, and says so when it may be all of them, or none
   because too few are ready. It is not offered again before it is over.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
