@@ -877,7 +877,9 @@ CiliumClusterwideNetworkPolicy (cilium.io/v2), and Calico NetworkPolicy and
 GlobalNetworkPolicy (projectcalico.org/v3 through the Calico API server,
 crd.projectcalico.org/v1 where only the CRDs are served). The headline says
 what the policy makes of each direction ("All incoming denied", "Outgoing
-restricted"); tiles count the pods it selects and its rules (and Calico's
+restricted"), or, for a policy Cilium refused (its condition Valid is False),
+"Refused by Cilium: not applied as written" with why, there and wherever the
+policy is listed; tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
 incoming and outgoing rules, one line per peer, the ports as title and
@@ -913,7 +915,8 @@ two, each way: one row per answer with the ports the other pod declares,
 on its way in by no-web", opening the policy when it is only one
 (`kube/PolicyPaths.kt`). An app that no rule lets ask the DNS of the
 cluster says so in a row of its own. Kubernetes and Cilium policies add
-up, a Cilium denial wins; a Calico policy, a rule by address or by
+up, a Cilium denial wins; a Calico policy, a policy Cilium refused (its agents
+keep the version they took before), a rule by address or by
 Service and a pod on the network of its machine cannot be told, and say
 so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a policy that selects
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and

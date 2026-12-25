@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailedException
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -100,6 +101,37 @@ class NetworkPoliciesTest {
     assertEquals("From pods app=web in namespace netpol-shop", line.detail)
     assertEquals(listOf("HTTP" to "GET /public", "Matches" to "web-74fc5cf7f8-blspx, web-74fc5cf7f8-xh8tc"), line.facts)
     assertTrue(page.lists.none { it.first == "Outgoing" })
+  }
+
+  /** The conditions Cilium's operator writes on a policy of version 1.20. */
+  @Test
+  fun aPolicyCiliumRefusedIsToldAsNotApplied() {
+    fun with(status: String, message: String) =
+      NetworkPolicies.read(
+        NetworkPolicies.CILIUM,
+        "CiliumNetworkPolicy",
+        JsonObject(obj("cilium", "api-l7") + ("status" to Json.parseToJsonElement("""{"conditions":[{"type":"Valid","status":"$status","message":"$message"}]}"""))),
+      )!!
+    val why = "CiliumNetworkPolicy rule cannot have NodeSelector, use CiliumClusterwideNetworkPolicy instead"
+    val refused = with("False", why)
+    val page = page(refused)
+    assertEquals("Refused by Cilium: not applied as written", page.headline)
+    assertEquals(why, page.problem)
+    assertEquals(PageHealth.WARN, NetworkPolicyPages.page(refused, Result.success(pods), namespaces).health)
+    assertEquals("CiliumNetworkPolicy · Refused by Cilium: not applied as written", NetworkPolicyPages.namespaceList(listOf(refused))!!.entries.single().detail?.en())
+
+    val fine = with("True", "Policy validation succeeded")
+    assertNull(fine.refused)
+    assertEquals(page(cilium("api-l7")).headline, page(fine).headline)
+    val pod = NetworkPolicyPages.selected(fine, pods, namespaces).first()
+    fun summary(vararg policies: Policy) = NetworkPolicyPages.podRows(NetworkPolicyPages.forPod(policies.toList(), pod, namespaces.getValue(pod.namespace))).first.map { (label, value) -> label.en() to value.en() }
+    val every = PolicySpec(PolicySelector.Match(emptyList()), PolicyNamespaces.Own(pod.namespace), setOf(TrafficDirection.INGRESS, TrafficDirection.EGRESS), emptyList())
+    val closed = Policy(PolicyFamily.KUBERNETES, "NetworkPolicy", NetworkPolicies.KUBERNETES, pod.namespace, "default-deny", listOf(every))
+    val untold = listOf("Incoming and outgoing" to "Cannot be told: Cilium refused api-l7")
+    assertEquals("its line says it", emptyList<Pair<String, String>>(), summary(refused))
+    assertEquals(untold, summary(refused, closed))
+    assertEquals("beside one that isolates nothing", untold, summary(refused, closed.copy(specs = listOf(every.copy(governs = emptySet())))))
+    assertTrue(summary(fine, closed).none { it in untold })
   }
 
   @Test

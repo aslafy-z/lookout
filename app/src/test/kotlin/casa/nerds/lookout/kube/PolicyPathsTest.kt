@@ -113,6 +113,20 @@ class PolicyPathsTest {
   }
 
   @Test
+  fun aPolicyCiliumRefusedTellsNothingSure() {
+    val db = made("db", """{"containers":[{"ports":[{"containerPort":80}]}]}""")
+    fun cilium(spec: String, name: String, valid: String) =
+      policy("""$spec,"status":{"conditions":[{"type":"Valid","status":"$valid"}]}""", name, NetworkPolicies.CILIUM, "CiliumNetworkPolicy")
+    val closed = """{"endpointSelector":{},"ingress":[{}]}"""
+    val denies = """{"endpointSelector":{},"ingressDeny":[{"fromEndpoints":[{}]}]}"""
+    assertEquals(listOf("- TCP 80: Not let in: no rule for it in closed"), rows(made("web"), db, listOf(cilium(closed, "closed", "True"))))
+    assertEquals(listOf("? TCP 80: Cannot be told: Cilium refused closed"), rows(made("web"), db, listOf(cilium(closed, "closed", "False"))))
+    assertEquals("one that holds denies it anyway", listOf("- TCP 80: Denied on its way in by denies"), rows(made("web"), db, listOf(cilium(closed, "closed", "False"), cilium(denies, "denies", "True"))))
+    val other = """{"endpointSelector":{"matchLabels":{"app":"api"}},"ingress":[{}]}"""
+    assertEquals("it picks neither", listOf("+ TCP 80: No policy holds it back"), rows(made("web"), db, listOf(cilium(other, "other", "False"))))
+  }
+
+  @Test
   fun requestsNarrowTheirOwnPortsOnly() {
     val db = made("db", """{"containers":[{"ports":[{"containerPort":80},{"containerPort":9090}]}]}""")
     val some = policy("""{"endpointSelector":{},"ingress":[{"toPorts":[{"ports":[{"port":"80","protocol":"TCP"}],"rules":{"http":[{"path":"/public"}]}},{"ports":[{"port":"9090","protocol":"TCP"}]}]}]}""", "some", NetworkPolicies.CILIUM, "CiliumNetworkPolicy")

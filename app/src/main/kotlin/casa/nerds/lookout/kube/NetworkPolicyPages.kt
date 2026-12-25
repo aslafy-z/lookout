@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
@@ -140,6 +141,8 @@ object NetworkPolicyPages {
       txt(R.string.list_selected_pods),
       picked.map { Entry(it.name, if (policy.namespace == null) raw(it.namespace) else null, target = Ref("Pod", it.namespace, it.name)) },
       headline = headline(policy),
+      problem = policy.refused?.ifEmpty { null }?.let(::raw),
+      health = PageHealth.WARN.takeIf { policy.refused != null },
       links = links.map { (ref, label) -> label to ref },
       search = search(policy),
       lists = lists,
@@ -160,6 +163,7 @@ object NetworkPolicyPages {
 
   /** What [policy] makes of incoming and outgoing traffic, in a few words. */
   fun headline(policy: Policy): Txt {
+    if (policy.refused != null) return txt(R.string.netpol_refused)
     val parts =
       listOfNotNull(
         when (policy.stance(TrafficDirection.INGRESS)) {
@@ -185,7 +189,7 @@ object NetworkPolicyPages {
         .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
     )
 
-  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all. */
+  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all; with one that Cilium refused, whose former version may hold, their sum cannot be told. */
   fun podRows(p: PodPolicies): Pair<List<Pair<Txt, Txt>>, List<Entry>> {
     fun said(s: Stance) =
       when (s) {
@@ -195,10 +199,12 @@ object NetworkPolicyPages {
       }
     val incoming = p.stance(TrafficDirection.INGRESS)
     val outgoing = p.stance(TrafficDirection.EGRESS)
+    val refused = p.policies.map { it.policy }.filter { it.refused != null }
     val rows =
       when {
         p.onHost && p.policies.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpol_pod_on_host)))
         p.policies.size < 2 -> emptyList()
+        refused.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpath_refused, refused.joinToString(", ") { it.name })))
         incoming == outgoing -> listOf(row(R.string.label_both_ways, said(incoming)))
         else -> listOf(row(R.string.label_incoming, said(incoming)), row(R.string.label_outgoing, said(outgoing)))
       }

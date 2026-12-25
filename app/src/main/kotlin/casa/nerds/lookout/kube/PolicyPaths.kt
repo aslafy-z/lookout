@@ -62,7 +62,7 @@ data class PathOn(val ports: List<PodPort>, val out: Passage, val into: Passage)
  * Whether the network policies let one pod connect to another. Kubernetes and Cilium policies
  * add up: an end that one of them isolates takes what any of them allows, less what a Cilium
  * rule denies. Calico's have an order and tiers, which are not followed: an end one of them picks is
- * [Passage.State.UNTOLD]. Answers to a connection that was let through always come back.
+ * [Passage.State.UNTOLD], as is one picked by a policy Cilium refused, whose former version may still hold. Answers to a connection that was let through always come back.
  */
 object PolicyPaths {
   /** How many ports named by rules are looked at for a pod that declares none. */
@@ -98,10 +98,15 @@ object PolicyPaths {
     val maybeIsolating = LinkedHashSet<Policy>()
     val maybeAllowed = LinkedHashSet<Policy>()
     val maybeDenied = LinkedHashSet<Policy>()
+    val refused = LinkedHashSet<Policy>()
     for (p in policies) for (spec in p.specs) {
       val picks = picks(p, spec, held)
       val rules = spec.rules.filter { it.direction == direction }
       if (picks == false || (direction !in spec.governs && rules.isEmpty())) continue
+      if (p.refused != null) {
+        refused += p
+        continue
+      }
       if (p.family == PolicyFamily.CALICO) {
         maybeDenied += p
         continue
@@ -120,6 +125,7 @@ object PolicyPaths {
     }
     return when {
       denied.isNotEmpty() -> Passage(Passage.State.DENIED, denied.toList())
+      refused.isNotEmpty() -> Passage(Passage.State.UNTOLD, refused.toList())
       maybeDenied.isNotEmpty() -> Passage(Passage.State.UNTOLD, maybeDenied.toList())
       allowed.isNotEmpty() -> Passage(Passage.State.ALLOWED, allowed.keys.toList(), someRequests = allowed.values.all { it })
       // What nothing isolates needs no rule to let it through.
@@ -231,7 +237,10 @@ object PolicyPaths {
       Passage.State.ALLOWED -> txt(if (side.out) R.string.netpath_out_allowed else R.string.netpath_in_allowed, by).let { if (side.passage.someRequests) txt(R.string.netpath_some_requests, it) else it }
       Passage.State.CLOSED -> txt(if (side.out) R.string.netpath_out_closed else R.string.netpath_in_closed, by)
       Passage.State.DENIED -> txt(if (side.out) R.string.netpath_out_denied else R.string.netpath_in_denied, by)
-      Passage.State.UNTOLD -> if (side.passage.by.isEmpty()) txt(R.string.netpath_on_host, side.app) else txt(R.string.netpath_untold, by)
+      Passage.State.UNTOLD ->
+        if (side.passage.by.isEmpty()) txt(R.string.netpath_on_host, side.app)
+        else if (side.passage.by.all { it.refused != null }) txt(R.string.netpath_refused, by)
+        else txt(R.string.netpath_untold, by)
     }
   }
 
