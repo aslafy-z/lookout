@@ -16,7 +16,7 @@ Scrubbed on the way: managed fields, last-applied annotations, CA bundles, the v
 tells a stand-in which application to play (STANDIN_APP), machine ids, node
 images, certificates of ConfigMaps, and every value of every Secret, which becomes an obvious
 fake, but the release a Secret of Helm holds: that one keeps what the Helm screens read of it
-(see helm_release). What the kubelet of a machine in Docker reads from the host becomes the
+(see helm_release), and the certificate of a TLS Secret, which is made for the demo (see tls.py). What the kubelet of a machine in Docker reads from the host becomes the
 machine's own (see own_node): its capacity, its disk, its kernel and swap, and the processors
 Go programs count in their logs. Left out: leases (they change every few seconds), certificate
 signing requests, the schemas of CRDs (dev/demo/schemas.py writes them from
@@ -49,6 +49,7 @@ from pathlib import Path
 import acme
 import crossplane
 import devices
+import tls
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "app/src/main/assets/demo/cluster.json"
@@ -785,7 +786,7 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = devices.add(crossplane.add(acme.add(vpa_discovery(data))))
+        data = tls.add(devices.add(crossplane.add(acme.add(vpa_discovery(data)))))
         data["services"] = ruled(data["services"])
         write(data, [])
         return
@@ -804,7 +805,7 @@ def main():
         data["history"] = history(data["logs"], data["lists"]["v1/pods"])
         data["kubelets"] = kubelets(data["lists"], data["capturedAt"])
         data["lists"] = tracked(operated(policies(data["lists"], data["capturedAt"])))
-        data = devices.add(crossplane.add(acme.add(vpa_discovery(data))))
+        data = tls.add(devices.add(crossplane.add(acme.add(vpa_discovery(data)))))
         ns, name, port = ALERTMANAGER
         am = f"/api/v1/namespaces/{ns}/services/{name}:{port}/proxy"
         data["services"] = ruled({f"{ns}/{name}:{port}": {"/api/v2/alerts": get(base, am + "/api/v2/alerts?active=true&silenced=true&inhibited=true"), "/api/v2/silences": get(base, am + "/api/v2/silences")}})

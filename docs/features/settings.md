@@ -392,7 +392,8 @@ then says the demo took nothing. In `media`, where a webhook that fails
 closed is down, the dry run of a change it checks (a Restart, a claim) is
 refused in the API server's words, as on a cluster. What an Argo CD app manages names it, as
 on a cluster where Argo CD syncs. Its
-Secrets hold obvious fakes (`demo-fake-<key>`). Its six machines answer
+Secrets hold obvious fakes (`demo-fake-<key>`), but the certificate of a TLS
+Secret, made for the demo and signed by a key nobody has. Its six machines answer
 as Talos machines with their own talosconfig paired: Machines, each
 machine's page and tabs, its resources (every type that holds no secrets, all
 of them on `cp-1` and `worker-1`, the light ones on the others), etcd,

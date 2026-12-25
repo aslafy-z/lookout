@@ -27,6 +27,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.PodResources
 import casa.nerds.lookout.kube.PodState
+import casa.nerds.lookout.kube.ServedCertificate
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.VolumeStats
@@ -186,7 +187,9 @@ class DemoDataSetTest {
       val obj = kube.raw(type.path(namespace, name))
       return GatewayPages.of(kind, obj, GatewayReads.related(kube, kind, obj, versionOf))!!
     }
-    val routes = page("Gateway", "gateway", "main").lists.last().entries
+    val gateway = page("Gateway", "gateway", "main")
+    assertEquals("its certificate reads", listOf("*.lab.example.com" to true), gateway.lists.single { it.key == "tls" }.entries.map { it.title to it.ok })
+    val routes = gateway.lists.last().entries
     assertEquals(mapOf("HTTPRoute" to 10, "GRPCRoute" to 1, "TLSRoute" to 1, "TCPRoute" to 2), routes.groupingBy { it.target!!.kind }.eachCount())
     assertTrue(page("GRPCRoute", "home", "frigate-detector").entries.single().look)
     assertTrue(page("TCPRoute", "gateway", "postgres").entries.none { it.look })
@@ -238,6 +241,17 @@ class DemoDataSetTest {
   }
 
   @Test
+  fun theCertificateOfTheGatewayEndsWhenCertManagerSaysSo() = runBlocking {
+    val secret = kube.raw("/api/v1/namespaces/gateway/secrets/lab-wildcard-tls")
+    val read = ServedCertificate.of(String(Base64.getDecoder().decode(secret["data"]!!.jsonObject["tls.crt"]!!.jsonPrimitive.content)))!!
+    assertEquals(listOf("lab.example.com", "*.lab.example.com"), read.names)
+    val said = Instant.parse(kube.raw("/apis/cert-manager.io/v1/namespaces/gateway/certificates/lab-wildcard")["status"]!!.jsonObject["notAfter"]!!.jsonPrimitive.content)
+    // Each read is moved to the second it is asked at.
+    assertTrue("$said", Duration.between(Instant.ofEpochSecond(read.end.expires), said).abs() < Duration.ofMinutes(1))
+    assertTrue("$said", said.isAfter(Instant.now().plus(Duration.ofDays(57))))
+  }
+
+  @Test
   fun everySecretHoldsAnObviousFake() {
     val secrets = data.list("v1/secrets").orEmpty()
     assertTrue(secrets.isNotEmpty())
@@ -245,7 +259,8 @@ class DemoDataSetTest {
     for (secret in secrets.filter { (it["type"] as? JsonPrimitive)?.content != Helm.SECRET_TYPE }) {
       for ((key, value) in (secret["data"] as? JsonObject).orEmpty()) {
         val decoded = String(Base64.getDecoder().decode((value as JsonPrimitive).content))
-        assertTrue("$key: $decoded", decoded.startsWith("demo-fake-"))
+        // The certificate of a TLS Secret is made for the demo, its key is a fake like the others.
+        assertTrue("$key: $decoded", decoded.startsWith(if (key == "tls.crt") "-----BEGIN CERTIFICATE-----" else "demo-fake-"))
       }
     }
   }
