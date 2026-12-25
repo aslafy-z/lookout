@@ -126,4 +126,41 @@ class EventsFeedTest {
       server.close()
     }
   }
+
+  @Test
+  fun eventsThatMayNotBeWatchedAreListedAgain() {
+    val lists = AtomicInteger()
+    val server = MockWebServer()
+    server.dispatcher =
+      object : Dispatcher() {
+        override fun dispatch(request: RecordedRequest): MockResponse =
+          when {
+            request.target.startsWith("/apis/authorization.k8s.io/") -> MockResponse(body = """{"status":{"allowed":true}}""")
+            "watch=1" in request.target -> MockResponse(code = 403, body = """{"kind":"Status","message":"events is forbidden: cannot watch","reason":"Forbidden","code":403}""")
+            else -> (1..lists.incrementAndGet()).joinToString(",") { """{"metadata":{"name":"e$it","uid":"e$it","resourceVersion":"$it"},"type":"Warning"}""" }.let { MockResponse(body = """{"metadata":{"resourceVersion":"9"},"items":[$it]}""") }
+          }
+      }
+    server.start()
+    val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    try {
+      val client = KubeClient(server.url("").toString().trimEnd('/'), OkHttpClient()) { emptyList() }
+      val feed = EventsFeed(scope, FetchQueue(), "lab", Nothing, relist = 20) { client }
+      val states =
+        runBlocking {
+          withTimeout(20_000) {
+            feed.state
+              .transformWhile {
+                emit(it)
+                it.events.orEmpty().size < 3
+              }
+              .toList()
+          }
+        }
+      assertEquals("nothing is wrong with a list read again", emptyList<ReadFailure>(), states.mapNotNull { it.problem })
+      assertTrue(states.last().connected)
+    } finally {
+      scope.cancel()
+      server.close()
+    }
+  }
 }

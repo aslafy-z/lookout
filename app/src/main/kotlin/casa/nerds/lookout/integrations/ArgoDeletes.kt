@@ -43,7 +43,12 @@ internal object ArgoDeletes {
       goes = if (cascade) deployed else emptyList(),
       stays = if (cascade) emptyList() else deployed,
       warning = txt(R.string.delete_argo_cascade).takeIf { cascade && deployed.isNotEmpty() },
-      note = txt(R.string.delete_argo_keeps).takeIf { !cascade && deployed.isNotEmpty() },
+      note =
+        when {
+          !cascade -> txt(R.string.delete_argo_keeps).takeIf { deployed.isNotEmpty() }
+          asks(app) -> txt(R.string.delete_argo_asks)
+          else -> null
+        },
       typed = cascade,
     )
   }
@@ -70,8 +75,14 @@ internal object ArgoDeletes {
   fun appsOf(path: String): String? =
     path.takeIf { it.startsWith("/apis/${Argo.GROUP}/") && "/applicationsets/" in it }?.let { it.substringBeforeLast("/applicationsets/") + "/applications" }
 
-  private fun cascades(app: JsonObject): Boolean =
-    ((app["metadata"] as? JsonObject)?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.any { it == FINALIZER || it.startsWith("$FINALIZER/") }
+  private fun cascades(app: JsonObject): Boolean = takesAll(((app["metadata"] as? JsonObject)?.get("finalizers") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull })
+
+  /** Whether an app of these [finalizers] takes what it deployed with it. */
+  fun takesAll(finalizers: List<String>): Boolean = finalizers.any { it == FINALIZER || it.startsWith("$FINALIZER/") }
+
+  /** Whether an object [app] deployed is to be deleted only once a person approved it ([ArgoApprovals]). */
+  private fun asks(app: JsonObject): Boolean =
+    ((app["status"] as? JsonObject)?.get("resources") as? JsonArray).orEmpty().any { r -> ((r as? JsonObject)?.get("requiresDeletionConfirmation") as? JsonPrimitive)?.contentOrNull == "true" }
 
   /** The kind of each resource [app] deployed. */
   private fun deployed(app: JsonObject): List<String> =

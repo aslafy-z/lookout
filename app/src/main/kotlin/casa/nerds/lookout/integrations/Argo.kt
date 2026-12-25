@@ -73,13 +73,14 @@ object Argo {
    * on (an app it cannot compare is neither out of sync nor unhealthy) or whose health it
    * cannot tell, then the ones with something under way. While a sync runs, an app out of sync
    * or missing what the sync has not created yet is under way, not in trouble; a sync or a
-   * Progressing that lasts past `Attention.PROGRESSING_GRACE` at [now] is trouble, as on Now.
+   * Progressing that lasts past `Attention.PROGRESSING_GRACE` at [now] is trouble, as on Now, and
+   * so is what waits for an approval.
    */
   fun rank(app: ArgoApp, now: Instant = Instant.now()): Int {
     val states = states(app)
     val running = ArgoProgress.runningSince(app)
     val syncing = running != null && Duration.between(running, now) <= Attention.PROGRESSING_GRACE
-    val long = (running != null && !syncing) || progressingSince(app)?.let { Duration.between(it, now) > Attention.PROGRESSING_GRACE } == true
+    val long = (running != null && !syncing) || ArgoApprovals.asked(app) != null || progressingSince(app)?.let { Duration.between(it, now) > Attention.PROGRESSING_GRACE } == true
     return when {
       app.health == "Degraded" || (app.health == "Missing" && !syncing) -> 0
       (ArgoAppState.OUT_OF_SYNC in states && !syncing) || ArgoAppState.ERROR in states || ArgoAppState.UNKNOWN in states || long -> 1

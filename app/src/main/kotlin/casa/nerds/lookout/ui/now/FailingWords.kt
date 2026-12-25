@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.PodTrouble
@@ -45,6 +46,22 @@ internal object FailingWords {
       ?: log?.takeIf { crashed(item) }?.let { Cause(PodTrouble.logged(it), Cause.From.LOG) }
       ?: failure.image?.let { Cause(it, Cause.From.LOOKOUT) }
       ?: failure.said?.let { Cause(raw(it), Cause.From.KUBELET) }
+
+  /**
+   * The runs of a CronJob that failed: how many, how the pod of the last one did in the words its
+   * page has for it, and when. A run without a pod left has only failed, which the count says.
+   */
+  fun runs(item: AttentionItem.FailingCronJob, now: Instant): Txt {
+    val how =
+      when (item.reason) {
+        Jobs.FAILED -> null
+        PodFailure.KILLED_FOR_MEMORY -> txt(R.string.now_run_killed_memory)
+        else -> PodTrouble.words(item.reason, restarts = 0)
+      }
+    val last = item.lastFailure?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let { ObjectFacts.ago(it, now) }
+    val said = if (item.failedRuns > 1) last?.let { txt(R.string.now_cronjob_last, it) } else last
+    return listOfNotNull(plural(R.plurals.now_cronjob_runs, item.failedRuns, item.failedRuns), how, said).joined(SEPARATOR)
+  }
 
   private fun killed(item: AttentionItem.FailingWorkload, failure: PodFailure): Txt? = failure.memory?.takeIf { crashed(item) }
 

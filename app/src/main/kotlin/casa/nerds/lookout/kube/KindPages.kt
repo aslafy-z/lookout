@@ -503,4 +503,7 @@ data class PodContainer(val spec: Entry, val status: ContainerStatus?, val stopp
       val reason = s.waiting?.reason ?: s.terminated?.let { it.reason ?: if (it.failed) "Error" else "Completed" }
       return reason?.let(::raw) ?: txt(if (s.running != null) R.string.container_running else R.string.container_waiting)
     }
+
+  /** Its [state], unless the page gives it as its [problem], and its restarts, unless it never ran; null when that leaves nothing. */
+  fun line(problem: Txt?): Txt? = joined(" · ", state.takeIf { it != problem }, status?.takeIf { it.ran }?.restartCount?.let { plural(R.plurals.container_restarts, it, it) })
 }

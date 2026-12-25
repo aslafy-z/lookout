@@ -229,7 +229,7 @@ dependencies {
   testImplementation(libs.okhttp.mockwebserver)
   testImplementation(libs.okhttp.tls)
 
-  // Talos API: gRPC over OkHttp HTTP/2, TLS from Bouncy Castle for Ed25519 client keys
+  // Talos API: gRPC over OkHttp HTTP/2, TLS from Bouncy Castle for Ed25519 and EC client keys
   implementation(libs.bouncycastle.tls)
   implementation(libs.protobuf.javalite)
 

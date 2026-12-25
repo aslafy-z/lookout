@@ -249,7 +249,8 @@ own tool does:
   finalizer (or its `/background` or `/foreground` form), the sheet says
   first, in red, that Argo CD also deletes what the app deployed, counts it
   by kind from its status, and asks for the app's name to be typed; without
-  the finalizer those kinds are under "Stays in the cluster", with why.
+  the finalizer those kinds are under "Stays in the cluster", with why. It
+  also says that Argo CD will wait for approval when an object asks for it.
   For an ApplicationSet the sheet reads the Applications it owns, which go
   with it: it counts them, tells the same of what each deployed by that
   app's own finalizer, and asks for the name of the set to be typed when
@@ -692,7 +693,13 @@ own tool does:
   settings of the app prune. It is refused with the reason while auto-sync is on
   (an `automated` block without Argo CD 3's `enabled: false`), which would
   undo it, while an operation runs, and for an entry that kept no source.
-  The app's Overview shows its "auto-sync" pill on the same rule. Turn
+  The app's Overview shows its "auto-sync" pill on the same rule. Approve
+  prune and Approve deletion are offered while Argo CD waits for them
+  (`Prune=confirm`, `Delete=confirm`): the
+  `argocd.argoproj.io/deletion-approved` annotation, dated from the start of
+  the sync or of the deletion, which Argo CD takes, so that it approves
+  nothing that starts later. The check names what goes, and says when an
+  ApplicationSet made the app, as it may remove the annotation. Turn
   auto-sync off is offered beside that reason and in the actions of the page,
   while no operation runs (it would go on). Its settings are kept: where the
   cluster's Argo CD knows `enabled` (3.1; the API server is asked with a dry

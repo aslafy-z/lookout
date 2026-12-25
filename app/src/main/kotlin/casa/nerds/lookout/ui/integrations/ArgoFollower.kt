@@ -141,7 +141,7 @@ class ArgoFollower(scope: CoroutineScope, private val watch: () -> Flow<Workload
     val started = op?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
     // An operation seen running is followed; so is the first one that starts after one was seen asked, even when it ended between two reads.
     val new = waiting && stage != ArgoOpStage.ASKED && op?.startedAt != before
-    if (started != null && (new || stage == ArgoOpStage.RUNNING || stage == ArgoOpStage.TERMINATING) && started != _follow.value.followed) {
+    if (started != null && (new || (stage?.running == true && stage != ArgoOpStage.ASKED)) && started != _follow.value.followed) {
       _follow.value = _follow.value.copy(followed = started, askedHere = syncAsked, healthySince = null)
       synced = null
       syncAsked = false

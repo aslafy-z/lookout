@@ -106,6 +106,8 @@
     <string name="now_argo_syncing">Sync running</string>
     <string name="now_argo_auto_sync_off">Auto-sync off for %1$s</string>
     <string name="now_argo_auto_sync_off_least">Auto-sync off for at least %1$s</string>
+    <string name="now_argo_approval_prune">The sync waits for approval to delete %1$s</string>
+    <string name="now_argo_approval_deletion">Its deletion waits for approval</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
     <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
@@ -171,10 +173,13 @@
     <!-- What the failing workload is: "Deployment in media". -->
     <string name="now_job_failed">Failed · started %1$s</string>
     <string name="now_job_failed_undated">Failed</string>
-    <plurals name="now_cronjob_detail">
-        <item quantity="one">%1$d failed run · %2$s, %3$s</item>
-        <item quantity="other">%1$d failed runs · %2$s, last %3$s</item>
+    <plurals name="now_cronjob_runs">
+        <item quantity="one">%1$d failed run</item>
+        <item quantity="other">%1$d failed runs</item>
     </plurals>
+    <!-- When the last of several failed runs failed: "last 10 min ago". -->
+    <string name="now_cronjob_last">last %1$s</string>
+    <string name="now_run_killed_memory">Killed for memory</string>
     <string name="now_node_pressure">Node under %1$s</string>
     <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
     <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
@@ -315,6 +320,7 @@
     <string name="now_group_app_sets">%1$d ApplicationSets with an error</string>
     <string name="now_group_apps_unknown">%1$d Argo CD apps with health Unknown</string>
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
+    <string name="now_group_apps_approval">%1$d Argo CD apps waiting for approval</string>
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
@@ -330,6 +336,8 @@
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
     <string name="now_group_routes_unresolved">%1$d routes with a backend that is not resolved</string>
     <string name="now_group_policies">%1$d gateway policies not applied</string>
+    <string name="now_group_traefik_routes">%1$d Traefik routes that name what is missing</string>
+    <string name="now_group_traefik_services">%1$d TraefikServices left out</string>
     <string name="now_group_databases_failing">%1$d PostgreSQL clusters down</string>
     <string name="now_group_databases_degraded">%1$d PostgreSQL clusters degraded</string>
     <string name="now_group_databases_not_applied">%1$d PostgreSQL objects not applied</string>
@@ -741,6 +749,8 @@
     <string name="cond_not_complete">Not complete</string>
     <string name="cond_failed">Failed</string>
     <string name="cond_not_failed">Not failed</string>
+    <string name="cond_failure_target">Failed, its last pods are stopping</string>
+    <string name="cond_success_met">Complete, its last pods are stopping</string>
     <string name="cond_in_use">In use</string>
     <string name="cond_not_in_use">Not in use</string>
     <string name="cond_resizing">Growing</string>
@@ -1161,10 +1171,6 @@
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
     <string name="container_stopped">Stopped</string>
-    <plurals name="container_state">
-        <item quantity="one">%1$s · %2$d restart</item>
-        <item quantity="other">%1$s · %2$d restarts</item>
-    </plurals>
     <plurals name="container_restarts">
         <item quantity="one">%1$d restart</item>
         <item quantity="other">%1$d restarts</item>
@@ -1273,6 +1279,9 @@
     <string name="logs_structured">Structured</string>
     <string name="logs_line_whole">Show the whole line</string>
     <string name="logs_line_fold">Fold the line</string>
+    <!-- On a line of a filtered log: shows the lines written before and after it, without the filter. Then the way back to the filtered lines. -->
+    <string name="logs_around">Lines around it</string>
+    <string name="logs_around_back">Back to the filtered lines</string>
     <string name="logs_menu">Log options</string>
     <string name="logs_wrap">Wrap long lines</string>
     <string name="logs_colors">Colors from the log</string>
@@ -1909,6 +1918,8 @@
     <string name="argo_progress_asked_line">Waiting for Argo CD to start it.</string>
     <string name="argo_progress_asked_auto">Auto-sync asked for it. Waiting for Argo CD to start it.</string>
     <string name="argo_progress_syncing">Syncing</string>
+    <string name="argo_approval_prune">Argo CD asks before it deletes %1$s.</string>
+    <string name="argo_approval_deletion">Argo CD asks before it deletes what this app deployed.</string>
     <string name="argo_progress_terminating">Terminating the sync</string>
     <string name="argo_progress_succeeded">Sync succeeded</string>
     <string name="argo_progress_failed">Sync failed</string>
@@ -2092,6 +2103,7 @@
     <string name="delete_fate_not_counted">Not counted</string>
     <string name="delete_policy_unread">reclaimPolicy not read</string>
     <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
+    <string name="delete_argo_asks">Argo CD then waits for approval, given on the page of this app.</string>
     <string name="delete_argo_set_keeps">Argo CD leaves what the apps with no resources finalizer deployed.</string>
     <string name="delete_gap_denied">may not be listed</string>
     <string name="delete_gap_unread">not read</string>
@@ -2617,6 +2629,18 @@
         <item quantity="other">Self-heal is on: it sets %1$d objects back to what the source holds: %2$s.</item>
     </plurals>
     <!-- %2$s names them: pvc/data, deploy/web. -->
+    <string name="write_argo_approve_prune">Approve prune</string>
+    <string name="write_argo_approve_deletion">Approve deletion</string>
+    <string name="write_argo_approve_prune_title">Approve what this sync deletes?</string>
+    <string name="write_argo_approve_deletion_title">Approve the deletion of this application?</string>
+    <string name="write_argo_approve_prune_effect">Argo CD deletes what the source no longer holds, and the sync goes on. A later sync asks again.</string>
+    <string name="write_argo_approve_deletion_effect">Argo CD deletes what the application deployed, then the application.</string>
+    <string name="write_argo_approve_set">ApplicationSet %1$s made this application, and may remove the approval before Argo CD reads it.</string>
+    <string name="write_argo_approve_past">This application no longer waits for this approval</string>
+    <plurals name="write_argo_deletes">
+        <item quantity="one">It deletes %1$d object the application deployed, %2$s.</item>
+        <item quantity="other">It deletes the %1$d objects the application deployed: %2$s.</item>
+    </plurals>
     <plurals name="write_argo_prunes">
         <item quantity="one">Prune is on: it deletes %1$d object the source no longer holds, %2$s.</item>
         <item quantity="other">Prune is on: it deletes %1$d objects the source no longer holds: %2$s.</item>
@@ -2985,6 +3009,9 @@
     <!-- What orders the pods of a machine, beside Memory and CPU. -->
     <string name="machine_pods_state">State</string>
     <string name="machine_pods_disk">Disk</string>
+    <string name="machine_pods_unused">Unused</string>
+    <string name="machine_pods_unused_memory">Memory asked for and not used now: %1$s of %2$s</string>
+    <string name="machine_pods_unused_cpu">CPU asked for and not used now: %1$s of %2$s</string>
     <string name="machine_pods_asks">asks %1$s</string>
     <string name="machine_pods_asks_none">asks none</string>
     <string name="machine_pods_evicts">First to be evicted on top</string>
@@ -4507,7 +4534,8 @@
     <string name="talosconfig_no_context">This talosconfig has no context</string>
     <string name="talosconfig_no_certificate">Context \"%1$s\" has no client certificate; Lookout needs ca, crt and key</string>
     <string name="talosconfig_no_endpoint">Talos context \"%1$s\" lists no endpoint</string>
-    <string name="talosconfig_key_format">The talosconfig key is not a PKCS#8 private key</string>
+    <string name="talosconfig_key_format">The talosconfig key is not a private key Lookout reads</string>
+    <string name="talosconfig_key_post_quantum">The talosconfig key is post-quantum (ML-DSA), which Lookout cannot sign in with yet</string>
     <string name="talosconfig_no_certificate_found">No certificate found in the talosconfig</string>
     <string name="etcd_finding_no_leader">No member reports a leader: an election is under way or quorum is lost.</string>
 

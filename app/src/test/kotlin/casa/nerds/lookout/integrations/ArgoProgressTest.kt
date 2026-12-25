@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.text.en
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.Json
@@ -119,6 +120,20 @@ class ArgoProgressTest {
     assertEquals(listOf("Job" to ArgoTaskState.RUNNING, "ConfigMap" to ArgoTaskState.WAITING, "Deployment" to ArgoTaskState.WAITING, "Service" to ArgoTaskState.WAITING), p.tasks.map { it.kind to it.state })
     assertEquals(listOf(0L, 0L, 1L, 2L), p.tasks.map { it.wave })
     assertEquals("PreSync", p.tasks.first().hook)
+  }
+
+  @Test
+  fun aSyncThatAsksBeforeItPrunesWaitsForTheApproval() {
+    val waits = WAVE_ONE.replace("waiting for healthy state of apps/Deployment/web", "waiting for pruning confirmation of apps/Deployment/old and 1 more resources")
+    val p = ArgoProgress.sync(app(operation = "{}", state = waits))!!
+    assertEquals(ArgoOpStage.APPROVAL, p.stage)
+    assertTrue(p.stage.running)
+    assertEquals("deploy/old and 1 more", p.approval?.asks?.en())
+    assertNull("the approval says it", p.message)
+    val approved = ArgoProgress.sync(app(annotations = """"argocd.argoproj.io/deletion-approved":"2026-12-08T15:00:00Z"""", operation = "{}", state = waits))!!
+    assertEquals(ArgoOpStage.RUNNING, approved.stage)
+    assertNull(approved.approval)
+    assertNull("Argo CD has not taken it yet", approved.message)
   }
 
   @Test

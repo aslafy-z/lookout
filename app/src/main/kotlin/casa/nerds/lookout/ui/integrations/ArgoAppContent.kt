@@ -73,6 +73,8 @@ import casa.nerds.lookout.ui.components.healthOf
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Instant
 import casa.nerds.lookout.ui.theme.Corners
+import casa.nerds.lookout.integrations.ArgoApproval
+import casa.nerds.lookout.integrations.ArgoApprovals
 import casa.nerds.lookout.integrations.ArgoFollow
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.kube.Managed
@@ -117,6 +119,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
   return DesignedOverview(
     items = {
       told?.let { item(key = "argo-progress") { ArgoProgressSection(it, navigate) } }
+      if (ArgoApprovals.asked(a) is ArgoApproval.Deletion) item(key = "argo-approval") { WarnLine(stringResource(R.string.argo_approval_deletion)) }
       // The block above tells an operation under way: the pill does not repeat it.
       val busy = a.busy && told?.sync?.stage?.running != true
       if (a.autoSync || a.autoSyncOff || busy || health != null || block != null) {
@@ -130,7 +133,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
               }
             }
             health?.let { Selectable { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
-            block?.let { WindowLine(it) }
+            block?.let { WarnLine(stringResource(wordsOf(it))) }
           }
         }
       }
@@ -190,10 +193,10 @@ private fun wordsOf(block: SyncBlock): Int =
   }
 
 @Composable
-private fun WindowLine(block: SyncBlock) {
+private fun WarnLine(text: String) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, size = 10.dp)
-    Text(stringResource(wordsOf(block)), style = MaterialTheme.typography.bodySmall)
+    Text(text, style = MaterialTheme.typography.bodySmall)
   }
 }
 

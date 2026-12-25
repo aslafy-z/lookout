@@ -24,7 +24,7 @@ class PodUseTest {
   fun aPodSaysItsWorkingSetItsCpuAndItsDisk() {
     val web = uses.getValue("media/web-1")
     assertEquals(PodUse(memory = 536870912.0, cores = 0.25, disk = 1048576.0), web)
-    assertEquals(listOf("512Mi", "512Mi", "250m", "1Mi", null), PodSort.entries.map { it.said(web)?.en() })
+    assertEquals(listOf("512Mi", "512Mi", "250m", "1Mi", null, null), PodSort.entries.map { it.said(web)?.en() })
     // Just started: the kubelet measured nothing of it yet.
     assertNull(PodSort.STATE.said(uses.getValue("media/new-1")))
   }
@@ -67,7 +67,25 @@ class PodUseTest {
     // Over what they ask for: web by the most, then cache; agent matters more than both. Under it: small by the least.
     assertEquals(listOf("web", "cache", "agent", "small", "db", "new"), PodUses.evicted(pods, used, asked, PodSort.MEMORY).map { it.name })
     assertEquals(listOf(true, false, false), listOf(PodSort.MEMORY, PodSort.CPU, PodSort.DISK).map { it.evicts(listOf("MemoryPressure")) })
-    assertEquals(listOf(false, false, false, true, false), PodSort.entries.map { it.evicts(listOf("DiskPressure")) })
+    assertEquals(listOf(false, false, false, true, false, false), PodSort.entries.map { it.evicts(listOf("DiskPressure")) })
+  }
+
+  @Test
+  fun whatIsAskedForAndNotUsedComesFromTheResourceTheMachineIsTheMostBookedOf() {
+    val asks = NodeResources.asks(listOf(bound("web-1", """{"memory":"1Gi","cpu":"100m"}"""), bound("db-0", """{"memory":"8Gi","cpu":"1"}"""), bound("new-1", """{"memory":"2Gi"}"""), bound("log-1", "{}")))
+    fun room(cpu: Double, memory: Double) = NodeRoom(mapOf("cpu" to cpu, "memory" to memory * GI))
+    val memory = PodUses.unused(asks, uses, room(cpu = 8.0, memory = 12.0))!!
+    assertEquals("memory", memory.resource)
+    // db-0 uses 1.5Gi of 8Gi, web-1 half of its own; what new-1 uses is not known.
+    assertEquals(listOf("media/db-0" to 6.5 * GI, "media/web-1" to 0.5 * GI), memory.byPod.toList())
+    assertEquals(listOf(7.0 * GI, 11.0 * GI), listOf(memory.total, memory.asked))
+    assertEquals(listOf("6.5Gi", null), listOf(memory.said("media/db-0"), memory.said("media/new-1")))
+    assertEquals(listOf("asks 8Gi", "asks none"), listOf("media/db-0", "media/log-1").map { memory.beside(asks.byPod.getValue(it)).said.en() })
+    assertEquals(listOf("db-0", "web-1", "log-1", "new-1"), PodUses.byUnused(listOf("log-1", "web-1", "new-1", "db-0").map(::pod), memory).map { it.name })
+    // Both use more CPU than they ask for: nothing is kept.
+    val cpu = PodUses.unused(asks, uses, room(cpu = 1.2, memory = 64.0))!!
+    assertEquals("cpu" to emptyMap<String, Double>(), cpu.resource to cpu.byPod)
+    assertNull("no pod asks for anything", PodUses.unused(NodeResources.asks(listOf(bound("log-1", "{}"))), uses, room(8.0, 12.0)))
   }
 
   @Test

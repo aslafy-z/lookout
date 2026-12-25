@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.Backend
 import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
+import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.HostTls
 import casa.nerds.lookout.kube.HostUrl
 import casa.nerds.lookout.kube.KindPage
@@ -14,6 +15,7 @@ import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.RoutedBy
 import casa.nerds.lookout.kube.Stat
+import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.list
@@ -119,7 +121,7 @@ object TraefikPages {
     val backend = related.behind[target] ?: return Fate()
     // An ExternalName is sent to on any number.
     val port = to.port.takeUnless { backend.ready == null && to.number }
-    return Fate(Backends.state(backend, port), lost = Backends.missing(backend) || (port != null && backend.ports.isNotEmpty() && port !in backend.ports))
+    return Fate(Backends.state(backend, port), lost = backend == Backends.MISSING || (port != null && backend.ports.isNotEmpty() && port !in backend.ports))
   }
 
   /** What Traefik does with what [kind] cannot be built from. */
@@ -190,6 +192,47 @@ object TraefikPages {
     return hosts.ifEmpty { listOf(null) }.map { HostTls.Served(it, it ?: "*", listOf(secret)) }
   }
 
+  /** A rule of a route: where it sends, how each fares, the middleware that is [gone], and what Traefik leaves the rule out for ([lost]), null when it builds it. */
+  private class Rule(val match: String?, val through: List<Named>, val sent: List<Sent>, val fates: List<Fate>, val gone: Pair<String, ObjectState>?, val lost: Pair<String, ObjectState>?)
+
+  private fun read(kind: String, rule: JsonElement, own: String?, related: Related): Rule {
+    val through = rule.list("middlewares").map { Named(it, middlewares(kind), own) }
+    val sent = rule.list("services").map { Sent(it, own) }
+    val fates = sent.map { fate(it, related) }
+    val gone = through.firstNotNullOfOrNull { it.lost(related) }
+    val unbuilt = sent.zip(fates).filter { it.second.lost }
+    val lost = gone ?: unbuilt.firstOrNull()?.takeIf { kind == ROUTE || unbuilt.size == sent.size }?.let { (dest, fate) -> fate.state?.let { dest.name to it } }
+    return Rule(rule.text("match"), through, sent, fates, gone, lost)
+  }
+
+  /** How the traffic of [rules] fares, by the name of what tells it. */
+  private fun fares(kind: String, rules: List<Rule>): List<Pair<String, ObjectState?>> =
+    rules.flatMap { rule ->
+      rule.lost?.let { (name, state) -> listOf(name to state.copy(problem = leftOut(kind))) }
+        ?: rule.sent.zip(rule.fates).filter { it.first.weight != IDLE }.map { (dest, fate) -> dest.name to fate.state }
+    }
+
+  /** What takes every rule of the route [obj] away: its TLS options, or a parent. */
+  private fun whole(kind: String, obj: JsonObject, related: Related): ObjectState? =
+    options(obj)?.let { optionsTrouble(kind, obj, it, related) }
+      ?: parents(obj).firstNotNullOfOrNull { it.lost(related) }?.let { (name, state) -> ObjectState(state.headline?.let { raw("$name: ") + it }, leftOut(kind), PageHealth.FAIL) }
+
+  /**
+   * Why Traefik leaves out [obj], a route or a TraefikService, or a part of it, in the words of its
+   * page, for what [related] knows to be missing: failing when nothing of it is left. One that was
+   * just made may come before what it names.
+   */
+  fun trouble(kind: String, obj: JsonObject, related: Related, now: Instant): Trouble? {
+    if (GatewayPages.going(obj) || !GatewayPages.lasting(obj, null, now)) return null
+    val state =
+      when (kind) {
+        in ROUTES -> whole(kind, obj, related) ?: Backends.lead(fares(kind, rules(obj).map { read(kind, it, obj.namespace(), related) }))
+        SERVICE -> lost(shares(obj).map { it.first to fate(it.first, related) })
+        else -> null
+      }
+    return state?.headline?.let { Trouble(it, failing = state.health == PageHealth.FAIL) }
+  }
+
   /**
    * A route of [kind]: its class and entry points, each rule to the Services it sends to with the
    * address a browser opens for it, its middlewares and its certificates. A rule Traefik cannot
@@ -199,33 +242,23 @@ object TraefikPages {
   private fun route(kind: String, obj: JsonObject, related: Related, now: Instant): KindPage {
     val own = obj.namespace()
     val points = obj.list("spec", "entryPoints").mapNotNull { it.text() }
-    val lines = mutableListOf<Pair<String, ObjectState?>>()
-    val used = mutableListOf<Named>()
+    val read = rules(obj).map { read(kind, it, own, related) }
+    val used = read.flatMap { it.through }
     val entries =
-      rules(obj).flatMap { rule ->
-        val match = rule.text("match")
-        val through = rule.list("middlewares").map { Named(it, middlewares(kind), own) }
-        used += through
-        val sent = rule.list("services").map { Sent(it, own) }
-        val fates = sent.map { fate(it, related) }
-        val gone = through.firstNotNullOfOrNull { it.lost(related) }
-        val unbuilt = sent.zip(fates).filter { it.second.lost }
-        val lost = gone ?: unbuilt.firstOrNull()?.takeIf { kind == ROUTE || unbuilt.size == sent.size }?.let { (dest, fate) -> fate.state?.let { dest.name to it } }
-        if (lost != null) lines += lost.first to lost.second.copy(problem = leftOut(kind)) else sent.zip(fates).filter { it.first.weight != IDLE }.forEach { (dest, fate) -> lines += dest.name to fate.state }
-        val more = listOfNotNull(if (through.isEmpty()) null else txt(R.string.traefik_through, through.joinToString { it.shown }), gone?.let { (name, state) -> state.headline?.let { raw("$name: ") + it } })
+      read.flatMap { rule ->
+        val match = rule.match
+        val sent = rule.sent
+        val more = listOfNotNull(if (rule.through.isEmpty()) null else txt(R.string.traefik_through, rule.through.joinToString { it.shown }), rule.gone?.let { (name, state) -> state.headline?.let { raw("$name: ") + it } })
         val url = if (kind == ROUTE) TraefikRule.addresses(match.orEmpty()).firstNotNullOfOrNull { a -> a.host?.let { HostUrl.of(it, secure(obj), path = a.path) } } else null
-        val rows = sent.mapIndexed { i, dest -> line(dest, fates[i], related, match, dest.weight?.takeIf { sent.size > 1 || it == IDLE }?.let { txt(R.string.intg_weight, it) }, if (i == 0) more else emptyList(), url.takeIf { i == 0 }) }
+        val rows = sent.mapIndexed { i, dest -> line(dest, rule.fates[i], related, match, dest.weight?.takeIf { sent.size > 1 || it == IDLE }?.let { txt(R.string.intg_weight, it) }, if (i == 0) more else emptyList(), url.takeIf { i == 0 }) }
         val all = rows.ifEmpty { listOf(Entry(match.orEmpty(), more.takeIf { it.isNotEmpty() }?.joined("\n"), url = url)) }
-        if (lost == null) all else all.map { it.copy(ok = false) }
+        if (rule.lost == null) all else all.map { it.copy(ok = false) }
       }
     val options = options(obj)
     val parents = parents(obj)
     val certificates = HostTls.lines(served(obj), related.held, now)
     val fine = certificates.count { it.state?.health != PageHealth.FAIL }
-    val whole =
-      options?.let { optionsTrouble(kind, obj, it, related) }
-        ?: parents.firstNotNullOfOrNull { it.lost(related) }?.let { (name, state) -> ObjectState(state.headline?.let { raw("$name: ") + it }, leftOut(kind), PageHealth.FAIL) }
-    val told = listOfNotNull(whole, Backends.lead(lines), HostTls.lead(certificates))
+    val told = listOfNotNull(whole(kind, obj, related), Backends.lead(fares(kind, read)), HostTls.lead(certificates))
     val lead = told.firstOrNull { it.health == PageHealth.FAIL } ?: told.firstOrNull()
     return KindPage(
       listOfNotNull(
@@ -352,11 +385,14 @@ object TraefikPages {
       listOfNotNull((failover.at("service") as? JsonObject)?.let { Sent(it, own) to null }, (failover.at("fallback") as? JsonObject)?.let { Sent(it, own) to txt(R.string.traefik_fallback) })
   }
 
+  /** What a TraefikService that sends to [all] is left out for. */
+  private fun lost(all: List<Pair<Sent, Fate>>): ObjectState? =
+    all.firstOrNull { it.second.lost }?.let { (dest, fate) -> ObjectState(fate.state?.headline?.let { raw("${dest.name}: ") + it }, leftOut(SERVICE), PageHealth.FAIL) }
+
   /** How it shares the traffic, each Service with its part and how it fares, and what uses it. Traefik builds it whole or not at all. */
   private fun service(obj: JsonObject, related: Related): KindPage {
     val shares = shares(obj).map { (dest, share) -> Triple(dest, share, fate(dest, related)) }
-    val lost = shares.firstOrNull { it.third.lost }?.let { (dest, _, fate) -> ObjectState(fate.state?.headline?.let { raw("${dest.name}: ") + it }, leftOut(SERVICE), PageHealth.FAIL) }
-    val lead = lost ?: Backends.lead(shares.filter { it.first.weight != IDLE }.map { it.first.name to it.third.state })
+    val lead = lost(shares.map { it.first to it.third }) ?: Backends.lead(shares.filter { it.first.weight != IDLE }.map { it.first.name to it.third.state })
     return KindPage(
       listOfNotNull((obj.at("spec") as? JsonObject)?.keys?.firstOrNull()?.let { stat(it, R.string.stat_type) }),
       listTitle = txt(R.string.traefik_services),

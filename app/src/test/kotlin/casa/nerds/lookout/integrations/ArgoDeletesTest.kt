@@ -46,6 +46,15 @@ class ArgoDeletesTest {
   }
 
   @Test
+  fun anAppWithAnObjectThatAsksSaysThatItsDeletionWaits() {
+    fun asks(finalizer: String) = json("""{"metadata":{"finalizers":["$finalizer"]},"status":{"resources":[{"kind":"Service"},{"kind":"PersistentVolumeClaim","requiresDeletionConfirmation":true}]}}""")
+    val module = ArgoDeletes.app(asks(ArgoDeletes.FINALIZER))
+    assertEquals(txt(R.string.delete_argo_asks), module.note)
+    assertEquals(txt(R.string.delete_argo_cascade), module.warning)
+    assertEquals("what stays needs none", txt(R.string.delete_argo_keeps), ArgoDeletes.app(asks("example.com/other")).note)
+  }
+
+  @Test
   fun anAppWithoutTheFinalizerSaysWhatItDeployedStays() {
     val module = ArgoDeletes.app(app("\"example.com/other\""))
     assertFalse(module.typed)

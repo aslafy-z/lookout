@@ -385,6 +385,47 @@ class IntegrationWritesTest {
     assertNull("without prune they stay", caution(prune.copy(prune = false), leftOver))
   }
 
+  private val waiting = """"operationState":{"phase":"Running","startedAt":"2026-12-08T15:00:00Z","message":"waiting for pruning confirmation of /PersistentVolumeClaim/data"}"""
+
+  private val approvePrune = ArgoWrites.Approve("argocd", "shop", "2026-12-08T15:00:00Z", deletion = false)
+
+  @Test
+  fun anApprovalIsOfTheVeryOperationThatWaits() {
+    val app = json("""{"metadata":{"name":"shop"},"status":{$waiting}}""")
+    assertEquals("""{"metadata":{"annotations":{"argocd.argoproj.io/deletion-approved":"2026-12-08T15:00:00Z"}}}""", ArgoWrites.approve(approvePrune, app))
+    fun refusal(action: ArgoWrites.Approve, on: JsonObject) = runCatching { ArgoWrites.approve(action, on) }.exceptionOrNull()?.en()
+    val past = "This application no longer waits for this approval"
+    assertEquals("another sync started since", past, refusal(approvePrune.copy(since = "2026-12-08T14:00:00Z"), app))
+    assertEquals("it asked for the sync, not for its deletion", past, refusal(approvePrune.copy(deletion = true), app))
+    assertEquals(past, refusal(approvePrune, json("""{"metadata":{"name":"shop"},"status":{}}""")))
+  }
+
+  @Test
+  fun anApprovalNamesWhatItDeletes() = runTest {
+    suspend fun caution(action: ArgoWrites.Approve, app: String): String? {
+      server.enqueue(MockResponse(body = app))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(action, dryRun = true).caution?.en()
+    }
+    val named = "Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
+    assertEquals(named, caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$waiting}}"""))
+    val limited = waiting.replace(""""phase"""", """"operation":{"sync":{"resources":[{"kind":"PersistentVolumeClaim","name":"data"}]}},"phase"""")
+    assertEquals("the sync is limited to one", "Prune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
+    val ofSet = """{"metadata":{"ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]},"status":{"resources":[],$waiting}}"""
+    assertEquals("ApplicationSet shops made this application, and may remove the approval before Argo CD reads it.", caution(approvePrune, ofSet))
+    val asks = resource("PersistentVolumeClaim", "data", ""","requiresDeletionConfirmation":true""")
+    val leaving = """{"metadata":{"deletionTimestamp":"2026-12-08T15:00:00Z","finalizers":["resources-finalizer.argocd.argoproj.io"]},"status":{"resources":[${resource("ConfigMap", "a", "")},$asks]}}"""
+    assertEquals("It deletes the 2 objects the application deployed: pvc/data, cm/a.", caution(approvePrune.copy(deletion = true), leaving))
+  }
+
+  @Test
+  fun anApprovalComesBeforeWhatElseCanBeDone() {
+    val app = """{"metadata":{"namespace":"argocd","name":"shop"},"spec":{},"status":{$waiting}}"""
+    val refresh = listOf(ArgoWrites.Refresh("argocd", "shop", hard = false), ArgoWrites.Refresh("argocd", "shop", hard = true))
+    assertEquals(listOf(approvePrune, ArgoWrites.Terminate("argocd", "shop")) + refresh, IntegrationModules.actions("argoproj.io", "Application", json(app), "/p"))
+    assertTrue(approvePrune.leads)
+  }
+
   @Test
   fun autoSyncTurnedOnNamesWhatItDeletesAndSetsBack() = runTest {
     suspend fun caution(app: String): String? {

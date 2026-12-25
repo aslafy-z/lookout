@@ -223,6 +223,38 @@ object ArgoWrites {
     }
   }
 
+  /**
+   * Approves what the application waits to delete since [since]: what the sync that started then
+   * prunes, or for a [deletion] what the application deployed. The approval is of that very time,
+   * which Argo CD takes, so that it is none for what starts later, whatever the phone's clock says.
+   */
+  data class Approve(override val namespace: String, override val name: String, val since: String, val deletion: Boolean) : ModuleWrite {
+    override val module
+      get() = IntegrationKind.ARGO_CD
+
+    override val label
+      get() = if (deletion) R.string.write_argo_approve_deletion else R.string.write_argo_approve_prune
+
+    override val title
+      get() = if (deletion) R.string.write_argo_approve_deletion_title else R.string.write_argo_approve_prune_title
+
+    override val effect
+      get() = if (deletion) R.string.write_argo_approve_deletion_effect else R.string.write_argo_approve_prune_effect
+
+    override val leads
+      get() = true
+
+    override val admission
+      get() = AdmissionOp("UPDATE")
+
+    override suspend fun send(api: WriteApi): Sent {
+      val path = pathOf(api, namespace, name)
+      val current = api.get(path)
+      val goes = if (deletion) deployed(current) else pruned(current, current.list("status", "operationState", "operation", "sync", "resources"))
+      return api.patch(path, approve(this, current)).copy(caution = joined("\n", goes, madeBy(current)?.let { txt(R.string.write_argo_approve_set, it) }))
+    }
+  }
+
   /** What a person can do to the Application [obj], given its state. */
   fun actions(obj: JsonObject): List<ModuleWrite> {
     val namespace = obj.text("metadata", "namespace") ?: return emptyList()
@@ -230,11 +262,13 @@ object ArgoWrites {
     val app = runCatching { KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), obj) }.getOrNull() ?: return emptyList()
     // An app with several sources has a revision per source: Argo CD takes each source's own.
     val revision = if (app.spec.sources.isEmpty()) app.spec.source?.targetRevision else null
+    // Nothing goes on before it.
+    val approve = ArgoApprovals.asked(app)?.let { Approve(namespace, name, it.since, deletion = it is ArgoApproval.Deletion) }
     // While an operation runs no other can start: the one change left is to stop it.
     val main = if (app.busy) Terminate(namespace, name) else Sync(namespace, name, revision, app.spec.syncPolicy?.syncOptions.orEmpty())
     // An app that has only ever been synced by hand is not offered a policy of its own; an operation goes on whatever the policy.
     val auto = if (app.autoSync && !app.busy || app.autoSyncOff) AutoSync(namespace, name, on = !app.autoSync) else null
-    return listOfNotNull(main, Refresh(namespace, name, hard = false), Refresh(namespace, name, hard = true), auto)
+    return listOfNotNull(approve, main, Refresh(namespace, name, hard = false), Refresh(namespace, name, hard = true), auto)
   }
 
   /** An Argo CD Application at [version], the one [KnownVersions] picks for the cluster. */
@@ -265,6 +299,13 @@ object ArgoWrites {
     }.toString()
   }
 
+  /** The approval [action] gives [current], the Application as it is now: refused once it waits for another one, or for none. */
+  fun approve(action: Approve, current: JsonObject): String {
+    val asked = ArgoApprovals.asked(KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), current))
+    checkTxt(asked?.since == action.since && (asked is ArgoApproval.Deletion) == action.deletion) { txt(R.string.write_argo_approve_past) }
+    return annotationsPatch(ArgoApprovals.APPROVED to action.since)
+  }
+
   /** Where the `automated` block of an app waits while Lookout has auto-sync off. */
   const val AUTO_SYNC_KEPT = "lookout.nerds.casa/auto-sync"
 
@@ -288,13 +329,23 @@ object ArgoWrites {
 
   /**
    * What a sync of [app] that prunes deletes: the objects its last comparison found in the cluster and no longer in the
-   * source. Null when there is none. One annotated `Prune=false` stays, which the comparison does not tell.
+   * source, of those the sync is limited to ([only]) when it is. Null when there is none. One annotated `Prune=false`
+   * stays, which the comparison does not tell.
    */
-  fun pruned(app: JsonObject): Txt? {
-    val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" }
-    if (goes.isEmpty()) return null
-    return plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(goes.sortedBy { r -> HEAVY.indexOf(r.text("kind")).let { if (it < 0) HEAVY.size else it } }))
+  fun pruned(app: JsonObject, only: List<JsonElement> = emptyList()): Txt? {
+    val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" && (only.isEmpty() || only.any { o -> same(o, it) }) }
+    return if (goes.isEmpty()) null else plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(heavyFirst(goes)))
   }
+
+  /** What goes with [app] once it is deleted: the objects it deployed. Null when there is none. */
+  private fun deployed(app: JsonObject): Txt? {
+    val goes = app.list("status", "resources")
+    return if (goes.isEmpty()) null else plural(R.plurals.write_argo_deletes, goes.size, goes.size, named(heavyFirst(goes)))
+  }
+
+  private fun heavyFirst(resources: List<JsonElement>): List<JsonElement> = resources.sortedBy { r -> HEAVY.indexOf(r.text("kind")).let { if (it < 0) HEAVY.size else it } }
+
+  private fun same(a: JsonElement, b: JsonElement): Boolean = listOf("group", "kind", "namespace", "name").all { a.text(it).orEmpty() == b.text(it).orEmpty() }
 
   /** What self-heal sets back to the source of [app]: the objects its last comparison found to differ. Null when there is none. */
   private fun healed(app: JsonObject): Txt? {

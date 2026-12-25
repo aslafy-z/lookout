@@ -68,8 +68,8 @@ that opens the app; a pod that runs reads as a crash loop for 10 min after
 its third restart and each one that follows, unless its machine restarted:
 at least 3 pods of 2 namespaces on it did in that time, and none ran on),
 CronJobs with failed runs (one
-item per CronJob, with the count of failed runs and the last failure, not
-one per Job; a failed pod is no item once its Job completed on another
+item per CronJob, with the count of failed runs, how the last one failed in
+the words of its page and when, not one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
 Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
 set aside, then switched off, reads apart from one that fell; one made less
@@ -121,7 +121,13 @@ by that Gateway alone, and the other kinds of route by their page,
 policies of Envoy Gateway that a Gateway refuses for over 5 min, in its
 words (red for a SecurityPolicy, as who may enter is not checked as asked,
 amber for the others and for one in conflict with another), or that no
-Gateway has answered (amber: its target may be misspelt or gone), and
+Gateway has answered (amber: its target may be misspelt or gone),
+the routes Traefik leaves out for over 5 min after they were made, as it only
+logs it: they name a Service, a middleware, a TraefikService, a TLSOption or a
+parent the cluster lacks, or a port in quotes (red when no rule is left, amber
+when another still serves, as for a TCP route short of one of its Services),
+TraefikServices left out for the same, each with the count of its routes; what
+they name in a namespace the credentials cannot read is not judged, and
 CloudNativePG clusters without a primary or short of ready instances
 (instances a person fenced are named as such, amber, red when the primary is
 one: no failover follows), those their operator stopped working on for over
@@ -392,6 +398,10 @@ that work under way stays out:
   come, a hook that hangs or a resource that never turns healthy. Within
   those 30 min, an app out of sync or missing what its sync has not
   created yet is no item: it is under way;
+- Argo CD apps that wait for a person's approval, at once: a sync stopped
+  before it prunes an object with `Prune=confirm` ("The sync waits for
+  approval to delete pvc/data and 1 more"), or a deleted app with an object
+  that has `Delete=confirm` or `Prune=confirm`;
 - with Flux found: Kustomizations and HelmReleases whose reconciliation
   failed (Ready is False, not in their first 5 min), and which stay
   listed while the controller tries again after a failure ("Last attempt
@@ -510,9 +520,9 @@ as bad as the worst of them; a tap opens it in place on each item. When all
 the pods of its workloads are on one machine while another machine is open,
 it names that machine ("all on worker-2"), which may be what fails. An
 Argo CD app has one item, told by its worst trouble: degraded or missing,
-then out of sync, then the type of the error Argo CD reports (apps with a
-ComparisonError go together, apart from those with a SyncError), then
-health Unknown, then Progressing for long. The
+then waiting for approval, then out of sync, then the type of the error
+Argo CD reports (apps with a ComparisonError go together, apart from those
+with a SyncError), then health Unknown, then Progressing for long. The
 snooze button on the right edge of an item sets it aside for 1 h, 8 h,
 24 h, or until its trouble or its severity changes (a crash loop that
 becomes a pull failure, an app that goes from out of sync to degraded or
