@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
@@ -9,6 +10,7 @@ import java.time.Instant
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -75,6 +77,10 @@ sealed interface AttentionItem {
   data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
+
+    /** Why its pods have no node; null when neither the scheduler nor its silence says. */
+    val said: Txt?
+      get() = message?.let { PodTrouble.refused(it, pods.firstOrNull()) } ?: unseen?.let { txt(R.string.pod_unseen, it) }
   }
 
   /**

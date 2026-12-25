@@ -251,6 +251,8 @@ data class PodSpec(
   val readinessGates: List<ReadinessGate> = emptyList(),
   /** The API server writes it on every pod: null on one made of its line of the pod table. */
   val schedulerName: String? = null,
+  val nodeSelector: Map<String, String> = emptyMap(),
+  val affinity: JsonObject? = null,
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

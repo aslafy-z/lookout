@@ -112,7 +112,13 @@ object PodTrouble {
   fun noNode(pod: KubePod): Txt? {
     if (!pod.isUnschedulable) return null
     val room = pod.status.nominatedNodeName?.ifEmpty { null }?.let { txt(R.string.pod_room_made, it) }
-    return listOfNotNull(pod.unschedulableMessage?.let(Scheduling::said), room).takeIf { it.isNotEmpty() }?.joined("\n")
+    return joined("\n", pod.unschedulableMessage?.let { refused(it, pod) }, room)
+  }
+
+  /** What the scheduler writes of [pod] in its [message], and the nodes the pod asks for where some are not of those. */
+  fun refused(message: String, pod: KubePod?): Txt {
+    val asked = pod?.takeIf { Scheduling.asksOthers(message) }?.let { NodeFit.asked(it.spec.nodeSelector, it.spec.affinity) }
+    return listOfNotNull(Scheduling.said(message), asked?.let { txt(R.string.pod_asks_node, it) }).joined("\n")
   }
 
   private fun waitingFor(pod: KubePod, events: Collection<KubeEvent>): Txt? {

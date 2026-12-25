@@ -28,6 +28,9 @@ object Scheduling {
   /** Whether [message] says that a node was left out for [condition], one of [KubeNode.PRESSURES]. */
   fun waitsFor(message: String, condition: String): Boolean = PRESSURE_TAINTS[condition]?.let { "{$it:" in message } == true
 
+  /** Whether [message] says that a node was left out for not being one the pod asks for. */
+  fun asksOthers(message: String): Boolean = NOT_ASKED.any { it in message }
+
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
     val own = taint?.groupValues?.get(1)?.let(OWN_TAINTS::get)
@@ -68,12 +71,15 @@ object Scheduling {
       KubeNode.UNSCHEDULABLE_TAINT to R.plurals.unfit_cordoned,
     )
 
+  /** A node the selector or the affinity of the pod rules out; the second form is for an affinity that names nodes. */
+  private val NOT_ASKED = listOf("node(s) didn't match Pod's node affinity", "node(s) didn't satisfy plugin(s) [NodeAffinity]")
+
   /** The scheduler's reasons, by how they begin; the first that fits is taken. */
   private val WORDS =
+    NOT_ASKED.map { it to R.plurals.unfit_selector } +
     listOf(
       "node(s) had untolerated taint" to R.plurals.unfit_taints,
       "node(s) were unschedulable" to R.plurals.unfit_cordoned,
-      "node(s) didn't match Pod's node affinity" to R.plurals.unfit_selector,
       "node(s) didn't match pod anti-affinity" to R.plurals.unfit_anti_affinity,
       "node(s) didn't satisfy existing pods anti-affinity" to R.plurals.unfit_kept_away,
       "node(s) didn't match pod affinity" to R.plurals.unfit_affinity,
