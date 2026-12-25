@@ -117,9 +117,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
   knows of them (`searched`, `words`, `indexed`, `states`). Shared code
   names no module: `IntegrationModulesTest` checks it. Argo CD, Rook Ceph,
   Velero, Kopiur, Crossplane, Karpenter, Cluster Autoscaler, Flux,
-  cert-manager, External Secrets, CloudNativePG, the Vertical Pod Autoscaler, Helm,
-  Alertmanager, the address pools of Cilium and MetalLB, Kueue, and the scrapes
-  of the monitoring operators have theirs.
+  cert-manager, External Secrets, CloudNativePG, Traefik, the Vertical Pod
+  Autoscaler, Helm, Alertmanager, the address pools of Cilium and MetalLB,
+  Kueue, and the scrapes of the monitoring operators have theirs.
 
 ## Conventions
 

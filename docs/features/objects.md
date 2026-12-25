@@ -527,6 +527,15 @@ key in the store, the one that fails marked, with the cause its last event
 gives), SecretStores and ClusterSecretStores (what is behind them, how they sign
 in, the namespaces served, and the ExternalSecrets that read from them); a
 Secret filled by an ExternalSecret that does not own it links to it;
+Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule
+to its Services with how they fare, the address a browser opens, the
+middlewares it goes through, its certificates), its Middlewares (type,
+settings, Secrets), TraefikServices (what part goes where) and TLSOptions, each
+with what uses it. None has a status: a route Traefik leaves out for a
+middleware, a Service, a port, a TraefikService or a TLSOption that is missing
+is told from the objects themselves. A name of another provider (`auth@file`)
+is shown and never judged, and a Service or a middleware in another namespace
+says which option of Traefik it needs;
 the pools of load balancer addresses, CiliumLoadBalancerIPPool and MetalLB's
 IPAddressPool (how many addresses are given and left, its ranges, which
 Services may have one, and those that do; a Cilium pool that overlaps another
