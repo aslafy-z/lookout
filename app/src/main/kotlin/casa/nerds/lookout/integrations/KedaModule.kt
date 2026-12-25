@@ -10,11 +10,13 @@ import casa.nerds.lookout.integrations.Keda.JOB
 import casa.nerds.lookout.integrations.Keda.OBJECT
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.KindPages
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
@@ -141,13 +143,17 @@ object KedaModule : IntegrationModule<KedaLists> {
     return runCatching { kube.raw(type.path(target.namespace, target.name)) }.getOrNull()?.at("spec").int("replicas")
   }
 
-  /** What scales a workload, told on its page also while it is paused or at no replica, when there is no autoscaler to say so. */
+  /** What scales a workload, told on its page with the autoscaler it made, and also while it is paused and has none. */
   override suspend fun guard(of: PageObject, kube: KubeClient, versionOf: VersionOf): WorkloadGuard? {
     val namespace = of.namespace
     if (of.group != "apps" || of.kind !in SCALED || namespace == null) return null
     val scaler =
       IntegrationReads.labelled(kube, versionOf, GROUP, OBJECT, Keda.OBJECTS, namespace).firstOrNull { o -> Keda.target(o)?.let { it.group == null && it.kind == of.kind && it.name == of.name } == true } ?: return null
-    return WorkloadGuard { _, _ -> Keda.row(scaler) }
+    return object : WorkloadGuard {
+      override val autoscaler = Keda.autoscaler(scaler)
+
+      override fun row(pods: List<KubePod>, autoscalers: List<JsonObject>): Entry = Keda.row(scaler, autoscalers.firstOrNull { it.text("metadata", "name") == autoscaler })
+    }
   }
 
   /** What a trigger signs in with, and the token of a HashiCorp Vault, may be typed in the object itself. */
