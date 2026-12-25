@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +75,8 @@ import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -118,7 +121,14 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   val title = stringResource(R.string.drain_title, node)
   val askNotifications = rememberNotificationsAsk()
 
-  LaunchedEffect(withBare) {
+  // Counts the checks: one that a sign-in stopped is made again after it.
+  var checks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    if (!started) checks++
+  }
+
+  LaunchedEffect(withBare, checks) {
     try {
       drain.check(withBare)
     } catch (e: CancellationException) {
@@ -189,7 +199,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           if (!started) DrainRequests(state, withBare)
         }
       }
-      error?.let { AnswerError(it) }
+      if (signIn == null || running) error?.let { AnswerError(it) }
       val waiting = state.plan?.targets(withBare).orEmpty().any { state.step(it) == DrainStep.WAITING }
       when {
         running && started -> {
@@ -203,7 +213,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
         }
         !started -> {
-          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
+          if (signIn != null) SignInFirst(signIn)
+          else Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         else -> {
@@ -217,7 +228,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
               style = MaterialTheme.typography.bodyMedium,
             )
           }
-          if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
+          if (signIn != null && !state.complete(withBare)) SignInFirst(signIn)
+          else if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drain_close)) }
         }
       }

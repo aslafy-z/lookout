@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Listed
@@ -8,6 +9,8 @@ import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.kube.ResolvedContext
+import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.Txt
@@ -265,6 +268,12 @@ class ReadFailureTest {
     assertEquals("The cluster refused the credentials of the kubeconfig: import a new kubeconfig.", ReadFailure.of(KubeApiException(401, "Unauthorized")).sentence.en())
     assertEquals(FailureKind.SIGN_IN, kind(KubeApiException(401, "Unauthorized"), signIn = true))
     assertEquals(FailureKind.CERTIFICATE_ENDED, kind(KubeApiException(401, "Unauthorized"), certificateEnded = true))
+    // Nobody signed in yet, or the sign-in ended: nothing was asked of the server, and the words of the session say which.
+    for (words in listOf(OidcSession.NOT_SIGNED_IN, OidcSession.LAPSED, CloudSession.NOT_SIGNED_IN, CloudSession.LAPSED)) {
+      val out = ReadFailure.of(IOException(SignInRequired(words)), signIn = true)
+      assertEquals(FailureKind.SIGN_IN, out.kind)
+      assertEquals(ReadFailure(FailureKind.SIGN_IN, words, words), ReadFailure.of(SignInRequired(words), online = false, signIn = true, onVpn = false))
+    }
     assertEquals(FailureKind.FORBIDDEN, kind(KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     // A list refused is told by its 403 when it had one: no credentials reaching the server is not a refusal.

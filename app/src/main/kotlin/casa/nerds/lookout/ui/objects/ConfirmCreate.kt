@@ -22,6 +22,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,6 +52,8 @@ import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Confirmed
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -93,7 +96,13 @@ fun ConfirmCreate(
   val send = remember { write }
   val confirmed = remember { confirm }
   var error by remember { mutableStateOf<Notice?>(null) }
-  LaunchedEffect(batch) { batch.check { action, dryRun -> send(action, dryRun, null) } }
+  var checks by remember(batch) { mutableIntStateOf(0) }
+  LaunchedEffect(batch, checks) { batch.check { action, dryRun -> send(action, dryRun, null) } }
+  // Signed in again over this sheet: the documents are checked again by themselves.
+  val signIn = rememberSignIn(target) {
+    error = null
+    if (!batch.started) checks++
+  }
   val count = objects.size
   val title = if (count == 1) stringResource(R.string.create_title, objects[0].type.kind, objects[0].name) else pluralStringResource(R.plurals.create_title_many, count, count)
 
@@ -127,12 +136,13 @@ fun ConfirmCreate(
       val stopped = batch.failed != null || batch.unconfirmed != null
       val refused = !batch.started && batch.checked && !batch.accepted
       // An only document created is told with its Open button.
-      if (count > 1 || !batch.all) Selectable(enabled = refused || stopped) {
+      if ((count > 1 || !batch.all) && (batch.started || signIn == null)) Selectable(enabled = refused || stopped) {
         Text(status, style = MaterialTheme.typography.bodySmall, color = if (refused || stopped) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       }
-      error?.let { NoticeView(it) }
+      if (signIn == null) error?.let { NoticeView(it) }
       if (!batch.started) {
-        Button(
+        if (signIn != null) SignInFirst(signIn)
+        else Button(
           enabled = !busy && batch.accepted,
           onClick = {
             busy = true

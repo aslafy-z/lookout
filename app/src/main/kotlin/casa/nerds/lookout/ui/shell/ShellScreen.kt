@@ -82,6 +82,8 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -140,6 +142,8 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val input = remember { TextFieldState() }
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
+  // What is typed waits in the input while the person signs in again.
+  val signIn = rememberSignIn(viewModel.cluster)
   val list = rememberLazyListState()
   val focus = remember { FocusRequester() }
   // The keyboard comes up with the input: with the screen, after an unlock, and once a debug container gives a shell.
@@ -173,7 +177,9 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
         }
       }
     }
-    if (!state.unlocked) {
+    if (signIn != null && !state.running) {
+      SignInFirst(signIn, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    } else if (!state.unlocked) {
       Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         unlockError?.let { AnswerError(it, style = MaterialTheme.typography.bodySmall) }

@@ -1136,7 +1136,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
   have been applied; a change of several objects that stopped midway is
   "Partly done", red, with the one it stopped at, why, and those that took
   it, and "Check again" goes on with the others; a check with no answer is
-  "Not checked", amber; a
+  "Not checked", amber; a cluster whose sign-in ended is "Signed out", and the
+  sheet's button signs in, over the sheet, before the check is made again; a
   request that never left (no such name, nothing at the address) says
   nothing was sent. The notice stands over the sheet's button, which stays in
   view under the part that scrolls; from font scale 1.5, where its words would

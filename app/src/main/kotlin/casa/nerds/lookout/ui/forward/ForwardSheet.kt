@@ -30,6 +30,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +60,8 @@ import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
@@ -120,8 +123,14 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   val askNotifications = rememberNotificationsAsk()
+  // Counts the reads of what can be forwarded: one that a sign-in stopped is made again after it.
+  var reads by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    if (loaded == null) reads++
+  }
 
-  LaunchedEffect(Unit) {
+  LaunchedEffect(reads) {
     try {
       val read = choices(app.data(cluster), kind, namespace, name, pods)
       loaded = read
@@ -156,6 +165,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       when {
+        choices == null && signIn != null -> Unit
         choices == null -> error?.let { ReadFailed(it) } ?: Reading(stringResource(R.string.forward_loading))
         pod == null -> Text(stringResource(if (kind == "Service") R.string.forward_no_pod else R.string.forward_no_running), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
@@ -197,9 +207,10 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
       Details(listOf(stringResource(R.string.forward_detail)))
       // A failed read of the ports is told in their place; this is the answer of a start.
-      if (choices != null) error?.let { AnswerError(it) }
+      if (choices != null && signIn == null) error?.let { AnswerError(it) }
       val title = stringResource(R.string.forward_title)
-      Button(
+      if (signIn != null) SignInFirst(signIn)
+      else Button(
         enabled = !busy && target != null,
         onClick = {
           val to = target ?: return@Button

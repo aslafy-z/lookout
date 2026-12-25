@@ -57,6 +57,8 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.line
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
@@ -92,6 +94,7 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
   val unlocked by app.shell.open.collectAsStateWithLifecycle()
   val access by produceState(Loaded<ExecAccess>(), cluster, namespace) { app.data(cluster).mayExec(namespace).state.collect { value = it } }
   val denied = access.value?.allowed == false
+  val signIn = rememberSignIn(cluster) { error = null }
 
   Sheet(onDismissRequest = { onDone(null) }, sheetState = rememberSheetState()) {
     Column(
@@ -175,12 +178,14 @@ fun ShellConnect(pods: List<KubePod>, container: String?, onDone: (ShellKey?) ->
         }
       val unread = loaded.error.takeIf { running && loaded.value == null }
       // No See access: on a phone the cluster page replaces this page and drops the sheet with what was typed in it; beside it, the sheet would cover it.
-      if (unread != null) ReadFailed(check, tone = unread.kind.tone())
+      if (signIn != null) Unit
+      else if (unread != null) ReadFailed(check, tone = unread.kind.tone())
       else Text(check, style = MaterialTheme.typography.bodySmall, color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Text(stringResource(R.string.shell_warning), style = MaterialTheme.typography.bodyMedium)
-      error?.let { AnswerError(it) }
+      if (signIn == null) error?.let { AnswerError(it) }
       val title = stringResource(R.string.shell_connect_title)
-      Button(
+      if (signIn != null) SignInFirst(signIn)
+      else Button(
         enabled = !busy && running && !denied && argv.isNotEmpty(),
         onClick = {
           busy = true

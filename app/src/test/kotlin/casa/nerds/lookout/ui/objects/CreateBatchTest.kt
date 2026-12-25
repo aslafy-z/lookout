@@ -6,6 +6,8 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlCreate
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.SignInRequired
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -63,6 +65,16 @@ class CreateBatchTest {
     assertEquals(List(3) { CreateStep.CREATED }, b.steps.toList())
     assertTrue(b.done)
     assertNull(b.failed)
+  }
+
+  @Test
+  fun aBatchIsCheckedAgainFromTheStart() = runTest {
+    val b = batch()
+    b.check { _, _ -> throw SignInRequired(OidcSession.LAPSED) }
+    assertEquals(List(3) { CreateStep.REFUSED }, b.steps.toList())
+    b.check(Cluster()::write)
+    assertTrue(b.accepted)
+    assertEquals("nothing left of what the first check was told", listOf(null, null, null), b.said.toList())
   }
 
   @Test

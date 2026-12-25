@@ -1,6 +1,7 @@
 package casa.nerds.lookout.oidc
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.SaysNextStep
 import casa.nerds.lookout.kube.Bearer
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
@@ -9,8 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** No request can be signed until the person signs in (again). Its message is what screens show. */
-class SignInRequired(txt: Txt) : TxtIOException(txt)
+/** No request can be signed until the person signs in (again), so none was sent. Its message is what screens show. */
+class SignInRequired(txt: Txt) : TxtIOException(txt), SaysNextStep
 
 /** Where the sign-in of one cluster stands. */
 sealed interface OidcStatus {

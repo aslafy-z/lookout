@@ -26,6 +26,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -49,6 +50,8 @@ import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,15 +89,21 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   // The container just added that does not run.
   var added by remember { mutableStateOf<AddedContainer?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // Counts the looks at the cluster: one that a sign-in stopped is made again after it.
+  var looks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    looks++
+  }
   // Looked up once: the one debug container that already runs here, or that none does.
-  val running by produceState<Result<String?>?>(null, target) { value = runCatching { debug.running(target) } }
+  val running by produceState<Result<String?>?>(null, target, looks) { value = runCatching { debug.running(target) } }
   val reuse = running?.getOrNull()
 
   // Asked for again as it was, a container that is in the pod is waited for: it cannot be taken out, and a second one would give nothing more.
   val again = added?.takeIf { !it.over && it.image == image.trim() }
   val waits = again != null
 
-  LaunchedEffect(image, name, running, waits) {
+  LaunchedEffect(image, name, running, waits, looks) {
     check = null
     request = null
     if (running == null || reuse != null || waits || image.isBlank()) return@LaunchedEffect
@@ -157,9 +166,10 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
           else -> check ?: stringResource(R.string.write_checking)
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      error?.let { AnswerError(it) }
-      Button(
+      if (signIn == null || busy) status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
+      if (signIn == null) error?.let { AnswerError(it) }
+      if (signIn != null && !busy) SignInFirst(signIn)
+      else Button(
         enabled = !busy && (reuse != null || waits || (check != null && !checkFailed)),
         onClick = {
           busy = true

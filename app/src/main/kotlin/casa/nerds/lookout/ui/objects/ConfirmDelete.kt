@@ -69,6 +69,7 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlin.time.Duration.Companion.seconds
@@ -80,6 +81,7 @@ import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.ui.components.nextIsSignIn
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
@@ -119,6 +121,8 @@ fun ConfirmDelete(
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val coroutines = rememberCoroutineScope()
+  // Counts the reads of what goes with the object: a new one follows a sign-in.
+  var reads by remember { mutableIntStateOf(0) }
   // Counts the checks asked again ("Check again"), each a new dry run.
   var checks by remember { mutableIntStateOf(0) }
   var passed by remember(checks) { mutableStateOf<Boolean?>(null) }
@@ -155,9 +159,16 @@ fun ConfirmDelete(
   val counting = !action.force && goes == null && goesFailed == null && !late && Deletes.awaited(action.kind, action.group)
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
+  // Signed in again over this sheet: what a read was refused is read again, the delete stays a tap.
+  val signIn = rememberSignIn(target, needed = nextIsSignIn(error ?: checkNotice)) {
+    error = null
+    goesFailed = null
+    checks++
+    reads++
+  }
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
-  LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
+  LaunchedEffect(action, reads) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
   LaunchedEffect(action) {
     delay(GOES_WAIT)
     late = true
@@ -205,9 +216,13 @@ fun ConfirmDelete(
       }
       error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && !counting && (!typing || typed == action.name))),
-        colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        enabled = !busy && (signIn != null || recheck || (passed == true && !counting && (!typing || typed == action.name))),
+        colors = if (signIn != null || recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
+          if (signIn != null) {
+            signIn()
+            return@Button
+          }
           if (recheck) {
             // Reads the object again with a new dry run: a delete goes only from a check that passed.
             error = null
@@ -229,7 +244,7 @@ fun ConfirmDelete(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
+        Text(if (signIn != null) stringResource(R.string.notice_fix_sign_in) else if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }

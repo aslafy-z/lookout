@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.CertificateEnd
@@ -172,7 +173,8 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
     // Deletes the stored credentials, not only the token.
     val cloudSignOut: () -> Unit = { scope.launch { withContext(Dispatchers.IO) { cloud?.signOut() } } }
     // Why the cluster in use cannot be read, when it is the way or the credentials: told once, under Connection.
-    val connection = connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection }
+    // That nobody is signed in has a card or a row of its own on this page.
+    val connection = (connectionFailure(app, cluster, inUse) ?: integrationsProblem(integrations)?.takeIf { it.kind.connection })?.takeUnless { signedOut && it.kind == FailureKind.SIGN_IN }
     val newConfig = if (cluster.demo) NewConfig.NO else ClusterParts.newConfig(cluster.problem != null, connection?.kind, cluster.ends, now)
     LazyColumn(Modifier.weight(1f).readableWidth(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       when (val status = ContextStatus.of(cluster, null, now)) {
