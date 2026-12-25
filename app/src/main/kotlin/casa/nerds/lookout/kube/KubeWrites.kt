@@ -193,7 +193,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       }
       is WriteAction.AutoscalerRange -> {
         checkTxt(action.max >= 1 && action.min in action.floor..action.max) { txt(R.string.write_range_invalid, action.floor) }
-        send("PATCH", ResourceTypes.forKind("HorizontalPodAutoscaler")!!.path(action.namespace, action.name), """{"spec":{"minReplicas":${action.min},"maxReplicas":${action.max}}}""", MERGE, dryRun)
+        val path = ResourceTypes.forKind("HorizontalPodAutoscaler")!!.path(action.namespace, action.name)
+        val sent = send("PATCH", path, """{"spec":{"minReplicas":${action.min},"maxReplicas":${action.max}}}""", MERGE, dryRun)
+        if (dryRun && (action.min < action.fromMin || action.max < action.fromMax)) sent.copy(caution = dropped(path, action)) else sent
       }
       // The dry run is asked for in the options too; the request shown is the one that deletes.
       is WriteAction.Delete -> {
@@ -399,23 +401,54 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
     return dropped(set, from, to)
   }
 
+  /**
+   * What goes with the replicas the autoscaler at [path] stops once [range] is set, when it scales a
+   * StatefulSet: those above a lower maximum at once, those above a lower minimum when its metrics
+   * ask for fewer, unless its behavior keeps it from scaling down. Null when nothing does.
+   */
+  private suspend fun dropped(path: String, range: WriteAction.AutoscalerRange): Txt? {
+    val autoscaler =
+      try {
+        get(path)
+      } catch (_: IOException) {
+        return null
+      }
+    val target = autoscaler.at("spec", "scaleTargetRef")
+    if (target.text("kind") != "StatefulSet" || target.text("apiVersion")?.startsWith("apps/") != true) return null
+    val set =
+      try {
+        get(ResourceTypes.forKind("StatefulSet")!!.path(range.namespace, target.text("name").orEmpty()))
+      } catch (_: IOException) {
+        return null
+      }
+    val runs = set.text("spec", "replicas")?.toIntOrNull() ?: 1
+    val atOnce = if (range.max < runs) dropped(set, runs, range.max) else null
+    val kept = minOf(runs, range.max, autoscaler.text("spec", "minReplicas")?.toIntOrNull() ?: 1)
+    if (range.min >= kept || autoscaler.text("spec", "behavior", "scaleDown", "selectPolicy") == "Disabled") return atOnce
+    val claims = SetClaims.dropped(set, kept, range.min).ifEmpty { return atOnce }
+    return joined("\n", atOnce, joined(" ", txt(R.string.write_range_claims, range.min), dataOf(claims) { txt(R.string.write_range_claims_lost) }))
+  }
+
   /** That the claims of the replicas [set] stops are deleted, and what becomes of the data on their volumes. */
   private suspend fun dropped(set: JsonObject, from: Int, to: Int): Txt? {
     val claims = SetClaims.dropped(set, from, to).ifEmpty { return null }
+    return joined(" ", plural(R.plurals.write_scale_claims, claims.size, claims.size), dataOf(claims) { plural(R.plurals.delete_volumes_lost, it, it) })
+  }
+
+  /** What becomes of the data of [claims] once they are deleted, in the words of [lost] for so many volumes that go with them; null when they have none. */
+  private suspend fun dataOf(claims: Set<Pair<String, String>>, lost: (Int) -> Txt): Txt? {
     val volumes =
       try {
         Deletes.volumes(get("/api/v1/persistentvolumes"), claims)
       } catch (_: IOException) {
         VolumesGone(unread = true)
       }
-    val data =
-      when {
-        volumes == null -> null
-        volumes.unread -> txt(R.string.write_scale_claims_unread)
-        volumes.lost > 0 -> plural(R.plurals.delete_volumes_lost, volumes.lost, volumes.lost)
-        else -> txt(R.string.write_scale_claims_kept)
-      }
-    return joined(" ", plural(R.plurals.write_scale_claims, claims.size, claims.size), data)
+    return when {
+      volumes == null -> null
+      volumes.unread -> txt(R.string.write_scale_claims_unread)
+      volumes.lost > 0 -> lost(volumes.lost)
+      else -> txt(R.string.write_scale_claims_kept)
+    }
   }
 
   /** How many of the [wanted] pods of [workload] there are. */

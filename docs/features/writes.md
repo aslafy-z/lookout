@@ -35,7 +35,10 @@ own tool does:
 - A StatefulSet scaled down, from Scale or an edit of its replicas, whose
   `persistentVolumeClaimRetentionPolicy.whenScaled` is `Delete`: Kubernetes
   deletes the claims of the replicas it stops. The check says so in amber,
-  with how many volumes lose their data by their reclaim policy.
+  with how many volumes lose their data by their reclaim policy. The range of
+  an autoscaler of such a StatefulSet says the same: for a maximum under the
+  replicas that run, which stops those above at once, and for a lower minimum,
+  which lets it stop more later (not when its `scaleDown` policy is `Disabled`).
 - A quota that has no room for the pods of a change (`kube/QuotaRoom.kt`):
   the API server takes the change of the workload and refuses its pods
   later, so the check of a scale up, a restart, a rollback, "Run now" and an

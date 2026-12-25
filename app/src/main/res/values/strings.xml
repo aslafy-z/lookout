@@ -5408,6 +5408,9 @@
     <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
     <string name="write_range_min">Min %1$d → %2$d</string>
     <string name="write_range_max">Max %1$d → %2$d</string>
+    <!-- After it, what becomes of their data. -->
+    <string name="write_range_claims">It may now go down to %1$d: the claims of the replicas it stops are deleted (whenScaled: Delete).</string>
+    <string name="write_range_claims_lost">Their data is lost with them.</string>
     <string name="write_range_invalid">The minimum must be at least %1$d and at most the maximum</string>
 
     <!-- What a CustomResourceDefinition defines, and the versions the API server keeps its objects in -->

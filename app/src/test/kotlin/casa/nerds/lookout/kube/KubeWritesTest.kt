@@ -85,6 +85,31 @@ class KubeWritesTest {
   }
 
   @Test
+  fun theCheckOfALowerRangeSaysWhatGoesWithTheReplicasOfAStatefulSet() = runTest {
+    // It runs 4 replicas, between 3 and 6 until now.
+    suspend fun said(min: Int, max: Int, policy: String = "Delete", behavior: String = "", kind: String = "StatefulSet"): String? {
+      server.enqueue(MockResponse(body = "{}"))
+      server.enqueue(MockResponse(body = """{"spec":{"scaleTargetRef":{"apiVersion":"apps/v1","kind":"$kind","name":"pg"},"minReplicas":3,"maxReplicas":6$behavior}}"""))
+      if (kind == "StatefulSet") {
+        server.enqueue(MockResponse(body = """{"metadata":{"name":"pg","namespace":"db"},"spec":{"replicas":4,"persistentVolumeClaimRetentionPolicy":{"whenScaled":"Delete"},"volumeClaimTemplates":[{"metadata":{"name":"data"}}]}}"""))
+        val volumes = (0..3).joinToString { """{"spec":{"claimRef":{"namespace":"db","name":"data-pg-$it"},"persistentVolumeReclaimPolicy":"$policy"},"status":{"phase":"Bound"}}""" }
+        // Read once for what goes at once, once for what may go later.
+        repeat(listOf(max < 4, min < minOf(3, max) && behavior.isEmpty()).count { it }) { server.enqueue(MockResponse(body = """{"items":[$volumes]}""")) }
+      }
+      return writes().apply(WriteAction.AutoscalerRange("db", "pg", fromMin = 3, fromMax = 6, min = min, max = max), dryRun = true).caution?.en()
+    }
+    assertNull("no replica stops", said(3, 5))
+    val later = "It may now go down to 1: the claims of the replicas it stops are deleted (whenScaled: Delete)."
+    assertEquals("$later Their data is lost with them.", said(1, 6))
+    assertEquals("$later The data stays: the reclaim policy keeps the volumes.", said(1, 6, policy = "Retain"))
+    assertEquals("1 claim is deleted with the replica it stops (whenScaled: Delete). The data on 1 volume is lost.\n$later Their data is lost with them.", said(1, 3))
+    val disabled = ""","behavior":{"scaleDown":{"selectPolicy":"Disabled"}}"""
+    assertNull("it never scales down", said(1, 6, behavior = disabled))
+    assertEquals("the maximum holds all the same", "2 claims are deleted with the replicas it stops (whenScaled: Delete). The data on 2 volumes is lost.", said(1, 2, behavior = disabled))
+    assertNull(said(1, 2, kind = "Deployment"))
+  }
+
+  @Test
   fun aScaleFromACountTheClusterNoLongerHasIsRefusedWithTheLiveCount() = runTest {
     // The page showed 3; an autoscaler has since gone to 10: sending 4 would stop six pods.
     server.enqueue(scale(10, "9"))
