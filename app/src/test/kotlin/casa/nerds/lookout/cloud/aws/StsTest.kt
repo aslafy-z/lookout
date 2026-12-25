@@ -1,6 +1,7 @@
 package casa.nerds.lookout.cloud.aws
 
 import casa.nerds.lookout.cloud.CredentialsRefused
+import casa.nerds.lookout.text.en
 import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
@@ -145,7 +146,7 @@ class StsTest {
   fun aWrongCodeIsToldWithoutIt() {
     server.enqueue(MockResponse(code = 403, body = "<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>MultiFactorAuthentication failed with invalid MFA one time pass code.</Message></Error></ErrorResponse>"))
     val e = assertThrows(CredentialsRefused::class.java) { sts.sessionToken(keys, "arn:aws:iam::123456789012:mfa/ada", "123456", "us-east-1", at) }
-    assertEquals("The check of the MFA code was refused: AccessDenied: MultiFactorAuthentication failed with invalid MFA one time pass code.", e.message)
+    assertEquals("The check of the MFA code was refused: AccessDenied: MultiFactorAuthentication failed with invalid MFA one time pass code.", e.en())
   }
 
   @Test

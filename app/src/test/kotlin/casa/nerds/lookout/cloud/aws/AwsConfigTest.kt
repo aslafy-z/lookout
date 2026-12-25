@@ -167,8 +167,11 @@ class AwsConfigTest {
       web_identity_token_file = /var/run/token
       [profile ext]
       role_arn = arn:aws:iam::123456789012:role/ext
-      source_profile = self
+      source_profile = lasting
       external_id = abc
+      [profile lasting]
+      aws_access_key_id = AKIDEXAMPLE
+      aws_secret_access_key = secret
       [profile half]
       sso_start_url = https://example.awsapps.com/start
       sso_account_id = 123456789012
