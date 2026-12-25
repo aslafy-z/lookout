@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.text.en
+import java.time.Instant
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -62,6 +63,15 @@ class KubeletStopsTest {
     assertEquals("a crash takes its hook with it", null, hooked(1, "10:00:04Z"))
     assertEquals("a crash before the kubelet saw the hook fail", null, hooked(1, "10:00:03Z"))
     assertEquals("of the other container", null, hooked(0, "10:00:05Z", container = "proxy"))
+  }
+
+  @Test
+  fun nowNamesWhatStoppedTheContainerOfAFailingWorkload() {
+    val stops = KubeletStops.byPod(listOf(stopped, event("Pulled", "Container image already present", "10:02:31Z"), stopped.copy(involvedObject = ObjectReference(kind = "Node", name = "n1", uid = "n1"))))
+    assertEquals(mapOf("p1" to listOf(stopped)), stops)
+    fun stop(told: Map<String, List<KubeEvent>>) = Attention.items(listOf(pod), emptyList(), Instant.parse("2026-12-24T10:03:00Z"), stops = told).filterIsInstance<AttentionItem.FailingWorkload>().map { it.stop?.en() }
+    assertEquals(listOf<String?>("Stopped by its liveness probe"), stop(stops))
+    assertEquals(listOf<String?>(null), stop(emptyMap()))
   }
 
   @Test
