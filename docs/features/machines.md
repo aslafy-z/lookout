@@ -215,7 +215,10 @@ shown only when it has something:
   with a dashed mark where the requests of its pods stand (their specs,
   read every 5 minutes); a tap adds the share in words, what the pods may
   have where the machine keeps some for itself, which pods ask for a
-  GPU, and the load. The devices a machine offers through Dynamic Resource
+  GPU, and the load. **Waits** is the share of the last 5 minutes in which some
+  process of the machine stood still for its disk, for memory or for CPU time
+  ("disk 56 %"), from its kubelet (Kubernetes 1.34 on): from 10 % it has its line,
+  never amber, and the open section always says it. The devices a machine offers through Dynamic Resource
   Allocation have a line per driver, how many of how many are held, amber
   when its driver tainted one; open, each device with who holds it, or its
   attributes on a tap when it is free. CPU and memory come from the metrics store where
@@ -231,8 +234,8 @@ shown only when it has something:
 - **Pods**, with their count: the pods on the machine, those not running
   cleanly first (failing, pending, degraded), each opening its page, from
   the list Now and Machines share. Each says the memory it uses (its
-  working set), and State, Memory, CPU and Disk order them, the largest
-  use first: a machine under MemoryPressure opens on Memory, one under
+  working set), and State, Memory, CPU, Disk and Waits order them, the largest
+  use, or the longest wait, first: a machine under MemoryPressure opens on Memory, one under
   DiskPressure on Disk (the ephemeral storage). Ordered by a use, each says
   under it what it asks for ("2Gi", "asks 128Mi"), from the requests Resources
   reads. While the machine is under the pressure of that resource, the pods

@@ -3824,6 +3824,13 @@
     </plurals>
     <string name="res_title">Resources</string>
     <string name="res_title_memory">Memory</string>
+    <!-- What the pods or the machine wait for: the share of the last 5 minutes in which some process stood still for a disk, for memory or for CPU time. -->
+    <string name="res_waits">Waits</string>
+    <string name="res_waits_disk">disk %1$d %%</string>
+    <string name="res_waits_memory">memory %1$d %%</string>
+    <string name="res_waits_cpu">CPU %1$d %%</string>
+    <string name="res_waits_none">none</string>
+    <string name="res_waits_window">Share of the last 5 min some process waited</string>
     <string name="res_title_ephemeral">Ephemeral storage</string>
     <plurals name="res_pods_now">
         <item quantity="one">%d pod, now</item>

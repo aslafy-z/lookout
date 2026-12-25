@@ -11,10 +11,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The part of a kubelet's `stats/summary` that tells what each pod uses, what its volumes hold and how full its own disks are. */
+/** The part of a kubelet's `stats/summary` that tells what each pod uses and waits for, what its volumes hold and how full its own disks are. */
 @Serializable data class StatsSummary(val node: SummaryNode = SummaryNode(), val pods: List<PodStats> = emptyList())
 
-@Serializable data class SummaryNode(val nodeName: String = "", val fs: NodeFs? = null, val runtime: NodeRuntime? = null)
+@Serializable data class SummaryNode(val nodeName: String = "", val fs: NodeFs? = null, val runtime: NodeRuntime? = null, val cpu: StatsCpu? = null, val memory: StatsMemory? = null, val io: StatsIo? = null)
 
 @Serializable data class NodeRuntime(val imageFs: NodeFs? = null)
 
@@ -26,6 +26,7 @@ data class PodStats(
   val volume: List<VolumeStat> = emptyList(),
   val memory: StatsMemory? = null,
   val cpu: StatsCpu? = null,
+  val io: StatsIo? = null,
   @SerialName("ephemeral-storage") val ephemeral: StatsDisk? = null,
   val containers: List<StatsContainer> = emptyList(),
 )
@@ -33,9 +34,17 @@ data class PodStats(
 /** One container of a pod: [rootfs] is the layer it writes over its image. */
 @Serializable data class StatsContainer(val rootfs: StatsDisk? = null)
 
-@Serializable data class StatsMemory(val workingSetBytes: Long? = null)
+@Serializable data class StatsMemory(val workingSetBytes: Long? = null, val psi: Psi? = null)
 
-@Serializable data class StatsCpu(val usageNanoCores: Long? = null)
+@Serializable data class StatsCpu(val usageNanoCores: Long? = null, val psi: Psi? = null)
+
+@Serializable data class StatsIo(val psi: Psi? = null)
+
+/** The pressure stall on one resource: [some] counts the time at least one process waited for it. */
+@Serializable data class Psi(val some: Stall? = null)
+
+/** A share of the last 300 seconds, 0 to 100. */
+@Serializable data class Stall(val avg300: Double? = null)
 
 @Serializable data class StatsDisk(val usedBytes: Long? = null)
 
@@ -88,9 +97,9 @@ data class ClaimFill(
  * What the kubelets said of the claims' volumes: [fills] by `namespace/name`. [refused] is true
  * when the credentials may not read the kubelets through the API server (`nodes/proxy`, get), or
  * may not list the nodes or the claims. [unread] are the nodes that did not answer. [disks] are
- * those of each machine, by its name.
+ * those of each machine, by its name, [waits] what each pod waits for, by `namespace/name`.
  */
-data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList(), val disks: Map<String, NodeDisks> = emptyMap()) {
+data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList(), val disks: Map<String, NodeDisks> = emptyMap(), val waits: Map<String, Waits> = emptyMap()) {
   fun of(namespace: String, claim: String): ClaimFill? = fills["$namespace/$claim"]
 
   /** No kubelet may be asked and nothing else told a fill: a full volume would not be known. */
@@ -140,7 +149,7 @@ object VolumeStats {
       if (summary == null) unread += node else summaries += summary.withNode(node)
     }
     val disks = summaries.mapNotNull { s -> NodeDisks.of(s)?.let { s.node.nodeName to it } }.toMap()
-    return VolumeUse(fills(summaries, claims), unread = unread, disks = disks)
+    return VolumeUse(fills(summaries, claims), unread = unread, disks = disks, waits = summaries.flatMap { Waits.byPod(it).entries }.associate { it.toPair() })
   }
 
   /**
