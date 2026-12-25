@@ -319,6 +319,70 @@ class ArgoModuleTest {
     assertEquals(emptyList<AttentionItem>(), ArgoModule.problems(ArgoLists(emptyList()), now, before))
   }
 
+  /** A set that syncs by steps: [apps] as name, step and state of each, which took it at [since]. */
+  private fun stepped(vararg apps: Triple<String, Int, String>, since: String = "2026-12-06T11:50:00Z"): JsonObject {
+    val states = apps.joinToString(",") { (name, step, state) -> """{"application":"$name","step":"$step","status":"$state","lastTransitionTime":"$since"}""" }
+    return json
+      .parseToJsonElement(
+        """{"metadata":{"name":"tenants","namespace":"argocd"},"spec":{"strategy":{"type":"RollingSync","rollingSync":{"steps":[{},{},{}]}}},
+        "status":{"conditions":[{"type":"RolloutProgressing","status":"True","lastTransitionTime":"2026-12-06T11:40:00Z"}],"applicationStatus":[$states]}}"""
+      )
+      .jsonObject
+  }
+
+  private val behind = listOf(app("prod-a", sync = "OutOfSync"), app("prod-b", sync = "OutOfSync"))
+
+  @Test
+  fun theAppsThatWaitForTheirStepAreToldByTheOneThatHoldsThem() {
+    val set = stepped(Triple("qa", 1, "Progressing"), Triple("prod-a", 2, "Waiting"), Triple("prod-b", 3, "Waiting"), since = "2026-12-06T08:00:00Z")
+    val read = ArgoLists(behind + app("qa", health = "Degraded") + app("blog", sync = "OutOfSync"), listOf(set))
+    val items = ArgoModule.problems(read, now)
+    assertEquals(listOf("qa" to 2, "blog" to 0), items.map { it.name to it.holds })
+    assertEquals(setOf("prod-a", "prod-b"), items.first().standsFor.map { it.name }.toSet())
+    assertEquals("the app says it", emptyList<AttentionItem>(), ArgoModule.underWay(read, now))
+  }
+
+  @Test
+  fun aSetThatGoesFromStepToStepIsUnderWay() {
+    val read = ArgoLists(behind + app("qa"), listOf(stepped(Triple("qa", 1, "Progressing"), Triple("prod-a", 2, "Waiting"), Triple("prod-b", 3, "Waiting"))))
+    assertEquals(emptyList<AttentionItem>(), ArgoModule.problems(read, now))
+    val item = ArgoModule.underWay(read, now).single()
+    assertEquals("ApplicationSet" to "tenants", item.kind to item.name)
+    assertEquals("Step 1 of 3", item.message.en())
+    assertEquals("2026-12-06T11:40:00Z", item.event?.at)
+    assertEquals("2 ApplicationSets syncing step by step", txt(ArgoModule.groupTitle(item.trouble), 2).en())
+  }
+
+  @Test
+  fun theAppsOfAStepThatDoesNotEndAreListed() {
+    val read = ArgoLists(behind + app("qa"), listOf(stepped(Triple("qa", 1, "Progressing"), Triple("prod-a", 2, "Waiting"), Triple("prod-b", 3, "Waiting"), since = "2026-12-06T08:00:00Z")))
+    assertEquals(listOf("prod-a", "prod-b"), ArgoModule.problems(read, now).map { it.name })
+    assertEquals(emptyList<AttentionItem>(), ArgoModule.underWay(read, now))
+  }
+
+  @Test
+  fun anAppOutOfSyncThatNothingHoldsIsListed() {
+    // A step of a `maxUpdate` of 0 is left to a person, and so is an app in no step.
+    val left = ArgoModule.problems(ArgoLists(behind, listOf(stepped(Triple("prod-a", 1, "Waiting"), Triple("prod-b", 2, "Waiting")))), now)
+    assertEquals(listOf("prod-a" to 1), left.map { it.name to it.holds })
+    val none = ArgoModule.problems(ArgoLists(behind + app("qa"), listOf(stepped(Triple("qa", 1, "Progressing"), Triple("prod-a", -1, "Waiting"), Triple("prod-b", 2, "Waiting")))), now)
+    assertEquals(listOf("prod-a"), none.map { it.name })
+  }
+
+  @Test
+  fun anAppThatWaitsAndHasATroubleOfItsOwnIsListed() {
+    val apps = listOf(app("qa", health = "Degraded"), app("prod-a", sync = "OutOfSync", conditions = condition("ComparisonError", "repository not found")), app("prod-b", sync = "OutOfSync", health = "Degraded"))
+    val items = ArgoModule.problems(ArgoLists(apps, listOf(stepped(Triple("qa", 1, "Progressing"), Triple("prod-a", 2, "Waiting"), Triple("prod-b", 2, "Waiting")))), now)
+    assertEquals(setOf("prod-a", "prod-b", "qa"), items.map { it.name }.toSet())
+    assertEquals("each has an item of its own", 0, items.first { it.name == "qa" }.holds)
+  }
+
+  @Test
+  fun theAppsOfAStepSyncedAFewAtATimeWaitForThoseSynced() {
+    val apps = listOf(app("a", health = "Degraded"), app("b", sync = "OutOfSync"))
+    assertEquals(listOf("a" to 1), ArgoModule.problems(ArgoLists(apps, listOf(stepped(Triple("a", 1, "Progressing"), Triple("b", 1, "Waiting")))), now).map { it.name to it.holds })
+  }
+
   @Test
   fun anAppUnderWayIsToldWhenASetOfItsNameHasAnError() {
     val apps = listOf(app("tenants", health = "Progressing", since = "2026-12-06T11:50:00Z"))

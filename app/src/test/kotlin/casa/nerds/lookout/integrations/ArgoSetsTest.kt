@@ -53,4 +53,39 @@ class ArgoSetsTest {
     assertEquals(listOf("argocd", "teams"), page.entries.take(2).map { it.target?.namespace })
     assertEquals(Ref("Application", "argocd", "a", "argoproj.io"), page.entries.first().target)
   }
+
+  /** A set of three steps: [apps] as name, step, state and health of each, out of sync until their step has passed. */
+  private fun stepped(vararg apps: List<String>, conditions: String = "") =
+    set(
+      """{"conditions":[{"type":"ResourcesUpToDate","status":"True"}$conditions],
+        "applicationStatus":[${apps.joinToString(",") { (name, step, state) -> """{"application":"$name","step":"$step","status":"$state"}""" }}],
+        "resources":[${apps.joinToString(",") { (name, _, state, health) -> """{"kind":"Application","name":"$name","status":"${if (state == "Healthy") "Synced" else "OutOfSync"}","health":{"status":"$health"}}""" }}]}""",
+      """{"strategy":{"type":"RollingSync","rollingSync":{"steps":[{},{},{}]}}}""",
+    )
+
+  @Test
+  fun aSetThatSyncsByStepsTellsTheOneItIsAtAndWhatTheNextWaitsFor() {
+    val page = ArgoSets.page(stepped(listOf("prod", "3", "Waiting", "Healthy"), listOf("dev", "1", "Healthy", "Healthy"), listOf("qa", "2", "Progressing", "Progressing"), listOf("own", "-1", "Waiting", "Healthy")))
+    assertEquals("Step 2 of 3" to PageHealth.PENDING, page.headline?.en() to page.health)
+    assertEquals(listOf("Strategy" to "RollingSync", "Next step waits for" to "qa"), page.rows.map { (k, v) -> k.en() to v.en() })
+    assertEquals(listOf("dev" to "Step 1", "qa" to "Step 2 · Progressing · OutOfSync", "prod" to "Step 3 · waits", "own" to "In no step, synced by hand · OutOfSync"), page.entries.map { it.title to it.detail?.en() })
+    assertEquals(listOf(true, false, null, false), page.entries.map { it.ok })
+    assertEquals(listOf(false, true, false, true), page.entries.map { it.look })
+  }
+
+  @Test
+  fun aBrokenAppThatHoldsTheNextStepAsksForALook() {
+    assertEquals(PageHealth.WARN, ArgoSets.page(stepped(listOf("qa", "1", "Progressing", "Degraded"), listOf("prod", "2", "Waiting", "Healthy"))).health)
+    // One of a later step was broken before, and its turn has not come.
+    assertEquals(PageHealth.PENDING, ArgoSets.page(stepped(listOf("qa", "1", "Progressing", "Healthy"), listOf("prod", "2", "Waiting", "Degraded"))).health)
+  }
+
+  @Test
+  fun aSetPastItsLastStepIsUpToDate() {
+    val invalid = """,{"type":"InvalidRolloutConfig","status":"True","message":"Steps [3] have no applications matching their criteria"}"""
+    val page = ArgoSets.page(stepped(listOf("dev", "1", "Healthy", "Healthy"), listOf("prod", "2", "Healthy", "Healthy"), conditions = invalid))
+    assertEquals("Apps up to date" to null, page.headline?.en() to page.health)
+    assertEquals(listOf("Strategy" to "RollingSync", "Steps" to "Steps [3] have no applications matching their criteria"), page.rows.map { (k, v) -> k.en() to v.en() })
+    assertNull(page.problem)
+  }
 }

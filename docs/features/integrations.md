@@ -43,7 +43,9 @@ open on the object page, from Search, Events or a link, like any
 object: their designed content is the Overview, with the Events and
 YAML tabs, Edit and Delete of every object. An ApplicationSet tells the
 error Argo CD reports on it, its generators, project and strategy, and
-the apps it made with the state of each. An Alertmanager or a
+the apps it made with the state of each. One that syncs step by step
+(`RollingSync`) says the step it is at, what the next one waits for and
+the step of each app; an app in no step is synced by hand. An Alertmanager or a
 VMAlertmanager opens its own page. The ones that add screens, tiles or panels (metrics,
 log stores, Alertmanager, Argo CD, Rook Ceph, Helm) can be turned off per cluster.
 A metrics store, a log store or an Alertmanager that is not found, or is

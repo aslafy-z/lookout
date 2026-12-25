@@ -111,6 +111,7 @@
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
+    <string name="now_group_argo_steps">%1$d ApplicationSets syncing step by step</string>
     <string name="now_group_argo_progressing">%1$d Argo CD apps Progressing</string>
     <string name="now_pin_calm">nothing needs you</string>
     <plurals name="now_pins_more">
@@ -1843,6 +1844,12 @@
     <string name="argo_history">Last syncs</string>
     <string name="argo_rollback_hint">Auto-sync is on: a rollback here would be undone. Revert the commit in Git, or turn auto-sync off first.</string>
     <string name="argo_set_generators">Generators</string>
+    <string name="argo_set_steps">Steps</string>
+    <string name="argo_set_step">Step %1$d</string>
+    <string name="argo_set_step_of">Step %1$d of %2$d</string>
+    <string name="argo_set_no_step">In no step, synced by hand</string>
+    <string name="argo_set_waits">waits</string>
+    <string name="argo_set_next">Next step waits for</string>
     <string name="argo_set_up_to_date">Apps up to date</string>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>

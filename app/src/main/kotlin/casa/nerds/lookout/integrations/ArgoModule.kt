@@ -24,6 +24,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.Subject
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ArgoAppsKey
@@ -57,6 +58,9 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   /** The troubles of an app under way, apart from those of one that has been so for long. */
   private const val SYNCING = "syncing"
   private const val PROGRESSING = "progressing-now"
+
+  /** The one of an ApplicationSet that syncs its apps by steps. */
+  private const val STEPS = "steps"
 
   override val kind = IntegrationKind.ARGO_CD
 
@@ -135,7 +139,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
    */
   override fun problems(read: ArgoLists, now: Instant, before: List<AttentionItem.OfModule>): List<AttentionItem.OfModule> {
     val sets = read.sets?.let { all -> Attention.troubled(all, ArgoSets::trouble).map { (namespace, name, t) -> set(name, namespace, t.message) } } ?: before.filter { it.kind == ArgoSets.KIND }
-    return (sets + troubled(read.apps, now)).sortedBy { it.severity }
+    return (sets + bySteps(troubled(read.apps, now), read, now)).sortedBy { it.severity }
   }
 
   override fun problems(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> = problems(read, now, emptyList())
@@ -143,6 +147,36 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   /** An ApplicationSet Argo CD reports an error on, as [message] says. */
   internal fun set(name: String, namespace: String, message: Txt) =
     AttentionItem.OfModule(kind, ArgoSets.KIND, Argo.GROUP, namespace, name, message, failing = false, trouble = Reason.GENERATOR)
+
+  /**
+   * [items] without the apps that are only out of sync because their ApplicationSet has not come
+   * to their step ([ArgoSteps]), as long as one they wait for is itself listed, which then says how
+   * many wait for it, or was synced within [Attention.PROGRESSING_GRACE]: the steps go on.
+   */
+  private fun bySteps(items: List<AttentionItem.OfModule>, read: ArgoLists, now: Instant): List<AttentionItem.OfModule> {
+    val held = HashMap<Subject, List<Subject>>()
+    val moving = HashSet<Subject>()
+    for (set in read.sets.orEmpty()) {
+      val steps = ArgoSteps.of(set) ?: continue
+      val namespace = Attention.named(set).first
+      steps.held().forEach { (app, by) -> held[Subject(APP, namespace, app)] = by.map { Subject(APP, namespace, it.name) } }
+      steps.moving.filter { recent(it.since, now) }.mapTo(moving) { Subject(APP, namespace, it.name) }
+    }
+    if (held.isEmpty()) return items
+    val listed = items.mapTo(HashSet()) { it.subject() }
+    val behind = read.apps.filter { Argo.states(it) == setOf(ArgoAppState.OUT_OF_SYNC) }.mapTo(HashSet()) { Subject(APP, it.metadata.namespace, it.metadata.name) }
+    val quiet = held.filter { (app, by) -> app in listed && app in behind && by.any { it in listed || it in moving } }.keys
+    return items
+      .filter { it.subject() !in quiet }
+      .map { item ->
+        val waits = held.filter { (app, by) -> item.subject() in by && (app in quiet || app !in listed) }.keys
+        item.copy(holds = waits.size, standsFor = waits.filter { it in quiet })
+      }
+  }
+
+  private fun AttentionItem.OfModule.subject() = Subject(kind, namespace, name)
+
+  private fun recent(since: Instant?, now: Instant): Boolean = since != null && Duration.between(since, now) <= Attention.PROGRESSING_GRACE
 
   private fun troubled(apps: List<ArgoApp>, now: Instant): List<AttentionItem.OfModule> =
     apps
@@ -223,21 +257,34 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   /**
    * The Argo CD applications with something under way that [problems] does not list: an operation
    * asked, running or terminating, then the apps Progressing, each the longest under way first.
-   * Only a busy app's operation is worked out, so a large list costs little.
+   * Only a busy app's operation is worked out, so a large list costs little. The ApplicationSets
+   * that sync their apps by steps come before them, while those they synced last are not listed.
    */
   override fun underWay(read: ArgoLists, now: Instant): List<AttentionItem.OfModule> {
     val listed = troubled(read.apps, now).mapTo(mutableSetOf()) { it.namespace to it.name }
-    return read.apps
-      .filter { (it.metadata.namespace to it.metadata.name) !in listed }
-      .mapNotNull { app ->
-        val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
-        when {
-          sync != null -> moving(app, syncLine(sync), sync.startedAt?.toString(), SYNCING)
-          app.health == "Progressing" -> moving(app, raw("Progressing"), Argo.progressingSince(app)?.toString(), PROGRESSING)
-          else -> null
+    val apps =
+      read.apps
+        .filter { (it.metadata.namespace to it.metadata.name) !in listed }
+        .mapNotNull { app ->
+          val sync = app.takeIf { it.busy }?.let(ArgoProgress::sync)?.takeIf { it.stage.running }
+          when {
+            sync != null -> moving(app, syncLine(sync), sync.startedAt?.toString(), SYNCING)
+            app.health == "Progressing" -> moving(app, raw("Progressing"), Argo.progressingSince(app)?.toString(), PROGRESSING)
+            else -> null
+          }
         }
-      }
-      .sortedWith(compareBy<AttentionItem.OfModule>({ it.trouble != SYNCING }, { it.event == null }, { it.event?.at?.let(Instant::parse) }, { it.name }, { it.namespace }))
+        .sortedWith(compareBy<AttentionItem.OfModule>({ it.trouble != SYNCING }, { it.event == null }, { it.event?.at?.let(Instant::parse) }, { it.name }, { it.namespace }))
+    return read.sets.orEmpty().mapNotNull { set -> stepping(set, listed, now) } + apps
+  }
+
+  /** The step the ApplicationSet [set] is at, while no app of that step is [listed] and one was synced lately. */
+  private fun stepping(set: JsonObject, listed: Set<Pair<String, String>>, now: Instant): AttentionItem.OfModule? {
+    val steps = ArgoSteps.of(set)?.takeIf { ArgoSets.trouble(set) == null } ?: return null
+    val (namespace, name) = Attention.named(set)
+    if (steps.moving.none { recent(it.since, now) } || steps.moving.any { (namespace to it.name) in listed }) return null
+    val said = ArgoSets.step(steps) ?: return null
+    val event = ArgoSets.steppingSince(set)?.let { ModuleEvent(said, it, lasting = true) }
+    return AttentionItem.OfModule(kind, ArgoSets.KIND, Argo.GROUP, namespace, name, message = said, failing = false, trouble = STEPS, event = event, underWay = true)
   }
 
   private fun moving(app: ArgoApp, said: Txt, since: String?, trouble: String) =
@@ -313,6 +360,7 @@ object ArgoModule : IntegrationModule<ArgoLists> {
   override fun groupTitle(trouble: String): Int =
     when (trouble) {
       SYNCING -> R.string.now_group_argo_syncing
+      STEPS -> R.string.now_group_argo_steps
       PROGRESSING -> R.string.now_group_argo_progressing
       Reason.GENERATOR -> R.string.now_group_app_sets
       Reason.HEALTH_UNKNOWN -> R.string.now_group_apps_unknown
