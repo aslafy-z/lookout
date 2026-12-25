@@ -191,7 +191,11 @@ containers left out; under it what is wrong: the reason a
 container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
-conditions) and the node that pods of a lower priority leave for it, the
+conditions) and the node that pods of a lower priority leave for it (one
+that waits for room lists the three machines the closest to have it, with
+what it asks and what is left there, "cpu: asks 2, 1.5 left", or what they
+have in all when none is large enough; `kube/PodRooms.kt`, for a pod open
+to 10 machines at most, as the pods of each are read), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod

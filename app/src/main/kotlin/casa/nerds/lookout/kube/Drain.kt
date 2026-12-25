@@ -185,7 +185,7 @@ object Drain {
   }
 
   /** The names of the [others] that take [pod] now, their room aside. */
-  private fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): List<String> {
+  fun takers(pod: JsonObject, others: List<JsonObject>, volumes: List<JsonObject>): List<String> {
     val mounted = volumes.filter { mounts(pod, it) }
     return others.filter { n -> isOpen(n) && takes(n, pod) && NodeFit.allows(pod, n) && mounted.all { NodeFit.reaches(it, n) } }.mapNotNull { it.text("metadata", "name") }
   }
