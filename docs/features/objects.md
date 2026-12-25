@@ -472,8 +472,10 @@ when its selector is empty; then who has it and in which namespaces, those
 of every namespace first) and their bindings (a chip to the role, then who
 it is given to, a ServiceAccount opening its page). A ServiceAccount lists
 its roles and where it has them, its own before those every account is given
-(what anyone signed in may do is left out), the pods that run as it, its
-image pull secrets as chips, and says when its pods get no token. Both read
+(what anyone signed in may do is left out), in red one the cluster does not
+have, then what they allow, rule by rule, for its first ten roles, the pods
+that run as it, its image pull secrets as chips, and says when its pods get
+no token. Both read
 the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
@@ -1120,7 +1122,8 @@ red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, that its liveness or
 startup probe stopped it, with what the probe got, or that its `postStart` hook
 failed, which stops it with a code and a log that do not tell (`KubeletStops`), the line of the log that
-says why one crashed (after what "exec format error" means), what the kubelet said of one that cannot start, in words for an image it
+says why one crashed (after what "exec format error" means; a refusal of the API server in a few words, "Its account web may not
+list pods in shop", `ApiRefusal`), what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
 registry of ECR, Google or Azure), the one it names is not there, is of a
