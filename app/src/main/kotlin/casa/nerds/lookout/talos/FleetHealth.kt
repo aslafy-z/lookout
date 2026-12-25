@@ -66,8 +66,8 @@ data class MachineHealth(
     get() = !running || ready == false || timeOff || diskFaults.isNotEmpty() || volumeFaults.isNotEmpty()
 }
 
-/** One machine as the fleet's health rules see it; the Talos parts are null until read, or without Talos. */
-data class FleetSubject(val name: String, val address: String?, val talosVersion: String?, val kubelet: String, val health: MachineHealth?)
+/** One machine as the fleet's health rules see it; the Talos parts are null until read, or without Talos. [restarted] is when it last did, while that is news. */
+data class FleetSubject(val name: String, val address: String?, val talosVersion: String?, val kubelet: String, val health: MachineHealth?, val restarted: Instant? = null)
 
 enum class FindingLevel {
   WARN,
@@ -132,6 +132,12 @@ sealed interface FleetFinding {
       get() = FindingLevel.NOTE
   }
 
+  /** A machine that restarted [at] a moment ago, whoever asked for it: what it runs was cut off. */
+  data class Restarted(override val machine: String, val at: Instant) : FleetFinding {
+    override val level: FindingLevel
+      get() = FindingLevel.NOTE
+  }
+
   /** The finding in one line. */
   fun line(now: Instant): Txt =
     when (this) {
@@ -148,6 +154,7 @@ sealed interface FleetFinding {
       is Disk -> fault.line()
       is Volume -> fault.line()
       is StagedUpgrade -> txt(R.string.fleet_health_staged, image)
+      is Restarted -> txt(R.string.fleet_health_restarted, FleetHealth.lasted(at, now))
     }
 }
 
@@ -235,7 +242,7 @@ object FleetHealth {
    * What is found on [machines], the fleet's own findings first, then each machine's in the order
    * of [machines]: Talos versions that differ, a kubelet whose minor version is not the API
    * server's ([apiServer], null until read), a machine that is not running or not ready, a clock
-   * that is not in sync, a disk or a volume that fails, an upgrade staged.
+   * that is not in sync, a disk or a volume that fails, an upgrade staged, a restart lately.
    */
   fun findings(machines: List<FleetSubject>, apiServer: String?): List<FleetFinding> {
     val out = mutableListOf<FleetFinding>()
@@ -251,6 +258,7 @@ object FleetHealth {
         h.volumeFaults.forEach { out += FleetFinding.Volume(m.name, it) }
         h.stagedUpgrade?.let { out += FleetFinding.StagedUpgrade(m.name, it) }
       }
+      m.restarted?.let { out += FleetFinding.Restarted(m.name, it) }
       val kubeletMinor = minor(m.kubelet)
       if (apiServer != null && serverMinor != null && kubeletMinor != null && kubeletMinor != serverMinor) {
         out += FleetFinding.KubeletSkew(m.name, m.kubelet, apiServer, serverMinor - kubeletMinor, supportedSkew(kubeletMinor))
@@ -284,7 +292,7 @@ object FleetHealth {
   }
 
   /** What is found on the machine named [name] by itself, reached at [address], for its page. */
-  fun of(name: String, address: String?, health: MachineHealth?): List<FleetFinding> = findings(listOf(FleetSubject(name, address, null, "", health)), null)
+  fun of(name: String, address: String?, health: MachineHealth?, restarted: Instant? = null): List<FleetFinding> = findings(listOf(FleetSubject(name, address, null, "", health, restarted)), null)
 
   /** The Talos version of an installer [image], its tag; the image itself when it is named by a digest. */
   fun installs(image: String): String = image.takeIf { '@' !in it }?.substringAfterLast('/')?.substringAfter(':', "")?.ifEmpty { null } ?: image

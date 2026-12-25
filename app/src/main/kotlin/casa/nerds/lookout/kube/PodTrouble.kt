@@ -62,8 +62,23 @@ object PodTrouble {
 
   /** How a [run] of a container ended, and after how long: "Exit 1 after 3 s", "Exit 139 (segmentation fault) after 3 s". */
   fun ended(run: EndedRun): Txt {
-    val end = run.reason?.let(::raw) ?: ExitCode.words(run.exitCode)?.let { txt(R.string.now_failing_exit_words, run.exitCode, it) } ?: txt(R.string.now_failing_exit, run.exitCode)
+    val end = (if (run.reason == CUT_OFF) txt(R.string.now_failing_cut) else run.reason?.let(::raw)) ?: ExitCode.words(run.exitCode)?.let { txt(R.string.now_failing_exit_words, run.exitCode, it) } ?: txt(R.string.now_failing_exit, run.exitCode)
     return run.lasted?.let { txt(R.string.now_failing_after, end, ObjectFacts.age(it)) } ?: end
+  }
+
+  /** The reason containerd gives a container it finds gone as it starts: its machine went down, or its runtime. */
+  private const val CUT_OFF = "Unknown"
+
+  /** How the [run] of a container before the current one ended, and when. */
+  fun lastRun(run: StateTerminated, now: Instant): Txt {
+    // A run the kubelet lost track of is dated 1970.
+    val ended = instant(run.finishedAt)?.takeIf { it.isAfter(Instant.EPOCH) }?.let { ObjectFacts.ago(it, now) }
+    if (run.reason == CUT_OFF) return ended?.let { txt(R.string.object_last_cut_at, it) } ?: txt(R.string.object_last_cut)
+    val reason = run.reason ?: if (run.failed) "Error" else "Completed"
+    // A reason of its own (OOMKilled) says more than what the code means.
+    val words = ExitCode.words(run.exitCode)?.takeIf { reason == "Error" }
+    val how = if (words == null) txt(R.string.object_exit, reason, run.exitCode) else txt(R.string.object_exit_words, reason, run.exitCode, words)
+    return ended?.let { txt(R.string.object_last_exit_at, it, how) } ?: txt(R.string.object_last_exit, how)
   }
 
   /** Whether a container of [pod] ran and failed for a reason that its log tells. */

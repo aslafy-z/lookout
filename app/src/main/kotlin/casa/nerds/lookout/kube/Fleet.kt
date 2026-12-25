@@ -74,6 +74,10 @@ data class FleetMachine(
   val joining: Instant? = null,
   /** The startup taint that still closes it to new pods though it is ready ([KubeNode.leftClosed]). */
   val closed: LeftClosed? = null,
+  /** When its Node was made. */
+  val made: Instant? = null,
+  /** When it last started, as its Talos API or its kubelet told; null until read. */
+  val started: Instant? = null,
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -308,6 +312,7 @@ object Fleet {
       origin = NodeOrigin.of(n, kubeadm),
       joining = n.joiningSince(now),
       closed = n.leftClosed(now),
+      made = instant(n.metadata.creationTimestamp),
     )
   }
 
@@ -461,8 +466,8 @@ object Fleet {
    * [machines] each with what the health rules found about it, and what they found about the
    * fleet as a whole. [apiServer] is the API server's version, null until read.
    */
-  fun withFindings(machines: List<FleetMachine>, apiServer: String?): Pair<List<FleetMachine>, List<FleetFinding>> {
-    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health) }, apiServer)
+  fun withFindings(machines: List<FleetMachine>, apiServer: String?, now: Instant): Pair<List<FleetMachine>, List<FleetFinding>> {
+    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health, MachineStart.restarted(it.started, it.made, now)) }, apiServer)
     val byMachine = found.groupBy { it.machine }
     return machines.map { m -> (byMachine[m.name].orEmpty()).let { if (it == m.findings) m else m.copy(findings = it) } } to byMachine[null].orEmpty()
   }

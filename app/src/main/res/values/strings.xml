@@ -148,6 +148,8 @@
     <string name="exit_segfault">segmentation fault</string>
     <string name="exit_terminated">asked to stop</string>
     <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- The end of a container whose machine or runtime went down: "Cut off after 12 d". -->
+    <string name="now_failing_cut">Cut off</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
     <string name="pull_missing">%1$s is not in its registry</string>
@@ -1270,8 +1272,12 @@
     <string name="field_at_root">Pick a line with a key to see its field.</string>
     <string name="field_no_kind">This YAML names no kind at its root (apiVersion and kind), so no schema describes it.</string>
     <string name="field_not_described">The schema of %2$s does not describe %1$s.</string>
-    <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
-    <string name="object_last_exit_words">Last run ended: %1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_exit">Last run ended: %1$s</string>
+    <string name="object_last_exit_at">Last run ended %1$s: %2$s</string>
+    <string name="object_exit">%1$s, exit code %2$d</string>
+    <string name="object_exit_words">%1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_cut">Last run cut off: its machine or its container runtime restarted</string>
+    <string name="object_last_cut_at">Last run cut off %1$s: its machine or its container runtime restarted</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
     <string name="container_stopped">Stopped</string>
@@ -3565,6 +3571,7 @@
     <!-- 1: the name of a volume of Talos, "EPHEMERAL"; 2: why, in the words of Talos. -->
     <string name="fleet_health_volume">Volume %1$s failed</string>
     <string name="fleet_health_volume_why">Volume %1$s failed: %2$s</string>
+    <string name="fleet_health_restarted">Restarted %1$s ago</string>
     <string name="fleet_health_staged">Upgrade staged for the next reboot: %1$s</string>
     <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>

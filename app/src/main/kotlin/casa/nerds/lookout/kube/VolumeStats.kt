@@ -1,6 +1,7 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.Series
+import java.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,7 +15,7 @@ import kotlinx.serialization.Serializable
 /** The part of a kubelet's `stats/summary` that tells what each pod uses and waits for, what its volumes hold and how full its own disks are. */
 @Serializable data class StatsSummary(val node: SummaryNode = SummaryNode(), val pods: List<PodStats> = emptyList())
 
-@Serializable data class SummaryNode(val nodeName: String = "", val fs: NodeFs? = null, val runtime: NodeRuntime? = null, val cpu: StatsCpu? = null, val memory: StatsMemory? = null, val io: StatsIo? = null)
+@Serializable data class SummaryNode(val nodeName: String = "", val startTime: String? = null, val fs: NodeFs? = null, val runtime: NodeRuntime? = null, val cpu: StatsCpu? = null, val memory: StatsMemory? = null, val io: StatsIo? = null)
 
 @Serializable data class NodeRuntime(val imageFs: NodeFs? = null)
 
@@ -97,9 +98,10 @@ data class ClaimFill(
  * What the kubelets said of the claims' volumes: [fills] by `namespace/name`. [refused] is true
  * when the credentials may not read the kubelets through the API server (`nodes/proxy`, get), or
  * may not list the nodes or the claims. [unread] are the nodes that did not answer. [disks] are
- * those of each machine, by its name, [waits] what each pod waits for, by `namespace/name`.
+ * those of each machine, by its name, [waits] what each pod waits for, by `namespace/name`,
+ * [starts] when each machine last started, by its name.
  */
-data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList(), val disks: Map<String, NodeDisks> = emptyMap(), val waits: Map<String, Waits> = emptyMap()) {
+data class VolumeUse(val fills: Map<String, ClaimFill> = emptyMap(), val refused: Boolean = false, val unread: List<String> = emptyList(), val disks: Map<String, NodeDisks> = emptyMap(), val waits: Map<String, Waits> = emptyMap(), val starts: Map<String, Instant> = emptyMap()) {
   fun of(namespace: String, claim: String): ClaimFill? = fills["$namespace/$claim"]
 
   /** No kubelet may be asked and nothing else told a fill: a full volume would not be known. */
@@ -149,7 +151,7 @@ object VolumeStats {
       if (summary == null) unread += node else summaries += summary.withNode(node)
     }
     val disks = summaries.mapNotNull { s -> NodeDisks.of(s)?.let { s.node.nodeName to it } }.toMap()
-    return VolumeUse(fills(summaries, claims), unread = unread, disks = disks, waits = summaries.flatMap { Waits.byPod(it).entries }.associate { it.toPair() })
+    return VolumeUse(fills(summaries, claims), unread = unread, disks = disks, waits = summaries.flatMap { Waits.byPod(it).entries }.associate { it.toPair() }, starts = summaries.mapNotNull { s -> MachineStart.of(s)?.let { s.node.nodeName to it } }.toMap())
   }
 
   /**
