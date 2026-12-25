@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.KeptItems
 import casa.nerds.lookout.kube.Labels
+import casa.nerds.lookout.text.LoginsHidden
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -257,10 +258,10 @@ data class ArgoStatus(
 @Serializable data class ArgoSync(val status: String? = null, val revision: String? = null, val revisions: List<String> = emptyList())
 
 /** [lastTransitionTime] is when an app took its [status]; Argo CD writes it since 2.14, on the app only. */
-@Serializable data class ArgoHealth(val status: String? = null, val message: String? = null, val lastTransitionTime: String? = null)
+@Serializable data class ArgoHealth(val status: String? = null, @Serializable(with = LoginsHidden::class) val message: String? = null, val lastTransitionTime: String? = null)
 
 /** Something the controller has to say about the app: [type] ends with Error or Warning. */
-@Serializable data class ArgoCondition(val type: String = "", val message: String = "", val lastTransitionTime: String? = null)
+@Serializable data class ArgoCondition(val type: String = "", @Serializable(with = LoginsHidden::class) val message: String = "", val lastTransitionTime: String? = null)
 
 @Serializable
 data class ArgoResource(
@@ -298,7 +299,7 @@ data class ArgoHistory(
 @Serializable
 data class ArgoOperation(
   val phase: String? = null,
-  val message: String? = null,
+  @Serializable(with = LoginsHidden::class) val message: String? = null,
   val startedAt: String? = null,
   val finishedAt: String? = null,
   val syncResult: ArgoSyncResult? = null,
@@ -329,7 +330,7 @@ data class ArgoSyncResource(
   val namespace: String? = null,
   val name: String = "",
   val status: String? = null,
-  val message: String? = null,
+  @Serializable(with = LoginsHidden::class) val message: String? = null,
   val hookType: String? = null,
   val hookPhase: String? = null,
   val syncPhase: String? = null,

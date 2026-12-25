@@ -18,11 +18,11 @@ import kotlinx.serialization.json.contentOrNull
  * runs every hour, so one run is always coming up.
  */
 internal object DemoQuiet {
-  /** The workloads that fail in the demo, by the start of the names of their objects. */
-  private val FAILING = listOf("frigate", "immich-machine-learning", "library-backup-")
+  /** The workloads that fail in the demo or wait for a person, by the start of the names of their objects. */
+  private val FAILING = listOf("frigate", "immich-machine-learning", "library-backup-", "notifier")
 
   /** The lists that hold objects of [FAILING]. */
-  private val WORKLOADS = setOf("v1/pods", "apps/v1/deployments", "apps/v1/replicasets", "batch/v1/jobs", "gateway.networking.k8s.io/v1/grpcroutes")
+  private val WORKLOADS = setOf("v1/pods", "apps/v1/deployments", "apps/v1/replicasets", "batch/v1/jobs", "gateway.networking.k8s.io/v1/grpcroutes", "argoproj.io/v1alpha1/rollouts", "argoproj.io/v1alpha1/analysisruns")
 
   /** The composites of Crossplane and what they are made of. */
   private val COMPOSED = setOf("platform.example.com/v1alpha1/publishedapps", "openidclient.keycloak.m.crossplane.io/v1alpha1/clients")
@@ -74,7 +74,7 @@ internal object DemoQuiet {
       else -> summary
     }
 
-  /** Whether [name] is an object of a workload that fails in the demo, which the quiet day never had. */
+  /** Whether [name] is an object of one of [FAILING], which the quiet day never had. */
   fun failing(name: String?): Boolean = name != null && FAILING.any { name.startsWith(it) }
 
   /** [condition] of an object of Crossplane, holding. */
