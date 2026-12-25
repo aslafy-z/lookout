@@ -356,6 +356,43 @@ class IntegrationWritesTest {
     assertTrue(sent.body!!, """"sync":{"revision":"bbbbbbb","source":{"repoURL":"https://git.example.com/shop.git","path":"deploy","targetRevision":"main"},"syncStrategy":{"apply":{}}""" in sent.body)
   }
 
+  private fun resource(kind: String, name: String, more: String = ""","requiresPruning":true""") = """{"kind":"$kind","name":"$name","status":"OutOfSync"$more}"""
+
+  private val leftOver = listOf(resource("Service", "old"), resource("Deployment", "web", ""), resource("PersistentVolumeClaim", "data"), resource("Job", "migrate", ""","hook":true,"requiresPruning":true""")).joinToString()
+
+  @Test
+  fun aSyncThatPrunesNamesWhatItDeletes() = runTest {
+    suspend fun caution(action: ArgoWrites.Sync, resources: String): String? {
+      server.enqueue(MockResponse(body = """{"metadata":{"name":"shop"},"status":{"resources":[$resources]}}"""))
+      server.enqueue(MockResponse(body = """{"items":[]}"""))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(action, dryRun = true).caution?.en()
+    }
+    val prune = ArgoWrites.Sync("argocd", "shop", "main", prune = true)
+    assertEquals("Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old.", caution(prune, leftOver))
+    assertEquals("Prune is on: it deletes 1 object the source no longer holds, cm/a.", caution(prune, resource("ConfigMap", "a")))
+    val many = (1..7).joinToString { resource("ConfigMap", "c$it") }
+    assertEquals("Prune is on: it deletes 7 objects the source no longer holds: cm/c1, cm/c2, cm/c3, cm/c4, cm/c5 and 2 more.", caution(prune, many))
+    assertNull("nothing is left over", caution(prune, resource("Deployment", "web", "")))
+    assertNull("Argo CD's dry run deletes nothing", caution(prune.copy(preview = true), leftOver))
+    assertNull("without prune they stay", caution(prune.copy(prune = false), leftOver))
+  }
+
+  @Test
+  fun autoSyncTurnedOnNamesWhatItsPruneDeletes() = runTest {
+    suspend fun caution(app: String): String? {
+      server.enqueue(MockResponse(body = app))
+      server.enqueue(MockResponse(body = "{}"))
+      return writes().apply(ArgoWrites.AutoSync("argocd", "shop", on = true), dryRun = true).caution?.en()
+    }
+    val status = """"status":{"resources":[$leftOver]}"""
+    val named = "Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
+    assertEquals(named, caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false,"prune":true}}},$status}"""))
+    val kept = "{\\\"prune\\\":true}"
+    assertEquals("settings that wait in the annotation", named, caution("""{"metadata":{"annotations":{"lookout.nerds.casa/auto-sync":"$kept"}},"spec":{},$status}"""))
+    assertNull("no prune in its settings", caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}},$status}"""))
+  }
+
   /** An AppProject `shop` with one window that applies to every app: a schedule of each minute is always open, one of 30 February never. */
   private fun project(kind: String, open: Boolean, manual: Boolean) =
     """{"metadata":{"name":"shop","namespace":"argocd"},"spec":{"syncWindows":[{"kind":"$kind","schedule":"${if (open) "* * * * *" else "0 0 30 2 *"}","duration":"1h","applications":["*"],"manualSync":$manual}]}}"""

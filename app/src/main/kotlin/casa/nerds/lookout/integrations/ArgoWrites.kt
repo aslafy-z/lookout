@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.KindName
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
@@ -17,6 +18,8 @@ import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.kube.version
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
+import casa.nerds.lookout.text.joined
+import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -101,7 +104,7 @@ object ArgoWrites {
     override val admission
       get() = AdmissionOp("UPDATE")
 
-    override suspend fun send(api: WriteApi): Sent = operate(api, namespace, name) { sync(this, it) }
+    override suspend fun send(api: WriteApi): Sent = operate(api, namespace, name, prunes = prune && !preview) { sync(this, it) }
   }
 
   /**
@@ -181,10 +184,11 @@ object ArgoWrites {
       val block = automated(current)
       val inPlace = block != null && ("enabled" in block || automated(api.wouldBe(path, ENABLED_OFF))?.text("enabled") == "false")
       // An ApplicationSet owns the annotations of the apps it makes.
-      val body = autoSync(on, current, inPlace, at.takeIf { madeBy(current) == null })
-      val set = madeBy(current) ?: return api.patch(path, body)
-      checkTxt(on || inPlace) { txt(R.string.write_argo_auto_sync_of_set, set) }
-      return api.patch(path, body).copy(caution = txt(R.string.write_argo_auto_sync_set, set))
+      val set = madeBy(current)
+      val body = autoSync(on, current, inPlace, at.takeIf { set == null })
+      checkTxt(on || inPlace || set == null) { txt(R.string.write_argo_auto_sync_of_set, set.orEmpty()) }
+      val prunes = on && (if (inPlace) block else kept(current))?.text("prune") == "true"
+      return api.patch(path, body).copy(caution = joined("\n", set?.let { txt(R.string.write_argo_auto_sync_set, it) }, if (prunes) pruned(current) else null))
     }
   }
 
@@ -267,6 +271,28 @@ object ArgoWrites {
 
   private fun automated(app: JsonObject): JsonObject? = app.at("spec", "syncPolicy", "automated") as? JsonObject
 
+  /** The `automated` block of [app] that waits in its annotation, null when none does. */
+  private fun kept(app: JsonObject): JsonObject? =
+    app.text("metadata", "annotations", AUTO_SYNC_KEPT)?.let { runCatching { KubeClient.json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+
+  /** The kinds that take others or data with them, told first of what a prune deletes. */
+  private val HEAVY = listOf("Namespace", "CustomResourceDefinition", "PersistentVolumeClaim", "StatefulSet")
+
+  /** How many of the objects a prune deletes are named. */
+  private const val NAMED = 5
+
+  /**
+   * What a sync of [app] that prunes deletes: the objects its last comparison found in the cluster and no longer in the
+   * source. Null when there is none. One annotated `Prune=false` stays, which the comparison does not tell.
+   */
+  fun pruned(app: JsonObject): Txt? {
+    val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" }
+    if (goes.isEmpty()) return null
+    val names = goes.sortedBy { r -> HEAVY.indexOf(r.text("kind")).let { if (it < 0) HEAVY.size else it } }.map { KindName(it.text("kind"), it.text("name").orEmpty()).text }
+    val told = names.take(NAMED).joinToString()
+    return plural(R.plurals.write_argo_prunes, goes.size, goes.size, if (names.size > NAMED) txt(R.string.now_argo_objects, told, names.size - NAMED) else told)
+  }
+
   /** The name of the ApplicationSet that made [app], null for an app of its own. */
   private fun madeBy(app: JsonObject): String? = app.list("metadata", "ownerReferences").firstOrNull { it.text("kind") == ArgoSets.KIND }?.text("name")
 
@@ -282,7 +308,7 @@ object ArgoWrites {
     checkTxt(active != on) { txt(if (on) R.string.write_argo_auto_sync_is_on else R.string.write_argo_auto_sync_is_off) }
     checkTxt(on || current["operation"] == null) { txt(R.string.write_argo_operation_running) }
     val annotation = current.text("metadata", "annotations", AUTO_SYNC_KEPT)
-    val kept = annotation?.let { runCatching { KubeClient.json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+    val kept = kept(current)
     checkTxt(!on || inPlace || kept != null) { txt(R.string.write_argo_auto_sync_not_kept) }
     return buildJsonObject {
       putJsonObject("metadata") {
@@ -367,13 +393,13 @@ object ArgoWrites {
 
   private suspend fun pathOf(api: WriteApi, namespace: String, name: String): String = path(api.version(Argo.GROUP, "Application"), namespace, name)
 
-  /** Writes the operation [body] makes of the app as it is now, unless a sync window holds it. */
-  private suspend fun operate(api: WriteApi, namespace: String, name: String, body: (JsonObject) -> String): Sent {
+  /** Writes the operation [body] makes of the app as it is now, unless a sync window holds it; one that [prunes] names what it deletes. */
+  private suspend fun operate(api: WriteApi, namespace: String, name: String, prunes: Boolean = false, body: (JsonObject) -> String): Sent {
     val path = pathOf(api, namespace, name)
     val app = api.get(path)
     val operation = body(app)
     val caution = held(app, namespace, api)
-    return api.patch(path, operation).copy(caution = caution)
+    return api.patch(path, operation).copy(caution = joined("\n", caution, if (prunes) pruned(app) else null))
   }
 
   /**
