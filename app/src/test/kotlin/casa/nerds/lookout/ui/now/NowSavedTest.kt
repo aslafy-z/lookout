@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.SavedOwner
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +28,14 @@ class NowSavedTest {
   /** A cold start on a snapshot of 14:02 with a nearly full volume and three etcd members. */
   private val snapshot =
     NowUiState.Ready("lab", "https://10.5.0.2:6443", core = emptyList(), volumes = listOf(full), summary = NowSummary(etcdMembers = 3), savedAt = SAVED, saved = NowPart.all)
+
+  @Test
+  fun aStateIsOfTheClusterItWasReadFromAndNoNamesake() {
+    fun stored(file: String) = StoredCluster(file, "lab", server = "https://10.5.0.2:6443", problem = null)
+    val admin = snapshot.copy(key = stored("admin").key)
+    assertTrue(admin.isOf(stored("admin")))
+    assertFalse("the same context of the same server, with other credentials", admin.isOf(stored("viewer")))
+  }
 
   @Test
   fun aSnapshotShownWhileTheClusterFailsIsNotNow() {

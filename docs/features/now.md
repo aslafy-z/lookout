@@ -24,7 +24,8 @@ closes the pages still open (a shell open beside the list asks first, as
 before a row, a tab or Settings closes it): until its lists have read, they and the pane
 beside them show their skeleton or the page each list offered when that
 cluster was last in use. The rules are in [ui.md](../ui.md), "Large
-screens". A phone, also on its side, keeps one page at a time.
+screens". A phone, also on its side, keeps one page at a time; a cluster
+put in use from the sheet of an import closes it the same way.
 The cluster pill on Now, or a tap on the Now tab while it shows, opens the
 cluster sheet (beside a page, a menu by the pill): a tap on a cluster puts it in use and
 closes the sheet, its pencil opens its page without switching, and "Add a
@@ -493,7 +494,7 @@ that work under way stays out:
 - with a talosconfig paired: Talos machines with a service that is not
   healthy (the read per machine that Machines makes, shared with it,
   every 5 min while shown and not on a pull), and etcd when it raises an
-  alarm (NOSPACE, CORRUPT; one call to a control plane) or when its voting
+  alarm (NOSPACE, CORRUPT, as its members tell them) or when its voting
   members leave no margin: two, or one where the cluster has several
   control planes. A cluster built on one control plane is not listed for
   it;

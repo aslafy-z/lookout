@@ -81,6 +81,7 @@ import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
 import casa.nerds.lookout.navigation.openInPanes
+import casa.nerds.lookout.navigation.leavesPages
 import casa.nerds.lookout.navigation.logOwner
 import casa.nerds.lookout.navigation.opened
 import casa.nerds.lookout.navigation.ownerUnder
@@ -222,18 +223,19 @@ fun LookoutApp() {
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
   // The cluster a link switched to: the pages it opened are of that cluster already.
   var linkSwitch by remember { mutableStateOf<String?>(null) }
-  // Another cluster: in two panes the pages still open, a docked log above all, read the one left.
-  // They close; Settings and the clusters' pages stay, a phone never has others open here. What
-  // the lists offered at rest is kept by cluster: back on a cluster, its page shows at once.
+  // Another cluster: the pages still open read the one left, a docked log beside the list as well as
+  // the page an import opened over. They close; Settings and the clusters' pages stay. What the
+  // lists offered at rest is kept by cluster: back on a cluster, its page shows at once.
   val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.key
   panes.cluster = inUse
   var lastCluster by rememberSaveable { mutableStateOf(inUse) }
   LaunchedEffect(inUse) {
-    if (lastCluster != null && inUse != lastCluster && screen.twoPanes && inUse != linkSwitch) {
-      backStack.closeClusterPages()
-    }
+    // None is in use until the stored clusters are read: an app started again keeps its pages.
+    app.clusters.awaitLoaded()
+    val now = app.clusters.selected.value?.key
+    if (leavesPages(lastCluster, now, linkSwitch)) backStack.closeClusterPages()
     linkSwitch = null
-    lastCluster = inUse
+    lastCluster = now
   }
   // A view reopened after an update is of the cluster it was left on: when that one is gone, the tabs.
   LaunchedEffect(reopenedOf) {
@@ -253,7 +255,7 @@ fun LookoutApp() {
   // A config from another app asked from no pane: the middle of the window, or the right half of a fold.
   val fold = screen.foldSpan
   val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold, book = screen.foldHalfOpened)
-  // In two panes a switch would close a shell open beside the list: the person says so first.
+  // A switch would close a shell that is open: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
   // Read when asked, not when composed: a lambda kept by a page (navigateFrom) outlives a cluster switch.
   val clusterNow by rememberUpdatedState(inUse)
@@ -261,10 +263,10 @@ fun LookoutApp() {
   val switchCluster: (StoredCluster) -> Unit = remember(backStack) {
     { c ->
       val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) }
-      if (twoPanesNow && c.key != clusterNow && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+      if (c.key != clusterNow && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
     }
   }
-  // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
+  // In two panes so would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
   val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = remember(backStack) {
     { change, act ->
       val shell = if (twoPanesNow) backStack.shellClosedBy(change)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) } else null
@@ -496,7 +498,7 @@ fun LookoutApp() {
   }
   PortForwardsHost()
   // Over the pane that asked for the import, or the middle of the window for a config from another app.
-  CompositionLocalProvider(LocalPane provides sheetPane) {
+  CompositionLocalProvider(LocalPane provides sheetPane, LocalClusterSwitch provides switchCluster) {
     // A config from another app or a scan waits behind the lock; the first-run steps take one too.
     IncomingConfig(open = !locked && onboarding != null, firstRun = onboarding == true)
     // A kubeconfig just imported asks for the credentials of a cluster of a cloud, in its sheet.
@@ -562,7 +564,7 @@ fun LookoutApp() {
   }
 }
 
-/** A way out of two panes that closes [shell]: a switch to [switchTo], or a row, a tab or Settings; [act] once the person agrees. */
+/** What closes [shell]: a switch to [switchTo], or in two panes a row, a tab or Settings; [act] once the person agrees. */
 private class ShellExit(val shell: ShellKey, val switchTo: StoredCluster?, val act: () -> Unit)
 
 /**
