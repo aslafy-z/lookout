@@ -66,6 +66,7 @@ import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -88,6 +89,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.ui.components.nextIsSignIn
 import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.ModuleWrite
@@ -164,6 +166,11 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
   // What the sheet's button does next: read the live state again when that is the way on, else send.
   val recheck = nextIsRecheck(error, checkNotice)
   val failure = error ?: checkNotice
+  // Signed in again over this sheet, which keeps the change as it was picked or typed: the check is made again by itself, the send stays a tap.
+  val signIn = rememberSignIn(target, needed = nextIsSignIn(failure)) {
+    error = null
+    checks++
+  }
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
 
   // While the request is out the sheet closes with its button only: a swipe would leave the person not knowing whether it landed.
@@ -215,8 +222,12 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
       val asks = asksOf(action)
       if (asks != null) NoticeView(Notice(Cause.INFO, asks, scope = Scope.OPERATION)) else if (failure == null || !failureScrolls) CheckLine(passed, failure, unmoved(action))
       Button(
-        enabled = !busy && (recheck || canSend(action, passed = passed == true, busy = busy)),
+        enabled = !busy && (signIn != null || recheck || canSend(action, passed = passed == true, busy = busy)),
         onClick = {
+          if (signIn != null) {
+            signIn()
+            return@Button
+          }
           if (recheck) {
             // Reads the live state again with a new dry run; the request is sent only from a check that passed.
             error = null
@@ -246,7 +257,7 @@ fun ConfirmWrite(initial: WriteAction, managed: Notice?, write: suspend (WriteAc
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
+        Text(if (signIn != null) stringResource(R.string.notice_fix_sign_in) else if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
       }
       // An edit was written on a form or in the editor under this sheet: leaving goes back to it.
       val edit = action is WriteAction.Edit || action is WriteAction.EditYaml
@@ -281,8 +292,8 @@ private fun AutoscalerOwns(hold: AutoscalerHold, count: Int, enabled: Boolean, e
 
 /**
  * Where a sheet's dry run stands, or why the change did not go through: checking, accepted (a
- * note, or what to do first while the change is [unmoved]), or [failed] as its notice. Its fixes other than "Check again", which the sheet's button
- * does, are not offered: a sheet opens no page.
+ * note, or what to do first while the change is [unmoved]), or [failed] as its notice. Its fixes other than "Check again" and "Sign in", which the
+ * sheet's button does, are not offered: a sheet opens no page.
  */
 @Composable
 internal fun CheckLine(passed: Boolean?, failed: Notice?, unmoved: Boolean = false) {

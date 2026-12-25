@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,6 +72,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.components.rememberFieldText
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -83,6 +85,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.ui.components.nextIsSignIn
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.ui.components.SheetTitle
@@ -314,7 +317,14 @@ private fun AlertWriteSheet(
   // The last send got no answer: it may have created the silence, so it is not sent again from this sheet.
   var unconfirmed by remember { mutableStateOf(false) }
 
-  LaunchedEffect(action) {
+  // Counts the requests prepared again: a new one follows a sign-in.
+  var asks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(target, needed = nextIsSignIn(error)) {
+    error = null
+    asks++
+  }
+
+  LaunchedEffect(action, asks) {
     // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
     if (!unconfirmed) error = null
     if (action == null) return@LaunchedEffect
@@ -348,8 +358,12 @@ private fun AlertWriteSheet(
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && !unconfirmed && action != null && shown != null,
+        enabled = !busy && (signIn != null || (!unconfirmed && action != null && shown != null)),
         onClick = {
+          if (signIn != null) {
+            signIn()
+            return@Button
+          }
           val confirmed = action ?: return@Button
           busy = true
           error = null
@@ -369,7 +383,7 @@ private fun AlertWriteSheet(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(unlock)
+        Text(if (signIn != null) stringResource(R.string.notice_fix_sign_in) else unlock)
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }

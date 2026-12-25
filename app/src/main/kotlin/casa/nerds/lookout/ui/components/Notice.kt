@@ -77,6 +77,7 @@ import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.TalosKey
 import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -122,25 +123,27 @@ fun NoticeView(notice: Notice, modifier: Modifier = Modifier, fixes: Map<Fix, ()
 }
 
 /**
- * The fixes a page can do for a failed read: [retry], and, when the page can [navigate], the
- * pages where a person mends the credentials or sees the access of the selected cluster, and
- * the Talos page. Those of the device open from any page ([deviceFixes]).
+ * The fixes a page can do for a failed read: [retry], the sign-in of the selected cluster, over
+ * the page, and, when the page can [navigate], the pages where a person mends the credentials or
+ * sees the access of that cluster, and the Talos page. Those of the device open from any page ([deviceFixes]).
  */
 @Composable
 fun clusterFixes(navigate: ((NavKey) -> Unit)?, retry: (() -> Unit)?): Map<Fix, () -> Unit> {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
-  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value?.key
-  return remember(navigate, retry, cluster, context) {
+  val selected = app.clusters.selected.collectAsStateWithLifecycle().value
+  val cluster = selected?.key
+  val signIn = rememberSignIn(selected, needed = true)
+  return remember(navigate, retry, cluster, context, signIn) {
     buildMap {
       if (retry != null) put(Fix.RETRY, retry)
+      if (signIn != null) put(Fix.SIGN_IN, signIn)
       putAll(deviceFixes(context))
       if (navigate != null) {
         put(Fix.TALOS_SETTINGS) { navigate(TalosKey) }
         if (cluster != null) {
           val open = { navigate(ClusterKey(cluster)) }
           put(Fix.CLUSTER_SETTINGS, open)
-          put(Fix.SIGN_IN, open)
           put(Fix.SEE_ACCESS, open)
         }
       }

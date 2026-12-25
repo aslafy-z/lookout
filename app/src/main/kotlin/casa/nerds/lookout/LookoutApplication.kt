@@ -6,6 +6,7 @@ import android.app.Activity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.Flow
@@ -112,6 +113,7 @@ import kotlinx.coroutines.Job
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.data.SnapshotDocument
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -379,8 +381,12 @@ class LookoutApplication : Application() {
    */
   val cloudToAsk = MutableStateFlow<String?>(null)
 
+  /** The key of a cluster the person just signed in to, for what is not a shared read: a log opens again what the end of the last sign-in stopped. */
+  val signedInTo = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
   /** What failed for want of a token is read again, and integrations are looked for again. */
   private fun signedIn(clusterKey: String) {
+    val _ = signedInTo.tryEmit(clusterKey)
     val cluster = clusters.clusters.value.firstOrNull { it.key == clusterKey } ?: return
     appScope.launch {
       val data = data(cluster)

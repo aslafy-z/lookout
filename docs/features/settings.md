@@ -284,6 +284,12 @@ own, opened in the browser
   issuer refuses the renewal, or the ID token expires without a refresh
   token, the reads stop and Now and the cluster's page offer **Sign in
   again**. An issuer that cannot be reached signs nobody out.
+- **Where a person is when the sign-in ends**: any page that reads says
+  "Signed out" with **Sign in**, which opens the sign-in over it. A sheet
+  keeps what was picked or typed in it: its button says **Sign in**, and
+  once that is done the sheet checks the change again and waits for its own
+  button to be tapped. A log opens again by itself after a sign-in, and so
+  does a terminal whose shell was unlocked already.
 - The cluster's page shows the issuer, the client ID, who is signed in
   (the `email` claim, else `sub`) and when the ID token expires, with
   **Sign in again** and **Sign out**, which removes the tokens from the
@@ -330,7 +336,8 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
   expires and once when the API server answers 401; requests that go out
   together share one. When the cloud refuses the credentials (a revoked
   key, a spent refresh token, the same key refused again), the reads stop
-  and Now and the cluster's page offer **Sign in again**. A cloud that
+  and Now, the cluster's page and wherever a person is offer to sign in
+  again, as for OpenID Connect. A cloud that
   cannot be reached signs nobody out: the token is used while it lasts.
   The temporary credentials of an AWS role are kept in memory until they
   near their end, for the key or the sign-in and the role they were made

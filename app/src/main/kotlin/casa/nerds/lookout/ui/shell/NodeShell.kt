@@ -32,6 +32,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +64,8 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.ConfirmWrite
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -107,8 +110,14 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
   // The wait for the pod, for Cancel to end.
   var opening by remember { mutableStateOf<Job?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // Counts the looks at the cluster: one that a sign-in stopped is made again after it.
+  var looks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    looks++
+  }
   // Looked up once: the node shell pod that already runs on this node, or that none does. A cluster that refuses the list has none to show.
-  val running by produceState<Result<NodeShellPod?>?>(null, node) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running && it.built } } }
+  val running by produceState<Result<NodeShellPod?>?>(null, node, looks) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running && it.built } } }
   val reuse = running?.getOrNull()
   val unlocked by app.shell.open.collectAsStateWithLifecycle()
   val filled = namespace.isNotBlank() && image.isNotBlank()
@@ -116,7 +125,7 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
   val again = made?.takeIf { !it.over && it.pod.namespace == namespace.trim() && it.image == image.trim() }
   val waits = again != null
 
-  LaunchedEffect(namespace, image, name, running, waits) {
+  LaunchedEffect(namespace, image, name, running, waits, looks) {
     check = null
     request = null
     if (running == null || reuse != null || waits || !filled) return@LaunchedEffect
@@ -183,8 +192,8 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
           else -> check ?: stringResource(R.string.write_checking)
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      status?.let { Selectable(enabled = checkFailed && starting == null && filled) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      error?.let { AnswerError(it) }
+      if (signIn == null || busy) status?.let { Selectable(enabled = checkFailed && starting == null && filled) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
+      if (signIn == null) error?.let { AnswerError(it) }
       made?.pod?.takeIf { starting == null }?.let { pod ->
         Text(stringResource(R.string.node_shell_stuck, pod.namespace, pod.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(
@@ -198,7 +207,8 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
         }
       }
       val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
-      Button(
+      if (signIn != null && !busy) SignInFirst(signIn)
+      else Button(
         enabled = !busy && (reuse != null || waits || (filled && check != null && !checkFailed)),
         onClick = {
           busy = true

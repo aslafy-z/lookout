@@ -9,6 +9,7 @@ import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.RoleRefusal
 import casa.nerds.lookout.kube.ServerAddress
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -68,7 +69,7 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
   /** The kubeconfig's client certificate has ended: what makes the API server answer 401, or refuse the handshake. */
   CERTIFICATE_ENDED(R.string.read_certificate_ended),
 
-  /** A 401 from a cluster that signs people in. */
+  /** Nobody is signed in to a cluster that signs people in, or it answered 401. */
   SIGN_IN(R.string.read_sign_in),
 
   /** A 401 for the credentials written in the kubeconfig. */
@@ -186,6 +187,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
         when (c) {
           // Refused without a 403 of its own (an access review said so); with one, the 403 tells its kind.
           is ListRefusedException -> if (c.cause == null) return FailureKind.FORBIDDEN
+          is SignInRequired -> return FailureKind.SIGN_IN
           is KubeApiException ->
             return when {
               c.code in 500..599 && KubeletWay.said(c.message.orEmpty()) != null -> FailureKind.KUBELET

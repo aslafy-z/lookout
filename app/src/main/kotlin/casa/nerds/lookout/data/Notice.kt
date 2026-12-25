@@ -103,7 +103,7 @@ enum class Fix {
   /** Reads the live state again before anything is sent again: after a change whose outcome is not known. */
   RECHECK,
 
-  /** The cluster page, where a cluster that signs people in is signed in again. */
+  /** The sign-in of a cluster that signs people in, over the page. */
   SIGN_IN,
 
   /** The cluster page, where a new kubeconfig is imported. */

@@ -55,6 +55,8 @@ fun operationNotice(e: Throwable, failure: ReadFailure, dryRun: Boolean, recheck
     // A service behind the API server's proxy refusing says nothing of the credentials of the kubeconfig.
     api != null && api.byService && api.code in 401..403 ->
       Notice(Cause.DENIED, txt(R.string.notice_forbidden), said, tone = Tone.NEUTRAL, recovery = Recovery.PERSON, scope = Scope.OPERATION)
+    // The sheet signs in again by its own button ([nextIsSignIn]); refused, or never sent, the change did nothing.
+    failure.kind == FailureKind.SIGN_IN -> failure.toNotice(Scope.OPERATION).copy(body = if (dryRun) null else txt(R.string.notice_op_nothing_changed))
     // Refused credentials or certificates (an anonymous 403 too) are told as a read's: the same page mends them.
     failure.kind != FailureKind.FORBIDDEN && failure.kind.toNotice().recovery == Recovery.PERSON -> failure.toNotice(Scope.OPERATION)
     // A role, when the API server says what it may not do; another 403 (a policy, a quota, a namespace ending) is a turn-down.
@@ -173,6 +175,9 @@ private fun unknown(failure: ReadFailure, dryRun: Boolean, recheck: Boolean): No
  * [error], else the check's [checkNotice], says that is the way on.
  */
 fun nextIsRecheck(error: Notice?, checkNotice: Notice?): Boolean = (error ?: checkNotice)?.let { Fix.RECHECK in it.fixes } == true
+
+/** Whether a sheet's button signs in to the cluster, over the sheet, before anything else: its [failure] says that nobody is signed in. */
+fun nextIsSignIn(failure: Notice?): Boolean = failure?.let { Fix.SIGN_IN in it.fixes } == true
 
 /** Unauthorized, forbidden, a request timeout, too many requests: not a turn-down of the change itself. */
 private val NOT_REJECTED = setOf(401, 403, 408, 429)

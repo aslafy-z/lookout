@@ -689,6 +689,19 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         if (network != null && order.isEmpty() && !_state.value.history && _state.value.error != null) open()
       }
     }
+    // Signed in again: what the end of the last sign-in stopped is read or opened again, as when a network is back.
+    viewModelScope.launch {
+      app.signedInTo.collect { cluster ->
+        if (cluster != app.currentData()?.key) return@collect
+        val s = _state.value
+        val older = s.older == Older.FAILED && s.lines.isNotEmpty()
+        if (!older && s.error?.kind?.connection == true) retry()
+        else {
+          if (foreground) tail.reopen(all = false)
+          if (older) retryOlder()
+        }
+      }
+    }
     // The cluster's cache was cleared (another identity, say): the streams open again on the new connection.
     viewModelScope.launch {
       val generation = app.currentData()?.generation ?: return@launch

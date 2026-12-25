@@ -74,6 +74,10 @@ class CreateBatch(val objects: List<NewObject>) {
 
   /** Checks every document with a dry run, one after the other. */
   suspend fun check(write: suspend (WriteAction, dryRun: Boolean) -> Sent) {
+    objects.indices.forEach {
+      steps[it] = CreateStep.CHECKING
+      said[it] = null
+    }
     objects.forEachIndexed { i, o ->
       try {
         requests[i] = write(o.action(), true)

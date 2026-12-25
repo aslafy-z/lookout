@@ -12,6 +12,8 @@ import casa.nerds.lookout.data.Tone
 import casa.nerds.lookout.data.writeFailure
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.PartlyDoneException
+import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -19,6 +21,8 @@ import casa.nerds.lookout.text.txt
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OperationNoticeTest {
@@ -54,6 +58,25 @@ class OperationNoticeTest {
     val n = notice(KubeApiException(401, "Unauthorized"))
     assertEquals(Tone.CRITICAL, n.tone)
     assertEquals(listOf(Fix.CLUSTER_SETTINGS), n.fixes)
+  }
+
+  @Test
+  fun aSignInThatEndedIsMadeAgainFromTheSheet() {
+    val ended = SignInRequired(OidcSession.LAPSED)
+    val checked = notice(ended, dryRun = true)
+    assertEquals("Signed out", checked.title.en())
+    // The title and the button say it all.
+    assertEquals(null, checked.body)
+    assertEquals(listOf(Fix.SIGN_IN), checked.fixes)
+    assertTrue(nextIsSignIn(checked))
+    assertFalse(nextIsRecheck(checked, null))
+    // It never left: the outcome is known.
+    assertEquals("Nothing was changed.", notice(ended).body?.en())
+    val refused = KubeApiException(401, "Unauthorized")
+    assertTrue(nextIsSignIn(operationNotice(refused, ReadFailure.of(refused, signIn = true), dryRun = false)))
+    // The credentials of a kubeconfig have no sign-in.
+    assertFalse(nextIsSignIn(notice(refused)))
+    assertFalse(nextIsSignIn(null))
   }
 
   @Test
