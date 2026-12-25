@@ -219,7 +219,10 @@ of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
 have in all when none is large enough, or that none has the device it asks
 for, and whether a device plugin offers it; `kube/PodRooms.kt`, for a pod open
-to 10 machines at most, as the pods of each are read), the
+to 10 machines at most, as the pods of each are read; one that waits for a
+port of its machine says which, "Takes port 80 of its machine", and lists the
+pods that hold it, by workload and machine, its own older pod or another copy
+of it told as such; `kube/HostPorts.kt`), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod

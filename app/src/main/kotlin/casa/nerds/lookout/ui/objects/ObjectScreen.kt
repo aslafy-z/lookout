@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.EventBursts
 import casa.nerds.lookout.kube.EventRow
@@ -22,6 +23,7 @@ import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.kube.HostPorts
 import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodTrouble
@@ -462,6 +464,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val crashLine = rememberCrashLine(d.failingPod)
         val logins = rememberPullLogins(d.failingPod)
         val room = rememberPodRoom(d.pod)
+        val holders = rememberPortHolders(d.pod)
         val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
         val full = if (asked != null && key.namespace != null) memoryFull(key.namespace, asked) else null
         val model = remember(d, context, crashLine, madeOf, logins, full) { d.model(context, crashLine, madeOf, logins, full) }
@@ -538,6 +541,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               d,
               rollout,
               room,
+              holders,
               navigate,
               readOnly || !mayShell,
               logsOn,
@@ -771,6 +775,16 @@ private fun rememberPodRoom(pod: KubePod?): PodRoom? {
   return remember(cluster.key, namespace, pod.metadata.name) { app.data(cluster).podRoom(namespace, pod.metadata.name) }.collectOnPage().value.value
 }
 
+/** The pods that hold the port of a machine [pod] waits for; none for one that waits for something else, and until they are read. */
+@Composable
+private fun rememberPortHolders(pod: KubePod?): List<Entry> {
+  if (pod == null || !HostPorts.waits(pod)) return emptyList()
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
+  val namespace = pod.metadata.namespace.orEmpty()
+  return remember(cluster.key, namespace, pod.metadata.name) { app.data(cluster).portHolders(namespace, pod.metadata.name) }.collectOnPage().value.value.orEmpty()
+}
+
 /**
  * The logins [pod] gives the registry that refuses its image; null for one that fails otherwise,
  * and until its pull Secrets are read. They are not on a page nobody tapped ([openedByTap]).
@@ -793,14 +807,15 @@ private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit)
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the machines the closest to have [room] for a pod that waits, the tiles, the rows and list of its kind, its
- * containers, its pods, the endpoints of a Service.
+ * has: a rollout that runs, the machines the closest to have [room] for a pod that waits or the [holders] of the port it waits for,
+ * the tiles, the rows and list of its kind, its containers, its pods, the endpoints of a Service.
  * [onRetry] reads the page again, for a list whose read failed.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
   rollout: Rollout?,
   room: PodRoom?,
+  holders: List<Entry>,
   navigate: (NavKey) -> Unit,
   shellOff: Boolean,
   logsOn: (NavKey) -> Boolean,
@@ -818,6 +833,10 @@ private fun LazyListScope.kindOverview(
   room?.let { r ->
     item(key = "room") { SectionTitle(r.title.text()) }
     rowList("room-rows", r.rows) { e -> EntryRow(e, glyphs = false, navigate, browse) }
+  }
+  if (holders.isNotEmpty()) {
+    item(key = "holders") { SectionTitle(stringResource(R.string.host_port_holders)) }
+    rowList("holder-rows", holders) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
