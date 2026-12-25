@@ -500,7 +500,10 @@ A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
 once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The list of leases names the holder of each.
+the device may differ. The list of leases names the holder of each. On the page
+of a workload with several pods, the row of the one that holds a lease of the
+namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
+the one to read. Nothing is said when several hold one, as they share the work.
 
 A custom kind named as a built-in one (a Service of
 `serving.knative.dev`, a StatefulSet of `apps.kruise.io`) has the page

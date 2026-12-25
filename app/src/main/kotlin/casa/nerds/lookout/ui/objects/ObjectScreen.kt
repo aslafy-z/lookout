@@ -915,7 +915,7 @@ private fun LazyListScope.kindOverview(
     // Past the cap, the pods of a workload or a Job open in Search, which pages through them.
     val more: (@Composable RowScope.() -> Unit)? = if (d.pods.size > cap) ({ SeeAll(d.pods.size, ObjectLists.podsQuery(d.key), open = false, counted = true, {}, navigate) }) else null
     item(key = "pods") { SectionTitle(stringResource(R.string.object_pods, d.pods.size), trailing = more) }
-    rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate) }
+    rowList("pod-rows", d.pods, cap) { p -> PodRow(p, navigate, leads = p.metadata.name == d.leader) }
   }
   // The object was read but not the pods it shows, most often for credentials that may not list them: the section says so where the pods would be.
   d.podsRefused?.let { refused ->
