@@ -8,6 +8,9 @@ import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 
+/** The run of [container] of [pod] before the current one, which failed: its log tells why. */
+data class CrashedRun(val pod: KubePod, val container: String)
+
 /**
  * The containers that fail every few minutes or hours and run between two failures: a memory that
  * leaks up to its limit, a probe that ends by failing. The kubelet starts them again at once, so
@@ -49,8 +52,14 @@ object RepeatedFailures {
     listOf(plural(R.plurals.restarts_again, item.restarts, item.restarts, ObjectFacts.age(Duration.between(Instant.parse(item.last), now))), item.why).joined("\n")
 
   /** The container whose last failure at [now], the latest of [pods], was a kill for memory; null when it failed for something else. */
-  fun killed(pods: List<KubePod>, now: Instant): String? =
-    pods.flatMap { pod -> failures(pod).filter { goesOn(it, now) }.map { pod to it } }.maxByOrNull { (_, failure) -> failure.ended }?.let { (pod, failure) -> PodFailure.of(pod, container = failure.status.name).killed }
+  fun killed(pods: List<KubePod>, now: Instant): String? = latest(pods, now)?.let { (pod, failure) -> PodFailure.of(pod, container = failure.status.name).killed }
+
+  /** The last run that failed at [now], the latest of [pods]; null when it was killed for memory, which no log says. */
+  fun crashed(pods: List<KubePod>, now: Instant): CrashedRun? =
+    latest(pods, now)?.let { (pod, failure) -> CrashedRun(pod, failure.status.name).takeIf { PodFailure.of(pod, container = it.container).memory == null } }
+
+  private fun latest(pods: List<KubePod>, now: Instant): Pair<KubePod, Failure>? =
+    pods.flatMap { pod -> failures(pod).filter { goesOn(it, now) }.map { pod to it } }.maxByOrNull { (_, failure) -> failure.ended }
 
   private fun goesOn(failure: Failure, now: Instant): Boolean = Duration.between(failure.ended, now).let { it <= WINDOW && it <= failure.ran.multipliedBy(2) }
 

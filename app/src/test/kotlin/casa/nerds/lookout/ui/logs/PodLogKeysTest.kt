@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.logs
 import casa.nerds.lookout.kube.ContainerSpec
 import casa.nerds.lookout.kube.ContainerState
 import casa.nerds.lookout.kube.ContainerStatus
+import casa.nerds.lookout.kube.CrashedRun
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.OwnerReference
 import casa.nerds.lookout.kube.PodMeta
@@ -14,6 +15,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.OwnedLog
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -63,5 +65,22 @@ class PodLogKeysTest {
     val job = WorkloadRef("Job", "shop", "import")
     val ended = pod("import-x", phase = "Succeeded", owner = OwnerReference("Job", "import", controller = true))
     assertEquals(LogsKey("shop", "import", kind = "Job"), workloadLogs(job, listOf(ended)).log)
+  }
+
+  @Test
+  fun aRunThatCrashedIsOpenedAlone() {
+    val run = CrashedRun(pod("web-7d9c-b"), "app")
+    assertEquals(OwnedLog(LogsKey("shop", "web", "app", previous = true, kind = "Deployment", pod = "web-7d9c-b"), page), crashLogs(run, web))
+    assertEquals("on the page of the pod", LogsKey("shop", "web-7d9c-b", "app", previous = true), crashLogs(run, WorkloadRef("Pod", "shop", "web-7d9c-b")).log)
+  }
+
+  @Test
+  fun aJobWithoutAPodOpensWhatTheStoreKeptOfItsEnd() {
+    val end = Instant.parse("2026-12-24T08:00:00Z")
+    fun until(now: String) = endedJobLogs("shop", "import", end, Instant.parse(now))
+    val kept = LogsKey("shop", "import", kind = "Job", history = true)
+    assertEquals(kept.copy(until = end.epochSecond + 60), until("2026-12-24T12:00:00Z"))
+    assertEquals("it just ended", kept, until("2026-12-24T08:00:30Z"))
+    assertEquals(kept, endedJobLogs("shop", "import", null, end))
   }
 }
