@@ -275,7 +275,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
     }
     Unit
   }
-  val draft = remember(type, schema, body, fields, state.added, state.from) { schema?.let { FormDraft(type, it, body, fields + state.added, state.from?.added.orEmpty()) } }
+  val draft = remember(type, schema, body, fields, state.added, state.from) { schema?.let { FormDraft(type, it, body, fields + state.added, state.from?.added.orEmpty(), state.from?.once.orEmpty()) } }
   val half = editorHalf()
   val review = {
     state.asked = true
@@ -368,7 +368,7 @@ internal fun CreateFormWindow(type: ResourceType, place: String, fields: List<Cr
       }
       val under = picking
       if (under != null && schema != null && draft != null) {
-        AddFieldSheet(schema, under, remember(under, fields, state.added) { FormFields.held(schema, body, fields + state.added, under.takeIf { it.isNotEmpty() }) }, onPick = { entry ->
+        AddFieldSheet(schema, under, remember(under, fields, state.added) { FormFields.held(schema, body, fields + state.added, under.takeIf { it.isNotEmpty() }) }, draft.once, onPick = { entry ->
           picking = null
           val new = FormFields.add(draft, entry, under.takeIf { it.isNotEmpty() })
           // All of it is in the form already: the cursor goes there.
@@ -424,13 +424,13 @@ private fun FormParts.FormGroup(group: CreateForm.Group, fields: List<CreateForm
   }
 }
 
-/** The fields of [schema] by name but those [held], those of the item at [under] when it is one; a tap adds the field to the form. */
+/** The fields of [schema] by name but those [held] and those set [once], those of the item at [under] when it is one; a tap adds the field to the form. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AddFieldSheet(schema: KindSchema, under: List<String>, held: Set<String>, onPick: (SchemaEntry) -> Unit, onDismiss: () -> Unit) {
+private fun AddFieldSheet(schema: KindSchema, under: List<String>, held: Set<String>, once: Set<String>, onPick: (SchemaEntry) -> Unit, onDismiss: () -> Unit) {
   var query by rememberSaveable { mutableStateOf("") }
   val root = remember(under) { under.takeIf { it.isNotEmpty() }?.let(FormFields::schemaPath) }
-  val found by produceState<List<SchemaEntry>?>(null, schema, root, query) { value = withContext(Dispatchers.Default) { FormFields.search(schema, query, root, held) } }
+  val found by produceState<List<SchemaEntry>?>(null, schema, root, query) { value = withContext(Dispatchers.Default) { FormFields.search(schema, query, root, held, once) } }
   Sheet(onDismissRequest = onDismiss, sheetState = rememberSheetState()) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
       FilterField(query, stringResource(R.string.create_form_search)) { query = it }

@@ -421,7 +421,9 @@ own tool does:
   over or Keep my change. Left out: `status`, the name and namespace, the
   labels and annotations Kubernetes writes, credentials, and the fields set
   once (the `selector` of a workload, the `type` of a Secret, the cluster IP
-  of a Service, all of a claim but its size). A list whose texts hold a comma, and
+  of a Service, all of a claim but its size, the parameters of a StorageClass,
+  the value of a PriorityClass, the pods of a Job), which Any field does not
+  offer either. A list whose texts hold a comma, and
   what no control takes, are edited as YAML in their field. An object that
   sets more than 400 values has Edit YAML only.
 - A Secret: All its fields and Edit YAML open after the device unlock

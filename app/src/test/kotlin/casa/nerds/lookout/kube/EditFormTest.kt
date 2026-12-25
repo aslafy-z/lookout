@@ -61,6 +61,34 @@ class EditFormTest {
   }
 
   @Test
+  fun aClassShowsWhatCanChangeOfItAlone() {
+    fun of(group: String, kind: String, body: String): Pair<EditForm.Start, FormDraft> {
+      val text = GZIPInputStream(File("src/main/assets/demo/schemas/openapi/apis__${group}__v1.json.gz").inputStream()).bufferedReader().use { it.readText() }
+      val obj = Json.parseToJsonElement("""{"apiVersion":"$group/v1","kind":"$kind","metadata":{"name":"fast"},$body}""").jsonObject
+      val type = ResourceType(kind, group, "v1", kind.lowercase(), false)
+      val schema = KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, group, "v1", kind)!!
+      val form = EditForm.of(type, schema, obj)!!
+      return form to FormDraft(type, schema, SchemaSkeleton.nodeOf(obj) as SchemaSkeleton.Node.Fields, form.all, form.added, form.once)
+    }
+    fun shown(group: String, kind: String, body: String) = of(group, kind, body).first.all.map { it.id }
+    assertEquals(
+      listOf("allowVolumeExpansion"),
+      shown("storage.k8s.io", "StorageClass", """"provisioner":"csi.example.com","parameters":{"type":"ssd"},"reclaimPolicy":"Delete","volumeBindingMode":"WaitForFirstConsumer","allowVolumeExpansion":true"""),
+    )
+    assertEquals(listOf("description"), shown("scheduling.k8s.io", "PriorityClass", """"value":1000,"preemptionPolicy":"Never","description":"batch work""""))
+    assertEquals(listOf("spec.parameters.kind", "spec.parameters.name"), shown("networking.k8s.io", "IngressClass", """"spec":{"controller":"example.com/web","parameters":{"kind":"Settings","name":"web"}}"""))
+    val job = """"spec":{"backoffLimitPerIndex":1,"completionMode":"Indexed","podFailurePolicy":{"rules":[{"action":"Ignore","onPodConditions":[{"type":"DisruptionTarget","status":"True"}]}]},"ttlSecondsAfterFinished":60}"""
+    assertEquals(listOf("spec.ttlSecondsAfterFinished"), shown("batch", "Job", job))
+    // Nothing but what is set once: the form opens for what can be added, and offers none of it again.
+    val (bare, draft) = of("storage.k8s.io", "StorageClass", """"provisioner":"csi.example.com","parameters":{"type":"ssd"},"reclaimPolicy":"Delete","volumeBindingMode":"Immediate"""")
+    assertEquals(emptyList<String>(), bare.all.map { it.id })
+    assertEquals(setOf("parameters", "provisioner", "reclaimPolicy", "volumeBindingMode"), bare.once)
+    val offered = FormFields.search(draft.schema, "", once = bare.once, limit = 500).map { it.path }
+    assertTrue("allowVolumeExpansion" in offered && offered.none { it in bare.once })
+    assertTrue(FormFields.shortcuts(draft).map { it.label }.let { "allowVolumeExpansion" in it && "parameters" !in it })
+  }
+
+  @Test
   fun aDefaultIsLeftOutAndCanBeSet() {
     val more = Json.parseToJsonElement(web.toString().replace("\"paused\":false", "\"paused\":false,\"revisionHistoryLimit\":10,\"progressDeadlineSeconds\":30")).jsonObject
     val form = EditForm.of(type, schema, more)!!

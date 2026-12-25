@@ -17,8 +17,11 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 object EditForm {
 
-  /** The form an object opens on: its own [fields], those of the items of its lists and maps ([added]), and the text each starts with. */
-  class Start(val obj: JsonObject, val fields: List<Field>, val added: List<Field>, val typed: Map<String, String>) {
+  /**
+   * The form an object opens on: its own [fields], those of the items of its lists and maps ([added]), and the text each starts with.
+   * [once] are the fields it sets for good, by their path in the schema: not shown, and not to be added either.
+   */
+  class Start(val obj: JsonObject, val fields: List<Field>, val added: List<Field>, val typed: Map<String, String>, val once: Set<String> = emptySet()) {
     internal val all = fields + added
 
     /** The sections closed at first: with many fields, all but the one that holds an image, or the first. */
@@ -31,7 +34,10 @@ object EditForm {
     fun fits(other: Start): Boolean = all.map { it.id } == other.all.map { it.id } && all.all { (!it.isKey && it.path.last() != "name") || typed[it.id] == other.typed[it.id] }
   }
 
-  /** The form of [obj], without what the API server owns ([YamlEdit.clean]); null when it sets nothing a field can hold, or more than a form can show. */
+  /**
+   * The form of [obj], without what the API server owns ([YamlEdit.clean]); null when it sets nothing a field can hold, or more
+   * than a form can show. An object that sets nothing but what is set once has a form without fields, to add others to.
+   */
   fun of(type: ResourceType, schema: KindSchema, obj: JsonObject): Start? {
     val reader = Reader(type, schema, InlineCredentials.held(obj))
     // What the object is comes before its labels.
@@ -39,7 +45,7 @@ object EditForm {
       if (key == "metadata") for (map in METADATA) ((value as? JsonObject)?.get(map) as? JsonObject)?.let { reader.texts(it, listOf(key, map)) }
       else if (key !in HEADER) reader.read(value, listOf(key), listOf(key), null)
     }
-    if (reader.found.isEmpty() || reader.found.size > MOST) return null
+    if (reader.found.isEmpty() && (reader.once.isEmpty() || reader.credentials.isNotEmpty()) || reader.found.size > MOST) return null
     val (items, own) = reader.found.partition { it.group != null }
     // An item is read by its name, and labels come after what the object runs.
     val added = items.groupBy { it.group }.values.flatMap { held -> held.sortedByDescending { it.isKey || it.label == "name" } }.sortedBy { f -> f.keys.any { it in METADATA } }
@@ -49,6 +55,7 @@ object EditForm {
       own.map { FormCustoms.fit(type, it.copy(label = CreateForm.label(it, own))) },
       added.map { f -> FormCustoms.fit(type, f.copy(group = f.group?.let { it.copy(title = titles.getValue(it.id)) })) },
       reader.typed,
+      reader.once,
     )
   }
 
@@ -98,12 +105,16 @@ object EditForm {
   private class Reader(val type: ResourceType, val schema: KindSchema, val credentials: List<List<String>>) {
     val found = mutableListOf<Field>()
     val typed = mutableMapOf<String, String>()
+    val once = mutableSetOf<String>()
 
     /** [at] is the place in the form, [raw] the same with the keys of maps as the object has them. */
     fun read(value: JsonElement, at: List<String>, raw: List<String>, group: Group?) {
       if (value is JsonNull) return
       val entry = KindSchemas.at(schema, at.filterNot { it.startsWith('[') })
-      if (at.joinToString(".") in SET_ONCE[type.kind to type.group].orEmpty() || entry?.rules.orEmpty().any { it.rule.replace(" ", "") == "self==oldSelf" }) return
+      if (at.joinToString(".") in SET_ONCE[type.kind to type.group].orEmpty() || entry?.rules.orEmpty().any { it.rule.replace(" ", "") == "self==oldSelf" }) {
+        once += FormFields.schemaPath(at)
+        return
+      }
       when {
         entry == null -> leaf(null, value, at, raw, group)
         value is JsonObject && entry.type.startsWith(MAP) ->
@@ -274,7 +285,15 @@ object EditForm {
       ("Service" to "") to setOf("spec.clusterIP", "spec.clusterIPs", "spec.healthCheckNodePort", "spec.loadBalancerClass"),
       // Only the size of a claim and its VolumeAttributesClass change once it exists.
       ("PersistentVolumeClaim" to "") to setOf("accessModes", "dataSource", "dataSourceRef", "selector", "storageClassName", "volumeMode", "volumeName").map { "spec.$it" }.toSet(),
-      ("Job" to "batch") to setOf("spec.selector", "spec.template", "spec.completionMode"),
+      // What a volume is made of, for the sources people write by hand too.
+      ("PersistentVolume" to "") to setOf("csi", "fc", "hostPath", "iscsi", "local", "nfs", "volumeMode").map { "spec.$it" }.toSet(),
+      ("ResourceQuota" to "") to setOf("spec.scopes"),
+      ("Job" to "batch") to setOf("backoffLimitPerIndex", "completionMode", "managedBy", "podFailurePolicy", "selector", "successPolicy", "template").map { "spec.$it" }.toSet(),
+      ("StorageClass" to "storage.k8s.io") to setOf("parameters", "provisioner", "reclaimPolicy", "volumeBindingMode"),
+      ("VolumeAttributesClass" to "storage.k8s.io") to setOf("driverName", "parameters"),
+      ("IngressClass" to "networking.k8s.io") to setOf("spec.controller"),
+      ("PriorityClass" to "scheduling.k8s.io") to setOf("preemptionPolicy", "value"),
+      ("RuntimeClass" to "node.k8s.io") to setOf("handler"),
       ("RoleBinding" to "rbac.authorization.k8s.io") to setOf("roleRef"),
       ("ClusterRoleBinding" to "rbac.authorization.k8s.io") to setOf("roleRef"),
     )
