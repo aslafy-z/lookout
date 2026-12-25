@@ -16,8 +16,8 @@ version, unhealthy services, KubeSpan link and, when its 1 minute load is
 above its CPU count, that load: a warning above the count, a failure over
 twice the count, each with its shape. A line says that its disk is nearly full
 when Now does, in the same words, from the last answer of its kubelet to Now
-(`NodeDisks.toldAt`), for 10 minutes at most; a pull measures the disks again
-while a line tells one. Where the store has node-exporter,
+(`NodeDisks.toldAt`); while a line tells one, the kubelets are asked again on
+a pull and every 10 minutes. Where the store has node-exporter,
 a line says when tasks wait on memory 10 % of the time or more, and when
 another filesystem is 85 % full or more (two more queries in the usage read,
 for every machine at once). With one of them the machine takes the amber "!" circle and

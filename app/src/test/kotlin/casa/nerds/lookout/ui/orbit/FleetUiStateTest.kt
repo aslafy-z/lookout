@@ -70,19 +70,34 @@ class FleetUiStateTest {
 
   @OptIn(ExperimentalCoroutinesApi::class)
   @Test
-  fun aDiskReadTooLongAgoIsNotTold() = runTest {
-    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(NodeDisk(100, 18))), starts = mapOf("w-1" to now))
+  fun aDiskReadLongAgoIsReadAgainAndLeftOutWhenThatFails() = runTest {
+    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(NodeDisk(100, 5), pressed = true)), starts = mapOf("w-1" to now))
     val reads = MutableStateFlow(Loaded<VolumeUse>())
     val told = mutableListOf<Pair<Long, Boolean>>()
-    val job = launch { kubeletsTold(reads) { testScheduler.currentTime }.collect { told += testScheduler.currentTime / 60_000 to it.disks.isNotEmpty() } }
+    val asked = mutableListOf<Long>()
+    var answers = true
+    fun answer(read: VolumeUse) {
+      reads.value = Loaded(read, fetchedAt = testScheduler.currentTime)
+    }
+    val again = suspend {
+      asked += testScheduler.currentTime / 60_000
+      if (answers) answer(use)
+    }
+    val job = launch { kubeletsTold(reads, { testScheduler.currentTime }, again).collect { told += testScheduler.currentTime / 60_000 to it.disks.isNotEmpty() } }
     delay(60_000)
-    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime)
+    answer(use)
     delay(8 * 60_000)
-    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime)
+    answer(use)
+    delay(11 * 60_000)
+    assertEquals("ten minutes after the last answer", listOf(19L), asked)
+    assertEquals("it stays told", listOf(1L to true, 9L to true, 19L to true), told)
+    answers = false
+    delay(20 * 60_000)
+    assertEquals(29L to false, told.last())
+    assertEquals("once, not in a loop", listOf(19L, 29L), asked)
+    answer(VolumeUse(starts = use.starts))
     delay(60 * 60_000)
-    reads.value = Loaded(use, fetchedAt = testScheduler.currentTime - 11 * 60_000)
-    delay(1)
-    assertEquals("ten minutes after the last read that answered", listOf(1L to true, 9L to true, 19L to false, 69L to false), told)
+    assertEquals("nothing to ask for without a disk to tell", 2, asked.size)
     job.cancel()
   }
 

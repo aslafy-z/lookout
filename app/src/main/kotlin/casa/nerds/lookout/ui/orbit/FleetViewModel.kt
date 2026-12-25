@@ -14,6 +14,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
@@ -253,19 +254,24 @@ private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
-/** How long a disk is told on its row after its kubelet measured it: two polls of the read. */
+/** How long a disk is told on its row before its kubelet is asked again: two polls of the read. */
 private const val DISK_HOLD_MS = 2 * ClusterData.SLOW_POLL
 
-/** What the kubelets told in the last of [reads], without the disks from [DISK_HOLD_MS] on: a disk may have room again since, and no poll says so here. */
+/**
+ * What the kubelets told in the last of [reads]. No poll runs here, and a disk may have room again:
+ * once an answer that tells one is [DISK_HOLD_MS] old, they are asked [again], and its disks are
+ * left out when that read fails.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun kubeletsTold(reads: Flow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis): Flow<VolumeUse> =
+internal fun kubeletsTold(reads: StateFlow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis, again: suspend () -> Unit): Flow<VolumeUse> =
   reads.mapNotNull { read -> read.value?.let { read.fetchedAt to it } }.distinctUntilChangedBy { it.first }.transformLatest { (at, use) ->
     val left = at + DISK_HOLD_MS - clock()
     if (left > 0) {
       emit(use)
       delay(left)
     }
-    emit(use.copy(disks = emptyMap()))
+    if (use.disks.values.any { it.toldAt(Instant.ofEpochMilli(clock())) != null }) again()
+    if (reads.value.fetchedAt == at) emit(use.copy(disks = emptyMap()))
   }
 
 /**
@@ -348,8 +354,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             launch { data.rebooting.collect { reboots -> update { it.withReboots(reboots) } } }
-            // Now asks every kubelet: the list takes what the last answers told, and asks them only when a row that tells a disk is pulled.
-            launch { kubeletsTold(data.volumeUse.last).collect { use -> update { it.withKubelets(use, Instant.now()) } } }
+            // Now asks every kubelet: the list takes what the last answers told, and asks them only for a disk that a row tells, when it is pulled or grows old.
+            launch { kubeletsTold(data.volumeUse.last, again = { data.refresh(data.volumeUse, priority = Priority.VISIBLE) }).collect { use -> update { it.withKubelets(use, Instant.now()) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             followAlerts(data, followed, ::update)
             val talos = data.hasTalos()
