@@ -215,9 +215,9 @@ own tool does:
   banner that opens the Deployment, and offers no change, Edit included: the Deployment
   would put it back. One that stands alone has Scale and Edit; a Scale sent
   for an owned one is refused before it reaches the cluster.
-- Any object but a Node, an Argo CD Application, a Ceph cluster or pool and
-  a ReplicaSet a Deployment owns (their pages are elsewhere or offer no
-  change), built-in or custom: Delete, last in the menu of the bar, in the
+- Any object but a Node (its page is the machine's), a ReplicaSet a
+  Deployment owns and a Backup of Velero (told below), built-in or custom:
+  Delete, last in the menu of the bar, in the
   error color; on a pod it is Delete pod and keeps its button, and the sheet
   says what follows: another pod by its controller, none for a bare one, the
   same one again for a static pod (its kubelet runs it from a file), nothing
@@ -281,10 +281,16 @@ own tool does:
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to, and so
   does that content itself; one of a group snapshot says that it goes once the
   group is deleted.
+  A CephBlockPool, a CephFilesystem, a CephObjectStore and a CephCluster say
+  what Rook waits for, then deletes in Ceph, or that it stays, by the field of
+  the spec that keeps it. In red: a filesystem, whose files outside of a
+  volume do not hold it back, a pool with the annotation
+  `rook.io/force-deletion`, whose images go with it, and a cluster whose
+  `cleanupPolicy` confirms that its disks are wiped.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
-  HelmRelease, a NodePool, a Database, an ObjectBucketClaim or an object of
-  Crossplane until its read says that nothing it made goes. The request is `DELETE` on the object with
+  HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of
+  Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,
