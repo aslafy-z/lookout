@@ -83,12 +83,14 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
   /**
    * The scheduler this pod waits for, which wrote nothing on it: none of that name runs, or it has
-   * not come to it yet. Null once the pod has a node or a word on why it has none, and while [gates] hold it.
+   * not come to it yet, or it chose a node and waits for a volume to be made there. Null once the
+   * pod has a node, planned or not, or a word on why it has none, while [gates] hold it, and for a
+   * pod that is not read whole, which names no scheduler.
    */
   val unseenBy: String?
     get() =
       spec.schedulerName.takeIf {
-        status.phase == "Pending" && spec.nodeName == null && metadata.deletionTimestamp == null && spec.schedulingGates.isEmpty() &&
+        status.phase == "Pending" && spec.nodeName == null && status.nominatedNodeName.isNullOrEmpty() && metadata.deletionTimestamp == null && spec.schedulingGates.isEmpty() &&
           status.conditions.none { it.type == "PodScheduled" && it.reason != GATED }
       }
 
@@ -224,7 +226,8 @@ data class PodSpec(
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
   val schedulingGates: List<NamedRef> = emptyList(),
-  val schedulerName: String = "default-scheduler",
+  /** The API server writes it on every pod: null on one made of its line of the pod table. */
+  val schedulerName: String? = null,
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

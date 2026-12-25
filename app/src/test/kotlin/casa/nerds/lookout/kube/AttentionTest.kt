@@ -100,9 +100,10 @@ class AttentionTest {
       listOf(
         unseen("a"),
         unseen("fresh", created = "2026-12-04T14:05:30Z"),
-        unseen("placed", spec = PodSpec(nodeName = "wasabi")),
-        unseen("held", spec = PodSpec(schedulingGates = listOf(NamedRef("queue")))).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
-        unseen("let-in", spec = PodSpec()).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+        unseen("placed", spec = PodSpec(nodeName = "wasabi", schedulerName = "volcano")),
+        unseen("planned").let { it.copy(status = it.status.copy(nominatedNodeName = "wasabi")) },
+        unseen("held", spec = PodSpec(schedulingGates = listOf(NamedRef("queue")), schedulerName = "volcano")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+        unseen("let-in", spec = PodSpec(schedulerName = "default-scheduler")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
       )
     val items = Attention.items(pods, emptyList(), now).filterIsInstance<AttentionItem.Unschedulable>()
     assertEquals(listOf("a" to "volcano", "let-in" to "default-scheduler"), items.map { it.workload.name to it.unseen })

@@ -199,8 +199,8 @@ container fails, or for a pod that does not start or is not ready why no
 node takes it ("0 of 6 nodes fit: 3 lack cpu, 3 are cordoned",
 `kube/Scheduling.kt`; the scheduler's message is whole in its
 conditions), or past 2 min that the scheduler it asks for wrote nothing
-on it ("Its scheduler, volcano, has not looked at it yet": it is down, or
-none has that name), and the node Kubernetes plans to run it on (one
+on it ("Its scheduler, volcano, has written nothing on it yet": it is
+down, none has that name, or a volume is being made), and the node Kubernetes plans to run it on (one
 that waits for room lists the machines the closest to have it, those short
 of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
