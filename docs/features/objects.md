@@ -501,7 +501,13 @@ A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the
 request itself holds: its common name, its groups, its names and addresses;
 then its signer, its usages and its duration, with a chip to the node when a
-kubelet asks.
+kubelet asks. One nobody approved nor denied for 10 minutes is amber, in the
+words of Now, and lists the other requests of the same user that wait.
+
+An APIService (`ApiServices`) says whether it answers, with a chip to the Service
+behind it and the other APIs of that Service. One that does not answer has the
+words of the API server, is amber then red after 5 minutes, and says that no
+namespace can be deleted until it does. An API of the server itself says so.
 
 A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
 or Not detached, the last two with the error of the driver, on its page and
@@ -538,7 +544,8 @@ A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
 once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The list of leases names the holder of each. On the page
+the device may differ. The late lease of the scheduler or of the controllers says
+what it means for the cluster, as Now does, in red. The list of leases names the holder of each. On the page
 of a workload with several pods, the row of the one that holds a lease of the
 namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
 the one to read. Nothing is said when several hold one, as they share the work.

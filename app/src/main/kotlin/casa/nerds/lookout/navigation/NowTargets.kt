@@ -42,7 +42,7 @@ fun AttentionItem.target(cluster: String?): NavKey? =
     is TalosItem -> target()
     is AttentionItem.OfModule -> IntegrationModules.of(integration)?.target(this) ?: opens?.let { ObjectKey(it.kind, it.namespace.ifEmpty { null }, it.name, it.group) } ?: ObjectKey(kind, namespace.ifEmpty { null }, name, group)
     is AttentionItem.Webhook -> ObjectKey(kind, null, name, Admission.GROUP)
-    is AttentionItem.WaitingRequest -> ObjectKey("CertificateSigningRequest", null, request, SigningRequests.GROUP)
+    is AttentionItem.WaitingRequest -> ObjectKey(SigningRequests.KIND, null, request, SigningRequests.GROUP)
     is AttentionItem.StuckAutoscaler -> ObjectKey("HorizontalPodAutoscaler", namespace, name)
     is AttentionItem.NoAddress -> ObjectKey("Service", namespace, name)
     is AttentionItem.NotReadyObject -> ObjectKey(kind, namespace.ifEmpty { null }, name, group)

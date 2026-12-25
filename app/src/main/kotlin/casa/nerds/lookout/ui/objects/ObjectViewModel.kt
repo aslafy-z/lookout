@@ -70,6 +70,7 @@ import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.AdmissionView
@@ -143,6 +144,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.SetClaims
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodEnd
 import casa.nerds.lookout.kube.PodEnds
@@ -1673,6 +1675,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           !designed -> null
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
+          type.group == SigningRequests.GROUP && key.kind == SigningRequests.KIND -> SigningRequests.page(client, raw, java.time.Instant.now())
+          type.group == ApiServices.GROUP && key.kind == ApiServices.KIND -> ApiServices.page(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
           type.group.isEmpty() && key.kind == "PersistentVolume" -> PersistentVolumes.read(client, raw, java.time.Instant.now())
           type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)
