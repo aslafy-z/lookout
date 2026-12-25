@@ -100,6 +100,9 @@ object Jobs {
   /** The indexes of [job] that failed, unless [why] names them. */
   fun failedIndexes(job: JsonObject): String? = indexes(job)?.takeIf { ended(job)?.text("reason") !in BY_INDEX }
 
+  /** The controller that runs [job] in place of Kubernetes's own, which then leaves it alone. */
+  fun runBy(job: JsonObject): String? = job.text("spec", "managedBy")?.takeIf { it != "kubernetes.io/job-controller" }
+
   private fun indexes(job: JsonObject): String? = job.text("status", "failedIndexes")?.let(JobRules::indexes)
 
   /** The reasons of a Job that failed for the indexes that did. */

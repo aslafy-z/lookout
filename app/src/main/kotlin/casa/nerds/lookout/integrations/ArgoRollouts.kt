@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.LabelSelectors
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.SaidAddresses
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.durationSaid
 import casa.nerds.lookout.kube.goDuration
@@ -64,11 +65,6 @@ object ArgoRollouts {
   /** What stands before the reason in the message of a spec the controller refuses. */
   private val REFUSAL = Regex("^The Rollout \"[^\"]*\" is invalid: ")
 
-  /** An address in a message, up to its host, and what follows: to the closing quote in one that is quoted. */
-  private const val HOST = """(https?://)(?:[^/\s"?#@]*@)?([^/\s"?#@]+)"""
-  private val QUOTED = Regex("\"" + HOST + """([/?#\s][^"]*)?""" + "\"")
-  private val BARE = Regex("""$HOST([/?#][^\s"]*)?""")
-
   /** The settings of a traffic routing that name no router. */
   private val NO_ROUTER = setOf("managedRoutes", "maxTrafficWeight")
 
@@ -110,11 +106,8 @@ object ArgoRollouts {
     }
   }
 
-  /** [message] without what follows the host of an address: a request that failed is told with its query, which may hold a credential. */
-  private fun said(message: String?): Txt? {
-    fun host(found: MatchResult) = found.groupValues[1] + found.groupValues[2] + if (found.groupValues[3].length > 1) "/…" else ""
-    return message?.ifBlank { null }?.replace(QUOTED) { "\"${host(it)}\"" }?.replace(BARE) { host(it) }?.let(::raw)
-  }
+  /** [message] with its addresses up to their host: a request that failed is told with its query, which may hold a credential. */
+  private fun said(message: String?): Txt? = message?.ifBlank { null }?.let { raw(SaidAddresses.toHost(it)) }
 
   /**
    * Whether the status of [obj] is about the spec it has now, that of the workload it takes its pods

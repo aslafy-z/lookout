@@ -12,8 +12,9 @@ import kotlinx.serialization.json.contentOrNull
 /**
  * The fields of the kinds Lookout knows that may hold a credential in clear, typed into the
  * object rather than kept in a Secret it names, as the module of each integration tells them
- * ([IntegrationModules.credentials]), whether it is found or turned off or not. The copy of the
- * object `kubectl apply` keeps in an annotation holds them too.
+ * ([IntegrationModules.credentials]), whether it is found or turned off or not. The status of
+ * those kinds may repeat one, in the address of a request that failed. The copy of the object
+ * `kubectl apply` keeps in an annotation holds them too.
  * A Secret is not one of them: its values are hidden as a whole ([YamlView]).
  */
 object InlineCredentials {
@@ -21,7 +22,9 @@ object InlineCredentials {
   /** The paths, as keys from the object's root and the index of an item in a list, of the fields of [obj] that may hold a credential; empty for most kinds. */
   fun paths(obj: JsonObject): List<List<String>> {
     val group = obj.text("apiVersion").orEmpty().substringBefore('/', "")
-    return IntegrationModules.credentials(group, obj.text("kind").orEmpty(), obj)
+    val kind = obj.text("kind").orEmpty()
+    val told = if (kind in IntegrationModules.sensitive) SaidAddresses.paths(obj.at("status"), listOf("status")) else emptyList()
+    return IntegrationModules.credentials(group, kind, obj) + told
   }
 
   /** Whether a field of [obj] may hold a credential in clear, or one of the copy of it `kubectl apply` keeps, which may be of an earlier time. */

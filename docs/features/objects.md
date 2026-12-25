@@ -253,7 +253,11 @@ they were not read, its EndpointSlices one row each, an endpoint not ready that 
 these pods; ports, with "no container declares it" on one whose number is
 none of those its pods declare, where each of their containers declares some; the workloads of
 its pods as chips, two when they share its requests; traffic kept to the
-pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local.
+pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local, or
+sent to those of the same zone or machine first, `trafficDistribution`; that its
+pods get traffic before they are ready, `publishNotReadyAddresses`, as all its
+endpoints then count as ready; the only addresses that may reach a
+LoadBalancer, `loadBalancerSourceRanges`.
 With no ready endpoint it says why: "No pod has app=web" with the workload that
 is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
 otherwise; none is named when several are as close, when all it has right is a
@@ -288,7 +292,8 @@ form of its size, or the object to change when an operator made the claim
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
 get there, and that it waits for a pod, offers "Ask for another size"
 under its bar, is read every 10 s meanwhile, and its fill anew once it has
-grown,
+grown, its VolumeAttributesClass as a chip and, while another is asked, how
+that goes ("changing to gold", "gold refused by its driver"),
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
@@ -322,7 +327,8 @@ left, its Job says why, "Stopped at its time limit, 10 min")
 and Jobs (headed by how they ended or what they do, "Running ·
 2 of 5 done", "Waiting to try again", never by pods ready; its time limit,
 and when the cluster removes it on its own; the indexes that failed; what it
-does when a pod fails, "Fails at once: exit code 42 of app", and what is
+does when a pod fails, "Fails at once: exit code 42 of app", the controller
+that runs it when Kubernetes leaves it to another, `managedBy`, and what is
 enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
 `successPolicy`),
 HorizontalPodAutoscalers (min and max replicas as tiles,
@@ -749,7 +755,9 @@ counts only for an object with a fallback), the hours of a cron trigger in words
 its query folds under it. Of the fields of a trigger only those that name what it
 looks at and its target are shown, as the others may hold a credential: the YAML
 tab and the editor show one that may as `<hidden>` (a password, an address with a
-user in it, any field Lookout does not know). A
+user in it, any field Lookout does not know). In what KEDA says of a request that
+failed, an address stops at its host, and the YAML tab hides a text of the status
+that names one with a user or a query. A
 ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
 ClusterTriggerAuthentication say where each parameter is read, never its value,
 and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
@@ -766,8 +774,8 @@ or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics 
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a
-credential: an address in the problem or in the message of a metric stops at its
-host. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
+credential: an address in a message stops at its host, be it in the problem, in a
+metric, in a condition or in an event. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
 one (a header that is not known to be harmless, an address with a user or a key in
 it, a body or a plugin's setting that names one), the arguments named as one or
 used for one, those a Rollout or an Experiment passes on by their name, and a text of
@@ -889,7 +897,8 @@ so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a pol
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
 ValidatingWebhookConfiguration at admissionregistration.k8s.io/v1,
 ValidatingAdmissionPolicy and MutatingAdmissionPolicy with their
-bindings, v1 down to their beta and alpha versions) are matched to every
+bindings, v1 down to their beta and alpha versions; the page of a policy
+lists its expressions the API server found a fault in, `typeChecking`) are matched to every
 object as the API server matches them: rules (operations, groups,
 versions, resources and subresources, scope), the labels of the object's
 namespace and of the object, a policy's binding, and the exemption of the
@@ -1185,6 +1194,22 @@ integer or a string, a list keyed by its items' names), and its own
 fields under it. A schema read once, or shown in a definition's Schema
 tab, is kept on the device and opens offline. Not yet: the doc of a key
 from the YAML tab.
+
+## Policy checks
+
+Where Kyverno or Kubewarden writes policy reports, the page of a built-in
+object, of a route or of a Gateway ends with "Policy checks · 8 pass · checked 40 min ago"
+(the engines go round at intervals: what was put right since is still told), then a line for each
+policy the object does not follow (`PolicyReports`): its name, its severity and
+what the engine said, the failed ones first in red, then those the engine
+could not evaluate and the warnings in amber, the most severe of each first. The
+rule is named when the message does not name it. A tap opens the policy.
+An object that follows them all says "8 pass · checked 40 min ago" alone, and one no engine
+reported on has no such section. It is one read by the uid of the object, which
+is the name of its report, in each of the two API groups the cluster serves. A
+report that may not be read is named. Now lists none of it: an audit is no
+incident. The page of a report opens the object it is about and lists the
+same lines; one on several objects names them on each line.
 
 ## Made by Crossplane
 
