@@ -588,7 +588,8 @@ routes that have their own in its place, and its fields. Each line of an Ingress
 the worst one leads the page ("api: 0 of 2 endpoints ready"), red when no
 Service behind it answers and amber when others do. A rule of an HTTPRoute
 is titled by all it matches (method, path, headers, query, "(exact)" or
-"(regex)" for a path that does not stand for all under it), and says what the
+"(regex)" for a path that does not stand for all under it, "…" for the value
+of a header or parameter that may be a shared secret, by its name), and says what the
 gateway does with its requests: "sent as /v2…", "copied to shadow:80", "let in
 by authelia:9091", "10s at most", "3 retries on 502, 503", the filter of the implementation it names
 (`RouteRules`). One whose host, path, method, headers and query an older route of the same

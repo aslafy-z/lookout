@@ -405,6 +405,14 @@ class GatewayPagesTest {
   }
 
   @Test
+  fun whatMayLetARequestInIsNotWrittenInATitle() {
+    fun title(name: String, more: String = "") = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[{"matches":[{"path":{"value":"/"},"headers":[{"name":"$name","value":"s3cret"$more}],"queryParams":[{"name":"$name","value":"s3cret"}]}]}]}}""")).en().entries.single().title
+    for (name in listOf("X-Origin-Verify", "authorization", "api-key", "key", "X-Edge-Token")) assertEquals("/ $name=… ?$name=…", title(name))
+    assertEquals("/ cookie~… ?cookie=…", title("cookie", ""","type":"RegularExpression""""))
+    for (name in listOf("x-keyboard", "env", "monkey")) assertEquals("/ $name=s3cret ?$name=s3cret", title(name))
+  }
+
+  @Test
   fun aRuleWithoutBackendsSaysWhatItDoes() {
     fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en()
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""

@@ -46,8 +46,11 @@ internal object RouteRules {
 
   private fun condition(field: JsonElement): String? = field.text("name")?.let { asked(it, field.text("type"), field.text("value").orEmpty()) }
 
-  /** A header or a query parameter a request must have: `name=value`, `name~value` for an expression. */
-  fun asked(name: String, type: String?, value: String): String = name + (if (type == EXPRESSION) "~" else "=") + value
+  /** A header or a query parameter a request must have: `name=value`, `name~value` for an expression, `name=…` where the value may be what lets the request in. */
+  fun asked(name: String, type: String?, value: String): String = name + (if (type == EXPRESSION) "~" else "=") + (if (CREDENTIAL.containsMatchIn(name)) "…" else value)
+
+  /** The names a shared secret goes by in a header or a query. */
+  private val CREDENTIAL = Regex("token|secret|passw|pwd|auth|cred|signature|verify|cookie|session|apikey|(^|[-_.])(key|sig|pass)$", RegexOption.IGNORE_CASE)
 
   /**
    * What a gateway does with the requests of [rule] besides handing them to its backends: the path
