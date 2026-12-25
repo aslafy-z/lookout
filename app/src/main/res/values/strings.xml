@@ -5352,6 +5352,9 @@
     <string name="cloud_field_optional">Optional</string>
     <string name="cloud_field_aws_mfa">MFA code</string>
     <string name="cloud_field_aws_mfa_hint">6 digits, from the MFA device %1$s. Asked again after 12 hours.</string>
+    <string name="cloud_mfa_given">The MFA code given for %1$s serves here too, for %2$s more.</string>
+    <string name="cloud_mfa_another">Enter a new code</string>
+    <string name="cloud_mfa_over">The session of that MFA code is over, or about to be. Enter a new code.</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
     <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>

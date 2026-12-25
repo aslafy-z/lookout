@@ -54,6 +54,25 @@ class CloudSessionTest {
   }
 
   @Test
+  fun credentialsAlreadyReadAreToldWhileTheCloudIsAsked() {
+    val asked = CompletableFuture<Unit>()
+    val answer = CompletableFuture<Unit>()
+    val session = session()
+    session.load()
+    next = {
+      asked.complete(Unit)
+      answer.get(10, TimeUnit.SECONDS)
+      Mint(MintedToken("t0", null))
+    }
+    val token = CompletableFuture.supplyAsync { session.token(null) }
+    asked.get(10, TimeUnit.SECONDS)
+    CompletableFuture.runAsync { session.load() }.get(5, TimeUnit.SECONDS)
+    assertEquals(stored, session.method)
+    answer.complete(Unit)
+    assertEquals("t0", token.get(10, TimeUnit.SECONDS))
+  }
+
+  @Test
   fun aTokenWithoutExpiryIsKeptUntilRefused() {
     next = { Mint(MintedToken("key-$mints", null)) }
     val session = session()

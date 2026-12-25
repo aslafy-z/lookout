@@ -52,7 +52,8 @@ class CloudSession(
   private val store: CredentialStore,
   private val now: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : Bearer {
-  private var loaded = false
+  /** Set last, once [credentials] and [status] are: [load] asks it before it takes the lock. */
+  @Volatile private var loaded = false
   @Volatile private var credentials: CloudCredentials? = null
   private var minted: MintedToken? = null
   private var mintedAt: Long? = null
@@ -73,13 +74,17 @@ class CloudSession(
   val method: CloudCredentials?
     get() = credentials
 
-  /** Reads the stored credentials once; those of another provider are ignored. */
-  @Synchronized
+  /** Reads the stored credentials once; those of another provider are ignored. Once they are, it does not wait for the lock, which [token] holds while it waits for the cloud. */
   fun load() {
+    if (!loaded) read()
+  }
+
+  @Synchronized
+  private fun read() {
     if (loaded) return
     credentials = store.read()?.takeIf { it.provider == plugin.provider }
-    loaded = true
     tell()
+    loaded = true
   }
 
   @Synchronized
@@ -117,19 +122,18 @@ class CloudSession(
   /** Keeps the credentials of a sign-in that just succeeded, with the token it made to check them. */
   @Synchronized
   fun signedIn(fresh: CloudCredentials, token: MintedToken?) {
-    loaded = true
     credentials = fresh
     minted = token
     mintedAt = token?.let { now() }
     lapsed = false
     keep(fresh)
     tell()
+    loaded = true
   }
 
   /** Deletes the credentials from the phone, and forgets the token. */
   @Synchronized
   fun signOut() {
-    loaded = true
     credentials = null
     minted = null
     mintedAt = null
@@ -137,6 +141,7 @@ class CloudSession(
     minter.forget()
     keep(null)
     tell()
+    loaded = true
   }
 
   /** The cluster leaves the device: a renewal on its way stores nothing any more. Does not wait for it. */
