@@ -97,7 +97,7 @@ class QuietNowTest {
     ArgoApp(ArgoMeta(name, "argocd"), status = ArgoStatus(sync = ArgoSync("Synced", revision), history = history, operationState = finished?.let { ArgoOperation(phase = phase, finishedAt = it) }))
 
   @Test
-  fun anAppIsToldForItsLastSyncOfTheWeek() {
+  fun anAppIsToldForItsSyncsOfTheWeek() {
     val commit = "3f9c2ab0d1e4f5a6b7c8d9e0f1a2b3c4d5e6f708"
     val syncs =
       ArgoModule.synced(
@@ -110,7 +110,8 @@ class QuietNowTest {
         ),
         now,
       )
-    assertEquals(listOf("home: Argo CD app · synced to 3f9c2ab at 2026-12-07T12:00:00Z", "kept: Argo CD app · synced to 1.3.0 at 2026-12-08T10:00:00Z"), syncs.map { "${it.name}: ${it.said.en()} at ${it.at}" })
+    assertEquals(listOf("home: Argo CD app · synced to 3f9c2ab at 2026-12-07T12:00:00Z", "kept: Argo CD app · synced to 1.3.0 at 2026-12-08T10:00:00Z", "kept: Argo CD app · synced to 1.2.3 at 2026-12-01T12:00:00Z"), syncs.map { "${it.name}: ${it.said.en()} at ${it.at}" })
+    assertEquals("the last one of each", listOf("1.3.0", "3f9c2ab"), QuietNow.lately(0, syncs).shown.map { it.said.en().substringAfterLast(' ') })
   }
 
   private fun release(name: String, revision: Int, status: String, at: Instant?) = HelmRevision("home", name, revision, status, at, HelmStorage.SECRET).let { HelmRelease(it, listOf(it)) }

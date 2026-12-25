@@ -176,7 +176,7 @@ sealed interface NowUiState {
     /** The machines on their way back from a reboot asked here, as [ClusterData.rebooting] has them. Never saved: it is told live. */
     val reboots: Map<String, Long> = emptyMap(),
   ) : NowUiState {
-    /** The lines of "Coming up" and of "Changed lately", which Now shows once nothing needs a person. */
+    /** The lines of "Coming up", which Now shows once nothing needs a person, as those of [lately]. */
     val comingUp: Shown<ComingUp>
       get() = QuietNow.comingUp(kubeconfigAhead, certificatesAhead.values.flatten(), volumesAhead, runsAhead.values.flatten(), Instant.now())
 

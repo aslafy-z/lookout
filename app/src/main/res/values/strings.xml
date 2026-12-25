@@ -615,6 +615,8 @@
     </plurals>
     <string name="now_coming_up">Coming up</string>
     <string name="now_lately">Changed lately</string>
+    <!-- While something fails: what was deployed about when it began. -->
+    <string name="now_just_before">Changed just before</string>
     <string name="now_ahead_certificate">Certificate · %1$s · ends in %2$s</string>
     <string name="now_ahead_certificate_renews">Certificate · %1$s · ends in %2$s, renews in %3$s</string>
     <plurals name="now_ahead_kubeconfig">
