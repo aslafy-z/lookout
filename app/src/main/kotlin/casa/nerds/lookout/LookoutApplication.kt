@@ -356,11 +356,11 @@ class LookoutApplication : Application() {
   /** The cloud session of [cluster], with its stored credentials read, or null when it signs in another way. */
   suspend fun cloudSession(cluster: StoredCluster): CloudSession? = cloudPlugin(cluster)?.let { plugin -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, plugin) } }
 
-  /** The other cluster whose MFA code serves the sign-in of [cluster] by [way] too, if any, once the credentials of every EKS cluster are read. */
+  /** The other cluster whose MFA code serves the sign-in of [cluster] by [way] too, if any, once the credentials of the other EKS clusters are read. */
   suspend fun mfaGiven(cluster: StoredCluster, way: AwsWay.Keys): MfaGiven {
     val user = way.mfaSerial?.let { MfaUser(way.keys.accessKeyId, it) } ?: return MfaGiven(null)
     val stored = clusters.clusters.value
-    stored.filter { it.cloud == CloudProvider.EKS }.forEach { val _ = cloudSession(it) }
+    stored.filter { it.cloud == CloudProvider.EKS && it.key != cluster.key }.forEach { val _ = cloudSession(it) }
     val (key, credentials) = cloudSignIns.opened(user, cluster.key) ?: return MfaGiven(null)
     return MfaGiven(stored.firstOrNull { it.key == key }?.let(clusters::nameOf), credentials.expiresAt ?: 0)
   }

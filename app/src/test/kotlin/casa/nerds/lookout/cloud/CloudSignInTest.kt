@@ -107,7 +107,7 @@ class CloudSignInTest {
     val minter = CloudMinter(plugin, clients)
     fun signIn(opened: CloudCredentials.AwsKeys?) = CloudSignIn(CloudSession(plugin, minter, store), minter, clients, "lookout-test:/back", opened = { asked -> opened.takeIf { asked == user } })
     // It ended since the sheet offered it: nothing is asked, nothing is kept.
-    assertEquals("The session of that MFA code ended. Enter a new code.", (signIn(null).run(input).toList().last() as SignInState.Failed).message.en())
+    assertEquals("The session of that MFA code is over, or about to be. Enter a new code.", (signIn(null).run(input).toList().last() as SignInState.Failed).message.en())
     assertNull(stored)
     assertEquals(0, server.requestCount)
     // The session of the other cluster, with the role and the region of this one.
