@@ -523,7 +523,7 @@ class ChartValuesTest {
   fun aFileHeldAsAFieldIsReadLikeTheValues() {
     val live =
       release(
-        """{"files":{"app.yaml":"db:\\n  password: made-up-1\\n  host: db\\n","app.json":"{\\"token\\":\\"made-up-2\\"}"},"args":["DB_PASSWORD=made-up-3","LOG_LEVEL=info"],
+        """{"files":{"app.yaml":"db:\n  password: made-up-1\n  host: db\n","app.json":"{\"token\":\"made-up-2\"}"},"args":["DB_PASSWORD=made-up-3","LOG_LEVEL=info"],
            "objects":[{"kind":"Secret","data":{"user":"made-up-4"}},{"kind":"ConfigMap","data":{"user":"admin"}}],"tokens":{"ci":{"value":"made-up-5","role":"read"}},"password":"token: made-up-6"}"""
       )
     assertEquals(listOf("objects[0].data.user", "tokens.ci.value", "password").map { "spec.values.$it" }, InlineCredentials.paths(live).map { InlineCredentials.text(it) })
