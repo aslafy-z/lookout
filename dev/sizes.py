@@ -3,7 +3,7 @@
 import re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
-PACKAGE = "casa.nerds.lookout"
+PACKAGE = "casa.nerds.lookout.edge"
 SIZES = {
     "narrow 320x640 dp": ("960x1920", "480", "1.0"),
     "narrow 320x640 dp, letters x1.5": ("960x1920", "480", "1.5"),
