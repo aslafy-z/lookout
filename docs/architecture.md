@@ -112,9 +112,9 @@ package `casa.nerds.lookout`).
   anew. A list refused across the cluster is read once per namespace
   instead: the namespace of the kubeconfig context, then those the person
   added on the cluster page (`ClusterStore.namespaces`). A context that names
-  none reads `default` first, as kubectl does, while its rules let a built-in
-  kind be listed there (or, when they are not all told, while a review lets
-  its pods be listed). One
+  none reads `default` first, as kubectl does, while its rules let a list the
+  cluster refuses be read there (or, when they are not all told, while a review
+  lets its pods be listed). One
   `SelfSubjectRulesReview` per namespace tells which lists it allows, so the
   others are not sent; a namespace that still answers 403 is left out. A
   list without namespaces (nodes) is then empty. None of this is a failure:

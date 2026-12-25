@@ -366,6 +366,28 @@ class AccessTest {
   }
 
   @Test
+  fun aRightGivenAcrossTheClusterDoesNotBringDefault() = runTest {
+    // The rules of any namespace hold it, and the list is read across the cluster already.
+    serveDefault("""{"incomplete":false,"resourceRules":[$reviewsItself,{"verbs":["list"],"apiGroups":[""],"resources":["services"]}]}""", listsDefault = false)
+    val kube = unnamed("shop")
+    assertEquals(listOf("shop-b"), kube.podNames())
+    assertEquals(listOf("shop"), kube.access.view().namespaces)
+    assertFalse(Listed.PODS in kube.access.view().inPart)
+  }
+
+  @Test
+  fun aNamespaceOfTheContextThatLetsNothingBeReadIsTold() = runTest {
+    serveDefault("""{"incomplete":false,"resourceRules":[$reviewsItself]}""", listsDefault = false)
+    assertEquals(setOf("default"), client("default", "shop").access.view().closed)
+    // Rules that are not all told: its pods are asked about.
+    val open = """{"incomplete":true,"resourceRules":[$reviewsItself]}"""
+    serveDefault(open, listsDefault = false)
+    assertEquals(setOf("default"), client("default").access.view().closed)
+    serveDefault(open, listsDefault = true)
+    assertEquals(emptySet<String>(), client("default").access.view().closed)
+  }
+
+  @Test
   fun rulesNotAllToldHaveThePodsOfDefaultAskedAboutOnce() = runTest {
     val open = """{"incomplete":true,"resourceRules":[$reviewsItself]}"""
     serveDefault(open, listsDefault = false)

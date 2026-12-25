@@ -166,7 +166,7 @@ Credentials bound to one or a few namespaces work.
 When they cannot list across the cluster (the API server says so in a
 `SelfSubjectAccessReview`, or answers 403), Lookout reads the same lists
 in the namespace of the kubeconfig context (`default` when it names none, as
-kubectl does, if something of it may be read) and in the namespaces added on
+kubectl does, if it lets read what the cluster refuses) and in the namespaces added on
 the cluster page, and merges them: Now, the search index, Events (a list
 and a watch per namespace) and the object pages show what those
 namespaces hold, with no failure line for the rest. A
@@ -176,7 +176,8 @@ namespace (nodes, namespaces, storage classes) or one no namespace lets
 read, is refused, never empty: its read fails as not allowed, as any
 page that reads it says. Machines says once that nodes cannot be listed.
 A cluster just added says it under its name, "Answers · Kubernetes v1.34.0 ·
-reads shop only"; when nothing can be read before a namespace is named, that
+reads shop only"; when nothing can be read before a namespace is named, or
+nothing in the one its context names ("may not list pods in default"), that
 line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
 kubeconfig says so, the added ones have Remove; a name where nothing may be

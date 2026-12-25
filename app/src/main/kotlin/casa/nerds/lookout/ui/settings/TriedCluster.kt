@@ -75,15 +75,18 @@ fun rememberTried(cluster: StoredCluster): Tried? {
 }
 
 /** Whether [access] reads nothing with namespaces until the person names one. */
-internal fun asksNamespace(access: AccessView): Boolean = !access.everyNamespace && access.namespaces.isEmpty()
+internal fun asksNamespace(access: AccessView): Boolean = !access.everyNamespace && access.closed.containsAll(access.namespaces)
 
 /** What of the cluster is read, when that is not all of it. */
-internal fun readsOnly(access: AccessView): Txt? =
-  when {
+internal fun readsOnly(access: AccessView): Txt? {
+  val open = access.namespaces - access.closed
+  return when {
     access.everyNamespace -> null
+    open.isNotEmpty() -> txt(R.string.first_run_reads, open.joinToString(", "))
     access.namespaces.isEmpty() -> txt(R.string.first_run_reads_none)
-    else -> txt(R.string.first_run_reads, access.namespaces.joinToString(", "))
+    else -> txt(R.string.first_run_reads_closed, access.namespaces.joinToString(", "))
   }
+}
 
 internal enum class TryState {
   TRYING,
@@ -100,7 +103,7 @@ internal fun tried(read: Loaded<*>, since: Long): TryState {
 /**
  * The row of [cluster] among those just added ([ClusterPickRow]) and, once it was [tried] in vain,
  * why, with what helps: another address, when nothing of the cluster answers at this one. One that
- * answers but lists nothing across the cluster asks for the namespace to read.
+ * answers but lists nothing, across the cluster or in the namespace of its context, asks for the one to read.
  */
 @Composable
 internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?, radio: Boolean, onSelect: () -> Unit) {
