@@ -1,6 +1,7 @@
 package casa.nerds.lookout.intake
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.store.PastedConfig
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import java.io.ByteArrayOutputStream
@@ -19,7 +20,8 @@ class Incoming private constructor(val text: String?, val refusal: Txt?, val clu
     /** No kubeconfig or talosconfig comes near this size; what is larger is not read. */
     const val MAX_BYTES = 1 shl 20
 
-    fun ofText(text: String, cluster: String? = null) = Incoming(text, null, cluster)
+    /** The config [text] holds, plain, as base64 or in a Secret. */
+    fun ofText(text: String, cluster: String? = null) = Incoming(PastedConfig.held(text), null, cluster)
 
     fun refused(why: Txt) = Incoming(null, why, null)
 

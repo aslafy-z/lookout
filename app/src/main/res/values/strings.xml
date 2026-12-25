@@ -755,6 +755,7 @@
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_unpack">Unpack</string>
+    <string name="object_add_config">Add to Lookout</string>
     <string name="object_pack">Fold</string>
     <string name="object_unpack_copy">Copy the unpacked text</string>
     <string name="object_unpack_failed">Its gzip bytes hold no text to show, or are broken.</string>
@@ -3949,6 +3950,7 @@
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
+    <string name="link_attributes_class">attributes class</string>
     <string name="link_quota">quota</string>
     <string name="link_gateway">gateway</string>
     <string name="link_older_route">older route</string>
@@ -4122,6 +4124,11 @@
     <string name="label_pods">Pods</string>
     <string name="label_requested">Requested</string>
     <string name="label_storage_class">Storage class</string>
+    <!-- A VolumeAttributesClass: how fast a volume is, say. Its value is one of the three claim_class texts; %1$s is the class asked for. -->
+    <string name="label_attributes_class">Attributes class</string>
+    <string name="claim_class_waits">%1$s asked, not applied yet</string>
+    <string name="claim_class_changing">changing to %1$s</string>
+    <string name="claim_class_refused">%1$s refused by its driver</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
     <string name="label_class">Class</string>
@@ -4136,6 +4143,8 @@
     <string name="label_retries_per_index">Retries per index</string>
     <string name="label_failed_indexes">Failed indexes</string>
     <string name="label_failed_indexes_allowed">Failed indexes allowed</string>
+    <!-- Before the name of a controller, "kueue.x-k8s.io/multikueue". -->
+    <string name="label_job_run_by">Run by</string>
     <string name="label_job_on_failure">When a pod fails</string>
     <string name="label_job_enough">Enough to succeed</string>
     <string name="label_time_limit">Time limit</string>
@@ -4190,6 +4199,8 @@
     <string name="label_session_affinity">Session affinity</string>
     <string name="label_traffic_inside">From inside</string>
     <string name="label_traffic_outside">From outside</string>
+    <string name="label_traffic">Traffic</string>
+    <string name="label_not_ready_pods">Pods not ready</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -4430,6 +4441,9 @@
     <string name="fact_port_undeclared">no container declares it</string>
     <string name="fact_traffic_inside_local">only to pods of the same machine</string>
     <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
+    <string name="fact_traffic_zone_first">to pods of the same zone first</string>
+    <string name="fact_traffic_machine_first">to pods of the same machine first</string>
+    <string name="fact_not_ready_reached">get traffic too</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
@@ -4539,6 +4553,20 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <!-- What the policies of the cluster say of an object, on its page: "Policy checks · 8 pass", then those it does not follow. -->
+    <string name="list_policy_checks">Policy checks</string>
+    <plurals name="policy_checks_pass">
+        <item quantity="one">%1$d passes</item>
+        <item quantity="other">%1$d pass</item>
+    </plurals>
+    <!-- Policies the engine could not run, which it does not name. -->
+    <string name="policy_checks_unnamed">%1$d not evaluated</string>
+    <!-- %1$s is "40 min ago": when the policies were tried on the object. -->
+    <string name="policy_checks_tried">checked %1$s</string>
+    <string name="policy_checks_none">No policy applies</string>
+    <string name="policy_not_evaluated">Not evaluated</string>
+    <!-- %1$s is a word of the policy: critical, high, medium, low, info. -->
+    <string name="policy_severity">Severity %1$s</string>
     <string name="envoy_policies">Policies</string>
     <string name="envoy_on_gateway">from Gateway %1$s</string>
     <string name="envoy_only_for">only %1$s</string>
@@ -6777,6 +6805,8 @@
     <string name="adm_policy_bindings_unread">Bindings not read</string>
     <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
     <string name="adm_list_bindings">Bindings</string>
+    <!-- The expressions of a policy the API server found a fault in. -->
+    <string name="adm_list_type_check">Expressions with a fault</string>
     <string name="adm_label_failure">If it cannot run</string>
     <string name="adm_label_params">Settings from</string>
     <string name="adm_label_conditions">Conditions</string>

@@ -89,7 +89,7 @@ object AdmissionPages {
   /**
    * A ValidatingAdmissionPolicy or MutatingAdmissionPolicy: how many bindings put it to work
    * (one with none checks nothing), what it does when it cannot be evaluated, where it reads its
-   * settings, and the kinds it catches. Without the admission read, or when the policies or
+   * settings, what the API server found wrong in its expressions, and the kinds it catches. Without the admission read, or when the policies or
    * their bindings may not be listed, the page says the bindings could not be read, never that
    * there are none.
    */
@@ -123,8 +123,14 @@ object AdmissionPages {
       listTitle = txt(R.string.adm_list_bindings),
       entries = entries,
       empty = txt(if (bindingsRead) R.string.adm_policy_no_binding else R.string.adm_policy_bindings_unread_list),
-      lists = listOf(catches(listOf(alone), read, kinds)),
+      lists = listOfNotNull(warnings(obj), catches(listOf(alone), read, kinds)),
     )
+  }
+
+  /** The expressions of a policy that name a field its kinds do not have, or otherwise do not check (`status.typeChecking`); null when none is told. */
+  private fun warnings(obj: JsonObject): EntryList? {
+    val entries = obj.list("status", "typeChecking", "expressionWarnings").map { w -> Entry(w.text("fieldRef").orEmpty().removePrefix("spec."), look = true, lines = w.text("warning")?.trim()?.let(::raw)) }
+    return EntryList("type-check", txt(R.string.adm_list_type_check), entries).takeIf { entries.isNotEmpty() }
   }
 
   /** A binding of an admission policy: its policy, opened from its chip, how it acts and where it narrows the policy. */
