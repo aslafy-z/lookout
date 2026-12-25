@@ -40,7 +40,7 @@ object PodDeletion {
   }
 
   /** The seconds a pod that asks for no other time has to stop. */
-  private const val USUAL_GRACE = 30L
+  const val USUAL_GRACE = 30L
 
   /** How long before its pod's deletion timestamp a container that never restarts may have been stopped by it. */
   private val STOP_SLACK: Duration = Duration.ofMinutes(1)

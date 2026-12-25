@@ -12,9 +12,6 @@ import kotlinx.serialization.json.contentOrNull
 
 /** What the kubelet does around the command of a container, by the spec of its pod: the hooks it runs, how it stops it and when it starts it again. */
 object ContainerHooks {
-  /** The seconds a pod that asks for no other time has to stop. */
-  const val USUAL_GRACE = 30L
-
   /** A command that only waits, as most `preStop` hooks do while the pod leaves its Services. */
   private val SLEEP = Regex("""(?:\S*sh -c )?(?:\S*/)?sleep (\d+)s?""")
 
@@ -28,9 +25,9 @@ object ContainerHooks {
     )
 
   /** How long a pod of this [podSpec] has to stop once asked to go, when it asks for another time than most. */
-  fun timeToStop(podSpec: JsonElement?): Pair<Txt, Txt>? = grace(podSpec).takeIf { it != USUAL_GRACE }?.let { row(R.string.label_time_to_stop, ObjectFacts.age(Duration.ofSeconds(it))) }
+  fun timeToStop(podSpec: JsonElement?): Pair<Txt, Txt>? = grace(podSpec).takeIf { it != PodDeletion.USUAL_GRACE }?.let { row(R.string.label_time_to_stop, ObjectFacts.age(Duration.ofSeconds(it))) }
 
-  private fun grace(podSpec: JsonElement?): Long = podSpec.text("terminationGracePeriodSeconds")?.toLongOrNull() ?: USUAL_GRACE
+  private fun grace(podSpec: JsonElement?): Long = podSpec.text("terminationGracePeriodSeconds")?.toLongOrNull() ?: PodDeletion.USUAL_GRACE
 
   private fun hook(hook: JsonElement): Txt? = hook.text("sleep", "seconds")?.toLongOrNull()?.let { txt(R.string.hook_sleep, it) } ?: ContainerProbes.asked(hook)?.let(::raw)
 
