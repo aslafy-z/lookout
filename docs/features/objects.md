@@ -781,8 +781,10 @@ what the new version gets of the traffic. A row per version that runs: whether i
 is the new, the stable or an old one, its revision, its ready pods and its images,
 opening its ReplicaSet. Then its steps as the spec names them, the analyses its
 status tells of, its containers and its pods, with links to its Services and to the
-workload it takes its pods from. It can be promoted, aborted, retried, paused and
-resumed from its page ([writes.md](writes.md)). An AnalysisRun lists its metrics with how many measures
+workload it takes its pods from. A restart it is asked for (`spec.restartAt`) has a
+row until it is over or while it is planned, and the last one is in its details. It
+can be promoted, aborted, retried, restarted, paused and resumed from its page
+([writes.md](writes.md)). An AnalysisRun lists its metrics with how many measures
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a

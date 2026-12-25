@@ -1961,6 +1961,9 @@
     <string name="stat_rollouts_step">step</string>
     <string name="stat_rollouts_weight">to the new version</string>
     <string name="label_rollouts_until">Goes on</string>
+    <string name="label_rollouts_restart">Restart</string>
+    <string name="label_rollouts_restarted">Last restart</string>
+    <string name="rollouts_restart_on">Asked %1$s, under way</string>
     <string name="list_rollouts_versions">Versions</string>
     <string name="list_rollouts_analyses">Analyses</string>
     <string name="rollouts_no_version">It has no ReplicaSet now.</string>
@@ -2022,6 +2025,14 @@
     <string name="write_rollouts_moved_on">The update moved on since this page was read: nothing was sent.</string>
     <string name="write_rollouts_pause_effect">Holds the rollout where it is until it is resumed. A new version waits, and so does a scale, by hand or by its autoscaler.</string>
     <string name="write_rollouts_pause_green_effect">The traffic stays on the version it goes to until it is resumed. The pods of a new version still start.</string>
+    <string name="write_rollouts_restart_effect">Stops its pods in turns, the stable version first, and new ones take their place.</string>
+    <string name="write_rollouts_restart_all_effect">May stop all its pods at once: nothing answers until a new one is ready.</string>
+    <string name="write_rollouts_restart_none_effect">Too few of its pods are ready: it replaces none until more are.</string>
+    <string name="write_rollouts_restart_detail">It goes on only while enough of its pods are ready, and a PodDisruptionBudget can hold it.</string>
+    <plurals name="write_rollouts_restart_at_once">
+        <item quantity="one">At most %1$d pod at a time</item>
+        <item quantity="other">At most %1$d pods at a time</item>
+    </plurals>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
