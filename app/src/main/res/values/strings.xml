@@ -2600,6 +2600,11 @@
     <string name="write_argo_auto_sync_on_title">Turn auto-sync on?</string>
     <string name="write_argo_auto_sync_off_effect">The application stays as it is until someone syncs it. Its prune and self-heal settings are kept for when auto-sync is turned on again.</string>
     <string name="write_argo_auto_sync_on_effect">Argo CD syncs the application by itself again, with the settings it had. A rollback made since is undone.</string>
+    <!-- %2$s names them: pvc/data, deploy/web. -->
+    <plurals name="write_argo_prunes">
+        <item quantity="one">Prune is on: it deletes %1$d object the source no longer holds, %2$s.</item>
+        <item quantity="other">Prune is on: it deletes %1$d objects the source no longer holds: %2$s.</item>
+    </plurals>
     <string name="write_argo_auto_sync_is_on">Auto-sync is on already</string>
     <string name="write_argo_auto_sync_is_off">Auto-sync is off already</string>
     <string name="write_argo_auto_sync_set">ApplicationSet %1$s made this application, and may undo the change at once.</string>

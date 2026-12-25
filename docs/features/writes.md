@@ -680,7 +680,10 @@ own tool does:
   history: the `operation` that `argocd app rollback` has the server write
   (that entry's revision and source, or each of them for an app with several
   sources, applied without hooks, with the app's own sync options; Prune and
-  Dry run as options). It is refused with the reason while auto-sync is on
+  Dry run as options). With Prune, the check of a Sync names in amber the
+  objects it deletes, those of the app's last comparison that are no longer in
+  the source, claims and namespaces first; so does Turn auto-sync on when the
+  settings of the app prune. It is refused with the reason while auto-sync is on
   (an `automated` block without Argo CD 3's `enabled: false`), which would
   undo it, while an operation runs, and for an entry that kept no source.
   The app's Overview shows its "auto-sync" pill on the same rule. Turn
