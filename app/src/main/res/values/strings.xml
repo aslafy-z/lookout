@@ -413,7 +413,7 @@
     </plurals>
     <string name="drain_job_try">Costs its Job a try</string>
     <string name="drain_job_index">Its index of the Job fails</string>
-    <string name="drain_job_last">Its Job has no try left: it fails</string>
+    <string name="drain_job_last">Its Job has too few tries left: it fails</string>
     <string name="drain_job_policy">Its Job fails, by its podFailurePolicy</string>
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>

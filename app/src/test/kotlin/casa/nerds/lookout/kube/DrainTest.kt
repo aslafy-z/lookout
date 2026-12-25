@@ -326,6 +326,21 @@ class DrainTest {
   }
 
   @Test
+  fun thePodsOfOneJobAreCountedTogether() {
+    fun working(job: String, name: String) =
+      json("""{"metadata":{"name":"$name","namespace":"shop","uid":"u-$name","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"$job","controller":true}]},"spec":{"nodeName":"n1"},"status":{"phase":"Running"}}""")
+    fun costs(spec: String): List<JobCost?> {
+      val pods = listOf(working("import", "import-1"), working("import", "import-2"), working("other", "other-1"))
+      val jobs = listOf("import", "other").map { json("""{"metadata":{"name":"$it","namespace":"shop"},"spec":{$spec},"status":{"active":2}}""") }
+      return Drain.withJobs(plan(pods), pods, jobs).pods.sortedBy { it.name }.map { it.cost }
+    }
+    assertEquals("two pods for one try", listOf(JobCost.LAST, JobCost.LAST, JobCost.TRY), costs(""""backoffLimit":1"""))
+    assertEquals(listOf(JobCost.TRY, JobCost.TRY, JobCost.TRY), costs(""""backoffLimit":2"""))
+    val ignored = """"podFailurePolicy":{"rules":[{"action":"Ignore","onPodConditions":[{"type":"DisruptionTarget"}]}]}"""
+    assertEquals("none is counted", listOf(null, null, null), costs(""""backoffLimit":0,$ignored"""))
+  }
+
+  @Test
   fun thePlanTellsWhatIsToBePlacedAgainAndWhere() {
     fun with(name: String, cordoned: Boolean = false, pool: String = "a") =
       json("""{"metadata":{"name":"$name","labels":{"pool":"$pool"}},"spec":{"unschedulable":$cordoned},"status":{"allocatable":{"cpu":"3900m","memory":"2Ki","pods":"110"},"conditions":[{"type":"Ready","status":"True"}]}}""")

@@ -62,7 +62,7 @@ enum class JobCost(@StringRes val words: Int, val ends: Boolean = false) {
   /** The index of the pod fails, the others go on. */
   INDEX(R.string.drain_job_index),
 
-  /** The Job has no try left. */
+  /** The Job has fewer tries left than pods on the node. */
   LAST(R.string.drain_job_last, ends = true),
 
   /** Its `podFailurePolicy` ends it at the first pod put out. */
@@ -309,8 +309,11 @@ object Drain {
   /** [plan] with what the eviction of each of the [pods] of the node costs its Job, by the [jobs] that could be read. */
   fun withJobs(plan: DrainPlan, pods: List<JsonObject>, jobs: List<JsonObject>): DrainPlan {
     val named = jobs.associateBy { it.text("metadata", "namespace").orEmpty() to it.text("metadata", "name").orEmpty() }
-    val costs = pods.associate { pod -> pod.text("metadata", "uid") to jobOf(pod)?.let { named[it] }?.let { JobRules.evicted(it, pod) } }
-    return plan.copy(pods = plan.pods.map { if (it.fate == DrainFate.EVICT) it.copy(cost = costs[it.uid]) else it })
+    val evicted = plan.pods.filter { it.fate == DrainFate.EVICT }.mapTo(HashSet()) { it.uid }
+    val working = pods.filter { it.text("metadata", "uid") in evicted }.mapNotNull { pod -> jobOf(pod)?.let { pod to it } }
+    val together = working.groupingBy { it.second }.eachCount()
+    val costs = working.associate { (pod, job) -> pod.text("metadata", "uid") to named[job]?.let { JobRules.evicted(it, pod, together.getValue(job)) } }
+    return plan.copy(pods = plan.pods.map { if (it.uid in evicted) it.copy(cost = costs[it.uid]) else it })
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")

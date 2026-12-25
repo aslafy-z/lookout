@@ -82,7 +82,8 @@ own tool does:
   ready copy of them, and the row of each says so; the pod of a Job is not
   one. The row of a pod of a Job says what its eviction costs, as the Job
   counts it as a failed pod: a try, its index, or the whole Job when it has
-  no try left or its `podFailurePolicy` says so; an amber line counts the Jobs
+  too few tries left for all its pods on the node or its `podFailurePolicy`
+  says so; an amber line counts the Jobs
   that fail. A rule that ignores `DisruptionTarget` costs nothing. Once the dry runs are
   back, what the pods on the nodes open to them ask for is read, ten nodes at
   most, and an amber sentence counts the pods that may not fit there and what
