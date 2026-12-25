@@ -24,18 +24,21 @@ object ServedWith {
   /** Whether [secret] holds a certificate a host may be served with. */
   fun certificate(secret: JsonObject): Boolean = secret.text("type") == TLS || secret.at("data", "tls.crt") != null
 
-  /** The list of the Secret [of], the Ingresses of its namespace first, then what each integration has; null without any. A kind that could not be read is left out. */
+  /** The list of the Secret [of], the Ingresses of its namespace first, then what each integration has, with the kinds that could not be read; null when all were and none needs it. */
   suspend fun read(client: KubeClient, of: PageObject, versionOf: VersionOf): EntryList? = coroutineScope {
     val namespace = of.namespace
     if (of.kind != "Secret" || of.group.isNotEmpty() || namespace == null) return@coroutineScope null
     val secret = of.json()
     if (secret.text("type") !in WRITTEN) return@coroutineScope null
-    val ingresses =
-      async { if (certificate(secret)) runCatching { IntegrationReads.items(client.raw(KubeClient.collection(INGRESSES, "ingresses", namespace))) }.getOrDefault(emptyList()) else emptyList() }
+    val ingresses = async { if (certificate(secret)) fromIngresses(client, Ref("Secret", namespace, of.name)) else NamedBy.Found() }
     val others = async { IntegrationModules.needing(of, client, versionOf) }
-    val ref = Ref("Secret", namespace, of.name)
-    val entries = ingresses.await().mapNotNull { line("Ingress", null, it, IngressPages.served(it), ref) } + others.await()
-    EntryList(KEY, txt(R.string.list_used_by), entries).takeIf { entries.isNotEmpty() }
+    val found = ingresses.await() + others.await()
+    if (found.nobody) null else EntryList(KEY, txt(R.string.list_used_by), found.entries, unread = found.unread)
+  }
+
+  private suspend fun fromIngresses(client: KubeClient, secret: Ref): NamedBy.Found {
+    val read = runCatching { IntegrationReads.items(client.raw(KubeClient.collection(INGRESSES, "ingresses", secret.namespace))) }.getOrNull()
+    return if (read == null) NamedBy.Found(unread = listOf("Ingress")) else NamedBy.Found(read.mapNotNull { line("Ingress", null, it, IngressPages.served(it), secret) })
   }
 
   /** The line of [obj], of [kind] in [group], when one of the certificates it is [served] with is in [secret]: the hosts it serves with it. */

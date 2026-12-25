@@ -489,7 +489,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val data = data ?: throw TxtException(txt(R.string.error_no_cluster))
     return try {
       // What the page of a ConfigMap or a Secret tells that uses it.
-      val users = (d.page?.lists.orEmpty() + d.about).filter { it.key == Readers.KEY || it.key == ServedWith.KEY }.flatMap { it.entries }.mapNotNull { it.target }
+      val lists = (d.page?.lists.orEmpty() + d.about).filter { it.key == Readers.KEY || it.key == ServedWith.KEY }
+      val pods = if (key.builtIn in READ_BY_PODS && d.podsRefused != null) listOf("Pod") else emptyList()
+      val users = NamedBy.Found(lists.flatMap { it.entries }, pods + lists.flatMap { it.unread })
       data.deleteScope(key.kind, key.group, key.namespace, key.name, d.uid, d.path, d.goes, users)
     } catch (e: kotlinx.coroutines.CancellationException) {
       throw e
@@ -1086,7 +1088,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "Node" -> ofNode(raw)
         "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods, used = false)
-        "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods, used = servedWith.await() != null)
+        "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods, used = servedWith.await()?.entries?.isNotEmpty() == true)
         "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
         else -> ofCustom(client, type, raw, designed, versionOf, modulePage)
       }
@@ -1578,7 +1580,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         read.entries.isEmpty() -> Readers.unread(read, named())
         else -> read
       }
-    return ofPage(page.copy(lists = page.lists + listOfNotNull(readers?.takeUnless { used && it.entries.isEmpty() }))).apply { podsRefused = pods?.refused }
+    return ofPage(page.copy(lists = page.lists + listOfNotNull(readers?.takeUnless { used && it.entries.isEmpty() && it.unread.isEmpty() }))).apply { podsRefused = pods?.refused }
   }
 
   /** A kind whose [own] page says all there is to say of it, its state and what it points at included. */

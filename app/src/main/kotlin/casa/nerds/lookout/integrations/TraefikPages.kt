@@ -48,10 +48,15 @@ object TraefikPages {
   const val TCP_MIDDLEWARE = "MiddlewareTCP"
   const val SERVICE = "TraefikService"
   const val TLS_OPTION = "TLSOption"
+  const val TLS_STORE = "TLSStore"
+  private const val TCP_TRANSPORT = "ServersTransportTCP"
 
   /** The kinds of route. */
   val ROUTES = listOf(ROUTE, TCP_ROUTE, UDP_ROUTE)
   val MIDDLEWARES = listOf(MIDDLEWARE, TCP_MIDDLEWARE)
+
+  /** How Traefik speaks TLS to the servers behind it. */
+  val TRANSPORTS = listOf("ServersTransport", TCP_TRANSPORT)
 
   /** The Service of Kubernetes, the kind of what a route sends to unless it says otherwise. */
   private const val CORE = "Service"
@@ -442,13 +447,22 @@ object TraefikPages {
   /** The line of [obj], of [kind], on the page of [secret] when it names it: the hosts a route serves with its certificate, or what it is read for. */
   fun needs(kind: String, obj: JsonObject, secret: Ref): Entry? {
     if (kind in ROUTES) return ServedWith.line(kind, GROUP, obj, served(obj), secret)
-    val reads = if (kind == TLS_OPTION) CLIENTS.takeIf { obj.namespace() == secret.namespace && obj.list("spec", CLIENTS, "secretNames").any { it.text() == secret.name } } else type(obj).takeIf { secret in secrets(obj) }
+    if (obj.namespace() != secret.namespace) return null
+    val fields = secretFields(kind, obj).filter { (_, names) -> secret.name in names }.map { it.first }.ifEmpty { return null }
     val name = obj.text("metadata", "name").orEmpty()
-    return reads?.let { Entry(name, raw("$kind · $it"), target = Ref(kind, obj.namespace(), name, GROUP)) }
+    return Entry(name, raw("$kind · ${fields.joinToString()}"), target = Ref(kind, obj.namespace(), name, GROUP))
   }
 
-  /** The field of a TLSOption that names the certificates its clients are checked with. */
-  private const val CLIENTS = "clientAuth"
+  /** The fields of [obj], of a [kind] that is no route, that name Secrets of its namespace, each with the names it holds. */
+  private fun secretFields(kind: String, obj: JsonObject): List<Pair<String, List<String?>>> {
+    val spec = if (kind == TCP_TRANSPORT) obj.at("spec", "tls") else obj.at("spec")
+    return when (kind) {
+      TLS_OPTION -> listOf("clientAuth" to spec.list("clientAuth", "secretNames").map { it.text() })
+      TLS_STORE -> listOf("defaultCertificate" to listOf(spec.text("defaultCertificate", "secretName")), "certificates" to spec.list("certificates").map { it.text("secretName") })
+      in TRANSPORTS -> listOf("rootCAs" to spec.list("rootCAs").map { it.text("secret") }) + listOf("rootCAsSecrets", "certificatesSecrets").map { field -> field to spec.list(field).map { it.text() } }
+      else -> listOfNotNull(type(obj)?.let { type -> type to secrets(obj).map { it.name } })
+    }
+  }
 
   /** The line of [obj], of [kind], on the page of [service] when it sends it traffic: the addresses it takes for it, or the part it gives it. */
   fun sends(kind: String, obj: JsonObject, service: Ref): Entry? {

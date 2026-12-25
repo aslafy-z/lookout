@@ -22,7 +22,7 @@ class NamedByTest {
 
   private fun cron(name: String, pod: String, suspend: Boolean) = json("""{"metadata":{"name":"$name","namespace":"shop"},"spec":{"suspend":$suspend,"jobTemplate":{"spec":{"template":{"spec":$pod}}}}}""")
 
-  private fun said(found: NamedBy.Found) = found.workloads.map { "${it.title}: ${it.detail?.en()}" }
+  private fun said(found: NamedBy.Found) = found.entries.map { "${it.title}: ${it.detail?.en()}" }
 
   @Test
   fun eachWorkloadSaysWhyItHasNoPodNow() {
@@ -38,7 +38,7 @@ class NamedByTest {
         Ref("PersistentVolumeClaim", "shop", "data"),
       )
     assertEquals(listOf("api: Deployment · no pod now", "dump: CronJob · between two runs", "old: CronJob · suspended", "web: Deployment · 0 replicas"), said(found))
-    assertEquals(Ref("CronJob", "shop", "dump"), found.workloads[1].target)
+    assertEquals(Ref("CronJob", "shop", "dump"), found.entries[1].target)
     assertFalse(found.nobody)
   }
 
@@ -72,7 +72,7 @@ class NamedByTest {
     assertTrue(runBlocking { NamedBy.read(client, ref) }.nobody)
     refused = "cronjobs"
     val part = runBlocking { NamedBy.read(client, ref) }
-    assertEquals(NamedBy.Found(emptyList(), all = false), part)
+    assertEquals(NamedBy.Found(unread = listOf("CronJob")), part)
     assertFalse(part.nobody)
   }
 
@@ -82,11 +82,11 @@ class NamedByTest {
     val named = NamedBy.of(listOf("Deployment" to workload("web", claim, replicas = 0)), Ref("PersistentVolumeClaim", "shop", "data"))
     assertEquals("Named by" to listOf("web"), KindPages.pvc(obj, emptyList(), named).let { it.listTitle?.en() to it.entries.map { e -> e.title } })
     assertEquals(null, KindPages.pvc(obj, emptyList(), named).empty)
-    assertEquals("No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", KindPages.pvc(obj, emptyList(), NamedBy.Found(emptyList(), all = true)).empty?.en())
-    assertEquals(null, KindPages.pvc(obj, emptyList(), NamedBy.Found(emptyList(), all = false)).empty)
+    assertEquals("No Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", KindPages.pvc(obj, emptyList(), NamedBy.Found()).empty?.en())
+    assertEquals(null, KindPages.pvc(obj, emptyList(), NamedBy.Found(unread = listOf("CronJob"))).empty)
     // The volume of a database that is hibernated: its owner is on the page.
     val owned = json("""{"metadata":{"name":"pg-1","namespace":"shop","ownerReferences":[{"apiVersion":"postgresql.cnpg.io/v1","kind":"Cluster","name":"pg","controller":true}]},"spec":{},"status":{"phase":"Bound"}}""")
-    assertEquals(null, KindPages.pvc(owned, emptyList(), NamedBy.Found(emptyList(), all = true)).empty)
+    assertEquals(null, KindPages.pvc(owned, emptyList(), NamedBy.Found()).empty)
   }
 
   @Test
@@ -94,7 +94,8 @@ class NamedByTest {
     val list = Readers.list(json("""{"metadata":{"name":"web","namespace":"shop"},"data":{"a":"1"}}"""), "ConfigMap", emptyList())!!
     val named = NamedBy.of(listOf("Deployment" to workload("web", """{"containers":[{"envFrom":[{"configMapRef":{"name":"web"}}]}]}""", replicas = 0)), Ref("ConfigMap", "shop", "web"))
     assertEquals("Named by" to listOf("web"), Readers.unread(list, named).let { it.title.en() to it.entries.map { e -> e.title } })
-    assertEquals("No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", Readers.unread(list, NamedBy.Found(emptyList(), all = true)).empty?.en())
-    assertEquals("No pod reads it now", Readers.unread(list, NamedBy.Found(emptyList(), all = false)).empty?.en())
+    assertEquals("No pod reads it now, and no Deployment, StatefulSet, DaemonSet or CronJob names it. A custom resource may.", Readers.unread(list, NamedBy.Found()).empty?.en())
+    val part = Readers.unread(list, NamedBy.Found(unread = listOf("CronJob")))
+    assertEquals("No pod reads it now" to listOf("CronJob"), part.empty?.en() to part.unread)
   }
 }

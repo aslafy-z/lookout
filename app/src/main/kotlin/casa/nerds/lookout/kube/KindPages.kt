@@ -79,9 +79,9 @@ data class Entry(
  * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
  * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
  * when it has no entry; [search] lists the same objects in Search for "See all", where Search
- * can name them.
+ * can name them. [unread] are the kinds that belong in it and could not be read.
  */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null)
+data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null, val unread: List<String> = emptyList())
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -278,7 +278,7 @@ object KindPages {
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
       )
     if (named != null && mountedBy.isNullOrEmpty())
-      return KindPage(stats, rows, txt(R.string.list_named_by), named.workloads, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
+      return KindPage(stats, rows, txt(R.string.list_named_by), named.entries, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
   }
 

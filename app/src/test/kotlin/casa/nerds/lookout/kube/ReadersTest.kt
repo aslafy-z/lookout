@@ -91,7 +91,8 @@ class ReadersTest {
     val web = json("""{"metadata":{"name":"web","namespace":"shop"},"spec":{"replicas":0,"template":{"spec":{"volumes":[{"name":"tls","secret":{"secretName":"web-tls"}}]}}}}""")
     val named = Readers.named(NamedBy.of(listOf("Deployment" to web), Ref("Secret", "shop", "web-tls")))
     assertEquals("Named by" to listOf("web"), named?.let { it.title.en() to it.entries.map { e -> e.title } })
-    assertNull(Readers.named(NamedBy.Found(emptyList(), all = true)))
+    assertNull(Readers.named(NamedBy.Found()))
+    assertEquals("not told as named by none", listOf("Deployment"), Readers.named(NamedBy.Found(unread = listOf("Deployment")))?.unread)
   }
 
   @Test

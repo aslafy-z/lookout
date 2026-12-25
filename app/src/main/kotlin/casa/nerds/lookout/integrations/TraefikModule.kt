@@ -10,6 +10,8 @@ import casa.nerds.lookout.integrations.TraefikPages.SERVICE
 import casa.nerds.lookout.integrations.TraefikPages.TCP_MIDDLEWARE
 import casa.nerds.lookout.integrations.TraefikPages.TCP_ROUTE
 import casa.nerds.lookout.integrations.TraefikPages.TLS_OPTION
+import casa.nerds.lookout.integrations.TraefikPages.TLS_STORE
+import casa.nerds.lookout.integrations.TraefikPages.TRANSPORTS
 import casa.nerds.lookout.integrations.TraefikPages.UDP_ROUTE
 import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.Attention
@@ -26,6 +28,7 @@ import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Named
+import casa.nerds.lookout.kube.NamedBy
 import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
@@ -55,8 +58,11 @@ object TraefikModule : IntegrationModule<TraefikLists> {
 
   private val KINDS = ROUTES + MIDDLEWARES + SERVICE + TLS_OPTION
 
+  /** The kinds that may name a Secret; the last three have no page of their own. */
+  private val NEEDING = listOf(ROUTE, TCP_ROUTE, MIDDLEWARE, TLS_OPTION, TLS_STORE) + TRANSPORTS
+
   /** As Traefik v3.8 serves them. */
-  override val known = Known.each(GROUP, listOf("v1alpha1"), *KINDS.toTypedArray())
+  override val known = Known.each(GROUP, listOf("v1alpha1"), *(KINDS + NEEDING).distinct().toTypedArray())
 
   override val searched = listOf(ROUTE, TCP_ROUTE, UDP_ROUTE, MIDDLEWARE, SERVICE).map { ResourceType(it, GROUP, "v1alpha1", plural(it), namespaced = true) }
 
@@ -219,14 +225,18 @@ object TraefikModule : IntegrationModule<TraefikLists> {
       .flatten()
   }
 
-  /** The routes, the middlewares and the TLSOptions of the namespace of the Secret [of] that name it. */
-  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<Entry> = coroutineScope {
+  /** What names the Secret [of] in its namespace, the only one Traefik reads it from. */
+  override suspend fun needing(of: PageObject, kube: KubeClient, versionOf: VersionOf): NamedBy.Found = coroutineScope {
     val namespace = of.namespace
-    if (namespace == null || of.found.none { it.kind == kind && !it.unread }) return@coroutineScope emptyList()
+    if (namespace == null || of.found.none { it.kind == kind && !it.unread }) return@coroutineScope NamedBy.Found()
     val secret = Ref("Secret", namespace, of.name)
-    listOf(ROUTE, TCP_ROUTE, MIDDLEWARE, TLS_OPTION)
-      .map { kind -> async { IntegrationReads.labelled(kube, versionOf, GROUP, kind, plural(kind), namespace).mapNotNull { TraefikPages.needs(kind, it, secret) } } }
+    NEEDING.map { kind ->
+        async {
+          val read = IntegrationReads.within(kube, versionOf, GROUP, kind, plural(kind), namespace)
+          if (read == null) NamedBy.Found(unread = listOf(kind)) else NamedBy.Found(read.mapNotNull { TraefikPages.needs(kind, it, secret) })
+        }
+      }
       .awaitAll()
-      .flatten()
+      .fold(NamedBy.Found()) { found, more -> found + more }
   }
 }

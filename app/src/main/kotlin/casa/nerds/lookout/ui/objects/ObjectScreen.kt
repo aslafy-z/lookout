@@ -887,6 +887,7 @@ private fun LazyListScope.kindOverview(
       list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { EmptyNote(empty.text()) } }
       val glyphs = list.entries.any { it.ok != null || it.look }
       rowList("rows-${list.key}", list.entries, if (open) list.entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
+      unread(list)
     }
   }
   if (d.page == null) resources(d, navigate)
@@ -947,7 +948,13 @@ private fun LazyListScope.kindOverview(
   d.about.forEach { list ->
     item(key = list.key) { SectionTitle(list.title.text()) }
     rowList("${list.key}-rows", list.entries) { e -> EntryRow(e, glyphs = false, navigate, browse) }
+    unread(list)
   }
+}
+
+/** The kinds [list] lacks because they could not be read. */
+private fun LazyListScope.unread(list: EntryList) {
+  if (list.unread.isNotEmpty()) item(key = "unread-${list.key}") { EmptyNote(stringResource(R.string.list_unread, list.unread.joinToString())) }
 }
 
 /** The big numbers of a kind, as tiles ([statsARow]); the tiles of a row take the height of the tallest. */

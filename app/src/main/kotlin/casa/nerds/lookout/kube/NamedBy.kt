@@ -16,17 +16,22 @@ import kotlinx.serialization.json.JsonPrimitive
  * uses now: a workload scaled to 0, or a CronJob between two runs, still needs it.
  */
 object NamedBy {
-  /** The [workloads] that name an object, each with why it may have no pod now; [all] when every kind of workload could be read. */
-  data class Found(val workloads: List<Entry>, val all: Boolean) {
-    /** Whether nothing Kubernetes makes pods from names the object. */
+  /** What names an object, an entry each, a workload with why it may have no pod now; [unread] are the kinds that may name it too and could not be read. */
+  data class Found(val entries: List<Entry> = emptyList(), val unread: List<String> = emptyList()) {
+    /** Whether every kind was read and none names the object. */
     val nobody: Boolean
-      get() = all && workloads.isEmpty()
+      get() = entries.isEmpty() && unread.isEmpty()
+
+    operator fun plus(other: Found) = Found(entries + other.entries, unread + other.unread)
   }
+
+  /** What is known when no workload could be asked for. */
+  val NOT_READ: Found by lazy { Found(unread = LISTS.map { it.first }) }
 
   /** What names [ref], an object of a namespace, among the workloads of that namespace. */
   suspend fun read(client: KubeClient, ref: Ref): Found {
     val lists = workloads(client, ref.namespace)
-    return of(lists.filterNotNull().flatten(), ref, all = lists.none { it == null })
+    return of(lists.filterNotNull().flatten(), ref).copy(unread = LISTS.indices.filter { lists[it] == null }.map { LISTS[it].first })
   }
 
   /** The workloads of [namespace] with the kind of each, one list per kind; null for a kind that could not be read. */
@@ -38,8 +43,7 @@ object NamedBy {
   }
 
   /** Those of [workloads], each with its kind, that name [ref]. */
-  fun of(workloads: List<Pair<String, JsonObject>>, ref: Ref, all: Boolean = true): Found =
-    Found(workloads.filter { (kind, obj) -> names(kind, obj, ref) }.map { (kind, obj) -> entry(kind, obj) }.sortedBy { it.title }, all)
+  fun of(workloads: List<Pair<String, JsonObject>>, ref: Ref): Found = Found(workloads.filter { (kind, obj) -> names(kind, obj, ref) }.map { (kind, obj) -> entry(kind, obj) }.sortedBy { it.title })
 
   private fun names(kind: String, obj: JsonObject, ref: Ref): Boolean =
     ref in TemplateRefs.of(TemplateRefs.podSpec(obj, kind), ref.namespace.orEmpty()) || (kind == "StatefulSet" && ref.kind == "PersistentVolumeClaim" && ofSet(obj, ref.name))

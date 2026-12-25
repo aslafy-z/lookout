@@ -157,6 +157,16 @@ class DeletesTest {
     assertEquals(mapOf(Fate.DELETED to emptyList(), Fate.POLICY to listOf("pv/pv-1 reclaimPolicy not read")), claim(null))
   }
 
+  @Test
+  fun aSecretSaysWhatStillNamesItAndWhichKindsWereNotRead() {
+    val scope = DeleteScope(namespace = "shop", namedBy = listOf(Ref("Ingress", "shop", "front"), Ref("Gateway", "edge", "main")), namedUnread = listOf("CronJob", "TLSStore"))
+    val said = said("Secret", null, scope)
+    assertEquals(listOf("ingress/front", "gateway/main namespace: edge"), said[Fate.NAMED])
+    assertEquals(listOf("CronJob, TLSStore may name it, not read", "Custom kinds not indexed"), said[Fate.NOT_COUNTED])
+    val uncounted = said("Secret", null, scope.copy(uncounted = ReadFailure(FailureKind.NO_ANSWER, raw("timeout"), raw("timeout"))))
+    assertEquals("told without the index too", listOf("CronJob, TLSStore may name it, not read"), uncounted[Fate.NOT_COUNTED])
+  }
+
   private val claimed = index + listOf(o("StatefulSet", "db", "s2"), o("PersistentVolumeClaim", "data-db-0", "v0", "s2"), o("PersistentVolumeClaim", "data-db-1", "v1", "s2"), o("PersistentVolumeClaim", "films", "v2"), o("PersistentVolumeClaim", "films", "v3", namespace = "media"))
 
   @Test

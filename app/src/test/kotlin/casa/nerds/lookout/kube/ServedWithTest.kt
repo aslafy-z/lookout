@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.PageObject
+import casa.nerds.lookout.integrations.TraefikPages
 import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.text.raw
@@ -20,6 +21,7 @@ import org.junit.Test
 class ServedWithTest {
   private val asked = CopyOnWriteArrayList<String>()
   private val served = mutableMapOf<String, String>()
+  private val refused = mutableSetOf<String>()
 
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
@@ -30,7 +32,7 @@ class ServedWithTest {
       if ("authorization.k8s.io" in path) MockResponse(body = """{"status":{"allowed":true}}""")
       else {
         asked += path
-        served[path]?.let { MockResponse(body = """{"items":[$it]}""") } ?: MockResponse(code = 404, body = """{"kind":"Status","code":404}""")
+        served[path]?.let { MockResponse(body = """{"items":[$it]}""") } ?: (if (path in refused) 403 else 404).let { MockResponse(code = it, body = """{"kind":"Status","code":$it}""") }
       }
     }
     val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
@@ -48,7 +50,7 @@ class ServedWithTest {
 
   @Test
   fun aCertificateListsWhatServesWithItAndForWhichHosts() {
-    served["/apis/networking.k8s.io/v1/namespaces/shop/ingresses"] = ingress("front", "web-tls") + "," + ingress("back", "other-tls")
+    served[INGRESSES] = ingress("front", "web-tls") + "," + ingress("back", "other-tls")
     served["/apis/gateway.networking.k8s.io/v1/gateways"] = gateway("main", """{"name":"web-tls","namespace":"shop"}""") + "," + gateway("local", """{"name":"web-tls"}""")
     val list = read(certificate, Integration(IntegrationKind.GATEWAY_API, raw(GatewayPages.GROUP)))!!
     assertEquals("Used by", list.title.en())
@@ -59,9 +61,25 @@ class ServedWithTest {
 
   @Test
   fun aSecretWithoutACertificateAsksForNoneOfThem() {
-    served["/apis/networking.k8s.io/v1/namespaces/shop/ingresses"] = ingress("front", "web-tls")
+    served[INGRESSES] = ingress("front", "web-tls")
     for (secret in listOf("""{"type":"Opaque","data":{"password":""}}""", """{"type":"helm.sh/release.v1","data":{"release":""}}""")) assertNull(read(secret, Integration(IntegrationKind.GATEWAY_API, raw(GatewayPages.GROUP))))
     assertEquals(emptyList<String>(), asked)
-    assertNull("nothing names it", served.clear().let { read(certificate) })
+    served[INGRESSES] = ""
+    assertNull("nothing names it", read(certificate))
+  }
+
+  @Test
+  fun aKindThatCouldNotBeReadIsToldAndNotTakenForNone() {
+    refused += INGRESSES
+    refused += "/apis/traefik.io/v1alpha1/namespaces/shop/tlsstores"
+    val list = read(certificate, Integration(IntegrationKind.GATEWAY_API, raw(GatewayPages.GROUP)), Integration(IntegrationKind.TRAEFIK, raw(TraefikPages.GROUP)))!!
+    assertEquals("the others are not served", listOf("Ingress", "TLSStore"), list.unread)
+    assertEquals(emptyList<Entry>(), list.entries)
+    served[INGRESSES] = ingress("front", "web-tls")
+    assertEquals(listOf("front") to listOf("TLSStore"), read(certificate, Integration(IntegrationKind.TRAEFIK, raw(TraefikPages.GROUP)))!!.let { l -> l.entries.map { it.title } to l.unread })
+  }
+
+  private companion object {
+    const val INGRESSES = "/apis/networking.k8s.io/v1/namespaces/shop/ingresses"
   }
 }

@@ -16,8 +16,11 @@ sealed interface ArgoApproval {
   /** When what waits was started, as the app writes it. An approval of that very time is taken, and holds for nothing that starts later. */
   val since: String
 
-  /** The sync that started then stops at its prune: [asks] names the objects that ask for the approval. */
-  data class Prune(override val since: String, val asks: Txt) : ArgoApproval
+  /** The sync that started then stops at its prune: [first], as `pvc/data`, and [more] objects ask for the approval. */
+  data class Prune(override val since: String, val first: String, val more: Int = 0) : ArgoApproval {
+    val asks: Txt
+      get() = if (more == 0) raw(first) else txt(R.string.now_argo_objects, first, more)
+  }
 
   /** The app was deleted then, and stays with what it deployed. */
   data class Deletion(override val since: String) : ArgoApproval
@@ -49,19 +52,16 @@ object ArgoApprovals {
 
   private fun prune(app: ArgoApp): ArgoApproval? {
     val operation = app.status.operationState?.takeIf { it.phase == "Running" && waits(it.message) } ?: return null
-    return ArgoApproval.Prune(operation.startedAt ?: return null, named(operation.message.orEmpty().drop(WAITS.length).trim()))
+    val since = operation.startedAt ?: return null
+    val objects = operation.message.orEmpty().drop(WAITS.length).trim()
+    val (kind, name, more) = OBJECTS.matchEntire(objects)?.destructured ?: return ArgoApproval.Prune(since, objects)
+    return ArgoApproval.Prune(since, KindName(kind, name).text, more.toIntOrNull() ?: 0)
   }
 
   /** Argo CD writes nothing on an app whose deletion waits: it is told from the objects that ask for an approval. */
   private fun deletion(app: ArgoApp): ArgoApproval? {
     val since = app.metadata.deletionTimestamp ?: return null
     return if (ArgoDeletes.takesAll(app.metadata.finalizers) && app.status.resources.any { it.requiresDeletionConfirmation }) ArgoApproval.Deletion(since) else null
-  }
-
-  private fun named(objects: String): Txt {
-    val (kind, name, more) = OBJECTS.matchEntire(objects)?.destructured ?: return raw(objects)
-    val first = KindName(kind, name).text
-    return more.toIntOrNull()?.let { txt(R.string.now_argo_objects, first, it) } ?: raw(first)
   }
 
   private fun approved(app: ArgoApp, since: String): Boolean {
