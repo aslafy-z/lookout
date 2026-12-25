@@ -175,7 +175,8 @@ it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The command of a con
 those of its probes and hooks, and the values of its variables follow one rule on the page and in the
 YAML: `--password=x`, `--password x` on a line or as two items of the list, `-e API_TOKEN=x`, a field of a
 JSON text, the password of an SQL statement and an `Authorization` header read `<hidden>`, and
-`$DB_PASSWORD` or `$(cat /run/password)` stays.
+`$DB_PASSWORD` or `$(cat /run/password)` stays. A message that repeats such a command, that of a probe or
+a hook in an event or a status, reads the same.
 The variables a Flux Kustomization puts in its manifests (`substitute`) and the options an operator adds
 to a command (`extraArgs`) are hidden by their names too. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the

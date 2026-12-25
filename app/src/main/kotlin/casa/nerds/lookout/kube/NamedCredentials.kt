@@ -35,8 +35,9 @@ internal object NamedCredentials {
     return kinds.isEmpty() || kinds.any { kind -> groups.none { isKnown(it, kind) } }
   }
 
-  /** The schema of a CustomResourceDefinition has fields of any name, and none of their values. */
-  private fun isKnown(group: String, kind: String): Boolean = KnownVersions.of(group, kind) != null || ResourceTypes.forKind(kind)?.group == group || group == Deletes.CRD_GROUP
+  /** The schema of a CustomResourceDefinition has fields of any name, and none of their values. What an event says is a message ([SaidCommands]). */
+  private fun isKnown(group: String, kind: String): Boolean =
+    KnownVersions.of(group, kind) != null || ResourceTypes.forKind(kind)?.group == group || group == Deletes.CRD_GROUP || kind == "Event" && group in EVENT_GROUPS
 
   /** Whether [value] is how many passed: `pass: 3`, in the summary of a report. */
   private fun isCount(name: String, value: JsonElement?): Boolean = name.equals("pass", ignoreCase = true) && value is JsonPrimitive && !value.isString
@@ -91,4 +92,7 @@ internal object NamedCredentials {
   private const val BETWEEN = """(?:#[^\n]*\n\s*|["']?\w+["']?\s*:[^\n,\{\}\[\]]*[\n,]\s*){0,4}?"""
   private val VALUE_AFTER = Regex("""\bname["']?\s*:\s*["']?([\w.-]+)["']?\s*,?\s*$BETWEEN["']?value["']?\s*:\s*["']?([^\s"',}]+)""")
   private val VALUE_BEFORE = Regex("""\bvalue["']?\s*:\s*["']?([^\s"',}]+)[^\n\}]*?[\n,]\s*$BETWEEN["']?name["']?\s*:\s*["']?([\w.-]+)""")
+
+  /** The groups of the API that serve events. */
+  private val EVENT_GROUPS = setOf("", "events.k8s.io")
 }

@@ -1,11 +1,5 @@
 package casa.nerds.lookout.text
 
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.descriptors.SerialDescriptor
-import kotlinx.serialization.encoding.Decoder
-import kotlinx.serialization.encoding.Encoder
-
 /** A login of an address, `web:s3cret`, and the [place] it is for ([Logins.place]). */
 data class Login(val value: String, val place: String?)
 
@@ -46,13 +40,4 @@ object Logins {
   fun isIn(text: String): Boolean = mayHold(text) && LOGIN.containsMatchIn(text)
 
   private fun mayHold(text: String): Boolean = "://" in text && '@' in text
-}
-
-/** A message of the cluster, read without the logins of its addresses: for a model whose words a screen draws as they are. */
-object LoginsHidden : KSerializer<String> {
-  override val descriptor: SerialDescriptor = String.serializer().descriptor
-
-  override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
-
-  override fun deserialize(decoder: Decoder): String = Logins.hidden(decoder.decodeString())
 }

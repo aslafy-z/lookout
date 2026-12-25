@@ -44,11 +44,11 @@ internal object CommandLines {
     return all
   }
 
-  /** What [last] and [one], which starts within it, are together: a word in place of a credential, or the same value without the quotes of a script around it, is told by [one] alone. */
+  /** What [last] and [one], which starts within it, are together: the same value without the quotes of a script around it, or a word in place of a credential after another, is told by [one] alone. */
   private fun joined(text: String, last: ChartSpot, one: ChartSpot): ChartSpot {
     val names = last.names + one.names
     return when {
-      one.isWord -> one.copy(names = names)
+      one.isWord -> if (last.isWord || bare(one.value) == bare(last.value)) one.copy(names = names) else last
       one.end > last.end -> spot(text, names, last.start, one.end)
       one.start == last.start && one.end == last.end -> last.copy(names = names)
       bare(one.value) == bare(last.value) -> one.copy(names = names)
@@ -106,6 +106,7 @@ internal object CommandLines {
       } +
         told(line, FLAG) { match -> match.groupValues[1].trim('"', '\'').takeIf(ChartValues::isCredential) } +
         told(line, SQL) { PASSWORD } +
+        told(line, SQL_DOUBLE) { PASSWORD } +
         listOf(OTHER_HEADER, HEADER, SCHEME).flatMap { header -> told(line, header) { AUTHORIZATION_HEADER } }
     val apart = mutableListOf<Given>()
     for (one in all.sortedWith(compareBy({ it.start }, { -it.end }))) {
@@ -176,6 +177,10 @@ internal object CommandLines {
 
   /** The text SQL gives as a password, `PASSWORD 'x'`, `IDENTIFIED BY 'x'`, also as a script writes its quotes between single ones: `'\''x'\''`. */
   private val SQL = Regex("""(?<![\w$\{.-])(?:PASSWORD|IDENTIFIED(?:[ \t]++WITH[ \t]++\S++)?[ \t]++BY)(?:[ \t]++\(?|\()[ \t]*+(?:'\\''|'"'"')?($WORD|(?<='\\'')[^']+|(?<='"'"')[^']+|'[^']*+(?:''[^']*+)*+'?)""", RegexOption.IGNORE_CASE)
+
+  /** The same between double quotes, escaped or not, where SQL takes a text between them: `IDENTIFIED BY "x"`, `PASSWORD("x")`. */
+  private val SQL_DOUBLE =
+    Regex("""(?<![\w$\{.-])(?:PASSWORD[ \t]*+\(|IDENTIFIED(?:[ \t]++WITH[ \t]++\S++)?[ \t]++BY[ \t]*+\(?)[ \t]*+(?:\\")?($WORD|$ESCAPED|"[^"]*+(?:""[^"]*+)*+"?)""", RegexOption.IGNORE_CASE)
 
   /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
   private const val AUTHORIZATION = """(?i:authorization)["']?\s*[=:]\s*["']?"""

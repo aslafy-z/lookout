@@ -86,7 +86,7 @@ object ObjectFacts {
     }
   }
 
-  /** The conditions of [obj]; an address in a message may stop at its host ([SaidAddresses.of]). */
+  /** The conditions of [obj]; a command in a message is read as that of a container, and an address may stop at its host ([SaidAddresses.of]). */
   fun conditions(obj: JsonObject): List<Condition> {
     val kind = obj.at("kind")?.text()
     val succeeded = kind == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"

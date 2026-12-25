@@ -26,7 +26,7 @@ data class KubeEvent(
   /**
    * The message, without the name the kubelet gives there to the pod the event is about ("in pod
    * web-1_shop(<uid>)", "pod=web-1_shop(<uid>)"): the event names its object already, and the UID fills a line.
-   * An address in it may stop at its host ([SaidAddresses.of]).
+   * A command in it is read as that of a container, and an address may stop at its host ([SaidAddresses.of]).
    */
   val said: String
     get() {

@@ -65,6 +65,9 @@ class CommandLinesTest {
         "psql -c \"ALTER USER web PASSWORD 'made up 1'\" -v" to "psql -c \"ALTER USER web PASSWORD '<hidden>'\" -v",
         "psql -c 'ALTER USER web PASSWORD '\\''made-up-1'\\'';' -v" to "psql -c 'ALTER USER web PASSWORD '\\''<hidden>'\\'';' -v",
         "mysql -e \"CREATE USER web IDENTIFIED BY 'made-up-1'; FLUSH PRIVILEGES\"" to "mysql -e \"CREATE USER web IDENTIFIED BY '<hidden>'; FLUSH PRIVILEGES\"",
+        "mysql -e 'ALTER USER web IDENTIFIED BY \"made up 1\"' -v" to "mysql -e 'ALTER USER web IDENTIFIED BY \"<hidden>\"' -v",
+        "mysql -e \"ALTER USER web IDENTIFIED BY \\\"made up 1\\\"\" -v" to "mysql -e \"ALTER USER web IDENTIFIED BY \\\"<hidden>\\\"\" -v",
+        "mysql -e 'SET PASSWORD FOR web = PASSWORD(\"made-up-1\")' -v" to "mysql -e 'SET PASSWORD FOR web = PASSWORD(\"<hidden>\")' -v",
         "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY 'made-up-1'\"" to "mysql -e \"ALTER USER web IDENTIFIED WITH caching_sha2_password BY '<hidden>'\"",
       )
     assertEquals(lines.joinToString("\n") { (_, hidden) -> "$hidden\n$hidden" }, lines.joinToString("\n") { (line, _) -> shown(line).toList().joinToString("\n") })
@@ -87,6 +90,8 @@ class CommandLinesTest {
         "web --sort-key name --label-key=app --tls-key /pki/tls.key",
         "psql -c \"ALTER USER web PASSWORD '\$PGPASSWORD'\"",
         "psql -c \"ALTER USER web PASSWORD NULL\"",
+        "mysql -e 'ALTER USER web IDENTIFIED BY \"'\$PASSWORD'\"'",
+        "echo PASSWORD \"is set\"",
         "kubectl delete secret 'web-login'",
       )
     assertEquals(lines.joinToString("\n") { "$it\n$it" }, lines.joinToString("\n") { shown(it).toList().joinToString("\n") })
@@ -98,6 +103,11 @@ class CommandLinesTest {
     val written = (InlineCredentials.at(ChartValues.hidden(live), listOf("spec", "containers", "0", "command", "2")) as JsonPrimitive).content
     assertEquals("web --password \\\n  <hidden> \\\n  --token \\\n  --level info", written)
     assertFalse("made-up" in command(""""command":${words("sh", "-c", "web --password \\\n  made-up-1")}"""))
+  }
+
+  @Test
+  fun aWordAfterAnotherValueDoesNotStandForIt() {
+    assertEquals("web --password=\"<hidden>\" -v", ChartValues.hiddenInLine("web --password=\"made-up-1 --token <hidden>\" -v"))
   }
 
   @Test
