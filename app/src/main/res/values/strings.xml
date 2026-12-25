@@ -2954,6 +2954,9 @@
     <!-- What orders the pods of a machine, beside Memory and CPU. -->
     <string name="machine_pods_state">State</string>
     <string name="machine_pods_disk">Disk</string>
+    <string name="machine_pods_unused">Unused</string>
+    <string name="machine_pods_unused_memory">Memory asked for and not used now: %1$s of %2$s</string>
+    <string name="machine_pods_unused_cpu">CPU asked for and not used now: %1$s of %2$s</string>
     <string name="machine_pods_asks">asks %1$s</string>
     <string name="machine_pods_asks_none">asks none</string>
     <string name="machine_pods_evicts">First to be evicted on top</string>

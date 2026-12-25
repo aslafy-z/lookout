@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DiskParts
+import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
@@ -44,6 +45,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.ConditionReadings
 import casa.nerds.lookout.data.ClusterData
@@ -178,31 +180,52 @@ private const val READY = "Ready"
  * [pods] is null until [all], the cluster's shared list they are taken from, was read. What each
  * uses comes from the kubelet of the machine, and orders them on demand, or at once when the
  * machine is short of it ([pressures]), as what each waits for does. Without that answer the list is as it is. Ordered by their
- * disk, they come under what fills it, whose rest leads to the files of the machine ([files]).
+ * disk, they come under what fills it, whose rest leads to the files of the machine ([files]). With the
+ * [room] its Node has, they are ordered by what they keep without using it too.
  */
 @Composable
-fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, navigate: (NavKey) -> Unit, files: (() -> Unit)? = null, retry: (() -> Unit)? = null) {
+fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSummary>>, pressures: List<String>, room: NodeRoom?, navigate: (NavKey) -> Unit, files: (() -> Unit)? = null, retry: (() -> Unit)? = null) {
   val fixes = clusterFixes(navigate, retry)
   val used = loaded(rememberMachineUse(name))
   val uses = used.value?.pods.orEmpty()
   var picked by rememberSaveable { mutableStateOf<PodSort?>(null) }
   val sort = if (used.value == null) PodSort.STATE else picked ?: PodSort.first(pressures)
-  val asks = if (sort == PodSort.STATE || sort == PodSort.WAITS) null else nodeAsks(name)?.byPod
+  val requested = if (sort == PodSort.STATE || sort == PodSort.WAITS) null else nodeAsks(name)
+  val asks = requested?.byPod
+  val unused = remember(requested, uses, sort, room) { if (sort == PodSort.UNUSED && requested != null && room != null) PodUses.unused(requested, uses, room) else null }
   val evicts = asks != null && sort.evicts(pressures)
-  val sorted = remember(pods, uses, sort, asks, evicts) { pods?.let { if (asks != null && evicts) PodUses.evicted(it, uses, asks, sort) else PodUses.sorted(it, uses, sort) } }
+  val sorted =
+    remember(pods, uses, sort, asks, evicts, unused) {
+      pods?.let {
+        when {
+          unused != null -> PodUses.byUnused(it, unused)
+          asks != null && evicts -> PodUses.evicted(it, uses, asks, sort)
+          else -> PodUses.sorted(it, uses, sort)
+        }
+      }
+    }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
     if (all.error != null || pods == null) item(key = "state") { StateLine(all, stringResource(R.string.machine_reading_pods), fixes = fixes) }
     if (pods?.isEmpty() == true) item(key = "none") { EmptyNote(stringResource(R.string.machine_pods_none), Modifier.padding(vertical = 8.dp)) }
     if (!pods.isNullOrEmpty() && (used.value != null || used.error == null))
       item(key = "sort") {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          PodSort.entries.filter { it != PodSort.WAITS || uses.values.any { use -> use.waits != null } }.forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
+          PodSort.entries
+            .filter { s -> (s != PodSort.WAITS || uses.values.any { it.waits != null }) && (s != PodSort.UNUSED || room != null) }
+            .forEach { s -> Choice(s == sort, stringResource(labelOf(s)), enabled = used.value != null) { picked = s } }
         }
       }
     if (sort == PodSort.DISK) used.value?.disk?.let { item(key = "parts") { DiskUse(it, files) } }
     if (evicts && !pods.isNullOrEmpty())
       item(key = "evicts") {
         Text(stringResource(R.string.machine_pods_evicts), Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    if (unused != null)
+      item(key = "unused") {
+        val total = ContainerResources.showUse(unused.resource, unused.total)
+        val asked = ContainerResources.showUse(unused.resource, unused.asked)
+        val said = stringResource(if (unused.resource == ContainerResources.CPU) R.string.machine_pods_unused_cpu else R.string.machine_pods_unused_memory, total, asked)
+        Text(said, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     itemsIndexed(sorted.orEmpty(), key = { _, p -> "${p.namespace}/${p.name}" }) { i, p ->
       if (i > 0) Hairline()
@@ -228,8 +251,9 @@ fun MachinePods(name: String, pods: List<PodSummary>?, all: Loaded<List<PodSumma
           // A pod that runs as expected says nothing of its state.
           if (p.state != PodState.OK) Text(p.shownStatus, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
           val use = uses["${p.namespace}/${p.name}"]
-          use?.let(sort::said)?.let { Text(it.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium) }
-          val asked = asks?.get("${p.namespace}/${p.name}")?.let { requests -> use?.let { sort.beside(it, requests) } }
+          val said = if (sort == PodSort.UNUSED) unused?.said("${p.namespace}/${p.name}")?.let(::raw) else use?.let(sort::said)
+          if (said != null) Text(said.text(), fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
+          val asked = asks?.get("${p.namespace}/${p.name}")?.let { requests -> unused?.beside(requests) ?: use?.let { sort.beside(it, requests) } }
           if (asked != null) {
             // More than it asks for is as planned until the machine runs short.
             val color = if (asked.over && evicts) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurfaceVariant
@@ -277,6 +301,7 @@ private fun labelOf(sort: PodSort): Int =
     PodSort.CPU -> R.string.metrics_cpu
     PodSort.DISK -> R.string.machine_pods_disk
     PodSort.WAITS -> R.string.res_waits
+    PodSort.UNUSED -> R.string.machine_pods_unused
   }
 
 /**
