@@ -1364,7 +1364,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       if (problem == null) {
         val now = Instant.now()
         val count = if (type.group == "apps") Replicas.of(key.kind, raw) else if (key.kind == "Job") Jobs.count(raw) else null
-        val lasting = ObjectStates.lasting(pods, count, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), now)
+        val about = EventFold.about(eventRead.await().getOrDefault(emptyList()), uid)
+        val lasting = ObjectStates.lasting(pods, count, about, now)
         val state = lasting ?: ObjectStates.unscheduled(pods, now)
         state?.let {
           problem = it.problem
@@ -1372,7 +1373,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         }
         // What a node autoscaler did about a pod that waits is written on that pod, and told as on its page.
         if (state?.waits == true) scaleUp = pods.firstOrNull { it.isUnschedulable }?.let { ScaleUpEvents.read(client, it) }
-        scaleUp?.let { word -> if (word.coming) health = PageHealth.PENDING else problem = problem?.let { it + "\n" + word.said } ?: word.said }
+        scaleUp?.let { word -> if (!word.coming) problem = problem?.let { it + "\n" + word.said } ?: word.said else if (ObjectStates.onlyWaits(pods, about, now)) health = PageHealth.PENDING }
         // The machine that was short when it evicted the last of them.
         val evicted = Evictions.ofDay(pods, now).firstOrNull()?.takeIf { lasting?.problem == Evictions.said(pods, now) }
         evicted?.spec?.nodeName?.let { links += Link(txt(R.string.link_evicted_from), it, ObjectKey("Node", null, it)) }

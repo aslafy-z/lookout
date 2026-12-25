@@ -112,6 +112,9 @@ object ObjectStates {
     return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING, waits = true)
   }
 
+  /** Whether that no machine takes some of [pods] is all that lasts about them: a node on its way then ends it. */
+  fun onlyWaits(pods: List<KubePod>, events: Collection<KubeEvent>, now: Instant): Boolean = lasting(pods.filterNot { it.isUnschedulable }, null, events, now) == null
+
   /**
    * What lasts about [pods] and the workload they are of, past the graces of Now and with its
    * severity ([Attention.items]): the worst of it. [count] is what that workload has and wants,
