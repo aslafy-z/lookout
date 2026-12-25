@@ -303,8 +303,9 @@ route to its Service, the default backend last; a line per TLS host, which
 opens its Secret and says when its certificate ends, or in red that it is
 over, missing or made for other names: of the Secrets read for it, only the
 names and the end of `tls.crt` are kept; a chip to its class, or "No class
-nginx in this cluster" while it has no address; and an Address row that says
-when no controller gave it one) and
+nginx in this cluster" while it has no address, or a Class row that says then
+that it names none, which some controllers leave alone; and an Address row that
+says when no controller gave it one) and
 HTTPRoutes (each route to its Service), CronJobs (when it runs next, in
 red while its last run failed, with the line of the log that says why while
 its pod is there, its schedule, in words before it when it has a common shape
@@ -401,8 +402,8 @@ live and, when it once stored them in another version, the versions they may
 still be kept in, as a definition that drops one is refused), a
 ResourceQuota (the bars of its namespace's page, with their workloads from
 one read of the namespace's pods, and of its claims when it caps them, and what it applies to when it has scopes), a LimitRange (its defaults and bounds, one line per kind), a
-StorageClass (provisioner, reclaim policy, volume binding, whether its
-volumes can grow, whether it is the default class, a field left out as the
+StorageClass (provisioner, reclaim policy and volume binding with what each
+does, whether its volumes can grow, whether it is the default class, a field left out as the
 API server takes it), an IngressClass (its controller, its parameters, whether
 it is the default class), a PriorityClass (its number, whether its pods evict
 those of a lower one, whether it is the default class), a PersistentVolume (its capacity, its claim and its

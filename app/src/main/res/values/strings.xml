@@ -3572,6 +3572,7 @@
     <string name="ingress_no_address">No controller gave it one</string>
     <string name="ingress_no_class">No class %1$s in this cluster</string>
     <string name="ingress_class_missing">not in this cluster</string>
+    <string name="ingress_class_unnamed">none named: some controllers leave it alone</string>
     <string name="tls_certificate_of">Certificate of %1$s: %2$s</string>
     <string name="tls_ends_in">ends in %1$s</string>
     <string name="tls_ended">ended %1$s</string>
@@ -5534,7 +5535,11 @@
     <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
+    <string name="class_reclaim_delete">Delete: the files of a volume go with its claim</string>
+    <string name="class_reclaim_retain">Retain: the files of a volume stay when its claim is deleted</string>
     <string name="label_volume_binding">Volume binding</string>
+    <string name="class_binding_now">Immediate: a claim gets its volume at once, before a pod uses it</string>
+    <string name="class_binding_waits">WaitForFirstConsumer: a claim gets its volume once a pod uses it, where that pod can run</string>
     <string name="label_volumes_grow">Volumes can grow</string>
     <string name="label_default_class">Default class</string>
     <string name="label_priority">Priority</string>

@@ -47,7 +47,8 @@ object IngressPages {
    * An Ingress: class, address, each host and path to its Service, with the address a browser opens
    * for it, then the Service of what no rule takes, and the certificate of each host of its TLS
    * sections. The worst of these leads the page. A class the cluster does not have leads only while no
-   * controller gave an address: some take an Ingress by the name alone.
+   * controller gave an address: some take an Ingress by the name alone. That it names none is told until then
+   * too, and calmly, as some take it all the same and never write an address.
    */
   fun page(obj: JsonObject, related: Related = Related(), now: Instant = Instant.now()): KindPage {
     val ns = obj.text("metadata", "namespace")
@@ -57,7 +58,8 @@ object IngressPages {
     val noClass = related.classFound == false
     val rows =
       listOfNotNull(
-        (named ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, if (noClass) listOf(raw(it), txt(R.string.ingress_class_missing)).joined(" · ") else raw(it)) },
+        (named ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, if (noClass) listOf(raw(it), txt(R.string.ingress_class_missing)).joined(" · ") else raw(it)) }
+          ?: if (address.isEmpty()) row(R.string.label_class, txt(R.string.ingress_class_unnamed)) else null,
         row(R.string.label_address, if (address.isEmpty()) txt(R.string.ingress_no_address) else raw(address.joinToString())),
       )
     val lines = mutableListOf<Pair<String, ObjectState?>>()
