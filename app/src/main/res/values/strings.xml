@@ -5336,6 +5336,9 @@
     <string name="volume_left">Its claim was deleted %1$s ago, its storage is still there</string>
     <string name="volume_claim_deleted">%1$s, deleted</string>
     <string name="volume_kept_for">kept for %1$s</string>
+    <string name="label_use_again">To use it again</string>
+    <!-- uid and spec.claimRef are fields of the object, %1$s is the namespace and the name of a claim. -->
+    <string name="volume_use_again">Remove uid from spec.claimRef in its YAML: a new claim %1$s can then take it, with its files</string>
     <string name="label_driver">Driver</string>
     <string name="list_storage_drivers">Storage drivers</string>
     <string name="label_topology">Topology</string>

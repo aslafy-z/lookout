@@ -405,7 +405,7 @@ those of a lower one, whether it is the default class), a PersistentVolume (its 
 class, what becomes of its files when the claim is deleted, where it is: the
 driver and its handle, the server and path, or the path on a node, and the
 nodes that can mount it when not all can; a released one says that its claim
-is deleted), a Role or ClusterRole (one row per rule: its resources
+is deleted and, when its files are kept, what lets a new claim take it), a Role or ClusterRole (one row per rule: its resources
 or paths, its verbs, its API groups unless it is of the core one alone, the
 only names it holds for; the rules that hold a `*` first, as a long list is
 cut after a few; the labels of the roles an aggregated one is made of, any
