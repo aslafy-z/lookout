@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.machines
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Confirmed
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.data.TalosUnanswered
 import casa.nerds.lookout.data.WriteGate
 import casa.nerds.lookout.data.freshProof
 import casa.nerds.lookout.talos.QuorumVerdict
@@ -35,6 +36,7 @@ class TalosOpStepsTest {
     private val drains: MutableList<Boolean> = mutableListOf(true),
     private val verdict: QuorumVerdict = safe,
     private val fails: Boolean = false,
+    private val loses: Boolean = false,
     /** The step that never ends. */
     private val hangs: String? = null,
   ) : TalosOpDoors {
@@ -75,6 +77,7 @@ class TalosOpStepsTest {
     override suspend fun send(proof: Confirmed): Txt {
       step("send")
       if (fails) throw TxtException(raw("connection lost"))
+      if (loses) throw TalosUnanswered()
       return raw("rebooting")
     }
   }
@@ -157,6 +160,14 @@ class TalosOpStepsTest {
     val steps = TalosOpSteps(Doors(fails = true), guarded = false)
     steps.go()
     assertEquals(TalosOpState(drainStarted = true, error = raw("connection lost"), failure = raw("connection lost")), steps.state.value)
+  }
+
+  @Test
+  fun aCallWhoseAnswerIsLostIsNotSentAgain() = runTest {
+    val steps = TalosOpSteps(Doors(loses = true), guarded = true)
+    steps.go(drainFirst = false)
+    assertTrue(steps.state.value.unanswered)
+    assertNull(steps.state.value.result)
   }
 
   @Test

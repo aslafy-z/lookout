@@ -999,14 +999,24 @@ roles that may ask (`os:admin`, `os:operator`).
 - **Defragment** on a member of the etcd screen
   (`machine.MachineService/EtcdDefragment`, `talosctl etcd defrag`), offered
   when it gives space back or under the `NOSPACE` alarm. The member answers
-  nothing until its database is written again, and the call waits for that
-  without a timeout. The sheet says in amber when the member is the only one,
-  when another one does not answer, or when it leads.
+  nothing until its database is written again, nor does the API server of
+  its machine, though it goes on voting, and the call waits for that without
+  a timeout. etcd is read as the sheet opens and again right before the
+  call. It is refused when fewer than a quorum of other members are left to
+  answer and one can be brought back, except under `NOSPACE`, when etcd takes
+  no write anyway. The sheet says in amber when the member is the only one,
+  when one other is left to answer, when another one does not, or when it
+  leads. etcd goes on when the connection is lost: the sheet then says that
+  the member may be at it still, and does not offer to send it again.
 - **Disarm alarm** in the bar of the etcd screen
   (`machine.MachineService/EtcdAlarmDisarm`, `talosctl etcd alarm disarm`),
   under `NOSPACE` alone: Talos clears every alarm at once, and `CORRUPT` tells
-  of a member whose data differs, which clearing would hide. The sheet names
-  the members still to defragment.
+  of a member whose data differs, which clearing would hide. The alarms are
+  read again right before the call, from their list and from what each member
+  repeats of it in its status, and the call is refused when another one was
+  raised since, or when none is told any more. The sheet names the members
+  still to defragment (100 MiB or more to give back, whatever share that is)
+  and those that did not answer.
 
 Once the machine took the call, what shows it is read again at once, on
 every screen: its row in Machines, its page and its System tab, and etcd

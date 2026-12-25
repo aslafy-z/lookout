@@ -53,6 +53,7 @@ import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.data.DrainState
 import casa.nerds.lookout.data.beforeReboot
 import casa.nerds.lookout.data.progress
+import casa.nerds.lookout.talos.Etcd
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.Quorum
 import casa.nerds.lookout.talos.QuorumVerdict
@@ -82,17 +83,16 @@ import casa.nerds.lookout.ui.components.OnCluster
 /**
  * Asks before [op] is sent to the Talos machine named [machine]: names the machine, says what
  * the call does and shows it field by field; the Talos API has no dry run. With [guarded], etcd
- * is read first and again right before the call, which is refused when it would cost etcd its
- * quorum, and takes one more tick when the machine holds etcd's only member. [drainNode] names
+ * is read first and again right before the call, which is refused when it would harm etcd, and
+ * takes one more tick when the machine goes down with etcd's only member. [drainNode] names
  * the machine's Kubernetes node when a drain can come first: it is offered, on by default, and
  * the call then waits for every evicted pod to be gone. [onSent] gets what the machine answered
  * once it took the call; [onDone] how the drain ended when only the drain ran (with the
  * PodDisruptionBudget that holds what it left, when one does), or null when nothing was sent.
- * [note] is what to know of this machine before it is sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onSent: (Notice) -> Unit, note: Txt? = null, onDone: (Notice?, Ref?) -> Unit) {
+fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: String?, onSent: (Notice) -> Unit, onDone: (Notice?, Ref?) -> Unit) {
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val scope = rememberCoroutineScope()
@@ -212,7 +212,6 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
             }
           }
           Text(stringResource(effectOf(op)), style = MaterialTheme.typography.bodyMedium)
-          note?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           staged?.let { Text(stringResource(R.string.talos_reboot_staged, FleetHealth.installs(it)), style = MaterialTheme.typography.bodyMedium, color = LookoutTheme.colors.healthWarn) }
           if (guarded) {
             when (val v = attempt.verdict) {
@@ -258,7 +257,7 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
       val quorumOk = !guarded || attempt.verdict?.lets(allDown) == true
       val drainOk = drain == null || !drainFirst || drainState.mayRun(withBare)
       when {
-        attempt.result != null -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
+        attempt.result != null || attempt.unanswered -> Button(onClick = close, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_close)) }
         running && attempt.drainStarted && !attempt.sending -> {
           DrainFar(drainState, withBare)
           Text(stringResource(R.string.talos_op_stop_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -280,13 +279,18 @@ fun TalosOpSheet(op: TalosOp, machine: String, guarded: Boolean, drainNode: Stri
   }
 }
 
-/** What stopping the etcd member of the machine does to quorum; a read that fails refuses, with why. */
+/** What [op] does to etcd: to its quorum, or to its alarms; a read that fails refuses, with why. */
 private suspend fun quorum(data: ClusterData, op: TalosOp, machine: String): QuorumVerdict =
   try {
     coroutineScope {
-      val own = async { data.etcdMemberId(op.node) }
-      val members = data.etcdNow(op.node)
-      Quorum.verdict(members, Quorum.memberOf(members, op.node, machine, own.await()))
+      val own = async { if (op is TalosOp.EtcdAlarmDisarm) null else data.etcdMemberId(op.node) }
+      val etcd = data.etcdNow(op.node)
+      val member = Quorum.memberOf(etcd.views, op.node, machine, own.await())
+      when (op) {
+        is TalosOp.EtcdAlarmDisarm -> Etcd.disarming(Etcd.read(etcd))
+        is TalosOp.EtcdDefragment -> Etcd.defragmenting(Etcd.read(etcd), member)
+        else -> Quorum.verdict(etcd.views, member)
+      }
     }
   } catch (e: CancellationException) {
     throw e

@@ -2,7 +2,11 @@ package casa.nerds.lookout.talos
 
 import casa.nerds.lookout.text.en
 import dev.talos.api.machine.Machine
+import java.io.IOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -55,6 +59,17 @@ class TalosOpsTest {
     assertEquals("Leadership handed to cp-2", TalosOps.answer(TalosOp.ForfeitLeadership(null), handed).en())
     val kept = Machine.EtcdForfeitLeadershipResponse.newBuilder().addMessages(Machine.EtcdForfeitLeadership.getDefaultInstance()).build().toByteArray()
     assertEquals("This member was not the leader: nothing changed", TalosOps.answer(TalosOp.ForfeitLeadership(null), kept).en())
+  }
+
+  @Test
+  fun aDefragmentWhoseConnectionIsLostMayBeAtWorkStill() {
+    val defragment = TalosOp.EtcdDefragment("10.5.0.2")
+    assertTrue(TalosOps.unanswered(defragment, IOException("unexpected end of stream")))
+    assertTrue(TalosOps.unanswered(defragment, GrpcException(14, "error reading from server: EOF")))
+    assertFalse("the machine said no", TalosOps.unanswered(defragment, GrpcException(7, "not authorized")))
+    assertFalse("nothing was sent", TalosOps.unanswered(defragment, ConnectException("refused")))
+    assertFalse("nothing was sent", TalosOps.unanswered(defragment, NoRouteToHostException("No route to host")))
+    assertFalse("answers at once", TalosOps.unanswered(TalosOp.Reboot("10.5.0.2"), IOException("unexpected end of stream")))
   }
 
   @Test

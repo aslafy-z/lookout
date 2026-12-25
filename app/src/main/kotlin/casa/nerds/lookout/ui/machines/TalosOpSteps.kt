@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.machines
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.Confirmed
 import casa.nerds.lookout.data.Proof
+import casa.nerds.lookout.data.TalosUnanswered
 import casa.nerds.lookout.talos.QuorumVerdict
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
@@ -27,7 +28,7 @@ internal interface TalosOpDoors {
   /** Drains the node, the pods [again] asked once more; whether every pod it was to evict is gone. */
   suspend fun drain(withBare: Boolean, proof: Confirmed, again: List<String>): Boolean
 
-  /** What the call does to the quorum of etcd, read now; a read that fails refuses. */
+  /** What the call does to etcd, read now; a read that fails refuses. */
   suspend fun quorum(): QuorumVerdict
 
   /** Sends the call and gives what the machine answered. */
@@ -37,7 +38,8 @@ internal interface TalosOpDoors {
 /**
  * How far a call to a machine is. [error] is what kept it from being sent, [failure] the same
  * when a failure stopped the attempt; [stopped] tells that the person did. [drainStarted] stays
- * true from one attempt to the next: the node may be partly drained.
+ * true from one attempt to the next: the node may be partly drained. [unanswered] tells that the
+ * call went out and that its answer was lost: it is not to be sent again from here.
  */
 internal data class TalosOpState(
   val verdict: QuorumVerdict? = null,
@@ -48,6 +50,7 @@ internal data class TalosOpState(
   val error: Txt? = null,
   val failure: Txt? = null,
   val stopped: Boolean = false,
+  val unanswered: Boolean = false,
 )
 
 /** Whether the call may go on, [allDown] when the person accepted that the whole cluster stops. */
@@ -110,6 +113,8 @@ internal class TalosOpSteps(private val doors: TalosOpDoors, private val guarded
     } catch (e: UnlockException) {
       // After a drain, the sheet still tells how it ended and that the call was not sent.
       _state.update { if (it.drainStarted) it else it.copy(error = e.txt()) }
+    } catch (e: TalosUnanswered) {
+      _state.update { it.copy(error = e.txt(), failure = e.txt(), unanswered = true) }
     } catch (e: Exception) {
       _state.update { it.copy(error = e.txt(), failure = e.txt()) }
     } finally {
