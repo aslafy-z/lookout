@@ -18,7 +18,7 @@ data class IndexedObject(
   val problem: String? = null,
   /** The API group of a custom kind; null for the built-in ones. */
   val group: String? = null,
-  /** IPs it answers on (a pod's IP, a node's addresses), so a pasted address finds it. */
+  /** IPs it answers on (a pod's IP, a node's addresses, those of a Service), so a pasted address finds it. */
   val addresses: List<String> = emptyList(),
   val uid: String = "",
   /** The uids of its owners, from its ownerReferences, which `of:` follows. */
@@ -615,13 +615,17 @@ object Search {
     return if (j == text.length) places else emptyList()
   }
 
-  /** An exact address ranks with an exact name; the start of one with a name's prefix. */
-  private fun byAddress(o: IndexedObject, text: String): SearchHit? {
-    if (text.isEmpty()) return null
+  /** An exact address ranks with an exact name; the start of one with a name's prefix. A port after it is left out. */
+  private fun byAddress(o: IndexedObject, typed: String): SearchHit? {
+    if (typed.isEmpty() || o.addresses.isEmpty()) return null
+    val text = WITH_PORT.matchEntire(typed)?.groupValues?.drop(1)?.first { it.isNotEmpty() } ?: typed
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
     o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, WHOLE + kindBonus, via = it) }
     return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, START + kindBonus, via = it) }
   }
+
+  /** An address as a log writes it, with its port: `10.0.0.7:8080`, `[fd00::5]:8080`. */
+  private val WITH_PORT = Regex("""((?:\d{1,3}\.){3}\d{1,3}):\d*|\[([0-9a-f:.]+)](?::\d*)?""")
 
   /** Workloads rank above the pods, services and configs that share their name. */
   private val KIND_WEIGHT = mapOf("Deployment" to 30, "StatefulSet" to 30, "DaemonSet" to 30, "Service" to 10, "Pod" to 5, "Node" to 25, "Namespace" to 20)

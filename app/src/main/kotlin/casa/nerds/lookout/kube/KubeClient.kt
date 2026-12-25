@@ -182,9 +182,11 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /**
    * Names and labels of every object of [type], or of those of [namespace], without their spec
    * or status: the API answers with PartialObjectMetadata, which keeps the search index small.
+   * A Service has its addresses too ([ServiceIndex]).
    */
   suspend fun listMetadata(type: ResourceType, namespace: String? = null): List<IndexedObject> =
-    withContext(Dispatchers.IO) {
+    if (type.kind == "Service" && type.group.isEmpty()) listServices(namespace)
+    else withContext(Dispatchers.IO) {
       val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
       val req =
         Request.Builder()
@@ -220,6 +222,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         JobHistory.of(Jobs.parse(response.body.string()))
+      }
+    }
+
+  private suspend fun listServices(namespace: String?): List<IndexedObject> =
+    withContext(Dispatchers.IO) {
+      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + ServiceIndex.QUERY).header("Accept", PodTable.ACCEPT).get().build()
+      http.newCall(req).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        ServiceIndex.parse(response.body.string())
       }
     }
 
