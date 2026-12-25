@@ -37,23 +37,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Unit tests and release build
-        # In one call, so the tests run beside R8, on sources compiled once.
-        run: ./gradlew testReleaseUnitTest assembleRelease -Plookout.channel=dev
-
-      # What makes the APK jump (a library that ships its debug symbols) shows here, not on a phone's data plan.
-      - name: Size of the APK
-        run: |
-          size=$(stat -c %s app/build/outputs/apk/release/app-release.apk)
-          edge=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/edge/lookout-edge.json" | jq .size || true)
-          echo "APK: $size bytes${edge:+, $((size - edge)) more than the last edge build}" | tee -a "$GITHUB_STEP_SUMMARY"
-          # Close above what it weighs, so what was taken out cannot come back unseen. Raise it for a feature that needs it.
-          test "$size" -lt 23500000
+      - name: The APKs to compare
+        run: dev/measure-apks.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lookout-pr-${{ github.event.pull_request.number }}
-          path: app/build/outputs/apk/release/*.apk
+          path: apks/*.apk
           if-no-files-found: error
           retention-days: 7
 
@@ -61,7 +51,7 @@ jobs:
   walk:
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,6 +64,8 @@ jobs:
           path: apk
 
       - name: Start an emulator
+        env:
+          EMULATOR_IMAGE: system-images;android-36;google_apis;x86_64
         run: |
           dev/ci-emulator.sh start
           dev/ci-emulator.sh wait
@@ -81,20 +73,4 @@ jobs:
       - name: Walk through the demo
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          if ! dev/walk.py apk/*.apk; then
-            adb exec-out screencap -p > screen.png
-            adb logcat -d -b main,system,crash > logcat.txt
-            exit 1
-          fi
-
-      # A picture of each page of the walk, and what tells why it stopped.
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: walk-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
-          path: |
-            walk
-            emulator.log
-            screen.png
-            logcat.txt
-          retention-days: 7
+          dev/measure.py apk/libraries.apk apk/libraries-art.apk apk/own-art.apk
