@@ -273,7 +273,8 @@ own tool does:
   A NodePool of Karpenter says in red how many machines Karpenter drains and
   stops with it, and a NodeClaim which one. A Database of CloudNativePG says
   whether PostgreSQL loses it with its data, by its `databaseReclaimPolicy`,
-  a Publication and a Subscription whether the replication ends, and an
+  a Publication and a Subscription whether the replication ends, a
+  DatabaseRole whether what signs in with it no longer can, and an
   ObjectBucketClaim whether its bucket goes with all it holds, by the
   `reclaimPolicy` of its ObjectBucket.
   A Namespace or a CRD asks for its name to be typed too
@@ -833,12 +834,14 @@ own tool does:
 - CloudNativePG Clusters: Restart, as `kubectl cnpg restart` (its sheet says
   that the primary waits to be switched under `primaryUpdateStrategy:
   supervised`), and Switch
-  primary to a chosen healthy replica, as `kubectl cnpg promote`, marked as
+  primary to a chosen replica that is ready to take over (healthy, not fenced
+  and not diverged, checked again as it is sent), as `kubectl cnpg promote`, marked as
   risky; its sheet says how far the chosen replica is behind once it is more
   than the traffic of the moment, or that it does not stream or cannot be
   read. Lift fence, on one with fenced instances, removes the annotation that
   stops PostgreSQL on them, as `kubectl cnpg fencing off` does for all of
-  them; it is refused when others are fenced than the page showed. Back up now creates a Backup as `kubectl cnpg backup` does, with the
+  them; it is refused when others are fenced than the page showed, and it
+  leaves the fence the operator put on a replica that diverged. Back up now creates a Backup as `kubectl cnpg backup` does, with the
   method, the plugin and the target of the ScheduledBackup that ran last; of a
   cluster without one, with the plugin that archives its WAL, its volume
   snapshots or its object store, whichever it is set for. Grow volumes gives the volumes of every instance more room
