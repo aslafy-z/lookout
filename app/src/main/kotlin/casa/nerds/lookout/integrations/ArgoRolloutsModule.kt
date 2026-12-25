@@ -10,12 +10,13 @@ import casa.nerds.lookout.integrations.ArgoRollouts.ROLLOUT
 import casa.nerds.lookout.integrations.ArgoRollouts.ROLLOUTS
 import casa.nerds.lookout.integrations.ArgoRollouts.RUN
 import casa.nerds.lookout.integrations.ArgoRollouts.TEMPLATE
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.integrations.IntegrationReads.listed
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Change
+import casa.nerds.lookout.kube.Conditions
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.isTrue
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
