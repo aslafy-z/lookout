@@ -132,7 +132,9 @@ object ObjectFacts {
   fun service(obj: JsonObject, pods: List<KubePod> = emptyList(), machines: Set<Txt> = emptySet()): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
     add(row(R.string.label_type, spec.at("type")?.text() ?: "ClusterIP"))
-    spec.at("clusterIP")?.text()?.let { add(row(R.string.label_cluster_ip, if (it == "None") txt(R.string.fact_headless) else raw(it))) }
+    // One of each IP version when it has both; the first is the one its name answers with first.
+    val inside = spec.list("clusterIPs").mapNotNull { it.text() }.ifEmpty { listOfNotNull(spec.text("clusterIP")) }
+    if (inside.isNotEmpty()) add(row(R.string.label_cluster_ip, if ("None" in inside) txt(R.string.fact_headless) else raw(inside.joinToString())))
     val outside =
       (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }

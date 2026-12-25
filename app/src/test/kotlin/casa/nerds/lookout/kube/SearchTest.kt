@@ -236,6 +236,8 @@ class SearchTest {
       val hit = Search.search(objects, Search.parse(typed)).single()
       assertEquals(typed, "web" to address, hit.obj.name to hit.via)
     }
+    val otherwise = listOf("::ffff:10.96.0.12" to "10.96.0.12", "::ffff:10.96.0.12:443" to "10.96.0.12", "[::FFFF:10.96.0.12]:443" to "10.96.0.12", "fd00:96:0:0::a" to "fd00:96::a", "[fd00:96:0::a]:443" to "fd00:96::a")
+    for ((typed, address) in otherwise) assertEquals(typed, address, Search.search(objects, Search.parse(typed)).single().via)
   }
 
   @Test

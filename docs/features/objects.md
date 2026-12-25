@@ -10,10 +10,12 @@ has not answered after 10 s is named under the field and the others are
 searched without it), then matches as you type
 (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
 pasted `kubectl` line). An address finds the pod, the machine or the
-Service that answers on it (its cluster address, the first one when it has
-one of each IP version, and its external ones),
-with or without the port a log writes after it: a Service is listed by the
-columns `kubectl` prints of it, which tell them. Of a kubectl line, the kind, the name, `-n`, `-l`
+Service that answers on it (its cluster address and its external ones; of a pod
+and of a Service that have one of each IP version, the first alone),
+with or without the port a log writes after it, however an IPv6 one is
+shortened, and as a server of both IP versions logs an IPv4 client
+(`::ffff:10.0.0.7`, `IpRange.plain`): both are listed by the
+columns `kubectl` prints of them, which tell the first. Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
 their values and what follows `--` or a pipe do not (the pattern of a
 `grep` over a list of names does). A line pasted into the field is
@@ -207,7 +209,8 @@ insist on, never what they only prefer; what they share with their machine
 (its network, processes or IPC), whom they ask for names when it is not the
 DNS of the cluster alone, "the machine's, not the cluster's"
 with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
-they add to their hosts file, as on a pod (`PodNetwork`), and how long they
+they add to their hosts file, as on a pod (`PodNetwork`), which also has its
+address, one of each IP version, unless it is that of its machine; and how long they
 have to stop when it is not the usual 30 s; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
