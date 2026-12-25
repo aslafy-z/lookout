@@ -68,8 +68,8 @@ that opens the app; a pod that runs reads as a crash loop for 10 min after
 its third restart and each one that follows, unless its machine restarted:
 at least 3 pods of 2 namespaces on it did in that time, and none ran on),
 CronJobs with failed runs (one
-item per CronJob, with the count of failed runs and the last failure, not
-one per Job; a failed pod is no item once its Job completed on another
+item per CronJob, with the count of failed runs, how the last one failed in
+the words of its page and when, not one per Job; a failed pod is no item once its Job completed on another
 try, or once a later run of its CronJob completed, nor is it failing in
 Search or counted by the pods tile), NotReady nodes (since when, and since when one is cordoned: a machine
 set aside, then switched off, reads apart from one that fell; one made less
