@@ -54,6 +54,16 @@ class ReleaseTest {
   }
 
   @Test
+  fun aListOfChangesThatDoesNotReadLeavesTheUpdateAsItIs() {
+    fun with(changes: String) = ReleaseManifest.parse(manifest().dropLast(1) + ",\"changes\":$changes}", Channel.EDGE)
+    val read = with("[{\"commit\":\"e8a2932\",\"title\":\"feat: a\"}]")
+    assertEquals(listOf(ReleaseChange("e8a2932", "feat: a")), ReleaseChange.list(read.changes))
+    assertEquals("kept with the release", read, ReleaseManifest.parse(read.encode(), Channel.EDGE))
+    assertEquals(138, with("\"none\"").versionCode)
+    assertEquals(emptyList<ReleaseChange>(), ReleaseChange.list(with("\"none\"").changes))
+  }
+
+  @Test
   fun aBuildIsNewerOnlyWithAHigherCode() {
     val release = ReleaseManifest.parse(manifest(code = 138), Channel.EDGE)
     assertTrue(release.isNewerThan(137))

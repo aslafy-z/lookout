@@ -419,6 +419,9 @@ puts the new cluster in use in its place.
 Off by default; a switch in Settings makes Lookout follow the
 GitHub releases of its own channel (see Releases). The card also shows the
 installed build and channel, and checks, downloads and installs on request.
+"What's new" unfolds what the edge build that waits changes, new, fixed and
+faster, or without one what the installed build changed; the notifications of
+a build that is ready and of one just installed tell its first five.
 With the switch on, a release downloaded in the background waits for
 Lookout to be on screen: the next start of Lookout begins its install
 (once per release and start), or Install on its notification does.

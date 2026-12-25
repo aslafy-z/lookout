@@ -45,6 +45,9 @@ manifest = json.dumps({
     "sha256": hashlib.sha256(apk).hexdigest(),
     "size": len(apk),
     "id": package,
+    # The changes since the build made from the parent of this checkout's last merge, and older ones.
+    "changes": [{"commit": "test", "title": "feat(update): say what an update brings"}]
+    + json.loads(subprocess.run([str(ROOT / "dev/changes.sh")], check=True, capture_output=True, text=True, cwd=ROOT).stdout),
 }).encode()
 
 

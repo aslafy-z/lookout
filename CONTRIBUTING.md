@@ -58,6 +58,8 @@ full rules.
 
 - Conventional commits with a scope: `type(scope): description`, one line,
   72 characters at most, for example `fix(search): keep the query on rotate`.
+  The title of a pull request is one too: the app shows those of the types
+  `feat`, `fix` and `perf` to who updates an edge build.
 - One change per commit.
 - English only, in code, comments, docs and commit messages.
 

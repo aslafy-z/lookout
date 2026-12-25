@@ -10,6 +10,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /** A line of releases a build follows. A build only updates to releases of its own channel. */
 enum class Channel(val id: String, val manifest: String) {
@@ -67,6 +68,8 @@ data class ReleaseManifest(
   val size: Long,
   /** The application id of the APK; absent from releases made before edge became an app of its own. */
   val id: String? = null,
+  /** The last changes brought to main ([ReleaseChange.list]), kept as they came: a list that does not read costs the update nothing. */
+  val changes: JsonElement? = null,
 ) {
   /** The release tag the assets are downloaded from. */
   val tag: String

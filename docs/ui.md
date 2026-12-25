@@ -1153,7 +1153,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
 what is under it, folded until tapped, its chevron pointing down, up once
 open (`FoldChevron`, the chevron of everything that unfolds in place, 20 dp in
 the second text color of what it sits on: on a notice's fill, the fill's). It holds what is true but seldom
-needed: the long explanation of a sheet. A row with more to tell (the
+needed: the long explanation of a sheet, or under a name of its own the
+changes of a build ("What's new · 12"). A row with more to tell (the
 full image and ports of a container) unfolds in place instead. A page stays short and nothing is lost.
 
 ### YAML

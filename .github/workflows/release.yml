@@ -17,8 +17,9 @@
 # higher than the installed one.
 #
 # Each manifest (versionCode, versionName, channel, apk, sha256, size, signer,
-# id: the application id) sits next to its APK, with SHA256SUMS. The updater
-# reads all but signer.
+# id: the application id, changes: the last pull requests merged, by
+# dev/changes.sh) sits next to its APK, with SHA256SUMS. The updater reads all
+# but signer.
 #
 # Two jobs, so that no Gradle plugin, dependency or test runs next to the
 # release key or a token that can write to the repository:
@@ -155,10 +156,12 @@ jobs:
       LOOKOUT_VERSION_CODE: ${{ needs.build.outputs.code }}
       LOOKOUT_VERSION_NAME: ${{ needs.build.outputs.name }}
     steps:
-      # The debug keystore and the lineage, and the credentials that move the edge tag.
+      # The debug keystore and the lineage, the last merges for the list of changes, and the
+      # credentials that move the edge tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           sparse-checkout: dev
+          fetch-depth: 101
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -189,6 +192,7 @@ jobs:
             done
             key="the release key"
           fi
+          changes=$(dev/changes.sh 100)
           # manifest <app> <apk> <application id> <file>: puts built/<app>.apk in dist/<apk>, with the
           # manifest that the updater reads.
           manifest() {
@@ -204,6 +208,7 @@ jobs:
               --argjson size "$(stat -c %s "dist/$2")" \
               --arg signer "$signer" \
               --arg id "$3" \
+              --argjson changes "$changes" \
               '$ARGS.named' > "dist/$4"
           }
           if [ "$CHANNEL" = edge ]; then
@@ -230,7 +235,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           # A run started again after a newer one published: its build must not take the place of that one.
-          published=$(gh release download edge --pattern lookout-edge.json --output - | jq .versionCode || true)
+          before=$(gh release download edge --pattern lookout-edge.json --output - || true)
+          published=$(jq .versionCode <<< "$before" || true)
           if [ "${published:-0}" -gt "$LOOKOUT_VERSION_CODE" ]; then
             echo "::notice::edge is already at $published, this build ($LOOKOUT_VERSION_CODE) is older and is not published"
             exit 0
@@ -240,6 +246,12 @@ jobs:
           if gh release list --json tagName --jq '.[].tagName' | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then latest=--latest=false; fi
           title="Edge ($LOOKOUT_VERSION_NAME)"
           notes="Built from $GITHUB_SHA on main. Lookout Edge (casa.nerds.lookout.edge), a release build (R8, baseline profiles) signed with $KEY, certificate SHA-256 \`$SIGNER\`: it installs next to Lookout, and over any earlier Lookout Edge signed with the same key (versionCode $LOOKOUT_VERSION_CODE). \`lookout-edge.apk\` is always the latest. The \`-moved.apk\` is the same build as Lookout, for the edge installs made before edge became an app of its own: it asks them to install Lookout Edge."
+          # What changed since the edge that this one replaces, for who reads the release page.
+          from=$(jq -r '.versionName // empty' <<< "$before" || true)
+          changed=$(jq -r --arg from "${from##*-}" '
+            (.changes | map(.commit) | index($from)) as $end
+              | .changes[0:($end // 30)][] | .title | select(test("^(feat|fix|perf)[(!:]")) | "- " + .' dist/lookout-edge.json)
+          if [ -n "$changed" ]; then notes+=$'\n\n'"What changed${from:+ since $from}:"$'\n\n'"$changed"; fi
           # A release that is not there is one less to delete; any other failure is one.
           delete() {
             if ! said=$(gh release delete edge --yes 2>&1) && [[ "$said" != *"release not found"* ]]; then

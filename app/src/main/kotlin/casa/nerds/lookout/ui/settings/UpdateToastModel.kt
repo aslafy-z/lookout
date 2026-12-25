@@ -43,14 +43,7 @@ sealed interface UpdateToastModel {
      * pending, in whatever step (found, downloading or failed to, downloaded, handed to Android).
      */
     fun gearDot(state: UpdateState, dismissed: Long): Boolean {
-      val pending =
-        when (state) {
-          UpdateState.Idle, UpdateState.Checking -> null
-          is UpdateState.Available -> state.release
-          is UpdateState.Downloading -> state.release
-          is UpdateState.Ready -> state.release
-          is UpdateState.Installing -> state.release
-        }
+      val pending = state.release
       return pending != null && pending.versionCode == dismissed
     }
   }

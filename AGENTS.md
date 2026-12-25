@@ -124,7 +124,9 @@ Kubernetes with first-class Talos support (Kotlin, Jetpack Compose, Material
 ## Conventions
 
 - Conventional commits with a scope: `type(scope): description`, one line,
-  72 characters at most. One change per commit.
+  72 characters at most. One change per commit. The title of a pull request is
+  one too, and the app shows it to who updates an edge build: a `feat`, `fix`
+  or `perf` says what the person gets.
 - Update `README.md` and the docs in the same change as the code they
   describe.
 - English only. No em dashes. Comments describe the code as it is now and
