@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.Conditions.settingUp
 import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.integrations.Conditions.why
 import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Ref
@@ -60,7 +61,7 @@ object ExternalSecretsPages {
     return (listOfNotNull(own) + others).mapNotNull { named(it, obj.namespace()) }.distinct()
   }
 
-  private fun named(ref: JsonElement, namespace: String?): Subject? {
+  internal fun named(ref: JsonElement, namespace: String?): Subject? {
     val name = ref.text("name")?.ifEmpty { null } ?: return null
     val kind = ref.text("kind")?.ifEmpty { null } ?: STORE
     return Subject(kind, if (kind == CLUSTER_STORE) "" else namespace.orEmpty(), name)
@@ -70,10 +71,10 @@ object ExternalSecretsPages {
   fun waitsForStore(obj: JsonObject): Boolean = obj.condition("Ready").let { it != null && !it.isTrue() && it.text("message") == NOT_READ }
 
   /** When the values of [obj] were read last; null for never. */
-  private fun refreshed(obj: JsonObject): Instant? = time(obj.at("status", "refreshTime"))
+  internal fun refreshed(obj: JsonObject): Instant? = time(obj.at("status", "refreshTime"))
 
   /** How often [obj] reads its values again; null for one that does not on its own. */
-  private fun interval(obj: JsonObject): Duration? =
+  internal fun interval(obj: JsonObject): Duration? =
     obj.text("spec", "refreshInterval").takeIf { obj.text("spec", "refreshPolicy").let { it.isNullOrEmpty() || it == "Periodic" } }?.let(::goDuration)?.takeIf { it > Duration.ZERO }
 
   /** Whether an [ExternalSecretsWrites.Refresh] of [obj] has it read its values again: one made once, or with no interval, keeps its first ones. */
@@ -99,13 +100,16 @@ object ExternalSecretsPages {
   /** What is wrong with [obj], without since when. */
   private fun problem(obj: JsonObject, now: Instant, cause: String?): Txt? {
     val ready = obj.condition("Ready")
-    if (ready.isTrue()) {
-      val every = interval(obj) ?: return null
-      val due = refreshed(obj)?.plus(every) ?: return null
-      return if (Duration.between(due, now) > maxOf(every, LATE)) txt(R.string.es_refresh_due, ObjectFacts.ago(due, now)) else null
-    }
+    if (ready.isTrue()) return overdue(obj, now)
     if (ready == null) return if (settingUp(obj, now)) null else txt(R.string.intg_no_ready_condition)
     return raw(cause?.let { said(it, obj) } ?: ready.text("message")?.ifEmpty { null } ?: why(ready) ?: return txt(R.string.state_not_ready))
+  }
+
+  /** Since when [obj] should have been refreshed, once that is [LATE]. */
+  internal fun overdue(obj: JsonObject, now: Instant): Txt? {
+    val every = interval(obj) ?: return null
+    val due = refreshed(obj)?.plus(every) ?: return null
+    return if (Duration.between(due, now) > maxOf(every, LATE)) txt(R.string.es_refresh_due, ObjectFacts.ago(due, now)) else null
   }
 
   /** Why a SecretStore or a ClusterSecretStore needs a person: what reads from it gets no value. */
@@ -195,7 +199,7 @@ object ExternalSecretsPages {
     )
   }
 
-  private fun Subject.ref() = Ref(kind, namespace.ifEmpty { null }, name, GROUP)
+  internal fun Subject.ref() = Ref(kind, namespace.ifEmpty { null }, name, GROUP)
 
   private fun refreshSaid(obj: JsonObject): Txt =
     when (obj.text("spec", "refreshPolicy")) {
@@ -250,10 +254,10 @@ object ExternalSecretsPages {
     }
   }
 
-  /** The ExternalSecrets that read from a store: [items], or why they are not known. */
-  data class Readers(val items: List<JsonObject> = emptyList(), val failed: ReadFailure? = null)
+  /** The ExternalSecrets that read from a store: [items], or why they are not known. [pushes] are the PushSecrets that write to it, null when they could not be read. */
+  data class Readers(val items: List<JsonObject> = emptyList(), val failed: ReadFailure? = null, val pushes: List<JsonObject>? = emptyList())
 
-  /** A SecretStore or a ClusterSecretStore: whether it answers, what is behind it, how it signs in, and what reads from it; [readers] is null when they were not asked for. */
+  /** A SecretStore or a ClusterSecretStore: whether it answers, what is behind it, how it signs in, what reads from it and what writes to it; [readers] is null when they were not asked for. */
   fun store(obj: JsonObject, now: Instant = Instant.now(), cause: String? = null, readers: Readers? = null): KindPage {
     val ns = obj.namespace()
     val ready = obj.condition("Ready")
@@ -283,9 +287,24 @@ object ExternalSecretsPages {
       problem = trouble?.message ?: if (unanswered(obj)) txt(R.string.es_unanswered) + cause?.let { ": ${said(it, obj)}" }.orEmpty() else null,
       health = PageHealth.WARN.takeIf { trouble == null && (!ready.isTrue() || unanswered(obj)) },
       links = secrets(auth, ns).map { txt(R.string.link_secret) to it },
+      lists = listOfNotNull(readers?.let { writers(it.pushes, ns, now) }),
       empty = if (readers == null) null else txt(R.string.es_no_readers),
       failed = readers?.failed,
     )
+  }
+
+  /** The PushSecrets [pushes] that write to a store of [namespace], null for a ClusterSecretStore; null when none does. */
+  private fun writers(pushes: List<JsonObject>?, namespace: String?, now: Instant): EntryList? {
+    if (pushes == null) return EntryList("pushes", txt(R.string.list_ps_writers), emptyList(), unread = listOf(PushSecrets.KIND))
+    val shown = pushes.map { it to PushSecrets.trouble(it, now) }.sortedWith(compareBy({ (_, t) -> t == null }, { (o, _) -> o.namespace() }, { (o, _) -> o.text("metadata", "name") }))
+    return EntryList(
+      "pushes",
+      txt(R.string.list_ps_writers),
+      shown.map { (o, t) ->
+        val name = o.text("metadata", "name").orEmpty()
+        Entry(name, o.namespace()?.takeIf { namespace == null }?.let(::raw), t == null, Ref(PushSecrets.KIND, o.namespace(), name, GROUP), look = t?.failing == false)
+      },
+    ).takeIf { shown.isNotEmpty() }
   }
 
   /** The names of the providers people know under others than their field. */

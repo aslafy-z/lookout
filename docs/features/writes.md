@@ -289,6 +289,11 @@ own tool does:
   DatabaseRole whether what signs in with it no longer can, and an
   ObjectBucketClaim whether its bucket goes with all it holds, by the
   `reclaimPolicy` of its ObjectBucket.
+  A PushSecret of External Secrets says in red what it erases from its stores,
+  by its `deletionPolicy`, or that it stays there. So does a Secret that such
+  a PushSecret names: since External Secrets 2.3 what was pushed from it is
+  erased at the next refresh that does not find it, which leaves the time to
+  put it back.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted
@@ -304,7 +309,8 @@ own tool does:
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
-  Kopiur and the ObjectBucketClaims whose data goes, and the objects of Rook
+  Kopiur and the ObjectBucketClaims whose data goes, the PushSecrets that erase
+  what they pushed, and the objects of Rook
   above; a kind that could not be read is under "Not counted". A CRD says how
   many of its objects do, as its delete is that of each one: the machines of a
   NodePool and the databases of a Database count there too, and when it has
@@ -314,7 +320,8 @@ own tool does:
   the others are told as not read.
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
-  HelmRelease, a NodePool, a Database, an ObjectBucketClaim, an object of
+  HelmRelease, a NodePool, a Database, an ObjectBucketClaim, a PushSecret, a
+  Secret whose copies are erased, an object of
   Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name

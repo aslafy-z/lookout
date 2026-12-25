@@ -11,7 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
-/** What needs a Secret besides pods, for its page and the sheet of its deletion: the Ingresses, the gateways and the routes that serve with its certificate, a line each. */
+/** What needs a Secret besides pods, for its page and the sheet of its deletion: the Ingresses, the gateways and the routes that serve with its certificate, and what copies it out of the cluster, a line each. */
 object ServedWith {
   /** The key of the list on the page. */
   const val KEY = "served-with"

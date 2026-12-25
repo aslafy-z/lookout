@@ -543,11 +543,15 @@ TLS Secret cert-manager fills and the Ingress that asks for it link to the
 Certificate; ExternalSecrets of External Secrets (whether their Secret is made
 and up to date, when it was refreshed and will be again, and each value with its
 key in the store, the one that fails marked, with the cause its last event
-gives), SecretStores and ClusterSecretStores (what is behind them, how they sign
-in, the namespaces served, the ExternalSecrets that read from them, and why
+gives), its PushSecrets (when they pushed and will again, each place of the store
+they wrote with the key it is from, what they could not write, and whether they
+erase it when they go), SecretStores and ClusterSecretStores (what is behind them, how they sign
+in, the namespaces served, the ExternalSecrets that read from them, the
+PushSecrets that write to them, and why
 their last check gave no answer; a URL without its login and its query, where a
 credential may be); a
-Secret filled by an ExternalSecret that does not own it links to it;
+Secret filled by an ExternalSecret that does not own it links to it, and lists
+the PushSecrets that copy it under "Used by";
 Traefik's routes, IngressRoute, IngressRouteTCP and IngressRouteUDP (each rule
 to its Services with how they fare, the address a browser opens, the
 middlewares it goes through, its certificates), its Middlewares (type,
