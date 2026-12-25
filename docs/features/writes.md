@@ -573,7 +573,12 @@ own tool does:
   meanwhile offers to copy it. A creation that stopped on the way keeps its
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
-  credential in clear (a Secret, a VMUser) is kept in memory only. A
+  credential in clear (a Secret, a VMUser) is kept in memory only. In the text
+  such a credential is the word `<hidden>`, which keeps its value; in a list it
+  names its item (`<hidden, item 2>`), so an item moved or copied takes its own
+  along, also in a text kept over a newer object. A word is refused where it
+  stands for nothing: under another key, in a list without its item, in a new
+  object, or for a value that was changed meanwhile. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text

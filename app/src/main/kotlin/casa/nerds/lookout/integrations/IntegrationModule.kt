@@ -244,7 +244,7 @@ interface IntegrationModule<R> {
   /** What the form of a new [kind] of [group], one of its own, has over the one its schema gives; null for nothing. */
   fun form(group: String, kind: String): FormCustom? = null
 
-  /** The paths, as keys from the root of [obj], a [kind] of [group], of the fields that may hold a credential in clear: they are masked wherever the object shows. */
+  /** The paths, as keys from the root of [obj], a [kind] of [group], and the index of an item in a list, of the fields that may hold a credential in clear: they are masked wherever the object shows. */
   fun credentials(group: String, kind: String, obj: JsonObject): List<List<String>> = emptyList()
 
   /** The kinds with [credentials] of their own: a YAML being typed that names one is not kept in clear. */

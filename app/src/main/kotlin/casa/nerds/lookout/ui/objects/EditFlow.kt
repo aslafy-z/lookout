@@ -245,7 +245,7 @@ fun EditFlow(
       opened,
       whole,
       onYaml = { base, edited ->
-        val _ = YamlDrafts.start(id) { YamlDraft(base, typed = YamlEdit.write(edited)) }
+        val _ = YamlDrafts.start(id) { YamlDraft(base, typed = YamlEdit.write(edited, base)) }
         yaml = true
       },
       onClose = { onDone(null) },

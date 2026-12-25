@@ -83,6 +83,30 @@ object Keda {
 
   private val QUERIES = setOf("query", "nrql", "metricSelector", "expression")
 
+  /** Other fields of the triggers KEDA has that say how to read a figure, or as whom, never with what credential. */
+  private val HOW =
+    setOf(
+      "timezone", "start", "end", "desiredReplicas", "namespace", "region", "awsRegion", "identityOwner", "cloud", "accountName", "storageAccountName", "blobContainer", "tenantId", "clientId", "subscriptionId",
+      "resourceGroupName", "resourceURI", "projectID", "projectId", "account", "username", "userName", "database", "dbName", "databaseName", "databaseIndex", "port", "sslmode", "scheme", "protocol", "vhostName",
+      "authMode", "authModes", "sasl", "saslTokenProvider", "tls", "enableTLS", "unsafeSsl", "useHttps", "timeout", "mode", "operation", "useRegex", "excludeUnacknowledged", "version", "offsetResetPolicy",
+      "allowIdleConsumers", "scaleToZeroOnInvalidOffset", "excludePersistentLag", "limitToPartitionsWithLag", "ensureEvenDistributionOfPartitions", "partitionLimitation", "consumer", "sentinelMaster",
+      "scaleOnInFlight", "scaleOnDelayed", "containerName", "checkpointStrategy", "metricNamespace", "metricAggregationType", "metricAggregationInterval", "dimensionName", "dimensionValue", "metricStat",
+      "metricStatPeriod", "metricCollectionTime", "metricUnit", "minMetricValue", "metricUnavailableValue", "queryAggregator", "age", "ignoreNullValues", "format", "valueLocation", "owner", "org", "repo", "repos",
+      "runnerScope", "labels", "applicationID", "installationID", "poolID", "poolName", "parent", "demands",
+    )
+
+  /** The fields that hold where a trigger reads: an address alone tells nothing, one with a user or a question may hold a credential. */
+  private val WHERE =
+    setOf(
+      "address", "addresses", "queueURL", "host", "hosts", "endpoint", "endpoints", "serverAddress", "serverURL", "bootstrapServers", "managementEndpoint", "brokerAddress", "prometheusAddress", "metricsURL",
+      "natsServerMonitoringEndpoint", "scalerAddress", "adminURL", "organizationURL", "githubApiURL", "awsEndpoint",
+    )
+
+  /** A number or a quantity, or a share. */
+  private val FIGURE = Regex("""[+-]?[\d.]+([eE][+-]?\d+)?([numkKMGTPE]i?|%)?""")
+
+  private val ADDRESS = Regex("""([a-z]+://)?[\w.:\[\]-]+(/[\w./%-]*)?""")
+
   /** How an object scales, and [why] when it does not as asked; [trouble] is a [Reason] once a person should look. */
   data class Standing(val said: Txt?, val why: Txt? = null, val health: PageHealth? = null, val trouble: String? = null, val paused: Boolean = false)
 
@@ -239,7 +263,7 @@ object Keda {
     val answers = !at.paused && obj.condition("Ready").isTrue()
     return told.mapIndexedNotNull { i, trigger ->
       val type = trigger.text("type") ?: return@mapIndexedNotNull null
-      val of = trigger.at("metadata") as? JsonObject
+      val of = plain(trigger)
       val lost = failures(obj, i).takeIf { it > 0 && fails }
       val active = ofTrigger(obj, "triggersActivity", i).text("isActive")
       val state =
@@ -250,8 +274,8 @@ object Keda {
           else -> null
         }
       val cron = type == "cron"
-      val figure = of?.entries?.firstOrNull { it.key in TARGETS }?.value.text()
-      val looksAt = of.orEmpty().filterKeys { it in LOOKS_AT }.mapNotNull { (key, value) -> value.text()?.ifEmpty { null }?.let { if (key == "queueURL") it.substringAfterLast('/') else it } }.distinct()
+      val figure = of.entries.firstOrNull { it.key in TARGETS }?.value.text()
+      val looksAt = of.filterKeys { it in LOOKS_AT }.mapNotNull { (key, value) -> value.text()?.ifEmpty { null }?.let { if (key == "queueURL") it.substringAfterLast('/') else it } }.distinct()
       val detail =
         listOfNotNull(
           state,
@@ -270,13 +294,34 @@ object Keda {
     }
   }
 
+  /**
+   * The paths of the fields of the triggers of [obj] that may hold a credential: all but those
+   * known to hold none, as a scaler outside KEDA has fields of its own.
+   */
+  fun credentials(obj: JsonObject): List<List<String>> =
+    obj.list("spec", "triggers").flatMapIndexed { i, trigger ->
+      (trigger.at("metadata") as? JsonObject).orEmpty().filter { (key, value) -> !value.text().isNullOrEmpty() && !harmless(key, value.text().orEmpty()) }.keys.map { listOf("spec", "triggers", "$i", "metadata", it) }
+    }
+
+  /** The fields of [trigger] that are shown: none that [credentials] tells of. */
+  private fun plain(trigger: JsonElement?): JsonObject = JsonObject((trigger.at("metadata") as? JsonObject).orEmpty().filter { (key, value) -> harmless(key, value.text().orEmpty()) })
+
+  /** A field that ends in `FromEnv` holds the name of a variable of the workload. */
+  private fun harmless(key: String, value: String): Boolean =
+    when {
+      key.endsWith("FromEnv") || key.endsWith("FromEnvFile") -> true
+      key in TARGETS || key.startsWith("activation") -> FIGURE.matches(value)
+      key in WHERE -> value.split(',').all { ADDRESS.matches(it.trim()) }
+      else -> key in LOOKS_AT || key in QUERIES || key in HOW
+    }
+
   private fun hour(of: JsonObject?, key: String): Txt? = of.text(key)?.let { CronSchedule.words(it, of.text("timezone")) ?: listOfNotNull(raw(it), of.text("timezone")?.let(::raw)).joined(" · ") }
 
   /** The query of a trigger, and the figure it has to pass before the first replica starts. */
-  private fun folded(of: JsonObject?): List<Pair<Txt, Txt>> =
+  private fun folded(of: JsonObject): List<Pair<Txt, Txt>> =
     listOfNotNull(
-      of?.entries?.firstOrNull { it.key in QUERIES }?.value.text()?.let { row(R.string.label_keda_query, it) },
-      of?.entries?.firstOrNull { it.key.startsWith("activation") }?.value.text()?.takeIf { it != "0" }?.let { row(R.string.label_keda_wakes, it) },
+      of.entries.firstOrNull { it.key in QUERIES }?.value.text()?.let { row(R.string.label_keda_query, it) },
+      of.entries.firstOrNull { it.key.startsWith("activation") }?.value.text()?.takeIf { it != "0" }?.let { row(R.string.label_keda_wakes, it) },
     )
 
   /** Where the triggers of [obj] read their credentials, each object once. */

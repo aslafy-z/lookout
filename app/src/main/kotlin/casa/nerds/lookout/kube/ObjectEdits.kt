@@ -427,7 +427,7 @@ object ObjectEdits {
     val shown =
       when {
         secret(now) -> JsonPatch.body(JsonPatch.masked(all, SECRET_VALUES))
-        InlineCredentials.holds(now) -> JsonPatch.body(JsonPatch.masked(all, InlineCredentials.pointers(now)))
+        InlineCredentials.holds(now) || InlineCredentials.holds(edited) -> JsonPatch.body(JsonPatch.masked(all, InlineCredentials.pointers(now) + InlineCredentials.pointers(edited)))
         else -> body
       }
     return Patch(body, strategic = false, json = true, shown = shown)
