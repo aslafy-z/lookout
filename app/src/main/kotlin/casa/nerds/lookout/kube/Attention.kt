@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.AlertObjects
 import casa.nerds.lookout.integrations.AmAlert
@@ -9,6 +10,7 @@ import java.time.Instant
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
+import casa.nerds.lookout.text.txt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -68,13 +70,18 @@ sealed interface AttentionItem {
 
   /**
    * Pods of one workload that the scheduler cannot place, or that [unseen], the scheduler they
-   * ask for, wrote nothing on. [scaleUp] is what a node autoscaler said last about one of them
+   * ask for, wrote nothing on; [asked] are the nodes they may run on, where the message says that
+   * some are not of those. [scaleUp] is what a node autoscaler said last about one of them
    * (`NotTriggerScaleUp: ...`), as [ScaleUpEvents.lastOfPods] keeps it.
    */
   @Serializable
-  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null) : AttentionItem {
+  data class Unschedulable(val workload: WorkloadRef, val message: String?, val pods: List<KubePod>, val scaleUp: String? = null, val unseen: String? = null, val asked: Txt? = null) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
+
+    /** Why its pods have no node; null when neither the scheduler nor its silence says. */
+    val why: Txt?
+      get() = message?.let { PodTrouble.refused(it, asked) } ?: unseen?.let { txt(R.string.pod_unseen, it) }
   }
 
   /**
@@ -564,7 +571,7 @@ object Attention {
         .groupBy { it.workload }
         .map { (workload, group) ->
           val scaleUp = group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }
-          AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy)
+          AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, scaleUp, group.first().unseenBy, PodTrouble.asked(group.first()))
         }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
@@ -713,8 +720,8 @@ object Attention {
     val leaving =
       claims
         .mapNotNull { c ->
-          val asked = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
-          if (asked == null || c.status.phase == "Lost") null else asked to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, asked.toString(), c.metadata.finalizers)
+          val since = c.metadata.deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.takeIf { it < now.minus(LEAVING_GRACE) }
+          if (since == null || c.status.phase == "Lost") null else since to AttentionItem.LeavingClaim(c.metadata.namespace, c.metadata.name, since.toString(), c.metadata.finalizers)
         }
         .sortedBy { it.first }
         .map { it.second }

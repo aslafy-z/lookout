@@ -5137,6 +5137,8 @@
     <string name="pod_gated">Held before scheduling by %1$s</string>
     <!-- %1$s is the type of a condition the pod waits for, target-health.elbv2.k8s.aws/web, %2$s what the cluster says of it. -->
     <string name="pod_gate_says">Readiness gate %1$s: %2$s</string>
+    <!-- Follows "3 are not among those it asks for"; %1$s is disktype=ssd, or the names of nodes. -->
+    <string name="pod_asks_node">It asks for %1$s</string>
     <string name="pod_gate_closed">Readiness gate %1$s not met</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
@@ -5939,6 +5941,9 @@
     <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
+    <string name="label_only_on">Only on</string>
+    <!-- Two ways to pick nodes, disktype=ssd or zone in (a, b). -->
+    <string name="one_or_other">%1$s or %2$s</string>
     <string name="class_reclaim_delete">Delete: the files of a volume go with its claim</string>
     <string name="class_reclaim_retain">Retain: the files of a volume stay when its claim is deleted</string>
     <string name="label_volume_binding">Volume binding</string>

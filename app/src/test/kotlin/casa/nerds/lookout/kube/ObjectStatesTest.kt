@@ -189,6 +189,22 @@ class ObjectStatesTest {
     assertNull("let in, it may look for a node", PodTrouble.of(gated.copy(spec = PodSpec()), emptyList()))
   }
 
+  @Test
+  fun aPodThatNoNodeTakesSaysWhichItAsksFor() {
+    fun pod(message: String) =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"ai-0","namespace":"ml","creationTimestamp":"2026-12-22T07:00:00Z"},
+        "spec":{"nodeSelector":{"gpu":"a100"},"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"zone","operator":"In","values":["a","b"]}]}]}}}},
+        "status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"$message"}]}}""",
+      )
+    val asked = pod("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector.")
+    val said = "0 of 3 nodes fit: 3 are not among those it asks for\nIt asks for gpu=a100 · zone in (a, b)"
+    assertEquals(said, PodTrouble.of(asked, emptyList())?.en())
+    assertEquals("as Now says it", said to PageHealth.WARN, lasting(asked))
+    assertEquals("not what keeps it", "0 of 3 nodes fit: 3 lack cpu", PodTrouble.of(pod("0/3 nodes are available: 3 Insufficient cpu."), emptyList())?.en())
+  }
+
   private fun web(phase: String, vararg conditions: PodCondition) =
     KubePod(PodMeta(name = "web-1", namespace = "shop", creationTimestamp = "2026-12-22T06:00:00Z"), PodSpec(nodeName = "worker-1"), PodStatus(phase = phase, startTime = "2026-12-22T06:00:00Z", conditions = conditions.toList()))
 

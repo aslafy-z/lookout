@@ -198,8 +198,8 @@ object KindPages {
         revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }, r.by?.let { txt(R.string.revision_by, it) }).joined(" · ")) },
         changed?.let { row(R.string.label_revision_changed, Revisions.told(it)) },
       )
-    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
     val template = spec?.at("template", "spec")
+    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) }) + askedNodes(template)
     return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template), details = details)
   }
 
@@ -210,8 +210,11 @@ object KindPages {
   fun replicaSet(obj: JsonObject): KindPage {
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
     val template = obj.at("spec", "template", "spec")
-    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template))
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template), details = askedNodes(template))
   }
+
+  /** The nodes the pods of a [template] may run on, when it does not leave that to the scheduler. */
+  private fun askedNodes(template: JsonElement?): List<Pair<Txt, Txt>> = listOfNotNull(NodeFit.asked(template)?.let { row(R.string.label_only_on, it) })
 
   /**
    * A Node as the page of its machine shows it: what it is and what it offers in the rows, its
@@ -367,7 +370,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed)
+    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed, details = askedNodes(obj.at("spec", "jobTemplate", "spec", "template", "spec")))
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -398,7 +401,7 @@ object KindPages {
         obj.at("spec", "ttlSecondsAfterFinished")?.text()?.toLongOrNull()?.let { ttl -> row(R.string.label_job_removed, if (end != null) ObjectFacts.moment(end.plusSeconds(ttl), now) else txt(R.string.job_removed_after, ObjectFacts.age(Duration.ofSeconds(ttl)))) },
       )
     val template = obj.at("spec", "template", "spec")
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template), details = askedNodes(template))
   }
 
   /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */
