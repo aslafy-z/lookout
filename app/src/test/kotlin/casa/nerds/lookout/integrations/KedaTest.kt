@@ -1,9 +1,11 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.Ref
+import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.en
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -235,6 +237,16 @@ class KedaTest {
   }
 
   @Test
+  fun aResumeSaysWhichJobsItMayDelete() {
+    fun risks(paused: Boolean, spec: String) =
+      KedaWrites.actions(Keda.JOB, json("""{"metadata":{"name":"resize","namespace":"shop","annotations":{"autoscaling.keda.sh/paused":"$paused"}},"spec":{$spec}}"""), "/p").flatMap { it.parts }
+    val lost = listOf(WritePart.Risk(R.string.write_keda_resume_job_risk))
+    assertEquals(lost, risks(paused = true, ""))
+    assertEquals(emptyList<WritePart>(), risks(paused = true, """"rollout":{"strategy":"gradual"}"""))
+    assertEquals(emptyList<WritePart>(), risks(paused = false, ""))
+  }
+
+  @Test
   fun theDeleteOfAScaledObjectSaysWhatItsWorkloadStaysAt() {
     fun sheet(scaled: JsonObject, workload: MockResponse) = runBlocking {
       server.dispatcher = { request -> if (request.url.encodedPath == "/apis/apps/v1/namespaces/shop/deployments/orders") workload else MockResponse(body = JsonObject(scaled + ("apiVersion" to JsonPrimitive("keda.sh/v1alpha1"))).toString()) }
@@ -246,6 +258,8 @@ class KedaTest {
     assertEquals(listOf(null, "Its workload stays at the replicas it has, even none, and nothing scales it any more."), sheet(scaler(ready), MockResponse(code = 403, body = "{}")))
     val restored = scaler(ready, spec = ""","advanced":{"restoreToOriginalReplicaCount":true}""", status = ""","originalReplicaCount":2,"scaleTargetGVKR":{"kind":"Deployment"}""")
     assertEquals(listOf(null, "KEDA sets its workload back to 2 replicas, as it had before."), sheet(restored, at(0)))
+    val stopped = scaler(ready, spec = ""","advanced":{"restoreToOriginalReplicaCount":true}""", status = ""","originalReplicaCount":0,"scaleTargetGVKR":{"kind":"Deployment"}""")
+    assertEquals(listOf("KEDA sets its workload back to 0 replicas, as it had before.", null), sheet(stopped, at(3)))
     assertNull("a kind of that name of another group", KedaModule.deletes(Keda.OBJECT, "example.org"))
   }
 
@@ -268,6 +282,15 @@ class KedaTest {
     assertEquals(goes, told(""""rollout":{"strategy":"immediate"}"""))
     assertEquals(emptyList<Pair<String, String>>(), told(""""rollout":{"strategy":"gradual"}"""))
     assertEquals("the field it had before", emptyList<Pair<String, String>>(), told(""""rolloutStrategy":"gradual""""))
+  }
+
+  @Test
+  fun aSecretAVaultIsOpenedWithIsRead() {
+    fun from(name: String) = """{"valueFrom":{"secretKeyRef":{"name":"$name","key":"k"}}}"""
+    fun read(spec: String) = Keda.reads(json("""{"metadata":{"name":"vault","namespace":"shop"},"spec":{$spec}}"""), "vault-login")?.detail?.en()
+    assertEquals("TriggerAuthentication · accessKey, accessSecretKey", read(""""awsSecretManager":{"credentials":{"accessKey":${from("vault-login")},"accessSecretKey":${from("vault-login")},"accessToken":${from("other")}},"secrets":[]}"""))
+    assertEquals("TriggerAuthentication · clientSecret", read(""""azureKeyVault":{"credentials":{"clientId":"a","clientSecret":${from("vault-login")}}}"""))
+    assertNull(read(""""gcpSecretManager":{"credentials":{"clientSecret":${from("other")}}}"""))
   }
 
   @Test

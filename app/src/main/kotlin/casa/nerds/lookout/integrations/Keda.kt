@@ -27,6 +27,7 @@ import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -199,7 +200,7 @@ object Keda {
   }
 
   /** Whether a change of [spec] leaves the Jobs that run: KEDA deletes those of the earlier version otherwise. */
-  private fun gradual(spec: JsonElement?): Boolean = (spec.text("rolloutStrategy")?.ifEmpty { null } ?: spec.text("rollout", "strategy")) == "gradual"
+  fun gradual(spec: JsonElement?): Boolean = (spec.text("rolloutStrategy")?.ifEmpty { null } ?: spec.text("rollout", "strategy")) == "gradual"
 
   private fun polled(spec: JsonElement?): Pair<Txt, Txt> = row(R.string.label_keda_polled, txt(R.string.intg_every, lasting(spec.int("pollingInterval") ?: POLLED)))
 
@@ -335,16 +336,24 @@ object Keda {
 
   /** The line of [obj], a TriggerAuthentication, among what needs the [secret] of its namespace: the parameters it reads there; null when it reads none. */
   fun reads(obj: JsonObject, secret: String): Entry? {
-    val parameters = obj.list("spec", "secretTargetRef").filter { it.text("name") == secret }.mapNotNull { it.text("parameter") }.ifEmpty { return null }
+    val parameters = (obj.list("spec", "secretTargetRef").filter { it.text("name") == secret }.mapNotNull { it.text("parameter") } + filled(obj.at("spec"), secret)).ifEmpty { return null }
     val name = obj.text("metadata", "name").orEmpty()
     return Entry(name, raw("$AUTH · ${parameters.distinct().joinToString()}"), target = Ref(AUTH, obj.namespace(), name, GROUP))
   }
+
+  /** The fields under [value] filled from a key of [secret]: what KEDA signs in to a vault or an identity provider with. */
+  private fun filled(value: JsonElement?, secret: String): List<String> =
+    when (value) {
+      is JsonObject -> value.flatMap { (key, inner) -> if (inner.text("valueFrom", "secretKeyRef", "name") == secret) listOf(key) else filled(inner, secret) }
+      is JsonArray -> value.flatMap { filled(it, secret) }
+      else -> emptyList()
+    }
 
   /** What is said of the delete of [obj], a ScaledObject whose workload has [now] replicas, null when that could not be read. */
   fun deleted(obj: JsonObject, now: Int?): ModuleDelete {
     val back = obj.at("status").int("originalReplicaCount").takeIf { obj.text("spec", "advanced", "restoreToOriginalReplicaCount") == "true" && obj.at("status", "scaleTargetGVKR") is JsonObject }
     return when {
-      back != null -> ModuleDelete(note = txt(R.string.delete_keda_back, replicas(back)))
+      back != null -> txt(R.string.delete_keda_back, replicas(back)).let { if (back == 0) ModuleDelete(warning = it) else ModuleDelete(note = it) }
       now == null -> ModuleDelete(note = txt(R.string.delete_keda_unread))
       now == 0 -> ModuleDelete(warning = txt(R.string.delete_keda_none))
       else -> ModuleDelete(note = txt(R.string.delete_keda_stays, replicas(now)))

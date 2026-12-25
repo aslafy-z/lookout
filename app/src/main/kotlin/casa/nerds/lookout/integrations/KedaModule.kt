@@ -119,7 +119,7 @@ object KedaModule : IntegrationModule<KedaLists> {
   override fun deletes(kind: String, group: String?): ModuleDelete? =
     when {
       group != null && group != GROUP -> null
-      kind == OBJECT -> ModuleDelete(note = txt(R.string.delete_keda_unread))
+      kind == OBJECT -> ModuleDelete(note = txt(R.string.delete_keda_unknown))
       kind == JOB -> ModuleDelete()
       else -> null
     }

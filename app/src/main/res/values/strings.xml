@@ -3753,10 +3753,12 @@
     <string name="write_keda_pause_job_effect">No new Job starts until it is resumed. Those that run go on.</string>
     <string name="write_keda_resume_effect">KEDA follows its triggers again, starting now. With none active, the workload scales down.</string>
     <string name="write_keda_resume_job_effect">Its triggers start Jobs again.</string>
+    <string name="write_keda_resume_job_risk">If it was changed while paused, KEDA deletes the Jobs started before that, those that run too.</string>
     <!-- %1$s is a count of replicas -->
     <string name="delete_keda_stays">Its workload stays at %1$s, and nothing scales it any more.</string>
     <string name="delete_keda_none">Its workload has no replica now, and none starts by itself any more.</string>
     <string name="delete_keda_unread">Its workload stays at the replicas it has, even none, and nothing scales it any more.</string>
+    <string name="delete_keda_unknown">Nothing scales its workload any more: it stays at the replicas it has, even none, or goes back to the count it had before.</string>
     <string name="delete_keda_back">KEDA sets its workload back to %1$s, as it had before.</string>
     <plurals name="delete_keda_running">
         <item quantity="one">%1$d of its Jobs runs now and stops with it.</item>

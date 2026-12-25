@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
+import casa.nerds.lookout.kube.WritePart
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import kotlinx.serialization.json.JsonNull
@@ -18,8 +19,8 @@ import kotlinx.serialization.json.putJsonObject
 /** The change Lookout asks of KEDA. */
 object KedaWrites {
 
-  /** Has KEDA leave what the object at [path] scales, or starts for a ScaledJob, as it is, or follow its triggers again. [resting] when its workload may have no replica now. */
-  data class Pause(val path: String, override val namespace: String, override val name: String, val kind: String, val pause: Boolean, val resting: Boolean = false) : ModuleWrite {
+  /** Has KEDA leave what the object at [path] scales, or starts for a ScaledJob, as it is, or follow its triggers again. [resting] when its workload may have no replica now; [clears] when a resume deletes the Jobs of an earlier version of the ScaledJob, which a pause leaves. */
+  data class Pause(val path: String, override val namespace: String, override val name: String, val kind: String, val pause: Boolean, val resting: Boolean = false, val clears: Boolean = false) : ModuleWrite {
     override val module
       get() = IntegrationKind.KEDA
 
@@ -38,6 +39,9 @@ object KedaWrites {
           else -> R.string.write_keda_pause_effect
         }
 
+    override val parts
+      get() = if (clears) listOf(WritePart.Risk(R.string.write_keda_resume_job_risk)) else emptyList()
+
     override val admission
       get() = AdmissionOp("UPDATE")
 
@@ -51,7 +55,7 @@ object KedaWrites {
     val name = obj.text("metadata", "name") ?: return emptyList()
     val paused = Keda.paused(obj, kind)
     val least = obj.at("spec").let { it.int("idleReplicaCount") ?: it.int("minReplicaCount") ?: 0 }
-    return listOf(Pause(path, namespace, name, kind, pause = !paused, resting = kind == Keda.OBJECT && !paused && least == 0 && obj.condition("Active").text("status") == "False"))
+    return listOf(Pause(path, namespace, name, kind, pause = !paused, resting = kind == Keda.OBJECT && !paused && least == 0 && obj.condition("Active").text("status") == "False", clears = kind == Keda.JOB && paused && !Keda.gradual(obj.at("spec"))))
   }
 
   /** The annotations KEDA reads before it scales. A resume removes the one that holds a count of replicas too: either is a pause. */

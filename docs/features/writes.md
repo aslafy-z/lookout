@@ -316,7 +316,7 @@ own tool does:
   says that what it made stays, with no job left to delete the old ones.
   A ScaledObject of KEDA says how many replicas its workload stays at, in red
   when it has none, or how many KEDA sets it back to with
-  `restoreToOriginalReplicaCount`; a ScaledJob says in red how many of its Jobs
+  `restoreToOriginalReplicaCount`, in red when that is none; a ScaledJob says in red how many of its Jobs
   run and stop with it.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
@@ -807,7 +807,9 @@ own tool does:
 - ScaledObjects and ScaledJobs of KEDA: Pause and Resume (the
   `autoscaling.keda.sh/paused` annotation; Resume removes `paused-replicas` too,
   as either is a pause). The sheet of a pause says that the workload keeps its
-  replicas, and that it may have none when no trigger is active.
+  replicas, and that it may have none when no trigger is active. That of the
+  Resume of a ScaledJob says in red that a change made while it was paused
+  deletes the Jobs started before it, unless its rollout is `gradual`.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
