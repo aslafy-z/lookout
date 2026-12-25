@@ -1015,8 +1015,9 @@ with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only and leaves out its control characters, but for
-tabs and line breaks. A screen reader hears whether Ctrl is armed, and
+the clipboard at that tap only and leaves out what a screen does not show
+(control characters but for tabs and line breaks, marks that turn the
+direction of a text). A screen reader hears whether Ctrl is armed, and
 has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
