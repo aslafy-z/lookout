@@ -1,13 +1,18 @@
 package casa.nerds.lookout.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -15,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.ReadFailure
@@ -23,6 +29,7 @@ import casa.nerds.lookout.data.toNotice
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.components.NoticeView
+import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.collectOnPage
 import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.oidc.needsSignIn
@@ -37,7 +44,7 @@ fun rememberTried(cluster: StoredCluster): Tried? {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val signIn = rememberSignInStatus(cluster)
   if (signIn?.needsSignIn(System.currentTimeMillis() / 1000) == true) return null
-  return key(cluster.key) {
+  return key(cluster.key, cluster.server) {
     val data = app.data(cluster)
     val version by data.version.collectOnPage()
     val nodes by data.nodes.collectOnPage()
@@ -71,11 +78,21 @@ internal fun tried(read: Loaded<*>, since: Long): TryState {
   return if (answered) TryState.ANSWERS else if (read.error != null && !read.refreshing) TryState.FAILED else TryState.TRYING
 }
 
-/** The row of [cluster] among those just added ([ClusterPickRow]) and, once it was [tried] in vain, why, with what helps. */
+/**
+ * The row of [cluster] among those just added ([ClusterPickRow]) and, once it was [tried] in vain,
+ * why, with what helps: another address, when nothing of the cluster answers at this one.
+ */
 @Composable
 internal fun TriedRow(cluster: StoredCluster, isSelected: Boolean, tried: Tried?, radio: Boolean, onSelect: () -> Unit) {
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  var moving by rememberSaveable(cluster.key) { mutableStateOf(false) }
   Column {
     ClusterPickRow(cluster, isSelected, radio = radio, answer = tried?.answer, onSelect = onSelect)
     if (tried?.failure != null) NoticeView(tried.failure.toNotice(Scope.SECTION), Modifier.padding(bottom = 8.dp), fixes = deviceFixes(LocalContext.current) + (Fix.RETRY to tried.retry))
+    if (tried?.failure?.kind in ELSEWHERE && !cluster.demo) TextButton(onClick = { moving = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.cluster_address_change)) }
   }
+  if (moving) AddressDialog(app, cluster) { moving = false }
 }
+
+/** What an address that is not the cluster's gives. */
+private val ELSEWHERE = setOf(FailureKind.NO_NAME, FailureKind.REFUSED, FailureKind.NO_ANSWER, FailureKind.WRONG_NAME, FailureKind.UNTRUSTED)

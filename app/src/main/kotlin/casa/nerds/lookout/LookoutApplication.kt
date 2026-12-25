@@ -18,8 +18,12 @@ import android.os.SystemClock
 import casa.nerds.lookout.cloud.CloudClients
 import casa.nerds.lookout.cloud.CloudInput
 import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
+import casa.nerds.lookout.cloud.MfaGiven
+import casa.nerds.lookout.cloud.MfaUser
+import casa.nerds.lookout.cloud.aws.AwsWay
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Drains
 import casa.nerds.lookout.data.EndedDrain
@@ -164,6 +168,7 @@ class LookoutApplication : Application() {
       certificateEnded = cluster?.ends?.let { !it.token && it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
       onVpn = if (cluster == null || cluster.demo) null else onVpn(),
       server = cluster?.server,
+      here = cluster?.here == true,
     )
   }
 
@@ -352,6 +357,15 @@ class LookoutApplication : Application() {
   /** The cloud session of [cluster], with its stored credentials read, or null when it signs in another way. */
   suspend fun cloudSession(cluster: StoredCluster): CloudSession? = cloudPlugin(cluster)?.let { plugin -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, plugin) } }
 
+  /** The other cluster whose MFA code serves the sign-in of [cluster] by [way] too, if any, once the credentials of the other EKS clusters are read. */
+  suspend fun mfaGiven(cluster: StoredCluster, way: AwsWay.Keys): MfaGiven {
+    val user = way.mfaSerial?.let { MfaUser(way.keys.accessKeyId, it) } ?: return MfaGiven(null)
+    val stored = clusters.clusters.value
+    stored.filter { it.cloud == CloudProvider.EKS && it.key != cluster.key }.forEach { val _ = cloudSession(it) }
+    val (key, credentials) = cloudSignIns.opened(user, cluster.key) ?: return MfaGiven(null)
+    return MfaGiven(stored.firstOrNull { it.key == key }?.let(clusters::nameOf), credentials.expiresAt ?: 0)
+  }
+
   /** Starts the cloud sign-in of [cluster] with what the person entered, shown by its sheet. */
   suspend fun cloudSignIn(cluster: StoredCluster, input: CloudInput) {
     cloudPlugin(cluster)?.let { cloudSignIns.start(cluster.key, it, input) }
@@ -508,7 +522,9 @@ class LookoutApplication : Application() {
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
     if (cluster.demo) return DEMO_TALOS_CONTEXT
     talos.awaitLoaded()
-    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
+    // Its address may have changed since its data was made.
+    val server = clusters.clusters.value.firstOrNull { it.key == cluster.key }?.server ?: cluster.server
+    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(server)
   }
 
   /**
@@ -565,6 +581,15 @@ class LookoutApplication : Application() {
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
     clusters.setActAs(cluster.key, impersonation)
     startOver(cluster)
+  }
+
+  /**
+   * Reaches [cluster] at [address], or at the one of its kubeconfig when null. Another server may
+   * answer there: what was read is forgotten, as for another identity.
+   */
+  suspend fun setServer(cluster: StoredCluster, address: String?) {
+    clusters.setServer(cluster.key, address)
+    startOver(clusters.clusters.value.firstOrNull { it.key == cluster.key } ?: cluster)
   }
 
   /** Forgets what was read as the identity [cluster] had, and closes the shells and port-forwards that hold it. */

@@ -254,8 +254,10 @@ warning about it say; not one with `externalIPs`, nor before Kubernetes
 It lists an object of a kind Lookout has no page for (a tunnel, an identity
 realm, a cluster of machines) once its own `Ready` condition, or the one that
 stands for it, has been false for 10 minutes, in amber, with how long and
-what the condition says (`kube/OtherKinds.kt`); not one that is suspended or
-done, nor one that another object made, whose maker says it. The objects are
+what the condition says (`kube/OtherKinds.kt`); not one that is suspended,
+stopped or done, that waits for its first user (a KubeVirt disk), whose
+image was never imported (a DataSource) or that matches nothing (an nmstate
+policy), nor one that another object made, whose maker says it. The objects are
 read every 5 minutes, 80 kinds at most, those whose controller writes a
 status; a kind with more than 500 objects is left out, and so are the
 resources of Crossplane's providers. A kind whose list fails keeps what it
@@ -364,15 +366,19 @@ that work under way stays out:
   the taint or, without a time on it, by when the taints were last written;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount), and the machine
-  when it is not ready;
+  event of one of them (FailedAttachVolume, FailedMount);
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload, naming
-  the machines when none of those that hold its pods is ready ("On
-  worker-2, which is not ready"), as only their kubelet ends a pod;
+  Terminating, a finalizer), one item per workload. These, the pods that do
+  not start and the ones not ready have no item of their own when every
+  machine they are on is silent (its kubelet stopped answering): the item of
+  the machine names their workloads ("Holds pods of api, web and 4 more",
+  DaemonSets last), and takes the alerts about them. A StatefulSet whose pod
+  does not go comes first ("db waits for its pod to be deleted"), as it makes
+  no other one until a person deletes it. On a machine that is NotReady while
+  its kubelet answers, only the pods that do not start are told that way;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being
@@ -599,7 +605,8 @@ kind, namespace, name and kind of trouble, and dropped once they end; an
 "until it changes" one holds while its item is not listed. An alert is
 snoozed by its name, every instance with it, and an alert told on an
 object's item is set aside with that item; another critical alert that
-starts on it brings the item back, whatever it was snoozed for. Tiles for nodes, pods and firing alerts (red when
+starts on it brings the item back, whatever it was snoozed for, and so does
+a StatefulSet that starts to wait on a machine down. Tiles for nodes, pods and firing alerts (red when
 some are critical, saying how many; or warnings when no Alertmanager is found; the pods tile counts the pods
 running of those that are to run, a Completed pod in neither, nor one its
 ReplicaSet replaced, and opens the failing ones in Search when there are

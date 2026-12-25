@@ -27,6 +27,9 @@ sealed interface ConfigPreview {
    * the server each context names, one that cannot be opened too.
    */
   class Kube(val text: String, val contexts: List<Line>, val note: Txt? = null, val servers: Map<String, String?> = emptyMap()) : ConfigPreview {
+    /** Where the contexts go among those [stored]. */
+    fun plan(stored: List<StoredCluster>): KubeImport = KubeImport.plan(stored, servers, contexts.associate { it.name to it.way })
+
     val routes: Txt?
       get() = txt(R.string.import_rancher_routes).takeIf { contexts.any { it.rancher is RancherRoute.ThroughRancher } && contexts.any { it.rancher is RancherRoute.Direct } }
 
@@ -37,7 +40,7 @@ sealed interface ConfigPreview {
     fun changes(stored: List<StoredCluster>): Map<String, List<Txt>> =
       contexts
         .associate { line ->
-          val same = stored.filter { !it.demo && it.context == line.name && KubeImport.sameServer(it.address, servers[line.name]) }.mapNotNull { it.way }
+          val same = stored.filter { !it.demo && it.context == line.name && KubeImport.same(it, servers[line.name], line.way) }.mapNotNull { it.way }
           line.name to (line.way?.let { way -> same.flatMap(way::changes).distinct() }.orEmpty())
         }
         .filterValues { it.isNotEmpty() }

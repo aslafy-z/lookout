@@ -227,6 +227,10 @@ class LinksTest {
     assertEquals(lab, Links.cluster("https://10.0.0.1:6443", stored, prod))
     assertEquals(lab, Links.cluster("10.0.0.1:6443/", stored, prod))
     assertEquals(prod, Links.cluster("HTTPS://PROD.example.com:6443", stored, lab))
+    // A cluster given another address here is known by both.
+    val moved = lab.copy(server = "https://192.168.1.20:6443", address = "https://10.0.0.1:6443")
+    assertEquals(moved, Links.cluster("https://10.0.0.1:6443", listOf(moved, prod), prod))
+    assertEquals(moved, Links.cluster("lab", listOf(moved, prod), prod, at = "192.168.1.20:6443"))
     assertNull(Links.cluster("staging", stored, lab))
     assertNull(Links.cluster("Lab", stored, lab))
   }

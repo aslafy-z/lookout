@@ -28,18 +28,27 @@ object OtherKinds {
   private const val AT_ONCE = 3
 
   /** What a spec holds, by its field, when a person stopped what the object is for: a schedule suspended, a machine shut down, a workload at 0. */
-  private val STOPPED = mapOf("suspend" to "true", "suspended" to "true", "paused" to "true", "running" to "false", "runStrategy" to "Halted", "replicas" to "0")
+  private val STOPPED = mapOf("suspend" to "true", "suspended" to "true", "paused" to "true", "stopped" to "true", "running" to "false", "runStrategy" to "Halted", "replicas" to "0")
 
-  /** Why an object is not ready on purpose, or as it is done. */
-  private val AT_REST = Regex("Complete|Succeeded|Suspend|Paused|Stopped|Disabled|Terminated|Hibernat|ScaledToZero|Sleep")
+  /** The conditions that say, true, that an object is stopped or has nothing to act on. */
+  private val SET_ASIDE = setOf("Paused", "Suspended", "Stopped", "Ignored")
+
+  /** Why an object is not ready on purpose, as it is done, or while its data is copied (TransferRunning, of a KubeVirt disk). */
+  private val AT_REST = Regex("Complete|Succeeded|Suspend|Paused|Stopped|Disabled|Terminated|Hibernat|ScaledToZero|Sleep|TransferRunning")
+
+  /** The phases of a KubeVirt disk that waits for the first machine to use it. */
+  private val UNUSED = setOf("WaitForFirstConsumer", "PendingPopulation")
+
+  /** The kinds whose objects wait for what may never come: the boot images KubeVirt offers, imported or not. */
+  private val OFFERS = setOf("datasources.cdi.kubevirt.io")
 
   /**
    * Of the kinds of [catalog], those read: of a group that is not of Kubernetes, whose objects
-   * people make and a controller writes the status of, and that no module tells of. Reports
-   * (of vulnerabilities, of policies), which weigh the most, have no status.
+   * people make and a controller writes the status of, and that no module tells of, but those of
+   * [OFFERS]. Reports (of vulnerabilities, of policies), which weigh the most, have no status.
    */
   fun of(catalog: ApiCatalog): List<ApiKind> =
-    catalog.kinds.filter { ours(it.type.group) && it.creates && it.status && it.fullName !in catalog.quiet && !IntegrationModules.tells(it) }.sortedWith(compareBy({ it.type.group }, { it.type.plural })).take(KINDS)
+    catalog.kinds.filter { ours(it.type.group) && it.creates && it.status && it.fullName !in catalog.quiet && it.fullName !in OFFERS && !IntegrationModules.tells(it) }.sortedWith(compareBy({ it.type.group }, { it.type.plural })).take(KINDS)
 
   /** Whether the group is one an operator brings. */
   private fun ours(group: String): Boolean = '.' in group && !group.endsWith(".k8s.io")
@@ -126,8 +135,10 @@ object OtherKinds {
     if (obj.text("metadata", "deletionTimestamp") != null || obj.list("metadata", "ownerReferences").isNotEmpty()) return null
     if (STOPPED.any { (field, value) -> obj.text("spec", field) == value }) return null
     val conditions = ObjectFacts.conditions(obj)
-    if (conditions.any { it.status == "True" && (it.type.endsWith("Paused") || it.type.endsWith("Suspended")) }) return null
+    if (conditions.any { c -> c.status == "True" && SET_ASIDE.any { c.type.endsWith(it) } } || obj.text("status", "phase") in UNUSED) return null
     val said = main(conditions)?.takeIf { it.status == "False" } ?: return null
+    // A KubeVirt machine that is not there is shut down, unless its spec has it always run.
+    if (said.reason == "VMINotExists" && obj.text("spec", "runStrategy") != "Always" && obj.text("spec", "running") != "true") return null
     if (said.reason?.let(AT_REST::containsMatchIn) == true || ConditionReadings.read(said).verdict == Verdict.FINE) return null
     if (CustomKinds.instance(obj).health.let { it != InstanceHealth.FAIL && it != InstanceHealth.LOOK }) return null
     val since = said.since ?: obj.text("metadata", "creationTimestamp")?.let { made -> runCatching { Instant.parse(made) }.getOrNull() } ?: return null

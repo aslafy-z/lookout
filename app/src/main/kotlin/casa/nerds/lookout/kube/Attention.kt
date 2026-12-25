@@ -76,9 +76,12 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that are not healthy. */
+  /**
+   * A node whose kubelet is not ready; [talosServices] are the Talos services of that machine that
+   * are not healthy, [held] what would be an item of its own if its pods were not all on such nodes.
+   */
   @Serializable
-  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList()) : AttentionItem {
+  data class NodeNotReady(val node: KubeNode, val talosServices: List<String> = emptyList(), val held: List<HeldPods> = emptyList()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -108,13 +111,21 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
+  /** Some [pods] of one [workload] that do not get where they should; [lost] are the machines they are on when none of those is ready. */
+  @Serializable
+  sealed interface OfPods : AttentionItem {
+    val workload: WorkloadRef
+    val pods: List<String>
+    val lost: List<String>
+  }
+
   /**
    * Pods of one workload asked to go that are still there; [since] is when the first of them was
    * asked to go. [lost] are the machines they are on when none of those is ready: only a kubelet
    * that answers ends a pod.
    */
   @Serializable
-  data class StuckDeletion(val workload: WorkloadRef, val pods: List<String>, val since: String, val removal: NodeRemoval? = null, val lost: List<String> = emptyList()) : AttentionItem {
+  data class StuckDeletion(override val workload: WorkloadRef, override val pods: List<String>, val since: String, val removal: NodeRemoval? = null, override val lost: List<String> = emptyList()) : OfPods {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -127,7 +138,16 @@ sealed interface AttentionItem {
    * while another machine is open.
    */
   @Serializable
-  data class StuckStarting(val workload: WorkloadRef, val reason: String, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val lost: List<String> = emptyList(), val on: String? = null) : AttentionItem {
+  data class StuckStarting(
+    override val workload: WorkloadRef,
+    val reason: String,
+    override val pods: List<String>,
+    val since: String,
+    val warning: String? = null,
+    val removal: NodeRemoval? = null,
+    override val lost: List<String> = emptyList(),
+    val on: String? = null,
+  ) : OfPods {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -135,11 +155,19 @@ sealed interface AttentionItem {
   /**
    * Pods of one workload running but not ready [since] longer than [Attention.NOT_READY_GRACE]:
    * they take no traffic. [warning] is the last warning event about one of them, when there is
-   * one ("Readiness probe failed: …"), [on] the one machine they are all on while another machine
-   * is open.
+   * one ("Readiness probe failed: …"), [lost] the machines they are on when none of those is
+   * ready, [on] the one machine they are all on while another machine is open.
    */
   @Serializable
-  data class NotReadyWorkload(val workload: WorkloadRef, val pods: List<String>, val since: String, val warning: String? = null, val removal: NodeRemoval? = null, val on: String? = null) : AttentionItem {
+  data class NotReadyWorkload(
+    override val workload: WorkloadRef,
+    override val pods: List<String>,
+    val since: String,
+    val warning: String? = null,
+    val removal: NodeRemoval? = null,
+    override val lost: List<String> = emptyList(),
+    val on: String? = null,
+  ) : OfPods {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -386,6 +414,13 @@ sealed interface AttentionItem {
  */
 @Serializable data class ModuleTile(val value: Txt?, val label: Txt, val opens: ModuleObject? = null, val refused: Boolean = false)
 
+/**
+ * The [pods] of [workload] that a machine which is not ready keeps from starting, serving or
+ * going. [blocked] when a person has to delete them: a StatefulSet makes no other pod while the one
+ * that was asked to go is there.
+ */
+@Serializable data class HeldPods(val workload: WorkloadRef, val pods: List<String>, val blocked: Boolean = false)
+
 /** A node a node autoscaler is taking away ([by], its name), told on the items of the pods it holds. */
 @Serializable data class NodeRemoval(val node: String, val by: String)
 
@@ -527,6 +562,13 @@ object Attention {
         .map { (workload, group) -> AttentionItem.Unschedulable(workload, group.first().unschedulableMessage, group, group.firstNotNullOfOrNull { scaleUps[it.metadata.namespace.orEmpty() to it.metadata.name] }) }
         .sortedBy { it.workload.name }
     val notReady = nodes.filterNot { it.isReady || it.joiningSince(now) != null }.sortedBy { it.metadata.name }.map { AttentionItem.NodeNotReady(it) }
+    val down = notReady.mapTo(HashSet()) { it.node.metadata.name }
+    val mute = notReady.filter { it.node.isSilent }.mapTo(HashSet()) { it.node.metadata.name }
+    // What the machines down hold is told on them, their one cause. A kubelet that still answers
+    // may fail to start a pod, but one that does not stop or is not ready there has a cause of its own.
+    val (held, stuck) =
+      (stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, lostOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf)).partition { it.lost.isNotEmpty() && (if (it is AttentionItem.StuckStarting) down else mute).containsAll(it.lost) }
+    val machinesDown = notReady.map { m -> m.copy(held = held.filter { m.node.metadata.name in it.lost }.map { HeldPods(it.workload, it.pods, it is AttentionItem.StuckDeletion && it.workload.kind == "StatefulSet") }) }
     val pressure = nodes.filter { it.pressures.isNotEmpty() }.sortedBy { it.metadata.name }.map { n ->
       AttentionItem.NodePressure(n.metadata.name, n.pressures.sorted(), waiting = unschedulable.sumOf { waitingFor(n.pressures, it.pods) })
     }
@@ -547,7 +589,7 @@ object Attention {
         val workload = (item as AttentionItem.ShortWorkload).workload
         cronJobOf(workload)?.let { WorkloadRef("CronJob", workload.namespace, it) } ?: workload
       }
-    return failing + failedJobItems + failingCronJobs + notReady + pressure + unschedulable + shortOfPods + stuckStarting(pods, now, warnings, removalOf, lostOf, onlyOn) + notReady(pods, now, warnings, removalOf, onlyOn) + stuckDeletions(pods, now, removalOf, lostOf) + closed + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
+    return failing + failedJobItems + failingCronJobs + machinesDown + pressure + unschedulable + shortOfPods + stuck + closed + cordoned + Evictions.again(pods, now) + RepeatedFailures.of(pods, now).filter { it.workload !in told }
   }
 
   /**
@@ -607,7 +649,7 @@ object Attention {
       (pod.status.phase == "Running" && pod.status.containerStatuses.any { !it.ready })
 
   /** The running pods not ready past [NOT_READY_GRACE], by workload, the longest first. */
-  private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, onlyOn: (List<KubePod>) -> String?): List<AttentionItem> {
+  private fun notReady(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem.OfPods> {
     val limit = now.minus(NOT_READY_GRACE)
     return pods
       .mapNotNull { p -> p.notReadySince?.takeIf { it < limit }?.let { p to it } }
@@ -615,13 +657,13 @@ object Attention {
       .map { (workload, group) ->
         val sorted = group.sortedBy { it.second }
         val warning = sorted.firstNotNullOfOrNull { (p, _) -> warnings[p.metadata.namespace.orEmpty() to p.metadata.name] }
-        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning, removalOf(sorted.map { it.first }), onlyOn(sorted.map { it.first }))
+        AttentionItem.NotReadyWorkload(workload, sorted.map { it.first.metadata.name }, sorted.first().second.toString(), warning, removalOf(sorted.map { it.first }), lostOf(sorted.map { it.first }), onlyOn(sorted.map { it.first }))
       }
       .sortedBy { it.since }
   }
 
   /** The pods on a node past [STARTING_GRACE] that have not started, by workload, the longest waiting first. */
-  private fun stuckStarting(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem> {
+  private fun stuckStarting(pods: List<KubePod>, now: Instant, warnings: Map<Pair<String, String>, String>, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>, onlyOn: (List<KubePod>) -> String?): List<AttentionItem.OfPods> {
     val limit = now.minus(STARTING_GRACE)
     return pods
       .mapNotNull { p -> p.starting?.let { reason -> p.startedAt?.takeIf { it < limit }?.let { Triple(p, reason, it) } } }
@@ -635,7 +677,7 @@ object Attention {
   }
 
   /** The pods stuck terminating ([PodDeletion.stuck]), by workload, the longest terminating first. */
-  private fun stuckDeletions(pods: List<KubePod>, now: Instant, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>): List<AttentionItem> {
+  private fun stuckDeletions(pods: List<KubePod>, now: Instant, removalOf: (List<KubePod>) -> NodeRemoval?, lostOf: (List<KubePod>) -> List<String>): List<AttentionItem.OfPods> {
     return pods
       .mapNotNull { p -> PodDeletion.asked(p)?.takeIf { PodDeletion.stuck(p, now) }?.let { p to it } }
       .groupBy { it.first.workload }
@@ -795,7 +837,7 @@ object Attention {
         is AttentionItem.FailingCronJob -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.MissedRuns -> listOf(Subject("CronJob", namespace, name))
         is AttentionItem.EndlessRuns -> listOf(Subject("CronJob", namespace, name))
-        is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name))
+        is AttentionItem.NodeNotReady -> listOf(Subject("Node", "", node.metadata.name)) + held.flatMap { subjects(it.workload, it.pods) }
         is AttentionItem.NodePressure -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeCordoned -> listOf(Subject("Node", "", node))
         is AttentionItem.NodeClosed -> listOf(Subject("Node", "", node))

@@ -13,7 +13,11 @@ sealed interface CloudCredentials {
   val provider: CloudProvider
   val who: String?
 
-  /** An IAM access key, with the session token of temporary keys, and the role to assume with it. */
+  /**
+   * An IAM access key, with the session token of temporary keys, and the role to assume with it,
+   * with the external ID it asks for. With an MFA code, the key is the one of the session it
+   * opened for [mfa], which ends at [expiresAt].
+   */
   @Serializable
   @SerialName("aws-keys")
   data class AwsKeys(
@@ -23,6 +27,9 @@ sealed interface CloudCredentials {
     val roleArn: String? = null,
     val region: String,
     override val who: String? = null,
+    val externalId: String? = null,
+    val expiresAt: Long? = null,
+    val mfa: MfaUser? = null,
   ) : CloudCredentials {
     override val provider
       get() = CloudProvider.EKS
@@ -51,6 +58,7 @@ sealed interface CloudCredentials {
     val refreshToken: String? = null,
     override val who: String? = null,
     val roleArn: String? = null,
+    val externalId: String? = null,
   ) : CloudCredentials {
     override val provider
       get() = CloudProvider.EKS

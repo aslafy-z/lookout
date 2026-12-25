@@ -63,7 +63,9 @@ object KubeTls {
       }
     val ssl = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustManager), SecureRandom()) }
 
-    val sockets = ssl.socketFactory.let { if (context.tlsServerName != null) ServerNameSocketFactory(it, context.tlsServerName) else it }
+    // An IP address is never asked for: at one the person gave, the name of the kubeconfig is.
+    val asked = context.tlsServerName ?: context.writtenHost?.takeIf { ServerAddress.host(context.server)?.isIpAddress() == true }
+    val sockets = ssl.socketFactory.let { if (asked != null) ServerNameSocketFactory(it, asked) else it }
 
     return base
       .newBuilder()
@@ -137,13 +139,15 @@ object KubeTls {
   fun sockets(http: OkHttpClient, pingSeconds: Long): OkHttpClient = http.newBuilder().readTimeout(0, TimeUnit.SECONDS).pingInterval(pingSeconds, TimeUnit.SECONDS).followRedirects(false).build()
 
   /**
-   * Checks the API server's certificate against `tls-server-name` when the context has one, and
+   * Checks the API server's certificate against `tls-server-name` when the context has one,
+   * against the address the person gave or the host of the kubeconfig when it has the first, and
    * not at all with `insecure-skip-tls-verify`. Null leaves the check to the host of `server:`.
    */
   internal fun serverVerifier(context: ResolvedContext): HostnameVerifier? =
     when {
       context.insecureSkipTlsVerify -> HostnameVerifier { _, _ -> true }
       context.tlsServerName != null -> HostnameVerifier { _, session -> OkHostnameVerifier.verify(context.tlsServerName, session) }
+      context.writtenHost != null -> HostnameVerifier { host, session -> OkHostnameVerifier.verify(host, session) || OkHostnameVerifier.verify(context.writtenHost, session) }
       else -> null
     }
 
