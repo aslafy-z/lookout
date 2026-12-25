@@ -28,6 +28,16 @@ class FailingWordsTest {
   }
 
   @Test
+  fun theRunsOfACronJobSayHowTheLastOneFailed() {
+    fun told(count: Int, reason: String, last: String? = "2026-12-07T16:31:53Z") = FailingWords.runs(AttentionItem.FailingCronJob("media", "backup", count, reason, last), now).en()
+    assertEquals("1 failed run · Crashed · 10 min ago", told(1, "Error"))
+    assertEquals("3 failed runs · Killed for memory · last 10 min ago", told(3, "OOMKilled"))
+    assertEquals("1 failed run · Cannot pull its image · 10 min ago", told(1, "ImagePullBackOff"))
+    assertEquals("a run without a pod left", "2 failed runs · last 10 min ago", told(2, "Failed"))
+    assertEquals("no time known", "1 failed run · Crashed", told(1, "Error", null))
+  }
+
+  @Test
   fun aContainerThatCannotStartSaysWhich() {
     assertEquals("Cannot pull its image", FailingWords.state(item("ErrImagePull", 0)).en())
     assertEquals("Cannot start a container", FailingWords.state(item("CreateContainerConfigError", 0)).en())
