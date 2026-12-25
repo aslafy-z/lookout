@@ -10,9 +10,11 @@ import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.TalosEventsState
+import casa.nerds.lookout.kube.EventBursts
 import casa.nerds.lookout.kube.EventChips
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventIndex
+import casa.nerds.lookout.kube.EventLine
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.talos.TalosEvents
@@ -65,6 +67,8 @@ sealed interface EventsUiState {
     /** The key of the cluster [rows] are of: for a moment after a switch, the one before. */
     val key: String,
     val rows: List<EventRow>,
+    /** [rows] as the list shows them: what is said of many objects at once is one line. */
+    val lines: List<EventLine>,
     /** Events the cluster holds, whatever the filters. */
     val total: Int,
     /** Rows before the chips and the text narrow them. */
@@ -115,16 +119,18 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
               val merged = rows?.let { if (machines.isEmpty()) it else (it + TalosEvents.rows(machines, warningsOnly, foldRepeats)).sortedWith(compareByDescending<EventRow> { r -> r.lastSeen }.thenBy { r -> r.key }) }
               Triple(feed, talos, merged?.let(::EventIndex))
             }
-            .combine(filters.map { it.query }.distinctUntilChanged()) { (feed, talos, index), query ->
+            .combine(filters.map { it.query to it.foldRepeats }.distinctUntilChanged()) { (feed, talos, index), (query, foldRepeats) ->
               val events = feed.events
               when {
                 events == null || index == null ->
                   if (feed.problem != null) EventsUiState.Failed(app.clusters.nameOf(cluster), feed.problem, cluster.key) else EventsUiState.Loading(app.clusters.nameOf(cluster))
-                else ->
+                else -> {
+                  val rows = index.filter(query)
                   EventsUiState.Live(
                     cluster = app.clusters.nameOf(cluster),
                     key = cluster.key,
-                    rows = index.filter(query),
+                    rows = rows,
+                    lines = EventBursts.lines(rows, foldRepeats),
                     total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,
                     chips = index.chips,
@@ -137,6 +143,7 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
                     talosPaired = talos.first,
                     talos = talos.second,
                   )
+                }
               }
             }
       }
