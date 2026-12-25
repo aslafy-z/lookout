@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.TraefikPages.GROUP
 import casa.nerds.lookout.integrations.TraefikPages.MIDDLEWARE
 import casa.nerds.lookout.integrations.TraefikPages.MIDDLEWARES
@@ -11,20 +12,26 @@ import casa.nerds.lookout.integrations.TraefikPages.TCP_ROUTE
 import casa.nerds.lookout.integrations.TraefikPages.TLS_OPTION
 import casa.nerds.lookout.integrations.TraefikPages.UDP_ROUTE
 import casa.nerds.lookout.kube.ApiPath
+import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.FormCustom
 import casa.nerds.lookout.kube.HostTls
+import casa.nerds.lookout.kube.Kept
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
 import casa.nerds.lookout.kube.Named
 import casa.nerds.lookout.kube.Naming
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.kube.ResourceType
+import casa.nerds.lookout.kube.ResourceTypes
+import casa.nerds.lookout.kube.Subject
+import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.VersionOf
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -33,8 +40,17 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
-/** Traefik: the pages of its routes and of what they go through, and its part of what sends traffic to a Service. */
-object TraefikModule : IntegrationModule<Unit> {
+/** The names of the objects of a kind, by namespace, and the namespaces they were read in, null for every one. */
+class TraefikNames(private val names: Set<Pair<String, String>>, private val within: Set<String>? = null) {
+  /** Whether the object at [ref] is known to be missing: nothing is told of a namespace that was not read. */
+  fun lacks(ref: Ref): Boolean = ref.namespace.orEmpty().let { (within == null || it in within) && it to ref.name !in names }
+}
+
+/** What Now reads of Traefik: its [routes], each with its kind, its [services], and the [names] of what they may point at, by kind; a kind that could not be read is absent. */
+data class TraefikLists(val routes: List<Pair<String, JsonObject>>, val services: List<JsonObject> = emptyList(), val names: Map<String, TraefikNames> = emptyMap())
+
+/** Traefik: the routes it leaves out, for what they name and the cluster lacks, the pages of its kinds, and its part of what sends traffic to a Service. */
+object TraefikModule : IntegrationModule<TraefikLists> {
   override val kind = IntegrationKind.TRAEFIK
 
   private val KINDS = ROUTES + MIDDLEWARES + SERVICE + TLS_OPTION
@@ -44,15 +60,83 @@ object TraefikModule : IntegrationModule<Unit> {
 
   override val searched = listOf(ROUTE, TCP_ROUTE, UDP_ROUTE, MIDDLEWARE, SERVICE).map { ResourceType(it, GROUP, "v1alpha1", plural(it), namespaced = true) }
 
-  override val lists = emptySet<Listed>()
+  override val lists = KINDS.map { Listed(GROUP, plural(it)) }.toSet() + Listed.SERVICES
 
-  override val watched = emptyMap<String, Set<String>>()
+  override val watched = mapOf(GROUP to ROUTES.toSet() + SERVICE)
 
-  override suspend fun read(kube: KubeClient, versionOf: VersionOf) = Unit
+  /** The routes first: what they name is read only by the kinds they name. */
+  override suspend fun read(kube: KubeClient, versionOf: VersionOf): TraefikLists = coroutineScope {
+    val kinds = IntegrationReads.Kinds()
+    val routes = ROUTES.map { kind -> async { kind to held(kind, kube, versionOf, kinds) } }.awaitAll()
+    kinds.check()
+    val named = routes.flatMap { (kind, held) -> held?.first.orEmpty().flatMap { TraefikPages.refs(kind, it) } }.map { it.kind }.toSet()
+    val services = async { if (SERVICE in named) held(SERVICE, kube, versionOf, kinds) else null }
+    val others = (MIDDLEWARES + TLS_OPTION).filter { it in named }.map { kind -> async { kind to held(kind, kube, versionOf, kinds) } }
+    val core = async { if (CORE in named || SERVICE in named) serviceNames(kube) else null }
+    val names = (routes + others.awaitAll() + (SERVICE to services.await())).mapNotNull { (kind, held) -> held?.let { kind to it.second } } + listOfNotNull(core.await()?.let { CORE to it })
+    TraefikLists(routes.flatMap { (kind, held) -> held?.first.orEmpty().map { kind to it } }, services.await()?.first.orEmpty(), names.toMap())
+  }
 
-  override fun problems(read: Unit, now: Instant): List<AttentionItem.OfModule> = emptyList()
+  private const val CORE = "Service"
 
-  override fun groupTitle(trouble: String): Int? = null
+  /** The objects of [kind] with their names; null when the cluster does not serve it or the credentials may not list it, which [kinds] keeps. */
+  private suspend fun held(kind: String, kube: KubeClient, versionOf: VersionOf, kinds: IntegrationReads.Kinds): Pair<List<JsonObject>, TraefikNames>? {
+    val version = versionOf(GROUP, kind) ?: return null
+    return try {
+      val read = kube.access.perScope(Listed(GROUP, plural(kind))) { namespace -> IntegrationReads.items(kube.raw(KubeClient.collection("/apis/$GROUP/$version", plural(kind), namespace))) }
+      kinds.answered = true
+      val items = read.values.flatten()
+      items to TraefikNames(items.map(Attention::named).toSet(), within(read.keys))
+    } catch (e: ListRefusedException) {
+      kinds.refusals += e
+      null
+    } catch (e: KubeApiException) {
+      if (e.code == 404) null else throw e
+    }
+  }
+
+  /** The names of the Services; null when they may not be listed, or when one of them did not read: it would be told as missing. */
+  private suspend fun serviceNames(kube: KubeClient): TraefikNames? =
+    try {
+      val read = kube.access.perScope(Listed.SERVICES) { kube.listMetadata(ResourceTypes.forKind(CORE)!!, it) }
+      if (read.values.any { Kept.unread(it) > 0 }) null else TraefikNames(read.values.flatten().map { it.namespace.orEmpty() to it.name }.toSet(), within(read.keys))
+    } catch (_: ListRefusedException) {
+      null
+    }
+
+  /** The namespaces of the [scopes] a list was read in, null when one is the whole cluster. */
+  private fun within(scopes: Set<String?>): Set<String>? = if (null in scopes) null else scopes.filterNotNull().toSet()
+
+  /**
+   * The TraefikServices left out, each with the count of the routes it takes along, which it stands
+   * for, then the routes left out, or short of a Service, for what they name themselves.
+   */
+  override fun problems(read: TraefikLists, now: Instant): List<AttentionItem.OfModule> {
+    val refs = read.routes.associate { (kind, o) -> subject(kind, o) to TraefikPages.refs(kind, o) }
+    val missing = (refs.values.flatten() + read.services.flatMap { TraefikPages.refs(SERVICE, it) }).distinct().filter { read.names[it.kind]?.lacks(it) == true }
+    val (core, own) = missing.partition { it.group == null }
+    val related = TraefikPages.Related(core.associateWith { Backends.MISSING }, own.associateWith { null })
+    val services =
+      Attention.troubled(read.services) { TraefikPages.trouble(SERVICE, it, related, now) }.map { (namespace, name, t) ->
+        val held = refs.filterValues { Ref(SERVICE, namespace, name, GROUP) in it }.keys
+        item(Subject(SERVICE, namespace, name), t, LEFT_OUT).copy(holds = held.size, standsFor = held.toList())
+      }
+    val routes =
+      ROUTES.flatMap { kind ->
+        Attention.troubled(read.routes.filter { it.first == kind }.map { it.second }) { TraefikPages.trouble(kind, it, related, now) }.map { (namespace, name, t) -> item(Subject(kind, namespace, name), t, UNRESOLVED) }
+      }
+    val told = routes.map { Subject(it.kind, it.namespace, it.name) }.toSet()
+    return (services.map { s -> s.copy(standsFor = s.standsFor - told) } + routes).sortedBy { it.severity }
+  }
+
+  private const val LEFT_OUT = "left-out"
+  private const val UNRESOLVED = "unresolved"
+
+  private fun subject(kind: String, obj: JsonObject): Subject = Attention.named(obj).let { (namespace, name) -> Subject(kind, namespace, name) }
+
+  private fun item(of: Subject, trouble: Trouble, word: String) = AttentionItem.OfModule(kind, of.kind, GROUP, of.namespace, of.name, trouble.message, trouble.failing, word)
+
+  override fun groupTitle(trouble: String): Int = if (trouble == LEFT_OUT) R.string.now_group_traefik_services else R.string.now_group_traefik_routes
 
   private fun plural(kind: String) = kind.lowercase() + "s"
 
