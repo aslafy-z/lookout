@@ -382,7 +382,7 @@ class IntegrationWritesTest {
   }
 
   @Test
-  fun autoSyncTurnedOnNamesWhatItsPruneDeletes() = runTest {
+  fun autoSyncTurnedOnNamesWhatItDeletesAndSetsBack() = runTest {
     suspend fun caution(app: String): String? {
       server.enqueue(MockResponse(body = app))
       server.enqueue(MockResponse(body = "{}"))
@@ -394,6 +394,10 @@ class IntegrationWritesTest {
     val kept = "{\\\"prune\\\":true}"
     assertEquals("settings that wait in the annotation", named, caution("""{"metadata":{"annotations":{"lookout.nerds.casa/auto-sync":"$kept"}},"spec":{},$status}"""))
     assertNull("no prune in its settings", caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false}}},$status}"""))
+    val healed = "Self-heal is on: it sets 1 object back to what the source holds, deploy/web."
+    assertEquals(healed, caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false,"selfHeal":true}}},$status}"""))
+    assertEquals("$named\n$healed", caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false,"prune":true,"selfHeal":true}}},$status}"""))
+    assertNull("nothing differs", caution("""{"metadata":{},"spec":{"syncPolicy":{"automated":{"enabled":false,"selfHeal":true}}},"status":{"resources":[]}}"""))
   }
 
   /** An AppProject `shop` with one window that applies to every app: a schedule of each minute is always open, one of 30 February never. */

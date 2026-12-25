@@ -2604,6 +2604,11 @@
     <string name="write_argo_auto_sync_off_effect">The application stays as it is until someone syncs it. Its prune and self-heal settings are kept for when auto-sync is turned on again.</string>
     <string name="write_argo_auto_sync_on_effect">Argo CD syncs the application by itself again, with the settings it had. A rollback made since is undone.</string>
     <!-- %2$s names them: pvc/data, deploy/web. -->
+    <plurals name="write_argo_heals">
+        <item quantity="one">Self-heal is on: it sets %1$d object back to what the source holds, %2$s.</item>
+        <item quantity="other">Self-heal is on: it sets %1$d objects back to what the source holds: %2$s.</item>
+    </plurals>
+    <!-- %2$s names them: pvc/data, deploy/web. -->
     <plurals name="write_argo_prunes">
         <item quantity="one">Prune is on: it deletes %1$d object the source no longer holds, %2$s.</item>
         <item quantity="other">Prune is on: it deletes %1$d objects the source no longer holds: %2$s.</item>
@@ -2647,7 +2652,9 @@
     <string name="write_option_fetch">Fetch the source first</string>
     <string name="write_flux_suspend_effect">Flux stops reconciling it until it is resumed. What it applied stays as it is.</string>
     <string name="write_flux_suspend_effect_source">Flux stops fetching it until it is resumed. What it feeds stays at the revision it has.</string>
-    <string name="write_flux_resume_effect">Flux reconciles it again, starting now.</string>
+    <string name="write_flux_resume_effect">Flux applies what its source holds again, starting now. What was changed by hand meanwhile goes back to it.</string>
+    <string name="write_flux_resume_effect_release">Flux acts on the release again, starting now. An upgrade or a roll back made by hand meanwhile is undone.</string>
+    <string name="write_flux_resume_effect_source">Flux fetches it again, starting now. What it feeds takes the revision it finds.</string>
     <string name="write_renew">Renew</string>
     <string name="write_renew_title">Renew this certificate?</string>
     <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>

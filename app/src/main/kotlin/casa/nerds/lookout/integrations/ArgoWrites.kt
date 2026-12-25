@@ -20,11 +20,13 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.checkTxt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.refuse
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -187,8 +189,11 @@ object ArgoWrites {
       val set = madeBy(current)
       val body = autoSync(on, current, inPlace, at.takeIf { set == null })
       checkTxt(on || inPlace || set == null) { txt(R.string.write_argo_auto_sync_of_set, set.orEmpty()) }
-      val prunes = on && (if (inPlace) block else kept(current))?.text("prune") == "true"
-      return api.patch(path, body).copy(caution = joined("\n", set?.let { txt(R.string.write_argo_auto_sync_set, it) }, if (prunes) pruned(current) else null))
+      val settings = if (inPlace) block else kept(current)
+      val prunes = on && settings?.text("prune") == "true"
+      val heals = on && settings?.text("selfHeal") == "true"
+      val caution = joined("\n", set?.let { txt(R.string.write_argo_auto_sync_set, it) }, if (prunes) pruned(current) else null, if (heals) healed(current) else null)
+      return api.patch(path, body).copy(caution = caution)
     }
   }
 
@@ -278,7 +283,7 @@ object ArgoWrites {
   /** The kinds that take others or data with them, told first of what a prune deletes. */
   private val HEAVY = listOf("Namespace", "CustomResourceDefinition", "PersistentVolumeClaim", "StatefulSet")
 
-  /** How many of the objects a prune deletes are named. */
+  /** How many of the objects a sync deletes or sets back are named. */
   private const val NAMED = 5
 
   /**
@@ -288,9 +293,19 @@ object ArgoWrites {
   fun pruned(app: JsonObject): Txt? {
     val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" }
     if (goes.isEmpty()) return null
-    val names = goes.sortedBy { r -> HEAVY.indexOf(r.text("kind")).let { if (it < 0) HEAVY.size else it } }.map { KindName(it.text("kind"), it.text("name").orEmpty()).text }
-    val told = names.take(NAMED).joinToString()
-    return plural(R.plurals.write_argo_prunes, goes.size, goes.size, if (names.size > NAMED) txt(R.string.now_argo_objects, told, names.size - NAMED) else told)
+    return plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(goes.sortedBy { r -> HEAVY.indexOf(r.text("kind")).let { if (it < 0) HEAVY.size else it } }))
+  }
+
+  /** What self-heal sets back to the source of [app]: the objects its last comparison found to differ. Null when there is none. */
+  private fun healed(app: JsonObject): Txt? {
+    val differ = app.list("status", "resources").filter { it.text("status") == "OutOfSync" && it.text("requiresPruning") != "true" && it.text("hook") != "true" }
+    return if (differ.isEmpty()) null else plural(R.plurals.write_argo_heals, differ.size, differ.size, named(differ))
+  }
+
+  /** The first of [resources] by name, and how many more there are. */
+  private fun named(resources: List<JsonElement>): Txt {
+    val told = resources.take(NAMED).joinToString { KindName(it.text("kind"), it.text("name").orEmpty()).text }
+    return if (resources.size > NAMED) txt(R.string.now_argo_objects, told, resources.size - NAMED) else raw(told)
   }
 
   /** The name of the ApplicationSet that made [app], null for an app of its own. */
