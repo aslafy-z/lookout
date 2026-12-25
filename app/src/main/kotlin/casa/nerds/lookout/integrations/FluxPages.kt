@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.durationSaid
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -120,38 +121,45 @@ object FluxPages {
     }
   }
 
-  /** The way a reconciliation that went well ended, in the history Flux keeps. */
   /** When the manifests of the entry [i] of the history [kept] came. Those that came back keep the date of their first time: they came after the ones before them were last applied. */
   private fun came(kept: List<JsonElement>, i: Int): Instant? {
-    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    return listOfNotNull(time(kept[i], "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+    val before = kept.drop(i + 1).firstOrNull { it.text("digest") != kept[i].text("digest") && it.text("lastReconciledStatus") in APPLIED }
+    return listOfNotNull(dated(kept[i], "firstReconciled"), before?.let { dated(it, "lastReconciled") }).maxOrNull()
   }
 
   /**
-   * When each set of manifests of the Kustomization [obj] was applied, with its revision, the newest
-   * first, as Flux 2.7 and later keep it. One whose health checks failed was applied; one that was
-   * refused was not. A set is told once, at the first time, whatever ways it ended since.
+   * When each set of manifests of the Kustomization [obj] was applied, the newest first, as Flux
+   * 2.7 and later keep it. A set has an entry for each way it ended: it is told once, at the first
+   * of them, and one that was refused was not applied. The revision of an entry is that of its last
+   * reconciliation, so it does not tell which commit brought the manifests.
    */
-  internal fun changes(obj: JsonObject): List<Pair<Instant, String?>> {
-    val kept = obj.at("status").list("history")
-    val sets = mutableListOf<MutableList<Int>>()
-    for (i in kept.indices) {
-      if (i > 0 && kept[i - 1].text("digest") == kept[i].text("digest")) {
-        sets.last() += i
+  internal fun changes(obj: JsonObject): List<Instant> {
+    val sets = mutableListOf<MutableList<JsonElement>>()
+    for (entry in obj.at("status").list("history").filter { it.text("lastReconciledStatus") in APPLIED }) {
+      if (sets.isNotEmpty() && sets.last().last().text("digest") == entry.text("digest")) {
+        sets.last() += entry
       } else {
-        sets += mutableListOf(i)
+        sets += mutableListOf(entry)
       }
     }
-    return sets.mapNotNull { set ->
-      val first = set.lastOrNull { kept[it].text("lastReconciledStatus") in APPLIED } ?: return@mapNotNull null
-      came(kept, first)?.let { it to kept[first].text("metadata", "revision") }
-    }
+    return sets.mapIndexedNotNull { i, set -> listOfNotNull(set.mapNotNull(::began).minOrNull(), sets.getOrNull(i + 1)?.let { dated(it.first(), "lastReconciled") }).maxOrNull() }
   }
 
+  /** When the first reconciliation of [entry] began, as far as it is known: Flux dates it by its end, after the health checks, and keeps how long the last one took. One that failed its checks took their whole timeout each time. */
+  private fun began(entry: JsonElement): Instant? {
+    val took = goDuration(entry.text("lastReconciledDuration")).takeIf { entry.text("totalReconciliations") == "1" || entry.text("lastReconciledStatus") == UNHEALTHY }
+    return dated(entry, "firstReconciled")?.minus(took ?: Duration.ZERO)
+  }
+
+  private fun dated(entry: JsonElement, field: String): Instant? = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+  /** The way a reconciliation that went well ended, in the history Flux keeps. */
   private const val SUCCEEDED = "ReconciliationSucceeded"
 
+  private const val UNHEALTHY = "HealthCheckFailed"
+
   /** How a reconciliation that applied the manifests ends. */
-  private val APPLIED = setOf(SUCCEEDED, "HealthCheckFailed", "PruneFailed")
+  private val APPLIED = setOf(SUCCEEDED, UNHEALTHY, "PruneFailed")
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a

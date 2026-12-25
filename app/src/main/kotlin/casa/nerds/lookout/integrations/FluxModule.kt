@@ -101,9 +101,7 @@ object FluxModule : IntegrationModule<FluxLists> {
   override fun changes(read: FluxLists, now: Instant): List<Change> =
     read.kustomizations.flatMap { obj ->
       val (namespace, name) = Attention.named(obj)
-      FluxPages.changes(obj).filter { (at, _) -> QuietNow.recent(at, now) }.map { (at, revision) ->
-        Change(KUSTOMIZATION, FluxPages.KUSTOMIZE, namespace, name, revision?.let { txt(R.string.now_change_flux_revision, FluxPages.shortRevision(it)) } ?: txt(R.string.now_change_flux), at)
-      }
+      FluxPages.changes(obj).filter { QuietNow.recent(it, now) }.map { Change(KUSTOMIZATION, FluxPages.KUSTOMIZE, namespace, name, txt(R.string.now_change_flux), it) }
     }
 
   private fun AttentionItem.OfModule.subject() = Subject(kind, namespace, name)

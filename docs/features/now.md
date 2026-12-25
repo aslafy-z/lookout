@@ -595,7 +595,7 @@ in its status (jitter included), suspended ones aside; the next backup of
 each CloudNativePG ScheduledBackup within the hour, as its operator wrote
 it) and "Changed lately" (the last sync of each Argo CD app, the last
 manifests each Flux Kustomization applied, from the history Flux 2.7 and
-later keep, and the latest deployed revision of each Helm release, within 7 days, the
+later keep, dated by the start of the reconciliation that brought them, and the latest deployed revision of each Helm release, within 7 days, the
 newest first). A section with nothing to tell is not shown, and both go
 as soon as an item is listed.
 
