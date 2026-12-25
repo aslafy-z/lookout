@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import mockwebserver3.MockResponse
@@ -190,6 +191,50 @@ class ArgoRolloutsTest {
   }
 
   @Test
+  fun aRolloutPausedInItsSpecIsToldToGoOnWithoutLeavingItsStep() {
+    val page = ArgoRollouts.rollout(rollout(spec = ""","paused":true""", status = ""","phase":"Paused","currentStepIndex":0"""), now).en()
+    assertEquals("Paused", page.headline)
+    assertTrue("${page.rows}", ("To go on" to "kubectl patch rollout web -n shop --type merge -p '{\"spec\":{\"paused\":false}}'") in page.rows)
+  }
+
+  @Test
+  fun theShareOfTheNewVersionIsOutOfTheWholeTraffic() {
+    fun share(step: Int, steps: String = """{"setWeight":20},{"setWeight":50}""", routing: String = "", status: String = "") =
+      ArgoRollouts.place(rollout(status = ""","phase":"Progressing","currentStepIndex":$step$status""", strategy = """"canary":{"steps":[$steps]$routing}"""))?.en()
+    assertEquals(listOf("Step 1 of 2 · 20% to the new version", "Step 2 of 2 · 50% to the new version"), listOf(share(0), share(1)))
+    assertEquals("past its last step", "Step 2 of 2 · 100% to the new version", share(2))
+    val routing = ""","trafficRouting":{"maxTrafficWeight":1000}"""
+    assertEquals(listOf("Step 1 of 2 · 0.5% to the new version", "Step 2 of 2 · 5% to the new version", "Step 2 of 2 · 100% to the new version"), listOf(0, 1, 2).map { share(it, """{"setWeight":5},{"setWeight":50}""", routing) })
+    assertEquals("as the router says", "Step 2 of 2 · 25% to the new version", share(1, routing = routing, status = ""","canary":{"weights":{"canary":{"weight":250}}}"""))
+    val page = ArgoRollouts.rollout(rollout(status = ""","phase":"Progressing","currentStepIndex":0""", strategy = """"canary":{"steps":[{"setWeight":50}]$routing}"""), now).en()
+    assertEquals(listOf("1. setWeight 5%"), page.lists.toMap()["Steps"]?.map { it.title })
+  }
+
+  @Test
+  fun aVersionWithoutPodsAndAMetricThatDoesNotCountHaveNoMark() {
+    val sets = listOf(set("new", 12, 0, 0, "2.4.0"), set("old", 11, 3, 3, "2.3.1")).map { json(it) }
+    val page = ArgoRollouts.rollout(rollout(aborted, status = ""","phase":"Degraded","abort":true"""), now, sets, null)
+    assertEquals(listOf("new · revision 12 · no pod" to null, "stable · revision 11 · 3 of 3 ready" to true), page.en().entries.map { it.detail to it.ok })
+    fun measured(phase: String, dry: Boolean) =
+      ArgoRollouts.analysis(json("""{"spec":{"metrics":[{"name":"a"}]},"status":{"metricResults":[{"name":"a","phase":"$phase","dryRun":$dry}]}}"""), now).entries.single().let { it.ok to it.look }
+    assertEquals(listOf(false to false, null to false), listOf(false, true).map { measured("Failed", it) })
+    assertEquals(listOf(null to true, null to false), listOf(false, true).map { measured("Inconclusive", it) })
+    assertEquals(true to false, measured("Successful", dry = true))
+  }
+
+  /** Go quotes the address of a request that failed, with its query. */
+  @Test
+  fun anAddressInAMessageStopsAtItsHost() {
+    fun said(message: String) = ArgoRollouts.analysis(json("""{"status":{"phase":"Error","message":${JsonPrimitive(message)}}}"""), now).en().problem
+    assertEquals("Get \"https://ci.example.com/…\": dial tcp: lookup ci.example.com: no such host", said("Get \"https://ci.example.com/check?key=k3y\": dial tcp: lookup ci.example.com: no such host"))
+    assertEquals("parse \"https://ci.example.com/…\": invalid character", said("parse \"https://ci.example.com/a b?key=k3y\": invalid character"))
+    assertEquals("Post \"http://metrics:9090\": EOF", said("Post \"http://web:k3y@metrics:9090\": EOF"))
+    assertEquals("see https://ci.example.com/… for more", said("see https://ci.example.com?key=k3y for more"))
+    val stopped = rollout(condition("Progressing", "False", "RolloutAborted", "Rollout aborted update to revision 12: Get \\\"https://ci.example.com/check?key=k3y\\\": EOF"))
+    assertEquals("Get \"https://ci.example.com/…\": EOF", ArgoRolloutsModule.problems(listOf(stopped), now).single().message.en())
+  }
+
+  @Test
   fun aRolloutMayTakeItsPodsFromADeployment() {
     fun linked(ref: String) = ArgoRollouts.rollout(rollout(spec = ""","workloadRef":{$ref}"""), now).en().links
     assertEquals(listOf("deployment" to Ref("Deployment", "shop", "web")), linked(""""apiVersion":"apps/v1","kind":"Deployment","name":"web""""))
@@ -204,7 +249,7 @@ class ArgoRolloutsTest {
     assertEquals(
       listOf(
         listOf("success-rate", "Failed · 1 good · 2 failed", false, null),
-        listOf("smoke", "Error · dry run · 5 in error", false, "received non 2xx response code: 503"),
+        listOf("smoke", "Error · dry run · 5 in error", null, "received non 2xx response code: 503"),
         listOf("latency", "Inconclusive · 1 inconclusive", null, null),
       ),
       said.entries.map { listOf(it.title, it.detail, it.ok, it.lines) },

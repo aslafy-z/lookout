@@ -757,12 +757,12 @@ what the new version gets of the traffic. A row per version that runs: whether i
 is the new, the stable or an old one, its revision, its ready pods and its images,
 opening its ReplicaSet. Then its steps as the spec names them, the analyses its
 status tells of, its containers and its pods, with links to its Services and to the
-workload it takes its pods from. It gives the command that promotes or retries it,
-and changes nothing itself. An AnalysisRun lists its metrics with how many measures
+workload it takes its pods from. It gives the command that promotes it, retries it
+or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics with how many measures
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a
-credential.
+credential: an address in a message of an analysis stops at its host.
 A Karpenter NodePool says what it may launch in
 words (instance categories, families and generations, capacity type, zones,
 architectures; any other requirement as its label), its limits against

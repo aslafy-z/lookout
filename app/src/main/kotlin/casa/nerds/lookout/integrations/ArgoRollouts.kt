@@ -28,6 +28,8 @@ import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
@@ -61,6 +63,11 @@ object ArgoRollouts {
 
   /** What stands before the reason in the message of a spec the controller refuses. */
   private val REFUSAL = Regex("^The Rollout \"[^\"]*\" is invalid: ")
+
+  /** An address in a message, up to its host, and what follows: to the closing quote in one that is quoted. */
+  private const val HOST = """(https?://)(?:[^/\s"?#@]*@)?([^/\s"?#@]+)"""
+  private val QUOTED = Regex("\"" + HOST + """([/?#\s][^"]*)?""" + "\"")
+  private val BARE = Regex("""$HOST([/?#][^\s"]*)?""")
 
   /** The settings of a traffic routing that name no router. */
   private val NO_ROUTER = setOf("managedRoutes", "maxTrafficWeight")
@@ -103,7 +110,11 @@ object ArgoRollouts {
     }
   }
 
-  private fun said(message: String?): Txt? = message?.ifBlank { null }?.let(::raw)
+  /** [message] without what follows the host of an address: a request that failed is told with its query, which may hold a credential. */
+  private fun said(message: String?): Txt? {
+    fun host(found: MatchResult) = found.groupValues[1] + found.groupValues[2] + if (found.groupValues[3].length > 1) "/…" else ""
+    return message?.ifBlank { null }?.replace(QUOTED) { "\"${host(it)}\"" }?.replace(BARE) { host(it) }?.let(::raw)
+  }
 
   /**
    * Whether the status of [obj] is about the spec it has now, that of the workload it takes its pods
@@ -158,9 +169,19 @@ object ArgoRollouts {
   /** The place, from 0, of the step [obj] is at; past the last one once they are all done. */
   private fun reached(obj: JsonObject): Int = (obj.at("status").int("currentStepIndex") ?: 0).coerceIn(0, steps(obj).size)
 
-  /** How much of the traffic the new version of [obj] is to get, in percent: as its router says, else as its steps ask. */
-  private fun weight(obj: JsonObject): Int? =
-    obj.at("status", "canary", "weights", "canary").int("weight") ?: steps(obj).takeIf { it.isNotEmpty() }?.let { all -> all.take(reached(obj) + 1).mapNotNull { it.int("setWeight") }.lastOrNull() ?: 0 }
+  /** What stands for the whole traffic in the weights of [obj]. */
+  private fun whole(obj: JsonObject): Int = obj.at("spec", "strategy", "canary", "trafficRouting").int("maxTrafficWeight")?.takeIf { it > 0 } ?: 100
+
+  /** How much of the traffic the new version of [obj] is to get, in percent: as its router says, else as its steps ask, all of it past the last one. */
+  private fun weight(obj: JsonObject): String? {
+    val all = steps(obj)
+    val now = reached(obj)
+    val asked = if (all.isEmpty()) null else if (now == all.size) whole(obj) else all.take(now + 1).mapNotNull { it.int("setWeight") }.lastOrNull() ?: 0
+    return (obj.at("status", "canary", "weights", "canary").int("weight") ?: asked)?.let { percent(it, whole(obj)) }
+  }
+
+  private fun percent(weight: Int, whole: Int): String =
+    BigDecimal(weight).multiply(BigDecimal(100)).divide(BigDecimal(whole), 2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
   /** How far the update of [obj] is: its step, and what its new version gets; null for one without steps. */
   fun place(obj: JsonObject): Txt? {
@@ -226,7 +247,7 @@ object ArgoRollouts {
       links = links(obj),
       lists =
         listOfNotNull(
-          EntryList("steps", txt(R.string.argo_set_steps), all.mapIndexed { i, one -> told(one, i, reached(obj), where, now) }).takeIf { moves && it.entries.isNotEmpty() },
+          EntryList("steps", txt(R.string.argo_set_steps), all.mapIndexed { i, one -> told(one, whole(obj), i, reached(obj), where, now) }).takeIf { moves && it.entries.isNotEmpty() },
           EntryList("analyses", txt(R.string.list_rollouts_analyses), analyses(obj)).takeIf { it.entries.isNotEmpty() },
           EntryList("containers", txt(R.string.list_containers), KindPages.containers(obj.at("spec", "template", "spec"))).takeIf { it.entries.isNotEmpty() },
         ),
@@ -239,13 +260,17 @@ object ArgoRollouts {
     )
   }
 
-  /** What to run for an update that waits for a person, with the plugin of kubectl that Argo Rollouts comes with. */
+  /**
+   * What to run for an update that waits for a person, with the plugin of kubectl that Argo Rollouts
+   * comes with. Its `promote` also takes a Rollout paused in its spec out of the step it is at, so
+   * that one is only told to go on.
+   */
   private fun command(where: Standing, obj: JsonObject): Pair<Int, String>? {
     val name = obj.text("metadata", "name") ?: return null
     val of = name + obj.namespace()?.let { " -n $it" }.orEmpty()
     return when (where.phase) {
-      Phase.WAITS,
-      Phase.STOPPED -> R.string.label_rollouts_promote to "kubectl argo rollouts promote $of"
+      Phase.WAITS -> R.string.label_rollouts_promote to "kubectl argo rollouts promote $of"
+      Phase.STOPPED -> R.string.label_rollouts_promote to "kubectl patch rollout $of --type merge -p '{\"spec\":{\"paused\":false}}'"
       Phase.ABORTED -> R.string.label_rollouts_retry to "kubectl argo rollouts retry rollout $of"
       else -> null
     }
@@ -308,7 +333,7 @@ object ArgoRollouts {
         Entry(
           name,
           listOfNotNull(role?.let { txt(it) }, revision(set).takeIf { it > 0 }?.let { txt(R.string.rollouts_revision, "$it") }, if (asked == 0) txt(R.string.rollouts_no_pod) else txt(R.string.rollouts_ready, ready, asked)).joined(" · "),
-          ok = if (!short) true else false.takeIf { where.phase == Phase.FAILED && hash(set) == new },
+          ok = if (asked == 0) null else if (!short) true else false.takeIf { where.phase == Phase.FAILED && hash(set) == new },
           target = Ref("ReplicaSet", obj.namespace(), name),
           lines = images(set)?.let(::raw),
         )
@@ -320,23 +345,23 @@ object ArgoRollouts {
     set.list("spec", "template", "spec", "containers").mapNotNull { it.text("image")?.ifEmpty { null } }.distinct().joinToString("\n", transform = KindPages::shortImage).ifEmpty { null }
 
   /** The [step] at [index] in the words of the spec, and whether it is done, under way or to come. */
-  private fun told(step: JsonElement, index: Int, current: Int, where: Standing, now: Instant): Entry {
+  private fun told(step: JsonElement, whole: Int, index: Int, current: Int, where: Standing, now: Instant): Entry {
     val state =
       when {
         index < current -> txt(R.string.rollouts_step_done)
         index > current -> null
         else -> listOfNotNull(txt(R.string.rollouts_step_now), where.since?.takeIf { where.phase == Phase.WAITS || where.phase == Phase.PAUSED }?.let { ObjectFacts.ago(it, now) }).joined(" · ")
       }
-    return Entry("${index + 1}. ${named(step)}", state)
+    return Entry("${index + 1}. ${named(step, whole)}", state)
   }
 
-  /** A step as its spec has it: the one field it sets, and what to. */
-  private fun named(step: JsonElement): String {
+  /** A step as its spec has it: the one field it sets, and what to, a weight as its share of the [whole]. */
+  private fun named(step: JsonElement, whole: Int): String {
     val field = (step as? JsonObject)?.keys?.firstOrNull() ?: return "?"
     val of = step.at(field)
     val said =
       when (field) {
-        "setWeight" -> of.text()?.let { "$it%" }
+        "setWeight" -> step.int(field)?.let { "${percent(it, whole)}%" }
         "pause" -> length(of)?.let(::durationSaid)
         "analysis" -> of.list("templates").mapNotNull { it.text("templateName") }.joinToString()
         "setCanaryScale" -> of.text("replicas") ?: of.text("weight")?.let { "$it%" }
@@ -415,11 +440,12 @@ object ArgoRollouts {
       val phase = result.text("phase")?.ifEmpty { null }
       val last = result.list("measurements").lastOrNull()
       val provider = (metric.at("provider") as? JsonObject)?.keys?.firstOrNull()
+      val counts = result.text("dryRun") != "true"
       Entry(
         name,
         listOfNotNull(
             phase?.let(::raw) ?: provider?.let(::raw),
-            txt(R.string.rollouts_dry_run).takeIf { result.text("dryRun") == "true" },
+            txt(R.string.rollouts_dry_run).takeUnless { counts },
             count(result, "successful", R.string.rollouts_good),
             count(result, "failed", R.string.rollouts_failed),
             count(result, "inconclusive", R.string.rollouts_unproved),
@@ -427,7 +453,7 @@ object ArgoRollouts {
           )
           .takeIf { it.isNotEmpty() }
           ?.joined(" · "),
-        ok = good(phase),
+        ok = good(phase).takeIf { counts || it == true },
         lines = said(result.text("message")) ?: said(last.text("message")),
         more =
           listOfNotNull(
@@ -438,7 +464,7 @@ object ArgoRollouts {
             provider?.takeIf { phase != null }?.let { row(R.string.label_velero_provider, it) },
             provider?.let { metric.text("provider", it, "query") }?.ifBlank { null }?.let { row(R.string.label_keda_query, it.trim()) },
           ),
-        look = phase == "Inconclusive",
+        look = phase == "Inconclusive" && counts,
       )
     }
   }

@@ -1937,7 +1937,7 @@
     <string name="rollouts_waits">Waits to be promoted</string>
     <string name="rollouts_inconclusive">An analysis could not say whether the new version is good</string>
     <!-- %1$d is a share of the traffic -->
-    <string name="rollouts_weight">%1$d%% to the new version</string>
+    <string name="rollouts_weight">%1$s%% to the new version</string>
     <string name="stat_rollouts_step">step</string>
     <string name="stat_rollouts_weight">to the new version</string>
     <string name="label_rollouts_until">Goes on</string>
