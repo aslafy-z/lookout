@@ -18,6 +18,7 @@ import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.ManagedRow
 import casa.nerds.lookout.kube.MemoryFull
+import casa.nerds.lookout.kube.NamespaceDefaults
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.QuotaUse
@@ -86,7 +87,10 @@ class ObjectPageModelTest {
       "the card tells of the new pod",
       page.copy(problem = raw("ErrImagePull"), pods = listOf(pod(""""running":{}""", "OOMKilled"), pod(""""waiting":{"reason":"ErrImagePull"}""", "Error"))).memoryToRaise(now),
     )
-    assertNull("no limit to raise", page.copy(edits = edits(""""cpu":"1"""")).memoryToRaise(now))
+    val bare = page.copy(edits = edits(""""cpu":"1""""))
+    assertNull("no limit to raise", bare.memoryToRaise(now))
+    val given = bare.pods.map { it.copy(metadata = it.metadata.copy(annotations = mapOf(NamespaceDefaults.NOTE to "LimitRanger plugin set: memory limit for container app"))) }
+    assertEquals("the namespace gave it one", "app", bare.copy(pods = given).memoryToRaise(now))
     assertNull("its operator sets it back", page.copy(edits = edits(memory, ""","ownerReferences":[{"apiVersion":"v1","kind":"Database","name":"db","uid":"u","controller":true}]""")).memoryToRaise(now))
     assertNull("the page of the pod itself", page.copy(edits = null).memoryToRaise(now))
     val slow = page.copy(problem = raw("Readiness probe failed"), pods = listOf(pod(""""running":{}""", "Error")))

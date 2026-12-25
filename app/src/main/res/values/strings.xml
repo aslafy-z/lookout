@@ -2525,6 +2525,10 @@
     <string name="edit_resource_week">Used in %1$s, per pod: %2$s average, %3$s peak</string>
     <string name="edit_resource_under_peak">Under that peak: a pod may be killed for memory.</string>
     <string name="edit_resource_unset">Not set now</string>
+    <!-- What a LimitRange gives a container that names no limit, or no request: "512Mi". -->
+    <string name="edit_resource_default">Namespace default: %1$s</string>
+    <!-- The request of a container that names none and has a limit: "2Gi". -->
+    <string name="edit_resource_as_limit">Same as the limit: %1$s</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>
     <string name="edit_memory_request">Memory request</string>
@@ -4497,6 +4501,10 @@
     <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
     <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
+    <!-- Where the limit or the request of a line comes from: a LimitRange, for a container that names none. -->
+    <string name="res_given_limit">limit by namespace default</string>
+    <string name="res_given_request">request by namespace default</string>
+    <string name="res_given_both">both by namespace default</string>
     <string name="dra_not_made">claim not made yet</string>
     <string name="dra_not_read">not read</string>
     <string name="dra_missing">claim %1$s not found</string>

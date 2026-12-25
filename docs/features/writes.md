@@ -392,7 +392,11 @@ own tool does:
     one container, set or removed. The card of a workload whose container is
     killed for memory, or not ready with its memory at the limit, opens it on
     that limit ("Raise memory limit"), when the
-    container sets one and no operator owns the workload. With a metrics store
+    container sets one, or got that of its namespace, and no operator owns the
+    workload. Under a request or a limit that is not set, or about to be
+    removed, the form says what takes its place: the container's limit for a
+    request ("Same as the limit: 2Gi"), else what a LimitRange gives
+    ("Namespace default: 512Mi"). With a metrics store
     known to answer for this cluster alone (`SharedStore.own`), the form says
     what a pod's container used of it in the last 7 days, on average and at
     most (a CPU over 5 minutes), the pods of earlier rollouts included; a
