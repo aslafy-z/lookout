@@ -110,7 +110,7 @@ class TalosCatalog(all: List<TalosType>) {
         "RouteStatuses.net.talos.dev",
         "ResolverStatuses.net.talos.dev",
         "TimeStatuses.v1alpha1.talos.dev",
-        "VolumeStatuses.block.talos.dev",
+        FleetHealth.VOLUMES,
         "MountStatuses.block.talos.dev",
         FleetHealth.SMART,
         "KubeSpanPeerStatuses.kubespan.talos.dev",

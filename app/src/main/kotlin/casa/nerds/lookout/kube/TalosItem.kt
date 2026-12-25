@@ -9,9 +9,12 @@ import casa.nerds.lookout.navigation.TalosFleetKey
 import casa.nerds.lookout.talos.DiskFault
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosEtcdMember
+import casa.nerds.lookout.talos.TalosNodeInfo
+import casa.nerds.lookout.talos.VolumeFault
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
 import kotlinx.serialization.Serializable
@@ -64,9 +67,9 @@ sealed interface TalosItem : AttentionItem {
   /** The page it opens. */
   fun target(): NavKey
 
-  /** A machine with [services] that are not healthy; [node] is where the Talos API reaches it. */
+  /** A machine with [services] that are not healthy, and [why] of the first to look at; [node] is where the Talos API reaches it. */
   @Serializable
-  data class Services(override val machine: String, val node: String?, val services: List<String>) : TalosItem {
+  data class Services(override val machine: String, val node: String?, val services: List<String>, val why: String? = null) : TalosItem {
     override val read
       get() = TalosRead.SERVICES
 
@@ -80,7 +83,7 @@ sealed interface TalosItem : AttentionItem {
     override val groupTitle
       get() = R.string.now_group_talos_services
 
-    override fun message(lasted: Txt?) = plural(R.plurals.now_talos_services, services.size, services.joinToString())
+    override fun message(lasted: Txt?) = TalosItems.told(services, why)
 
     override fun target() = MachineKey(node, machine)
   }
@@ -125,6 +128,27 @@ sealed interface TalosItem : AttentionItem {
       get() = R.string.now_group_talos_disk
 
     override fun message(lasted: Txt?) = faults.map { it.line() }.joined("; ")
+
+    override fun target() = MachineKey(node, machine)
+  }
+
+  /** A machine with volumes that Talos cannot bring up; [node] is where the Talos API reaches it. */
+  @Serializable
+  data class Volume(override val machine: String, val node: String?, val faults: List<VolumeFault>) : TalosItem {
+    override val read
+      get() = TalosRead.FLEET
+
+    override val id
+      get() = ItemId(MACHINE, "", machine, "talos-volume")
+
+    /** One more volume that fails is a change. */
+    override val trouble
+      get() = faults.joinToString("+") { it.name }
+
+    override val groupTitle
+      get() = R.string.now_group_talos_volume
+
+    override fun message(lasted: Txt?) = faults.map { it.line() }.joined("\n")
 
     override fun target() = MachineKey(node, machine)
   }
@@ -223,9 +247,15 @@ private const val MACHINE = "Machine"
 /** The items of Now worked out from what the Talos API answered; those of the health of the fleet are in [FleetHealth.attention]. */
 object TalosItems {
 
-  /** The machines with a service that is not healthy, from what each one answered: its name, where it is reached, its unhealthy services. */
-  fun services(machines: List<Triple<String, String?, List<String>>>): List<AttentionItem> =
-    machines.filter { it.third.isNotEmpty() }.sortedBy { it.first }.map { (name, node, services) -> TalosItem.Services(name, node, services.sorted()) }
+  /** [services] that are not healthy, and [why] the first to look at is not, which names it: once when it is the only one. */
+  fun told(services: List<String>, why: String?): Txt =
+    if (why != null && services.size == 1) txt(R.string.now_talos_service_why, why) else listOfNotNull(plural(R.plurals.now_talos_services, services.size, services.joinToString()), why?.let(::raw)).joined("\n")
+
+  /** The services of [machine] that are not healthy in its last answer, and why; none while it has not answered. */
+  fun answered(machine: String, address: String?, info: TalosNodeInfo?): TalosItem.Services = TalosItem.Services(machine, address, info?.unhealthyServices.orEmpty(), info?.cause)
+
+  /** Those of [machines], one item for each that answered, with a service that is not healthy. */
+  fun services(machines: List<TalosItem.Services>): List<AttentionItem> = machines.filter { it.services.isNotEmpty() }.sortedBy { it.machine }.map { it.copy(services = it.services.sorted()) }
 
   /**
    * etcd when it raises an alarm, or when the loss of one more voting member would stop writes:
@@ -245,12 +275,12 @@ object TalosItems {
    */
   fun fold(items: List<AttentionItem>): List<AttentionItem> {
     val down = items.filterIsInstance<AttentionItem.NodeNotReady>().map { it.node.metadata.name }.toSet()
-    val services = items.filterIsInstance<TalosItem.Services>().filter { it.machine in down }.associate { it.machine to it.services }
+    val services = items.filterIsInstance<TalosItem.Services>().filter { it.machine in down }.associateBy { it.machine }
     if (services.isEmpty()) return items
     return items.mapNotNull { item ->
       when {
         item is TalosItem.Services && item.machine in down -> null
-        item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it) } ?: item
+        item is AttentionItem.NodeNotReady -> services[item.node.metadata.name]?.let { item.copy(talosServices = it.services, talosWhy = it.why) } ?: item
         else -> item
       }
     }

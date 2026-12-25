@@ -213,6 +213,7 @@ What Lookout shows of Talos on this cluster, checked on the emulator on
 | Reboot | limited | refused: "method is not supported in container mode" |
 | Upgrade, shutdown, etcd hand-off and defragment, network connections | not tested | |
 | A clock out of sync, Talos versions that differ, a staged upgrade | not tested | cannot be staged in containers; `FleetHealthTest` holds their rules |
+| A volume that failed, a service that waits for one | not tested | a container has no volume of its own; `FleetHealthTest` and `AttentionTalosTest` hold their rules |
 | The SMART health of a disk | not tested | a container has no disk; `DiskHealthTest` holds specs as Talos 1.15 writes them |
 
 The QEMU provisioner (`talosctl cluster create qemu`) would lift the limits

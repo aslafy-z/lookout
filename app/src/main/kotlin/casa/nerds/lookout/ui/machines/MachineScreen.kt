@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.kube.MachineRank
 import casa.nerds.lookout.kube.Right
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.rememberMetricsStore
@@ -328,6 +329,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
                   // Refused for its credentials or its role, say: the header is red for it.
                   machine?.ready == true && info.error?.kind?.cutsOff == false -> PageProblem.card(info.error.sentence, null, PageHealth.FAIL)
+                  // Whole: the reason a service gives comes last.
+                  look?.services == true -> PageProblem.card(TalosItems.told(info.value?.unhealthyServices.orEmpty(), info.value?.cause), detail?.headline, PageHealth.WARN, said = null)
                   else -> look?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
                 }
               val inCard = look.takeIf { ofNode == null }
@@ -346,7 +349,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     }
                   headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
                   // What the card does not say of the machine itself, as Now and Machines tell it. What a silent machine told before is over.
-                  if (cut == null) FindingLines(findings.filter { it != inCard?.finding }, services = if (inCard?.services == true) emptyList() else info.value?.unhealthyServices.orEmpty())
+                  if (cut == null) FindingLines(findings.filter { it != inCard?.finding }, services = if (inCard?.services == true) emptyList() else info.value?.unhealthyServices.orEmpty(), why = info.value?.cause)
                   // What a machine under way waits for stays gray.
                   detail?.problem?.takeIf { card == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                   // The Talos version is told here and nowhere else on the page: by the machine itself

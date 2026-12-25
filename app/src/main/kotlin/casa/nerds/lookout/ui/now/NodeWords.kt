@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.now
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.HeldPods
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -16,15 +17,15 @@ import java.time.Instant
 internal object NodeWords {
   /**
    * Since when it is not ready and, when it was set aside, since when it is cordoned: one cordoned
-   * first was switched off by someone. Then the Talos services of its machine that are not
-   * healthy, the workloads that wait for a person to delete a pod on it, and the others it holds
-   * pods of.
+   * first was switched off by someone. Then why the first to look at of the Talos services of its
+   * machine is not healthy, or their names when none says; the workloads that wait for a person to
+   * delete a pod on it, and the others it holds pods of.
    */
   fun notReady(item: AttentionItem.NodeNotReady, now: Instant): Txt {
     val node = item.node
     val state = node.notReadySince?.let { txt(R.string.now_node_not_ready_for, lasted(it, now)) } ?: txt(R.string.now_node_not_ready)
     val cordon = if (node.spec.unschedulable) node.cordonedSince?.let { txt(R.string.now_cordoned_for, lasted(it, now)) } ?: txt(R.string.now_cordoned) else null
-    val services = item.talosServices.takeIf { it.isNotEmpty() }?.let { plural(R.plurals.now_talos_services, it.size, it.joinToString()) }
+    val services = item.talosWhy?.let { txt(R.string.now_talos_service_why, it) } ?: item.talosServices.takeIf { it.isNotEmpty() }?.let { TalosItems.told(it, null) }
     return (listOfNotNull(listOfNotNull(state, cordon).joined(" · "), services) + held(item.held)).joined("\n")
   }
 
