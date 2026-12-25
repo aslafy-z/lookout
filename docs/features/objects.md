@@ -222,7 +222,9 @@ for, and whether a device plugin offers it; `kube/PodRooms.kt`, for a pod open
 to 10 machines at most, as the pods of each are read; one that waits for a
 port of its machine says which, "Takes port 80 of its machine", and lists the
 pods that hold it, by workload and machine, its own pod of another version (which
-`maxSurge: 0` stops first) or another copy of it told as such; `kube/HostPorts.kt`), the
+`maxSurge: 0` stops first) or another copy of it told as such; `kube/HostPorts.kt`; the
+page of its workload has the same lists, for the first of its pods that waits, and what a
+node autoscaler said of that pod), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod
@@ -236,7 +238,7 @@ Now or of a machine: its row comes last on the workload's page, in gray,
 pod evicted in a day, the page of the workload and Now say so in amber,
 the page with why the last one was, from the kubelet's sentence: "The
 machine was short of disk space · app used 12Gi and asks for none",
-`kube/Evictions.kt`); one that no object owns and that its node evicted, or
+and that machine among its links, `kube/Evictions.kt`); one that no object owns and that its node evicted, or
 stopped as it shut down, is failing instead, on Now too ("Evicted, nothing
 brings it back", then what the node was short of; "Stopped by a node
 shutdown, nothing brings it back"), and its page tells how to make it again

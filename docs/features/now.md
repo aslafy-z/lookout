@@ -212,7 +212,7 @@ NodeClaim or refusing with its reason. A failing, not ready, stuck
 starting or stuck terminating workload whose pods sit on a node Karpenter
 (`karpenter.sh/disrupted`) or Cluster Autoscaler
 (`ToBeDeletedByClusterAutoscaler`) is taking away says so in a calm line:
-the failure may be the drain.
+the failure may be the drain. The page of such a pod says it too (`kube/PodMachine.kt`).
 It lists the scrapes of the Prometheus and VictoriaMetrics operators (ServiceMonitor,
 PodMonitor, Probe, ScrapeConfig, VMServiceScrape, VMPodScrape, VMNodeScrape,
 VMProbe, VMScrapeConfig) with targets down, from the `/api/v1/targets` of

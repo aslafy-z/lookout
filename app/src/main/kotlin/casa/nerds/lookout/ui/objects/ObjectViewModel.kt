@@ -103,8 +103,10 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.Evictions
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ScaleUpEvents
+import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
@@ -1359,14 +1361,21 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
       headline = readyOf(ready, want)
       problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+      var scaleUp: ScaleUpWord? = null
       if (problem == null) {
-        val now = java.time.Instant.now()
+        val now = Instant.now()
         val count = if (type.group == "apps") Replicas.of(key.kind, raw) else if (key.kind == "Job") Jobs.count(raw) else null
         val lasting = ObjectStates.lasting(pods, count, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), now)
         (lasting ?: ObjectStates.unscheduled(pods, now))?.let {
           problem = it.problem
           health = it.health
         }
+        // What a node autoscaler did about a pod that waits is written on that pod, and told as on its page.
+        if (health != PageHealth.FAIL) scaleUp = pods.firstOrNull { it.isUnschedulable }?.let { ScaleUpEvents.read(client, it) }
+        scaleUp?.let { word -> if (word.coming) health = PageHealth.PENDING else problem = problem?.let { it + "\n" + word.said } ?: word.said }
+        // The machine that was short when it evicted the last of them.
+        val evicted = Evictions.ofDay(pods, now).firstOrNull()?.takeIf { problem == Evictions.said(pods, now) }
+        evicted?.spec?.nodeName?.let { links += Link(txt(R.string.link_on), it, ObjectKey("Node", null, it)) }
         // The quota that refuses its pods, with what fills it: what there is to change.
         val refusal = (lasting?.problem as? Txt.Raw)?.let { QuotaRefusal.of(it.value) }
         if (refusal != null && ns != null) {
@@ -1398,6 +1407,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
       }.let { it.copy(entries = ImageBuilds.told(it.entries, pods, data?.nodes?.last?.value?.value.orEmpty())) }
+      scaleUp?.takeIf { it.coming }?.let { facts = listOf(txt(R.string.label_node_autoscaler) to it.said) + facts }
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)

@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.text.Txt
+import java.io.IOException
 import java.time.Instant
 
 /** What a node autoscaler said last about a pod that waits for a node: [coming] when it adds one for it, else why it does not. */
@@ -21,6 +22,17 @@ object ScaleUpEvents {
       .filter { it.involvedObject.kind == "Pod" && isScaleUp(it) }
       .groupBy { it.involvedObject.namespace.orEmpty() to it.involvedObject.name.orEmpty() }
       .mapValues { (_, list) -> list.maxBy { it.lastSeen ?: Instant.MIN }.let { "${it.reason}: ${it.message.orEmpty().trim()}" } }
+
+  /** What a node autoscaler said last about [pod], one that waits for a node, read now; null when none wrote of it, or its events cannot be read. */
+  suspend fun read(kube: KubeClient, pod: KubePod): ScaleUpWord? {
+    val events =
+      try {
+        kube.eventsAbout(pod.metadata.namespace, "Pod", pod.metadata.name).items
+      } catch (_: IOException) {
+        return null
+      }
+    return last(EventFold.about(events, pod.metadata.uid))?.let { said(it.reason, it.message) }
+  }
 
   /** What [kept], as [lastOfPods] keeps an event, says in words. */
   fun said(kept: String): ScaleUpWord? = said(kept.substringBefore(": "), kept.substringAfter(": ", ""))
