@@ -43,11 +43,29 @@ internal object JobRules {
   /** How many tries [job] has in all; null when it counts them by index only. */
   fun tries(job: JsonObject): String? = job.text("spec", "backoffLimit")?.takeUnless { it == NO_LIMIT }
 
-  /** Whether one more failed pod ends [job]. Not told when it leaves some exit codes uncounted: a pod asked to stop may end with one. */
-  fun lastTry(job: JsonObject): Boolean {
+  /** Whether [more] failed pods end [job]. Not told when it leaves some exit codes uncounted: a pod asked to stop may end with one. */
+  fun lastTry(job: JsonObject, more: Int = 1): Boolean {
     val limit = tries(job)?.toIntOrNull() ?: return false
     if (job.list("spec", "podFailurePolicy", "rules").any { it.text("action") == "Ignore" && it.at("onExitCodes") != null }) return false
-    return (job.text("status", "failed")?.toIntOrNull() ?: 0) >= limit
+    return (job.text("status", "failed")?.toIntOrNull() ?: 0) + more > limit
+  }
+
+  /**
+   * What [job] loses when its [pod] is evicted, one of [together]; null when it does not count it.
+   * The first rule on a pod put out is the one that applies: one before it on exit codes may too, by
+   * how the pod stops.
+   */
+  fun evicted(job: JsonObject, pod: JsonObject, together: Int): JobCost? {
+    val rule = job.list("spec", "podFailurePolicy", "rules").firstOrNull { r -> r.list("onPodConditions").any { it.text("type") == DISRUPTED && (it.text("status") ?: "True") == "True" } }
+    val ofIndex = job.text("spec", "backoffLimitPerIndex")?.toIntOrNull()
+    val failedOfIndex = pod.text("metadata", "annotations", INDEX_FAILURES)?.toIntOrNull() ?: 0
+    return when {
+      rule.text("action") == "Ignore" -> null
+      rule.text("action") == "FailJob" -> JobCost.POLICY
+      lastTry(job, together) -> JobCost.LAST
+      rule.text("action") == "FailIndex" || (ofIndex != null && failedOfIndex >= ofIndex) -> JobCost.INDEX
+      else -> JobCost.TRY
+    }
   }
 
   /** [listed] as the status writes indexes, "1,3-5", spaced out, the first [RUNS] of them. */
@@ -77,6 +95,9 @@ internal object JobRules {
     val said = txt(if (on.text("operator") == "NotIn") R.string.job_rule_other_codes else R.string.job_rule_codes, values)
     return on.text("containerName")?.let { txt(R.string.job_rule_codes_of, said, it) } ?: said
   }
+
+  /** The annotation that carries how many pods of its index failed before this one. */
+  private const val INDEX_FAILURES = "batch.kubernetes.io/job-index-failure-count"
 
   /** The condition of a pod its cluster puts out: a drain, an eviction, a preemption. */
   private const val DISRUPTED = "DisruptionTarget"

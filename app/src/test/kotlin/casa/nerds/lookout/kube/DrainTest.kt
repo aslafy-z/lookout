@@ -244,8 +244,8 @@ class DrainTest {
     fun here(operator: String, key: String = "kubernetes.io/hostname", value: String = "n1", of: String = "matchExpressions") =
       """{"required":{"nodeSelectorTerms":[{"$of":[{"key":"$key","operator":"$operator","values":["$value"]}]}]}}"""
     fun required(affinity: String) = affinity.replace("required", "requiredDuringSchedulingIgnoredDuringExecution").let { ""","affinity":{"nodeAffinity":$it}""" }
-    fun volume(claim: String, affinity: String, namespace: String = "shop") =
-      json("""{"metadata":{"name":"pv-$claim"},"spec":{"claimRef":{"namespace":"$namespace","name":"$claim"},"nodeAffinity":$affinity}}""")
+    fun volume(claim: String, affinity: String, namespace: String = "shop", phase: String = "Bound") =
+      json("""{"metadata":{"name":"pv-$claim"},"spec":{"claimRef":{"namespace":"$namespace","name":"$claim"},"nodeAffinity":$affinity},"status":{"phase":"$phase"}}""")
     fun claims(claim: String) = ""","volumes":[{"name":"data","persistentVolumeClaim":{"claimName":"$claim"}}]"""
 
     val nodes = listOf(named("n1", labels = ""","pool":"db""""), named("n2", labels = ""","pool":"db""""), named("n3"))
@@ -255,6 +255,8 @@ class DrainTest {
     assertEquals("a disk of this machine", Nowhere.VOLUME, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In")))))
     assertEquals("the volume of another namespace", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", here("In"), "blog"))))
     assertEquals("a volume every node reaches", null, of(claims("data-db-0"), nodes, listOf(volume("data-db-0", "null"))))
+    val earlier = volume("data-db-0", here("In"), phase = "Released")
+    assertEquals("the volume of an earlier claim of that name", null, of(claims("data-db-0"), nodes, listOf(earlier, volume("data-db-0", "null"))))
     val scratch = ""","volumes":[{"name":"tmp","ephemeral":{"volumeClaimTemplate":{}}}]"""
     assertEquals("a claim made for the pod", Nowhere.VOLUME, of(scratch, nodes, listOf(volume("db-0-tmp", here("In")))))
 
@@ -269,6 +271,73 @@ class DrainTest {
 
     assertEquals("nothing starts it again", null, of(""","nodeSelector":{"kubernetes.io/hostname":"n1"}""", nodes, phase = "Succeeded"))
     assertEquals("it stays on the node", null, of(""","nodeSelector":{"kubernetes.io/hostname":"n1"}""", nodes, owner = "DaemonSet"))
+  }
+
+  @Test
+  fun aWorkloadWithoutACopyElsewhereIsDownWhileItsPodMoves() {
+    fun line(name: String, node: String, owner: String = "StatefulSet", ready: Int = 1) =
+      PodSummary("shop", name, node, "Running", ready, 1, 0, meta = PodMeta(ownerReferences = listOf(OwnerReference(owner, "own-" + name.substringBefore('-'), controller = true))))
+    val pods = listOf(pod("web-1"), pod("db-1"), pod("db-2"), pod("api-1"), pod("load-1", owner = "Job"), pod("cni-1", owner = "DaemonSet"), pod("slow-1"))
+    val table =
+      listOf(
+        line("web-1", "n1"),
+        line("web-2", "n2"),
+        line("db-1", "n1"),
+        line("db-2", "n1"),
+        line("api-1", "n1"),
+        line("api-2", "n2", ready = 0),
+        line("load-1", "n1", owner = "Job"),
+        line("cni-1", "n1", owner = "DaemonSet"),
+        line("slow-1", "n1", ready = 0),
+      )
+    val plan = Drain.withOnlyCopies(plan(pods), table)
+    assertEquals(listOf("api-1", "db-1", "db-2"), plan.pods.filter { it.only != null }.map { it.name })
+    assertEquals("both pods are of one workload", 2, plan.interrupted)
+    assertEquals("the pods of the cluster were not read", 0, Drain.withOnlyCopies(plan(pods), emptyList()).interrupted)
+    val stuck = plan(listOf(pod("db-1", extra = ""","nodeSelector":{"disk":"fast"}""")), nodes = listOf(node("n1"), node("n2")))
+    assertEquals("it has nowhere to go, which says more", 0, Drain.withOnlyCopies(stuck, table).interrupted)
+  }
+
+  @Test
+  fun aPlanTellsWhatEachJobLosesWithItsPod() {
+    fun ofJob(name: String, meta: String = "", phase: String = "Running", api: String = "batch/v1") =
+      json("""{"metadata":{"name":"$name-x","namespace":"shop","uid":"u-$name","ownerReferences":[{"apiVersion":"$api","kind":"Job","name":"$name","controller":true}]$meta},"spec":{"nodeName":"n1"},"status":{"phase":"$phase"}}""")
+    fun job(name: String, spec: String, failed: Int = 0) = json("""{"metadata":{"name":"$name","namespace":"shop"},"spec":{$spec},"status":{"active":1,"failed":$failed}}""")
+    fun put(action: String) = """"backoffLimit":0,"podFailurePolicy":{"rules":[{"action":"$action","onPodConditions":[{"type":"DisruptionTarget","status":"True"}]}]}"""
+    val third = ""","annotations":{"batch.kubernetes.io/job-index-failure-count":"2"}"""
+    val pods =
+      listOf(
+        ofJob("import"), ofJob("load"), ofJob("late"), ofJob("ignored"), ofJob("strict"), ofJob("grid", third), ofJob("wide"), ofJob("unread"),
+        ofJob("done", phase = "Succeeded"), ofJob("leaving", ""","deletionTimestamp":"2026-12-25T01:00:00Z""""), ofJob("train", api = "batch.volcano.sh/v1alpha1"), pod("web-1"),
+      )
+    val limits = """"backoffLimit":2147483647,"backoffLimitPerIndex":2"""
+    val jobs =
+      listOf(
+        job("import", """"backoffLimit":0"""), job("load", """"backoffLimit":6""", failed = 1), job("late", """"backoffLimit":2""", failed = 2), job("ignored", put("Ignore")), job("strict", put("FailJob")),
+        job("grid", limits), job("wide", limits), job("done", """"backoffLimit":0"""), job("leaving", """"backoffLimit":0"""), job("train", """"backoffLimit":0"""),
+      )
+    assertEquals(listOf("import", "load", "late", "ignored", "strict", "grid", "wide", "unread"), Drain.jobs(pods).map { it.second })
+    val told = Drain.withJobs(plan(pods), pods, jobs)
+    assertEquals(
+      mapOf("import" to JobCost.LAST, "load" to JobCost.TRY, "late" to JobCost.LAST, "strict" to JobCost.POLICY, "grid" to JobCost.INDEX, "wide" to JobCost.TRY),
+      told.pods.mapNotNull { p -> p.cost?.let { p.name.removeSuffix("-x") to it } }.toMap(),
+    )
+    assertEquals(3, told.failingJobs)
+  }
+
+  @Test
+  fun thePodsOfOneJobAreCountedTogether() {
+    fun working(job: String, name: String) =
+      json("""{"metadata":{"name":"$name","namespace":"shop","uid":"u-$name","ownerReferences":[{"apiVersion":"batch/v1","kind":"Job","name":"$job","controller":true}]},"spec":{"nodeName":"n1"},"status":{"phase":"Running"}}""")
+    fun costs(spec: String): List<JobCost?> {
+      val pods = listOf(working("import", "import-1"), working("import", "import-2"), working("other", "other-1"))
+      val jobs = listOf("import", "other").map { json("""{"metadata":{"name":"$it","namespace":"shop"},"spec":{$spec},"status":{"active":2}}""") }
+      return Drain.withJobs(plan(pods), pods, jobs).pods.sortedBy { it.name }.map { it.cost }
+    }
+    assertEquals("two pods for one try", listOf(JobCost.LAST, JobCost.LAST, JobCost.TRY), costs(""""backoffLimit":1"""))
+    assertEquals(listOf(JobCost.TRY, JobCost.TRY, JobCost.TRY), costs(""""backoffLimit":2"""))
+    val ignored = """"podFailurePolicy":{"rules":[{"action":"Ignore","onPodConditions":[{"type":"DisruptionTarget"}]}]}"""
+    assertEquals("none is counted", listOf(null, null, null), costs(""""backoffLimit":0,$ignored"""))
   }
 
   @Test

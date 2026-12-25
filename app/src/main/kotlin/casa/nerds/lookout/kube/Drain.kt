@@ -54,13 +54,29 @@ enum class Nowhere(@StringRes val words: Int) {
   CLOSED(R.string.drain_nowhere_closed),
 }
 
+/** What the eviction of a pod costs its Job, which counts it as a failed pod. [ends]: the whole Job fails. */
+enum class JobCost(@StringRes val words: Int, val ends: Boolean = false) {
+  /** Another pod starts the work again, while the Job has tries left. */
+  TRY(R.string.drain_job_try),
+
+  /** The index of the pod fails, the others go on. */
+  INDEX(R.string.drain_job_index),
+
+  /** The Job has fewer tries left than pods on the node. */
+  LAST(R.string.drain_job_last, ends = true),
+
+  /** Its `podFailurePolicy` ends it at the first pod put out. */
+  POLICY(R.string.drain_job_policy, ends = true),
+}
+
 /**
  * One pod of a node being drained. [owner] is the controller that owns it ("ReplicaSet web-5d9"),
  * [emptyDirs] the volumes whose data goes with the pod, [blockedBy] the PodDisruptionBudgets that
  * select it and allow no disruption now, or all of them when they are several, [budgets] every one that selects it (one
  * that allows a disruption may hold it once another pod took it), [kept] how they never let it go.
  * [nowhere] is why no other node takes it once evicted, null when one does or when that is not known,
- * [grace] how long it has to stop before it is ended.
+ * [grace] how long it has to stop before it is ended, [only] its workload when no other node runs a copy of it ([Drain.withOnlyCopies]),
+ * [cost] what its Job loses with it ([Drain.withJobs]).
  */
 data class DrainPod(
   val namespace: String,
@@ -74,6 +90,8 @@ data class DrainPod(
   val kept: BudgetKeeps? = null,
   val nowhere: Nowhere? = null,
   val grace: Duration? = null,
+  val only: WorkloadRef? = null,
+  val cost: JobCost? = null,
 )
 
 /**
@@ -106,6 +124,14 @@ data class DrainPlan(
       val stuck = pods.count { it.nowhere != null }
       return if (stuck > 0) plural(R.plurals.drain_stranded, stuck, stuck) else null
     }
+
+  /** How many workloads are down while their pods move, as no other node runs a copy of them. */
+  val interrupted: Int
+    get() = pods.mapNotNull { it.only }.distinct().size
+
+  /** How many Jobs fail as a whole once their pods are evicted. */
+  val failingJobs: Int
+    get() = pods.filter { it.cost?.ends == true }.distinctBy { it.namespace to it.owner }.size
 
   /** The pods a drain evicts, in order; the ones without a controller only when [withBare]. */
   fun targets(withBare: Boolean): List<DrainPod> = pods.filter { it.fate == DrainFate.EVICT || (withBare && it.fate == DrainFate.BARE) }
@@ -197,12 +223,11 @@ object Drain {
   fun claims(pod: JsonObject): Boolean = pod.list("spec", "volumes").any { it.at("persistentVolumeClaim") != null || it.at("ephemeral") != null }
 
   /** Whether [volume] is bound to a claim [pod] mounts, one it names or the one made for it from an `ephemeral` volume. */
-  private fun mounts(pod: JsonObject, volume: JsonObject): Boolean =
-    volume.text("spec", "claimRef", "namespace") == pod.text("metadata", "namespace") &&
-      volume.text("spec", "claimRef", "name").let { claim ->
-        claim != null &&
-          pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
-      }
+  private fun mounts(pod: JsonObject, volume: JsonObject): Boolean {
+    val (namespace, claim) = PersistentVolumes.claimOf(volume) ?: return false
+    return namespace == pod.text("metadata", "namespace") &&
+      pod.list("spec", "volumes").any { v -> claim == v.text("persistentVolumeClaim", "claimName") || (v.at("ephemeral") != null && claim == "${pod.text("metadata", "name")}-${v.text("name")}") }
+  }
 
   /** Whether the kubelet of the Node object [node] went silent: the node controller then sets its Ready condition to Unknown. */
   private fun silent(node: JsonObject): Boolean = (node.at("status", "conditions") as? JsonArray).orEmpty().any { it.text("type") == "Ready" && it.text("status") == KubeNode.SILENT }
@@ -258,6 +283,37 @@ object Drain {
     val open = placed.flatMap { it.nodes }.toSet()
     val rooms = others.orEmpty().filter { it.text("metadata", "name") in open }.associate { it.text("metadata", "name").orEmpty() to NodeResources.room(it).allocatable }
     return DrainPlan(node, cordoned, planned, otherNodes = nodes?.let { otherSchedulable(node, it, evicted) }, toPlace = placed, rooms = rooms)
+  }
+
+  /**
+   * [plan] with the pods marked that are ready and whose workload has no ready copy on another
+   * node, by the [pods] of the cluster. One that has nowhere to go says that already, and the pod
+   * of a Job serves nobody: it starts its work again.
+   */
+  fun withOnlyCopies(plan: DrainPlan, pods: List<PodSummary>): DrainPlan {
+    val (here, elsewhere) = pods.filter { it.node != null && it.state == PodState.OK }.partition { it.node == plan.node }
+    val served = elsewhere.mapTo(HashSet()) { it.asPod().workload }
+    val only = here.associate { (it.namespace to it.name) to it.asPod().workload }.filterValues { it.kind != "Job" && it !in served }
+    return plan.copy(pods = plan.pods.map { p -> if (p.fate == DrainFate.EVICT && p.nowhere == null) p.copy(only = only[p.namespace to p.name]) else p })
+  }
+
+  /** The Job whose work [pod] does, by namespace and name; null when it has none, has run to its end, or is on its way out already. */
+  private fun jobOf(pod: JsonObject): Pair<String, String>? =
+    ObjectFacts.controller(pod)
+      ?.takeIf { it.kind == "Job" && it.group == "batch" && pod.text("status", "phase") !in FINISHED && pod.text("metadata", "deletionTimestamp") == null }
+      ?.let { pod.text("metadata", "namespace").orEmpty() to it.name }
+
+  /** The Jobs that [pods] work for, by namespace and name: [withJobs] reads what each loses. */
+  fun jobs(pods: List<JsonObject>): Set<Pair<String, String>> = pods.mapNotNull { jobOf(it) }.toSet()
+
+  /** [plan] with what the eviction of each of the [pods] of the node costs its Job, by the [jobs] that could be read. */
+  fun withJobs(plan: DrainPlan, pods: List<JsonObject>, jobs: List<JsonObject>): DrainPlan {
+    val named = jobs.associateBy { it.text("metadata", "namespace").orEmpty() to it.text("metadata", "name").orEmpty() }
+    val evicted = plan.pods.filter { it.fate == DrainFate.EVICT }.mapTo(HashSet()) { it.uid }
+    val working = pods.filter { it.text("metadata", "uid") in evicted }.mapNotNull { pod -> jobOf(pod)?.let { pod to it } }
+    val together = working.groupingBy { it.second }.eachCount()
+    val costs = working.associate { (pod, job) -> pod.text("metadata", "uid") to named[job]?.let { JobRules.evicted(it, pod, together.getValue(job)) } }
+    return plan.copy(pods = plan.pods.map { if (it.uid in evicted) it.copy(cost = costs[it.uid]) else it })
   }
 
   private val FINISHED = setOf("Succeeded", "Failed")
