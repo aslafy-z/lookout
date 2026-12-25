@@ -37,8 +37,7 @@ class PolicyPagesTest {
     val page = Autoscalers.page(hpa, now).en()
     assertEquals("2 replicas, metrics not read", page.headline)
     assertTrue(page.problem!!.startsWith("FailedGetResourceMetric: the HPA was unable to compute the replica count"))
-    // What it wants is left out while its metrics are not read: the status says 0.
-    assertEquals(listOf(Stat("2", "current"), Stat("2", "min"), Stat("4", "max")), page.stats)
+    assertEquals(listOf(Stat("2", "min"), Stat("4", "max")), page.stats)
     assertEquals(
       listOf(
         "Scale up" to "the most of 100 % per 15 s, 4 pods per 15 s",
@@ -83,10 +82,12 @@ class PolicyPagesTest {
     val page = Autoscalers.page(atMax(), now)
     assertEquals(PageHealth.WARN, page.health)
     val en = page.en()
-    assertEquals("At max 4 of 4, CPU 92 % of 70 %", en.headline)
+    assertEquals("At its maximum", en.headline)
     assertNull(en.problem)
-    assertEquals(listOf(Stat("4", "current"), Stat("4", "desired"), Stat("2", "min"), Stat("4", "max", warn = true)), en.stats)
-    // The headline says that it is at its maximum, and what it reads.
+    // Its maximum is its count.
+    assertEquals(listOf(Stat("2", "min"), Stat("4", "max", warn = true)), en.stats)
+    assertEquals("the metric that asks for more", listOf(true, false, false, false), page.entries.map { it.look })
+    // The headline says that it is at its maximum.
     assertEquals(listOf("Last scale", "Scale up", "Scale down"), en.rows.map { it.first })
     assertEquals("3 min ago", en.rows.toMap()["Last scale"])
     assertEquals(listOf("92 % of 70 %", "80 of 100 · per pod", "1500 of 2k · Ingress web", "12 of 30 · outside the cluster"), en.entries.map { it.detail })
@@ -97,8 +98,9 @@ class PolicyPagesTest {
     // The controller lets a metric go a tenth past its target before it asks for a replica.
     val content = Json.parseToJsonElement(atMax().toString().replace("\"averageUtilization\":92", "\"averageUtilization\":72").replace("\"status\":\"True\",\"reason\":\"TooManyReplicas\"", "\"status\":\"False\",\"reason\":\"DesiredWithinRange\"")).jsonObject
     assertNull(Autoscalers.page(content, now).health)
-    assertEquals("At max 4 of 4", Autoscalers.page(content, now).en().headline)
+    assertEquals("At its maximum", Autoscalers.page(content, now).en().headline)
     assertFalse(Autoscalers.page(content, now).stats.any { it.warn })
+    assertFalse(Autoscalers.page(content, now).entries.any { it.look })
     assertFalse(Autoscalers.row(content).look)
   }
 
@@ -114,11 +116,21 @@ class PolicyPagesTest {
   }
 
   @Test
-  fun anAutoscalerBelowItsMaximumSaysItsCountAndFirstMetric() {
+  fun anAutoscalerSaysItsCountInAnyState() {
+    fun page(vararg changes: Pair<String, String>) =
+      Autoscalers.page(Json.parseToJsonElement(changes.fold(atMax().toString()) { text, (from, to) -> text.replace(from, to).also { assertTrue(from, it != text) } }).jsonObject, now).en()
+    val stuck = page("\"type\":\"AbleToScale\",\"status\":\"True\"" to "\"type\":\"AbleToScale\",\"status\":\"False\"")
+    assertEquals("Cannot scale", stuck.headline)
+    assertEquals(listOf(Stat("4", "current"), Stat("2", "min"), Stat("4", "max")), stuck.stats)
+    assertEquals("Scaling 4 → 0", page("\"desiredReplicas\":4" to "\"desiredReplicas\":0", "\"minReplicas\":2" to "\"minReplicas\":0").headline)
+  }
+
+  @Test
+  fun anAutoscalerBelowItsMaximumSaysItsCount() {
     val hpa = atMax().let { JsonObject(it + ("spec" to JsonObject(it["spec"]!!.jsonObject + ("maxReplicas" to Json.parseToJsonElement("10"))))) }
     assertEquals("Scaling 4 → 6", Autoscalers.page(JsonObject(hpa + ("status" to JsonObject(hpa["status"]!!.jsonObject + ("desiredReplicas" to Json.parseToJsonElement("6"))))), now).en().headline)
     val page = Autoscalers.page(hpa, now)
-    assertEquals("4 replicas, CPU 92 % of 70 %", page.en().headline)
+    assertEquals("4 replicas", page.en().headline)
     assertEquals("held at its maximum", page.en().rows.toMap()["Range"])
     assertNull(page.health)
     val new = JsonObject(hpa - "status")

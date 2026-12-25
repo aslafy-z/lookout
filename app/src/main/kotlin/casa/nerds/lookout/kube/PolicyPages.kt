@@ -97,9 +97,10 @@ object Autoscalers {
   }
 
   /**
-   * The page of [hpa]: how many replicas it holds against its range, its metrics against their
-   * targets, whether it is held at an end of its range, its last scale and how it may move. At its maximum
-   * while it asks for more ([held]) the headline needs a look: it cannot add the replicas it wants.
+   * The page of [hpa]: how many replicas it holds, its range, its metrics against their targets,
+   * whether it is held at an end of its range, its last scale and how it may move. At its maximum
+   * while it asks for more ([held]) the headline needs a look, as do the metrics that ask: it cannot
+   * add the replicas it wants.
    */
   fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
     val spec = hpa.at("spec")
@@ -107,18 +108,15 @@ object Autoscalers {
     val min = spec.int("minReplicas", 1)
     val max = spec.int("maxReplicas", 1)
     val current = status.int("currentReplicas")
-    val desired = status.int("desiredReplicas")
     val conditions = (status?.at("conditions") as? JsonArray).orEmpty().associateBy { it.at("type")?.text() }
     val active = conditions["ScalingActive"]
     val limited = conditions["ScalingLimited"]
-    val reading = active?.at("status")?.text() != "False"
     val metrics = metrics(hpa)
     val state = state(hpa, metrics)
     val stats =
       listOfNotNull(
-        stat("$current", R.string.stat_current),
-        // What it wants means nothing while its metrics are not read: it then says 0.
-        stat("$desired", R.string.stat_desired, desired != current).takeIf { reading },
+        // Any other headline says the count.
+        stat("$current", R.string.stat_current).takeIf { stop(hpa)?.unread == false },
         stat("$min", R.string.stat_min),
         stat("$max", R.string.stat_max, state.held),
       )
@@ -133,14 +131,15 @@ object Autoscalers {
         behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
         behavior(spec?.at("behavior", "scaleDown"))?.let { row(R.string.label_scale_down, it) },
       )
-    val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of)) }
+    val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of), look = state.held && m.over) }
     val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
     return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held })
   }
 
   /**
    * What [hpa] says of itself, the one place its words are decided: its page's headline and
-   * problem line, and the line of its row on the page of the workload it scales. [trouble]: it
+   * problem line, and the line of its row on the page of the workload it scales, which adds the
+   * range and the metric its own page shows under its headline. [trouble]: it
    * cannot scale, its metrics are not read, or it is held at its maximum while it asks for more;
    * [held] is the last alone, the look of its page (the other two have a problem line).
    */
@@ -161,22 +160,24 @@ object Autoscalers {
     val desired = status.int("desiredReplicas")
     val stop = stop(hpa)
     val off = condition(hpa, "ScalingActive")?.text("reason") == DISABLED
-    val over = metrics.firstOrNull { it.over }
-    val shown = over ?: metrics.firstOrNull { it.current != null }
     val held = held(hpa)
     val headline =
       when {
         stop?.unread == false -> txt(R.string.hpa_cannot_scale)
         off -> txt(R.string.hpa_off)
         stop != null -> plural(R.plurals.hpa_metrics_unread, current, current)
-        held && over != null -> txt(R.string.hpa_at_max_over, current, max, shortName(over.name), over.current.orEmpty(), over.target)
-        current >= max -> txt(R.string.hpa_at_max, current, max)
-        desired != current && desired > 0 -> txt(R.string.hpa_scaling, current, desired)
-        shown != null -> plural(R.plurals.hpa_steady_metric, current, current, shortName(shown.name), shown.current.orEmpty(), shown.target)
+        // A wish of 0 counts where the range allows it: a status without one reads as 0 too.
+        desired != current && (desired > 0 || min == 0) -> txt(R.string.hpa_scaling, current, desired)
+        current >= max -> txt(R.string.hpa_at_its_max)
         else -> plural(R.plurals.hpa_steady, current, current)
       }
     val trouble = stop != null || held
-    val line = if (trouble || off) headline else plural(R.plurals.hpa_row_sets, current, current, min, max)
+    val line =
+      when {
+        stop != null || off -> headline
+        held -> metrics.firstOrNull { it.over }?.let { txt(R.string.hpa_at_max_over, current, max, shortName(it.name), it.current.orEmpty(), it.target) } ?: txt(R.string.hpa_at_max, current, max)
+        else -> plural(R.plurals.hpa_row_sets, current, current, min, max)
+      }
     return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, held, line)
   }
 
