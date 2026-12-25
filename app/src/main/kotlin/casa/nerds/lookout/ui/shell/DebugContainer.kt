@@ -15,6 +15,7 @@ import casa.nerds.lookout.ui.components.InsetField
 import casa.nerds.lookout.ui.components.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import casa.nerds.lookout.ui.components.Sheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.kube.DebugContainerException
 import casa.nerds.lookout.kube.KubeDebug
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.ui.components.CopyButton
@@ -51,6 +53,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.components.OnCluster
+
+/** A debug container added here that does not run yet, and the [image] it was added with. [over] when it never will: another one takes its place. */
+private class AddedContainer(val name: String, val image: String, val over: Boolean)
 
 /**
  * Offers a debug container next to [target]'s container, whose image has no shell: names the
@@ -77,15 +82,21 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
   var busy by remember { mutableStateOf(false) }
   // The container just added, while it starts.
   var starting by remember { mutableStateOf<String?>(null) }
+  // The container just added that does not run.
+  var added by remember { mutableStateOf<AddedContainer?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   // Looked up once: the one debug container that already runs here, or that none does.
   val running by produceState<Result<String?>?>(null, target) { value = runCatching { debug.running(target) } }
   val reuse = running?.getOrNull()
 
-  LaunchedEffect(image, name, running) {
+  // Asked for again as it was, a container that is in the pod is waited for: it cannot be taken out, and a second one would give nothing more.
+  val again = added?.takeIf { !it.over && it.image == image.trim() }
+  val waits = again != null
+
+  LaunchedEffect(image, name, running, waits) {
     check = null
     request = null
-    if (running == null || reuse != null || image.isBlank()) return@LaunchedEffect
+    if (running == null || reuse != null || waits || image.isBlank()) return@LaunchedEffect
     // The image is being typed: the API server is asked once it stands still.
     delay(CHECK_AFTER_MS)
     runCatching { debug.add(target, name, image.trim(), dryRun = true, proof = null) }
@@ -100,10 +111,12 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
       }
   }
 
-  val sheet = rememberSheetState()
+  // While the addition is out the sheet stays: its answer tells whether the container is there.
+  val adding = busy && starting == null
+  val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !busy || starting != null })
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
   LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  Sheet(onDismissRequest = { onDone(null) }, sheetState = sheet, marked = cluster) {
+  Sheet(onDismissRequest = { if (!busy || starting != null) onDone(null) }, sheetState = sheet, marked = cluster) {
     Column(
       Modifier.dropsSelectionOnTapOutside().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -153,7 +166,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
         when {
           starting != null -> stringResource(R.string.debug_starting, starting.orEmpty())
           running == null -> stringResource(R.string.write_checking)
-          reuse != null -> null
+          reuse != null || waits -> null
           image.isBlank() -> stringResource(R.string.debug_image_missing)
           else -> check ?: stringResource(R.string.write_checking)
         }
@@ -161,7 +174,7 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
       status?.let { Selectable(enabled = checkFailed && starting == null) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
       error?.let { AnswerError(it) }
       Button(
-        enabled = !busy && (reuse != null || (check != null && !checkFailed)),
+        enabled = !busy && (reuse != null || waits || (check != null && !checkFailed)),
         onClick = {
           busy = true
           error = null
@@ -173,14 +186,24 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
                 onDone(reuse)
               } else {
                 val chosen = image.trim()
-                val added = name
-                // The addition opens the new container's shell window too: its shell opens without a second prompt.
-                debug.add(target, added, chosen, dryRun = false, proof = requireUnlock(context, title, listOf("${target.namespace}/${target.pod}", target.container).filter { it.isNotEmpty() }.joinToString(" · "), cluster))
-                name = KubeDebug.newName()
-                app.shellSettings.setDebugImage(cluster.key, chosen)
-                starting = added
-                debug.awaitRunning(target, added)
-                onDone(added)
+                val next = again?.name ?: name
+                val where = listOf("${target.namespace}/${target.pod}", target.container).filter { it.isNotEmpty() }.joinToString(" · ")
+                if (again == null) {
+                  // The addition opens the new container's shell window too: its shell opens without a second prompt.
+                  debug.add(target, next, chosen, dryRun = false, proof = requireUnlock(context, title, where, cluster))
+                  name = KubeDebug.newName()
+                  app.shellSettings.setDebugImage(cluster.key, chosen)
+                }
+                starting = next
+                try {
+                  debug.awaitRunning(target, next)
+                } catch (e: Exception) {
+                  added = AddedContainer(next, chosen, over = (e as? DebugContainerException)?.over == true)
+                  throw e
+                }
+                val place = target.copy(container = next)
+                if (!app.shell.covers(ShellPlace(cluster.key, place))) data.unlockShell(place, requireUnlock(context, title, where, cluster))
+                onDone(next)
               }
             } catch (e: Exception) {
               error = e.message
@@ -192,9 +215,9 @@ internal fun DebugContainerSheet(target: ExecTarget, onDone: (String?) -> Unit) 
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(if (reuse != null) R.string.shell_unlock_connect else R.string.debug_unlock_add))
+        Text(stringResource(if (reuse != null) R.string.shell_unlock_connect else if (waits) R.string.shell_wait_again else R.string.debug_unlock_add))
       }
-      TextButton(onClick = { onDone(null) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      TextButton(onClick = { onDone(null) }, enabled = !adding, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }

@@ -1031,7 +1031,8 @@ with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+the clipboard at that tap only and leaves out its control characters, but for
+tabs and line breaks. A screen reader hears whether Ctrl is armed, and
 has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
@@ -1042,7 +1043,8 @@ connection closes. A program that takes neither key, an editor for one, stays
 in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
 
 Line by line is the other mode: every line typed runs as a command of its own
-(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over,
+(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over
+(several lines pasted in show as such, and run as one command),
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
@@ -1058,7 +1060,8 @@ escalation, no capabilities and the runtime's seccomp profile, which passes
 the `restricted` Pod Security Standard. The sheet shows the exact request,
 checks it with a server-side dry run, so a refusal by RBAC or admission shows
 in the API server's words before anything is added, then asks for the screen
-lock. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
+lock. One that does not run is told why and can be waited for again: a second
+one is added for another image only. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
 and stays listed until the pod is replaced. One that still runs is used again
 instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
@@ -1227,8 +1230,10 @@ everywhere but `kube-system`.
 The pod is checked with a server-side dry run, so a refusal by RBAC, Pod
 Security or admission shows in the API server's words and the button stays
 disabled; then comes the screen lock, the pod is created, and the sheet waits
-for it to run, telling why when it does not (the node cannot pull the image,
-say) and offering to delete it. The shell then opens in it like in any
+for it to run, a minute and a half at most and through a network that drops,
+telling why when it does not (the node cannot pull the image, say). It then
+offers to delete the pod, or to wait for the same one again; another image or
+namespace makes a new one. Cancel during the wait ends it and offers the same. The shell then opens in it like in any
 container, as a terminal or line by line. A node shell pod that already runs
 on the node is used again instead of creating another. Leaving the shell (its
 Back, or in two panes a row, a tab, Settings or another cluster) asks

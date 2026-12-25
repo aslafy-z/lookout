@@ -9,7 +9,6 @@ import casa.nerds.lookout.text.TxtException
 import java.net.URLEncoder
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
@@ -27,8 +26,8 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** A node shell pod could not be started; the message says why, in the cluster's words where it gave any. */
-class NodeShellException(txt: Txt) : TxtException(txt)
+/** A node shell pod does not run; the message says why, in the cluster's words where it gave any. [over] when it never will: its container ended. */
+class NodeShellException(txt: Txt, val over: Boolean = false) : TxtException(txt)
 
 /** Where a node shell pod stands: [running], or not yet or no longer ([ended]), with the kubelet's [reason] and [message]. */
 data class NodeShellState(val running: Boolean, val ended: Boolean = false, val reason: String? = null, val message: String? = null)
@@ -69,16 +68,16 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
       Sent("POST", path, body)
     }
 
-  /** Returns once the container of the pod [name] runs; fails with [explain]'s words when it cannot start, or after [START_POLLS] looks. */
+  /** Returns once the container of the pod [name] runs; fails with [explain]'s words when it cannot start, or when it still does not run at the end of [awaitStart]. */
   suspend fun awaitRunning(namespace: String, name: String) {
     var last = NodeShellState(running = false)
-    repeat(START_POLLS) {
-      last = state(get(ResourceTypes.forKind("Pod")!!.path(namespace, name)))
-      if (last.running) return
-      if (last.ended || last.reason in KubeDebug.FATAL_REASONS) throw NodeShellException(explain(last))
-      delay(POLL_MS)
-    }
-    throw NodeShellException(txt(R.string.node_shell_not_running_yet, name) + last.reason?.let { " ($it)" }.orEmpty())
+    val start =
+      awaitStart {
+        last = state(get(ResourceTypes.forKind("Pod")!!.path(namespace, name)))
+        if (!last.running && (last.ended || last.reason in KubeDebug.FATAL_REASONS)) throw NodeShellException(explain(last), over = last.ended)
+        last.running
+      }
+    if (!start.runs) throw NodeShellException(txt(R.string.node_shell_not_running_yet, name) + (start.silence?.message ?: last.reason)?.let { " ($it)" }.orEmpty())
   }
 
   /**
@@ -125,8 +124,6 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
     private const val SUFFIX_LENGTH = 5
     private const val NAME_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
     private const val JSON = "application/json"
-    private const val POLL_MS = 1_000L
-    private const val START_POLLS = 90
 
     @OptIn(ExperimentalSerializationApi::class)
     private val pretty = Json {

@@ -309,8 +309,9 @@ each control plane the cluster discovered is then asked for its own
 member's status (`TalosClient.etcdViews`). The etcd screen says so above
 the cards; a member that does not answer keeps its card. Now's etcd tile
 reads the members the same way: without a leader it counts those that
-answer, amber, as "etcd members, no leader". A control plane's page links
-to etcd by name.
+answer, amber, as "etcd members, no leader". The list is asked of a control
+plane whose Node is ready when there is one, and of another once that one no
+longer is. A control plane's page links to etcd by name.
 etcd keeps one list of alarms, which every member tells whole: each alarm is
 shown on the member that raised it, and one of a member that is not listed
 in a line of its own. Each member repeats them among its errors, which are
