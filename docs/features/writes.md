@@ -215,7 +215,10 @@ own tool does:
   error color; on a pod it is Delete pod and keeps its button, and the sheet
   says what follows: another pod by its controller, none for a bare one, the
   same one again for a static pod (its kubelet runs it from a file), nothing
-  stopped for one that has ended, as an evicted pod. The sheet
+  stopped for one that has ended, as an evicted pod. The Job of a pod counts
+  it as a failed try, and the check says in amber when it has none left
+  (`status.failed` has reached `backoffLimit`): the whole Job then fails. A
+  Job that ignores some exit codes (`podFailurePolicy`) gets no such line. The sheet
   lists what becomes of the things around it, a group for each and a row a
   kind or an object. "Deleted with it": the objects it owns at any depth, by
   kind with their count, from the index Search follows `of:` through (read

@@ -195,8 +195,9 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
       // The dry run is asked for in the options too; the request shown is the one that deletes.
       is WriteAction.Delete -> {
         val answer = exchange("DELETE", action.path, Deletes.options(action.uid, action.force, dryRun), JSON, dryRun)
-        val stays = runCatching { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }.getOrNull()?.let(Deletes::stays)
-        Sent("DELETE", action.path, Deletes.options(action.uid, action.force), stays = stays)
+        val gone = runCatching { KubeClient.json.decodeFromString(JsonObject.serializer(), answer) }.getOrNull()
+        val sent = Sent("DELETE", action.path, Deletes.options(action.uid, action.force), stays = gone?.let(Deletes::stays))
+        if (dryRun && !action.force && gone != null && action.after == PodAfter.TRY) sent.copy(caution = lastTry(action.namespace, gone)) else sent
       }
       is WriteAction.DeleteNodeShell -> {
         val path = ResourceTypes.forKind("Pod")!!.path(action.namespace, action.name)
@@ -370,6 +371,18 @@ class KubeWrites(private val server: String, private val http: OkHttpClient) {
         return null
       }
     return QuotaRoom.added(quotas, workload.at("spec", "template", "spec"), to - made(workload, from))
+  }
+
+  /** That the Job of [pod] fails once it is deleted, as it has no try left for another. */
+  private suspend fun lastTry(namespace: String, pod: JsonObject): Txt? {
+    val owner = pod.list("metadata", "ownerReferences").firstOrNull { it.text("kind") == "Job" }?.text("name") ?: return null
+    val job =
+      try {
+        get(ResourceTypes.forKind("Job")!!.path(namespace, owner))
+      } catch (_: IOException) {
+        return null
+      }
+    return if (JobRules.lastTry(job)) txt(R.string.write_delete_pod_last_try) else null
   }
 
   /** What goes with the replicas the StatefulSet at [path] stops, scaled [from] so many [to] fewer; null when nothing does. */

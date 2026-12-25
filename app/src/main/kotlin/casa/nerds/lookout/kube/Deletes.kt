@@ -81,6 +81,8 @@ data class ModuleDelete(
 enum class PodAfter(@StringRes val effect: Int) {
   /** Its controller makes another. */
   REPLACED(R.string.write_delete_pod_effect),
+  /** Its Job counts it as a failed try, and makes another while it has tries left. */
+  TRY(R.string.write_delete_pod_effect_try),
   /** Nothing owns it. */
   BARE(R.string.write_delete_pod_effect_bare),
   /** A static pod, owned by its Node: the kubelet runs it from a file, and puts its entry back in the API. */
@@ -94,8 +96,13 @@ enum class PodAfter(@StringRes val effect: Int) {
         pod.metadata.ownerReferences.any { it.kind == "Node" } -> STATIC
         pod.status.phase == "Succeeded" || pod.status.phase == "Failed" -> ENDED
         pod.metadata.ownerReferences.isEmpty() -> BARE
+        // The label tells a Job of Kubernetes from the kinds of others named Job.
+        pod.metadata.ownerReferences.any { it.kind == "Job" } && JOB_NAME in pod.metadata.labels -> TRY
         else -> REPLACED
       }
+
+    /** The label the Job controller gives its pods. */
+    private const val JOB_NAME = "job-name"
   }
 }
 

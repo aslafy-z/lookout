@@ -188,6 +188,26 @@ class KubeWritesTest {
   }
 
   @Test
+  fun deletingThePodOfAJobWithNoTryLeftSaysTheJobFails() = runTest {
+    suspend fun caution(job: MockResponse): String? {
+      server.enqueue(MockResponse(body = """{"kind":"Pod","metadata":{"name":"migrate-x","ownerReferences":[{"kind":"Job","name":"migrate"}]}}"""))
+      server.enqueue(job)
+      val said = writes().apply(WriteAction.Delete("/api/v1/namespaces/shop/pods/migrate-x", "Pod", null, "shop", "migrate-x", "u-5", after = PodAfter.TRY), dryRun = true).caution?.en()
+      assertEquals("DELETE", server.takeRequest().method)
+      assertEquals("/apis/batch/v1/namespaces/shop/jobs/migrate", server.takeRequest().target)
+      return said
+    }
+    fun job(spec: String, status: String = "") = MockResponse(body = """{"spec":{$spec},"status":{$status}}""")
+    val fails = "Its Job has no try left: without this pod the whole Job fails."
+    assertEquals(fails, caution(job(""""backoffLimit":0""")))
+    assertEquals(fails, caution(job(""""backoffLimit":2""", """"failed":2""")))
+    assertNull("one try is left", caution(job(""""backoffLimit":2""", """"failed":1""")))
+    assertNull("tries counted by index", caution(job(""""backoffLimit":2147483647,"backoffLimitPerIndex":0""")))
+    assertNull("an exit code it may leave uncounted", caution(job(""""backoffLimit":0,"podFailurePolicy":{"rules":[{"action":"Ignore","onExitCodes":{"operator":"In","values":[143]}}]}""")))
+    assertNull("a Job it may not read", caution(MockResponse(code = 403, body = "{}")))
+  }
+
+  @Test
   fun aForceDeleteOfAPodHasNoGracePeriod() = runTest {
     server.enqueue(MockResponse(body = """{"kind":"Status","status":"Success"}"""))
     writes().apply(WriteAction.Delete("/api/v1/namespaces/media/pods/p-1", "Pod", null, "media", "p-1", "u-4", force = true), dryRun = false)

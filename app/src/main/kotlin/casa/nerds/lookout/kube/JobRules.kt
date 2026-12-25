@@ -43,6 +43,13 @@ internal object JobRules {
   /** How many tries [job] has in all; null when it counts them by index only. */
   fun tries(job: JsonObject): String? = job.text("spec", "backoffLimit")?.takeUnless { it == NO_LIMIT }
 
+  /** Whether one more failed pod ends [job]. Not told when it leaves some exit codes uncounted: a pod asked to stop may end with one. */
+  fun lastTry(job: JsonObject): Boolean {
+    val limit = tries(job)?.toIntOrNull() ?: return false
+    if (job.list("spec", "podFailurePolicy", "rules").any { it.text("action") == "Ignore" && it.at("onExitCodes") != null }) return false
+    return (job.text("status", "failed")?.toIntOrNull() ?: 0) >= limit
+  }
+
   /** [listed] as the status writes indexes, "1,3-5", spaced out, the first [RUNS] of them. */
   fun indexes(listed: String): String? =
     listed.split(',').filter { it.isNotBlank() }.ifEmpty { null }?.let { runs -> runs.take(RUNS).joinToString(", ") { it.trim() } + if (runs.size > RUNS) ", …" else "" }
