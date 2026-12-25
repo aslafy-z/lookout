@@ -1143,7 +1143,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   automated sync at its next sync, a manual sync shows it as drift until
   someone syncs, Flux at its next reconcile or upgrade, a suspended owner
   not until it resumes; each says to make the change in Git to keep it
-  (`managedCaution`). A restart, a run, a backup or a refresh change
+  (`managedCaution`). An object an operator made from one of its own (the
+  autoscaler of a KEDA ScaledObject, the StatefulSet of a Prometheus) carries
+  the same caution, except on a delete: its maker, named, may undo the change
+  (`makerCaution`). A restart, a run, a backup or a refresh change
   nothing Git holds and carry none. The page itself never shows it as a
   warning.
 

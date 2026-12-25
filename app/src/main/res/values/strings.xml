@@ -501,6 +501,7 @@
     <string name="managed_upgrade_body">A new chart or new values put Git\'s state back. Make the change in Git to keep it.</string>
     <string name="managed_suspended">%1$s is suspended</string>
     <string name="managed_suspended_body">This stays until it resumes, which undoes it. Make the change in Git to keep it.</string>
+    <string name="managed_maker_body">It made this object and keeps it as its own spec says. Make the change there to keep it.</string>
     <string name="managed_left">%1$s leaves this object as it is</string>
     <string name="managed_crossplane_body">Crossplane puts back what %1$s describes. Make the change there to keep it.</string>
     <string name="managed_crossplane_left_body">The change stays, and %1$s no longer says what runs. Make it there too.</string>
