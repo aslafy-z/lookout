@@ -3259,8 +3259,8 @@
     <string name="machine_reading_live">Reading load, CPU and memory…</string>
     <string name="machine_load">Load</string>
     <string name="machine_load_note">1, 5, 15 min · %1$d CPUs</string>
-    <string name="machine_load_high">More than its CPUs</string>
-    <string name="machine_load_over">More than twice its CPUs</string>
+    <string name="machine_load_high">Load above its CPUs</string>
+    <string name="machine_load_over">Load over twice its CPUs</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
     <string name="machine_swap">Swap</string>
     <string name="machine_image_disk">Image disk</string>
@@ -4639,6 +4639,7 @@
         <item quantity="other">%1$d groups</item>
     </plurals>
     <string name="intg_every">every %1$s</string>
+    <string name="route_no_service">No rule sends to a Service</string>
     <string name="intg_no_rule">No rule</string>
     <string name="intg_rules_in_groups">%1$s in %2$s</string>
     <string name="intg_failures_install">%1$d install</string>

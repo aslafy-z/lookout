@@ -153,6 +153,7 @@ class BackendsTest {
     assertEquals(listOf("→ web:80 · 1 of 1 endpoints ready", "→ api:80 · weight 1 · 0 of 1 endpoints ready"), page.entries.map { it.detail?.en() })
     assertEquals(listOf(true, false), page.entries.map { it.ok })
     assertEquals("api: 0 of 1 endpoints ready", page.headline?.en())
+    assertEquals("the headline says another thing", listOf("Gateway" to "edge: accepted · backends resolved"), page.rows.map { (label, value) -> label.en() to value.en() })
     assertEquals(PageHealth.WARN, page.health)
     assertEquals("what its gateway refuses comes first", "Not accepted", page(route(accepted = "False")).headline?.en())
   }
@@ -163,6 +164,7 @@ class BackendsTest {
     service("api", false)
     val page = page(route(weight = 0))
     assertEquals("Accepted", page.headline?.en())
+    assertEquals("said by the headline", listOf("Gateway" to "edge"), page.rows.map { (label, value) -> label.en() to value.en() })
     assertEquals(listOf(true, null), page.entries.map { it.ok })
   }
 }

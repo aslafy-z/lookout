@@ -413,6 +413,15 @@ class GatewayPagesTest {
   }
 
   @Test
+  fun aRouteThatSendsNowhereSaysSo() {
+    for ((kind, rules) in listOf("GRPCRoute" to "[]", "TCPRoute" to "[{}]")) {
+      val page = GatewayPages.route(kind, json("""{"metadata":{"namespace":"media"},"spec":{"rules":$rules}}""")).en()
+      assertTrue(kind, page.entries.isEmpty() && page.stats.isEmpty())
+      assertEquals(kind, "No rule sends to a Service", page.empty)
+    }
+  }
+
+  @Test
   fun aRuleWithoutBackendsSaysWhatItDoes() {
     fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en()
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""
