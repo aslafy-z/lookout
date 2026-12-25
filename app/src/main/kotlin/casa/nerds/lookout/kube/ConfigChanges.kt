@@ -47,14 +47,14 @@ class ConfigChanges(private val patience: Long = PATIENCE, private val now: () -
 
   private fun fresh(kept: Held?): Boolean = kept != null && Duration.between(kept.readAt, now()) < KEPT
 
-  /** Holds when [ref] last changed, by its metadata alone; null when that cannot be read. */
+  /** Holds when [ref] last changed, by its metadata alone; what was known of it when that cannot be read. */
   private suspend fun ask(client: KubeClient, ref: Ref) {
     if (fresh(held[ref])) return
     val changed =
       try {
         Readers.changed(client.metadataOf(KubeClient.collection("/api/v1", ref.kind.lowercase() + "s", ref.namespace) + "/" + ApiPath.segment(ref.name)), ref.kind)
       } catch (_: IOException) {
-        null
+        held[ref]?.changed
       }
     held[ref] = Held(now(), changed)
   }

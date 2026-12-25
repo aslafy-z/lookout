@@ -72,6 +72,14 @@ class ConfigChangesTest {
   }
 
   @Test
+  fun aChangeStaysToldWhenItIsNoLongerRead() {
+    val pod = pod("web-1", "app" to old)
+    assertEquals(setOf(config), since(server("configmaps/web" to "2026-12-24T10:00:00Z"), pod))
+    now = now.plusSeconds(61)
+    assertEquals(setOf(config), since(server(), pod))
+  }
+
+  @Test
   fun oneThatIsLateIsNotWaitedForAtEachReadOfThePage() {
     val asked = CountDownLatch(2)
     val answer = CountDownLatch(1)
