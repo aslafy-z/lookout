@@ -66,8 +66,8 @@ import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
-import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.lasted
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -175,8 +175,8 @@ private fun span(silence: AmSilence, now: Instant): String? {
 @Composable
 private fun timing(silence: AmSilence, state: SilenceState, now: Instant): String? =
   when (state) {
-    SilenceState.ACTIVE -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, ago(now, it)) }
-    SilenceState.PENDING -> Silences.instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, ago(now, it)) }
+    SilenceState.ACTIVE -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, lasted(now, it)) }
+    SilenceState.PENDING -> Silences.instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, lasted(now, it)) }
     SilenceState.EXPIRED -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
   }
 

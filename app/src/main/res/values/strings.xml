@@ -1651,7 +1651,7 @@
     <string name="alert_ended_ago">ended %1$s</string>
     <string name="alert_state_silenced">silenced</string>
     <string name="alert_state_inhibited">inhibited</string>
-    <string name="alert_since">Firing since %1$s (%2$s)</string>
+    <string name="alert_since">Firing for %1$s (since %2$s)</string>
     <string name="alert_runbook">Runbook</string>
     <string name="alert_source">Generator</string>
     <string name="alert_labels">Labels</string>
@@ -4128,7 +4128,7 @@
     </plurals>
     <string name="intg_renewed_before_end">renewed %1$s before the end</string>
     <string name="intg_last">last %1$s</string>
-    <string name="intg_since">since %1$s</string>
+    <string name="intg_lasts">for %1$s</string>
     <string name="intg_self_signed">Self-signed</string>
     <string name="intg_no_ready_condition">It reports no Ready condition</string>
     <string name="intg_approved_not_issued">Approved, not issued yet</string>
