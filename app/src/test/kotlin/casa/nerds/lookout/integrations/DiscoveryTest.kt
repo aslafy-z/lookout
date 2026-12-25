@@ -131,8 +131,8 @@ class DiscoveryTest {
 
   @Test
   fun findsOperatorsByApiGroup() {
-    val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io", "autoscaling", "autoscaling.k8s.io"))
-    assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ROOK_CEPH, IntegrationKind.CERT_MANAGER, IntegrationKind.VERTICAL_POD_AUTOSCALER), found.map { it.kind })
+    val found = Discovery.fromGroups(setOf("argoproj.io", "ceph.rook.io", "apps", "cert-manager.io", "external-secrets.io", "autoscaling", "autoscaling.k8s.io"))
+    assertEquals(listOf(IntegrationKind.ARGO_CD, IntegrationKind.ROOK_CEPH, IntegrationKind.CERT_MANAGER, IntegrationKind.EXTERNAL_SECRETS, IntegrationKind.VERTICAL_POD_AUTOSCALER), found.map { it.kind })
   }
 
   @Test

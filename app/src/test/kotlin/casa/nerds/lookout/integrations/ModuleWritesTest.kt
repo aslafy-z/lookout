@@ -108,6 +108,6 @@ class ModuleWritesTest {
   fun onlyASuspendOrAPauseIsHeldInGit() {
     assertTrue(listOf(FluxWrites.Suspend("/p", "a", "b", FluxWrites.Of.KUSTOMIZATION, suspend = true), VeleroWrites.Pause("/p", "a", "b", pause = true), KopiurWrites.Suspend("/p", "a", "b", "SnapshotPolicy", suspend = true), CloudNativePgWrites.SuspendSchedule("/p", "a", "b", suspend = true)).all { it.heldInGit })
     // An annotation, a status, an operation or a new object: nothing Git holds.
-    assertFalse(listOf(CrossplaneWrites.Pause("/p", "a", "b", pause = true), CertManagerWrites.Renew("/p", "a", "b"), CloudNativePgWrites.Restart("/p", "a", "b"), ArgoWrites.Sync("a", "b", null), VeleroWrites.BackupNow("a", "b", "")).any { it.heldInGit })
+    assertFalse(listOf(CrossplaneWrites.Pause("/p", "a", "b", pause = true), CertManagerWrites.Renew("/p", "a", "b"), ExternalSecretsWrites.Refresh("/p", "a", "b"), CloudNativePgWrites.Restart("/p", "a", "b"), ArgoWrites.Sync("a", "b", null), VeleroWrites.BackupNow("a", "b", "")).any { it.heldInGit })
   }
 }

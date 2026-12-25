@@ -1,0 +1,46 @@
+[
+  {
+    "apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret",
+    "metadata": {"namespace": "shop", "name": "checkout", "creationTimestamp": "2026-12-01T09:00:00Z", "resourceVersion": "41"},
+    "spec": {
+      "refreshPolicy": "Periodic", "refreshInterval": "1h0m0s",
+      "secretStoreRef": {"kind": "ClusterSecretStore", "name": "vault"},
+      "target": {"name": "checkout-env", "creationPolicy": "Merge", "deletionPolicy": "Delete", "template": {"engineVersion": "v2", "mergePolicy": "Replace", "data": {"DATABASE_URL": "postgres://{{ .user }}:{{ .password }}@db"}}},
+      "data": [
+        {"secretKey": "user", "remoteRef": {"key": "shop/db", "property": "username", "version": "3", "conversionStrategy": "Default", "decodingStrategy": "None", "metadataPolicy": "None"}},
+        {"secretKey": "password", "remoteRef": {"key": "shop/db", "property": "password"}, "sourceRef": {"storeRef": {"kind": "SecretStore", "name": "local"}}}
+      ],
+      "dataFrom": [
+        {"extract": {"key": "shop/payment"}},
+        {"find": {"path": "shop", "name": {"regexp": "^mail-"}, "tags": {"team": "shop"}}},
+        {"sourceRef": {"generatorRef": {"apiVersion": "generators.external-secrets.io/v1alpha1", "kind": "Password", "name": "session-key"}}}
+      ]
+    },
+    "status": {
+      "refreshTime": "2026-12-24T23:30:00Z", "syncedResourceVersion": "1-abc", "binding": {"name": "checkout-env"},
+      "conditions": [{"type": "Ready", "status": "True", "reason": "SecretSynced", "message": "secret synced", "lastTransitionTime": "2026-12-01T09:00:05Z"}]
+    }
+  },
+  {
+    "apiVersion": "external-secrets.io/v1", "kind": "ClusterSecretStore",
+    "metadata": {"name": "vault", "creationTimestamp": "2026-11-01T09:00:00Z"},
+    "spec": {
+      "refreshInterval": 3600,
+      "conditions": [{"namespaces": ["shop"]}, {"namespaceRegexes": ["^team-"]}, {"namespaceSelector": {"matchLabels": {"secrets": "vault"}}}],
+      "provider": {"vault": {
+        "server": "https://vault.example:8200", "path": "kv", "version": "v2", "caBundle": "LS0t", "caProvider": {"type": "ConfigMap", "name": "ca", "key": "ca.crt", "namespace": "vault"},
+        "auth": {"kubernetes": {"mountPath": "lab", "role": "external-secrets", "serviceAccountRef": {"name": "external-secrets", "namespace": "external-secrets"}}}
+      }}
+    },
+    "status": {"capabilities": "ReadWrite", "conditions": [{"type": "Ready", "status": "True", "reason": "Valid", "message": "store validated", "lastTransitionTime": "2026-11-01T09:00:05Z"}]}
+  },
+  {
+    "apiVersion": "external-secrets.io/v1", "kind": "SecretStore",
+    "metadata": {"namespace": "shop", "name": "local", "creationTimestamp": "2026-11-01T09:00:00Z"},
+    "spec": {"provider": {"aws": {
+      "service": "SecretsManager", "region": "eu-west-3",
+      "auth": {"secretRef": {"accessKeyIDSecretRef": {"name": "aws-login", "key": "id"}, "secretAccessKeySecretRef": {"name": "aws-login", "key": "secret"}}}
+    }}},
+    "status": {"capabilities": "ReadWrite", "conditions": [{"type": "Ready", "status": "True", "reason": "ValidationUnknown", "message": "could not determine validation status", "lastTransitionTime": "2026-11-01T09:00:05Z"}]}
+  }
+]

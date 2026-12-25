@@ -318,6 +318,9 @@
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
+    <string name="now_group_es_stores">%1$d secret stores not Ready</string>
+    <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
+    <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
     <string name="now_group_gateways">%1$d Gateways not programmed</string>
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
@@ -2653,6 +2656,15 @@
     <string name="write_renew_late">Asked, but cert-manager has not taken it yet. Its controller may be busy or stopped.</string>
     <string name="write_renew_issued">New certificate issued</string>
     <string name="write_renew_not_issued">Not issued</string>
+    <!-- Has External Secrets read the values of a Secret again. -->
+    <string name="write_es_refresh">Refresh</string>
+    <string name="write_es_refresh_title">Refresh this secret now?</string>
+    <string name="write_es_refresh_effect">External Secrets reads its values from the store again, without waiting for its interval, and changes the Secret if they did.</string>
+    <string name="write_es_refresh_detail">A pod that mounts the Secret as files sees new values in a minute or two. One that takes them as environment variables keeps the old ones until it restarts.</string>
+    <string name="write_es_refresh_going">Reading its values…</string>
+    <string name="write_es_refresh_late">Asked, but External Secrets has not taken it yet. Its controller may be busy or stopped.</string>
+    <string name="write_es_refresh_still">Asked, and still not synced. Its last event says why.</string>
+    <string name="write_es_refreshed">Refreshed</string>
     <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_database_restart_supervised_effect">The operator restarts the replicas one at a time, then waits: the primary restarts once you switch it, as its primaryUpdateStrategy is supervised.</string>
@@ -3360,6 +3372,9 @@
     <string name="link_missing">missing %1$s</string>
     <string name="link_svc">svc</string>
     <string name="link_issuer">issuer</string>
+    <string name="link_es_store">store</string>
+    <!-- The ExternalSecret that fills a Secret. -->
+    <string name="link_es_secret">filled by</string>
     <string name="link_ca">ca</string>
     <string name="link_account_key">account key</string>
     <string name="link_certificate">certificate</string>
@@ -3387,6 +3402,8 @@
     <string name="list_mounted_by">Mounted by</string>
     <string name="list_named_by">Named by</string>
     <string name="list_keys">Keys</string>
+    <!-- The values an ExternalSecret reads. -->
+    <string name="list_es_reads">Read from the store</string>
     <string name="list_fields">Fields</string>
     <string name="list_routes">Routes</string>
     <string name="list_certificates">Certificates</string>
@@ -6082,4 +6099,48 @@
     </plurals>
     <string name="adm_tab">Admission %1$d</string>
     <string name="adm_tab_line">The API server runs these on writes to this object, mutating before validating.</string>
+
+    <!-- External Secrets: an ExternalSecret copies values of a store (Vault, AWS…) into a Secret, again at each interval. -->
+    <string name="es_synced">Synced</string>
+    <string name="es_syncing">Syncing</string>
+    <!-- It never made its Secret. -->
+    <string name="es_not_synced">Not synced</string>
+    <!-- Its Secret is there, with the values it had. -->
+    <string name="es_not_refreshed">Not refreshed</string>
+    <string name="es_deleted">Secret deleted: the store has none of its values</string>
+    <string name="es_missing">Waits for the Secret it adds to</string>
+    <!-- Before why; %1$s is "3 d ago". -->
+    <string name="es_last_refreshed">Last refreshed %1$s</string>
+    <!-- %1$s is "3 h ago". -->
+    <string name="es_refresh_due">Its refresh was due %1$s: its controller may be stopped</string>
+    <string name="stat_es_refreshed">refreshed</string>
+    <string name="stat_es_next">to next refresh</string>
+    <string name="label_es_store">Store</string>
+    <string name="label_es_refresh">Refresh</string>
+    <string name="es_refresh_once">once, when it is made</string>
+    <string name="es_refresh_on_change">when it changes</string>
+    <string name="label_es_creation">Creation policy</string>
+    <string name="es_creation_orphan">Orphan: the Secret stays when this is deleted</string>
+    <string name="es_creation_merge">Merge: adds its keys to a Secret made elsewhere</string>
+    <string name="es_creation_none">None: no Secret is made</string>
+    <string name="es_deletion_delete">Delete: the Secret goes once the store has none of its values</string>
+    <string name="es_deletion_merge">Merge: a key goes once the store has no value for it</string>
+    <!-- The keys of the Secret, written from what is read. -->
+    <string name="label_es_template">Written as</string>
+    <!-- Another store than that of the rest. -->
+    <string name="es_from">from %1$s</string>
+    <!-- %1$s is a kind of generator, "Password". -->
+    <string name="es_generated">made by a generator, %1$s</string>
+    <string name="es_found">every secret that matches</string>
+    <string name="es_extracted">every key in it</string>
+    <plurals name="stat_es_readers">
+        <item quantity="one">ExternalSecret</item>
+        <item quantity="other">ExternalSecrets</item>
+    </plurals>
+    <string name="es_no_readers">No ExternalSecret reads from it</string>
+    <string name="label_es_namespace">Namespace there</string>
+    <!-- How a store signs in to its provider: "kubernetes · my-role". -->
+    <string name="label_es_auth">Signs in with</string>
+    <string name="label_es_check">Check</string>
+    <string name="es_not_checked">Not possible for this store: only the ExternalSecrets that read from it tell</string>
 </resources>

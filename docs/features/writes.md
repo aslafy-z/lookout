@@ -719,6 +719,13 @@ own tool does:
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
   new failure is written, which it shows in red.
+- ExternalSecrets of External Secrets: Refresh, which reads their values from
+  the store again (the `force-sync` annotation, as its documentation does with
+  kubectl). The page then says "Reading its values…" until
+  `status.refreshTime` changes. A refresh that fails as the last one did leaves
+  the object as it was: after two minutes the page says that it is still not
+  synced. One made once, or with no interval, has no Refresh once it has its
+  values, as External Secrets would read nothing.
 - Velero Schedules: Back up now, a Backup made from the schedule's
   template, labelled with `velero.io/schedule-name` and named after the
   second it was asked for, as `velero backup create --from-schedule` and a
