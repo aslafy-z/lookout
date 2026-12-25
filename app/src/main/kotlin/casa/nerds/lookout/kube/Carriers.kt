@@ -85,8 +85,8 @@ object Carriers {
       }
       .sortedWith(compareByDescending<SearchHit> { it.score }.thenBy { it.obj.namespace.orEmpty() }.thenBy { it.obj.name })
 
-  /** The one of [carriers] that serves the host [asked], by its name before a wildcard; null when none does. */
-  fun serving(carriers: List<Carrier>, asked: String): IndexedObject? = find(carriers, Carried.HOST, asked).firstOrNull()?.takeIf { it.score > PART }?.obj
+  /** The one of [carriers] that serves the host [asked], by its name before a wildcard, which its `via` is then; null when none does. */
+  fun serving(carriers: List<Carrier>, asked: String): SearchHit? = find(carriers, Carried.HOST, asked).firstOrNull()?.takeIf { it.score > PART }
 
   /** How a [kind] with [host] takes the host [asked]: by its name, by a wildcard, or as a part of it; 0 when it does not. */
   private fun takes(kind: String, host: String, asked: String): Int {
