@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.rememberFindFocus
 import casa.nerds.lookout.text.Found
 import casa.nerds.lookout.text.TextFind
 import casa.nerds.lookout.ui.theme.Corners
@@ -159,7 +160,7 @@ fun YamlFindField(find: YamlFind, modifier: Modifier = Modifier, focus: FocusReq
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
           ),
-        modifier = Modifier.weight(1f).then(if (focus != null) Modifier.focusRequester(focus) else Modifier),
+        modifier = Modifier.weight(1f).focusRequester(focus ?: rememberFindFocus()),
       )
       if (find.query.isNotEmpty()) {
         Text(

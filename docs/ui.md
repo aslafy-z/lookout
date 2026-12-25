@@ -853,6 +853,32 @@ the pages themselves in `navigation/PageTurn.kt`):
   three-button bar and Android 11 to 13 go back at once, with a page's
   slide ("Never": what moves is what changed).
 
+### The keys of a keyboard
+
+A tablet or a phone on a desk may have a hardware keyboard, and a mouse has
+nothing to pull a page with. The keys are those of a browser, one list
+(`Shortcut`, `navigation/Shortcuts.kt`) that Android shows on Meta and `/`:
+
+| Keys | What they do |
+|---|---|
+| Ctrl+1 to Ctrl+4 | Now, Machines, Events, Browse |
+| Ctrl+K | Search, ready to type |
+| Ctrl+F | Goes to the field that filters or finds in the page; a page with none opens Search |
+| Ctrl+R, F5 | Reads the pages that show again, as a pull does |
+| Ctrl+, | Settings |
+| Escape | Back, but never out of the app |
+
+- **What has the focus comes first**: a field keeps its own keys (Ctrl+A,
+  Ctrl+C), and a shell takes them all, Escape and Ctrl+R included.
+- **A page answers for itself** (`OnShortcut`): `PullToRead` answers the
+  refresh, `rememberFindFocus` gives its field to Ctrl+F. In two panes the
+  page opened last is the one Ctrl+F is for. A new page with a list or a
+  filter gets its keys from the shared components, with nothing to add.
+- A sheet, a dialog and the YAML editor are windows of their own: Escape
+  closes them, and the keys of the app wait. The editor has Ctrl+F for its
+  own Find.
+- Nothing is only on a key: each has its place on the screen.
+
 ### Section titles
 
 Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):

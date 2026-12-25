@@ -387,6 +387,10 @@ package `casa.nerds.lookout`).
   `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
   only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/Shortcuts.kt`: what the keys of a hardware keyboard ask.
+  `MainActivity` hears the keys no view took and gives each to the page that
+  answers it (`OnShortcut`), else to the app (`LookoutApp`), which hears none
+  behind the lock.
 - `navigation/IntegrationScreen.kt`: the screens of the integrations. Each
   key says its pane, whether it docks as a log, whether it reads a Secret
   and what it reopens as; `ui/integrations/IntegrationPage.kt` draws them.

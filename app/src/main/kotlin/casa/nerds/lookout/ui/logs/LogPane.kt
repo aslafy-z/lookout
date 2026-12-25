@@ -74,7 +74,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import casa.nerds.lookout.navigation.rememberFindFocus
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -458,7 +460,7 @@ fun LogPane(
   val long = maxWidth >= LONG_ERRORS_FROM
   val field =
     @Composable { m: Modifier ->
-      InsetField(filter, { filterBy(it, errorsOnly) }, m.onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
+      InsetField(filter, { filterBy(it, errorsOnly) }, m.focusRequester(rememberFindFocus()).onFocusChanged { typing = it.isFocused }, placeholder = stringResource(R.string.logs_filter_short), label = stringResource(R.string.logs_filter))
     }
   val menu =
     @Composable {
