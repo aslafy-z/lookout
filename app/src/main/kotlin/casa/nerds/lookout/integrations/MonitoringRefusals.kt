@@ -54,6 +54,8 @@ object MonitoringRefusals {
     val state = status.at("updateStatus")?.text() ?: status.at("status")?.text()
     if (state != "failed" || !current(obj, status)) return null
     val why = listOf("reason", "lastSyncError").firstNotNullOfOrNull { status.at(it)?.text()?.trim()?.ifEmpty { null } }
+    // Before its v0.75 the operator sums up the answers of every server, those to an older change too: that one is no news.
+    if (conditions(obj).any { (_, c) -> refuses(c) && c.at("message")?.text()?.trim() == why }) return null
     return MonitoringRefusal(why?.let(::raw) ?: txt(R.string.intg_operator_failed), null, everywhere = true)
   }
 
