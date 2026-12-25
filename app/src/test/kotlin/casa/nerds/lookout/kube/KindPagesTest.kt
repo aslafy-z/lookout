@@ -275,6 +275,18 @@ class KindPagesTest {
   }
 
   @Test
+  fun aClaimSaysHowTheChangeOfItsAttributesClassGoes() {
+    fun page(status: String) =
+      KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","volumeAttributesClassName":"gold"},"status":{"phase":"Bound"$status}}"""), emptyList())
+    fun of(page: KindPage) = page.links.last().second.name to page.en().rows
+    val change = ""","currentVolumeAttributesClassName":"silver","modifyVolumeStatus":{"targetVolumeAttributesClassName":"gold","status":"""
+    assertEquals("silver" to listOf("Attributes class" to "changing to gold"), of(page("""$change"InProgress"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold asked, not applied yet"), of(page("""$change"Pending"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold refused by its driver"), of(page("""$change"Infeasible"}""")))
+    assertEquals("the chip names it", "gold" to emptyList<Any>(), of(page("")))
+  }
+
+  @Test
   fun aClaimSaysWhatItAskedForWhenItGotAnotherSize() {
     fun rows(asked: String) =
       KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","resources":{"requests":{"storage":"$asked"}}},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}"""), null).en().rows

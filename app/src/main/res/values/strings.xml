@@ -3946,6 +3946,7 @@
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
+    <string name="link_attributes_class">attributes class</string>
     <string name="link_quota">quota</string>
     <string name="link_gateway">gateway</string>
     <string name="link_older_route">older route</string>
@@ -4119,6 +4120,11 @@
     <string name="label_pods">Pods</string>
     <string name="label_requested">Requested</string>
     <string name="label_storage_class">Storage class</string>
+    <!-- A VolumeAttributesClass: how fast a volume is, say. Its value is one of the three claim_class texts; %1$s is the class asked for. -->
+    <string name="label_attributes_class">Attributes class</string>
+    <string name="claim_class_waits">%1$s asked, not applied yet</string>
+    <string name="claim_class_changing">changing to %1$s</string>
+    <string name="claim_class_refused">%1$s refused by its driver</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
     <string name="label_class">Class</string>
@@ -6773,6 +6779,8 @@
     <string name="adm_policy_bindings_unread">Bindings not read</string>
     <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
     <string name="adm_list_bindings">Bindings</string>
+    <!-- The expressions of a policy the API server found a fault in. -->
+    <string name="adm_list_type_check">Expressions with a fault</string>
     <string name="adm_label_failure">If it cannot run</string>
     <string name="adm_label_params">Settings from</string>
     <string name="adm_label_conditions">Conditions</string>

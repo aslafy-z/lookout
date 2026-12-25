@@ -254,7 +254,8 @@ its pods as chips, two when they share its requests; traffic kept to the
 pods of one machine, `externalTrafficPolicy` or `internalTrafficPolicy` Local, or
 sent to those of the same zone or machine first, `trafficDistribution`; that its
 pods get traffic before they are ready, `publishNotReadyAddresses`, as all its
-endpoints then count as ready.
+endpoints then count as ready; the only addresses that may reach a
+LoadBalancer, `loadBalancerSourceRanges`.
 With no ready endpoint it says why: "No pod has app=web" with the workload that
 is to make such pods (`ServiceMakers`: it is scaled to 0, or it writes a label
 otherwise; none is named when several are as close, when all it has right is a
@@ -289,7 +290,8 @@ form of its size, or the object to change when an operator made the claim
 more than its volume has says "Growing from 20Gi to 40Gi", why it does not
 get there, and that it waits for a pod, offers "Ask for another size"
 under its bar, is read every 10 s meanwhile, and its fill anew once it has
-grown,
+grown, its VolumeAttributesClass as a chip and, while another is asked, how
+that goes ("changing to gold", "gold refused by its driver"),
 from the kubelets' `stats/summary`, the read Now makes, every 5 min while
 shown and again on a pull. A volume on the node's own disk says the fill
 is the disk's. Without access to `nodes/proxy`, or from a kubelet that did
@@ -893,7 +895,8 @@ so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a pol
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
 ValidatingWebhookConfiguration at admissionregistration.k8s.io/v1,
 ValidatingAdmissionPolicy and MutatingAdmissionPolicy with their
-bindings, v1 down to their beta and alpha versions) are matched to every
+bindings, v1 down to their beta and alpha versions; the page of a policy
+lists its expressions the API server found a fault in, `typeChecking`) are matched to every
 object as the API server matches them: rules (operations, groups,
 versions, resources and subresources, scope), the labels of the object's
 namespace and of the object, a policy's binding, and the exemption of the
