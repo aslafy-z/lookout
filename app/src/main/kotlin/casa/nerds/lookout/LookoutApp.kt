@@ -29,6 +29,7 @@ import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.LocalRestOffers
 import casa.nerds.lookout.navigation.LocalClusterSwitch
+import casa.nerds.lookout.navigation.LocalShortcuts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.navigation.NavPlace
 import casa.nerds.lookout.navigation.Navigation
@@ -101,6 +103,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.ui.search.LocalOpenSearch
 import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.navigation.Shortcut
+import casa.nerds.lookout.navigation.Shortcuts
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
@@ -157,7 +161,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun LookoutApp() {
+fun LookoutApp(shortcuts: Shortcuts = remember { Shortcuts() }) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   // The first screen after an update opens on the view the person left; saved state, when the activity has some, wins.
   val restored = remember { app.lastView.take() }
@@ -320,34 +324,53 @@ fun LookoutApp() {
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
-    val onTab: (TopLevel) -> Unit = { tab ->
+    val folded = { tab: TopLevel -> screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED }
+    val showTab: (TopLevel) -> Unit = { tab ->
       // A dock that took the window gives it back: what the tab changes shows.
       panes.dockExpanded = false
-      when {
-        // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
-        screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
-        tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-        else -> openTab(tab)
-      }
+      // A folded list comes back with its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
+      if (folded(tab)) panes.held = null else openTab(tab)
+    }
+    // A tap of Now on Now itself opens the clusters.
+    val onTab: (TopLevel) -> Unit = { tab ->
+      if (tab == TopLevel.NOW && tab == current && backStack.size == 1 && !folded(tab)) {
+        panes.dockExpanded = false
+        clusterSheet = true
+      } else showTab(tab)
     }
     // The magnifier of any tab.
     val openSearch = {
       searchAsked = true
       onTab(TopLevel.SEARCH)
     }
-    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch) {
+    // A page of the app itself, over the tabs.
+    val openOver: (NavKey) -> Unit = { key ->
+      askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
+        panes.dockExpanded = false
+        backStack.underDock(docked) { openFrom(Tabs, key) }
+      }
+    }
+    // What the keys of a hardware keyboard ask that no page answers, once the pages show.
+    val onKey by rememberUpdatedState<(Shortcut) -> Unit>({ asked ->
+      when {
+        asked.tab != null -> showTab(asked.tab)
+        asked == Shortcut.SETTINGS -> openOver(SettingsKey)
+        else -> openSearch()
+      }
+    })
+    val hearsKeys = !locked && onboarding == false
+    DisposableEffect(shortcuts, hearsKeys) {
+      if (hearsKeys) shortcuts.rest = { onKey(it) }
+      onDispose { shortcuts.rest = null }
+    }
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch, LocalShortcuts provides shortcuts) {
     Navigation(
       screen,
       current,
       onTab = onTab,
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
-      navigate = { key ->
-        askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
-          panes.dockExpanded = false
-          backStack.underDock(docked) { openFrom(Tabs, key) }
-        }
-      },
+      navigate = openOver,
       label = { TabLabel(it) },
     ) {
       // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
@@ -416,7 +439,7 @@ fun LookoutApp() {
                 PageFrame(TopLevel.entries[page].name) {
                 // Each tab names what the pane beside it shows at rest; the pane takes the word of the tab in view.
                 val offers = remember(page, twoPanes) { if (twoPanes) panes.offers(PaneState.restSlot(Tabs, TopLevel.entries[page])) else null }
-                CompositionLocalProvider(LocalRestOffers provides offers) {
+                CompositionLocalProvider(LocalRestOffers provides offers, LocalShortcuts provides shortcuts.takeIf { tabs.currentPage == page }) {
                   when (TopLevel.entries[page]) {
                     TopLevel.NOW -> NowScreen(openTab = openTab, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)

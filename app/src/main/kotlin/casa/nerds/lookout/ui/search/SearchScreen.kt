@@ -72,7 +72,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -108,6 +107,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.rememberFindFocus
 import casa.nerds.lookout.ui.components.PageBack
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.objects.CreateFlow
@@ -152,7 +152,7 @@ fun SearchScreen(initial: String, onBack: (() -> Unit)?, navigate: (NavKey) -> U
   val recents by app.recents.recents.collectAsStateWithLifecycle()
   val pins by app.recents.pins.collectAsStateWithLifecycle()
   val views = rememberViews()
-  val focus = remember { FocusRequester() }
+  val focus = rememberFindFocus()
   var typing by remember { mutableStateOf(false) }
   // Text set by a chip or handed over by another screen goes into the field, cursor at its end.
   // The field is compared with the query as it is at that moment, on the thread that types: the

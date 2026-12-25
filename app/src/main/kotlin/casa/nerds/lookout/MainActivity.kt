@@ -10,6 +10,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import android.view.Menu
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.SystemBarStyle
@@ -26,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withStarted
 import casa.nerds.lookout.forward.PortForwardService
+import casa.nerds.lookout.navigation.Shortcut
+import casa.nerds.lookout.navigation.Shortcuts
 import casa.nerds.lookout.ui.forward.ForwardsList
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.update.Updater
@@ -40,6 +46,8 @@ class MainActivity : FragmentActivity() {
 
   private val unknownAppsPage =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { if (!app.updater.refuseIfBlocked(asked = true)) app.updater.install() }
+
+  private val shortcuts = Shortcuts()
 
   /** The notification's Install action opened this activity, which acts on it once started. */
   private var installTapped = false
@@ -69,7 +77,7 @@ class MainActivity : FragmentActivity() {
           paintCover(background)
           onDispose {}
         }
-        LookoutApp()
+        LookoutApp(shortcuts)
       }
     }
     if (savedInstanceState == null) open(intent)
@@ -98,6 +106,31 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
     // An auto style turns the scrim of the three-button bar on.
     window.isNavigationBarContrastEnforced = false
+  }
+
+  /** A key held with Ctrl that no field and no terminal took. */
+  override fun onKeyShortcut(keyCode: Int, event: KeyEvent): Boolean =
+    (event.hasModifiers(KeyEvent.META_CTRL_ON) && Shortcut.of(keyCode)?.let(shortcuts::press) == true) || super.onKeyShortcut(keyCode, event)
+
+  /**
+   * Escape goes back, which Android leaves to the app, but never out of it. A Chromebook and some
+   * keyboards have a key that reads the page again, F5 elsewhere.
+   */
+  override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    if (event.hasNoModifiers() && event.repeatCount == 0) {
+      if (keyCode == KeyEvent.KEYCODE_ESCAPE && onBackPressedDispatcher.hasEnabledCallbacks()) {
+        onBackPressedDispatcher.onBackPressed()
+        return true
+      }
+      if ((keyCode == KeyEvent.KEYCODE_F5 || keyCode == KeyEvent.KEYCODE_REFRESH) && shortcuts.press(Shortcut.REFRESH)) return true
+    }
+    return super.onKeyDown(keyCode, event)
+  }
+
+  /** The list Android shows of what the keys do. */
+  override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+    super.onProvideKeyboardShortcuts(data, menu, deviceId)
+    data += KeyboardShortcutGroup(getString(R.string.app_name), Shortcut.entries.map { KeyboardShortcutInfo(getString(it.label), it.key, KeyEvent.META_CTRL_ON) })
   }
 
   override fun onNewIntent(intent: Intent) {

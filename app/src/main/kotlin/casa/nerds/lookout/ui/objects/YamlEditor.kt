@@ -73,6 +73,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -311,10 +317,11 @@ internal fun editorHalf(): Pair<Dp, Dp>? {
  * The ground of an editor that covers the screen in a dialog window of its own: it covers the
  * tabs and the status bar, so it carries the cluster's color on both itself, clear of the system
  * bars and of the keyboard. [half] is the part of the window it keeps to ([editorHalf]); a tap on
- * the other, dimmed, is [onOutside].
+ * the other, dimmed, is [onOutside]. The keys of a hardware keyboard stay in this window, so it
+ * hears Ctrl+F itself: [onFind].
  */
 @Composable
-internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, onFind: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
   val background = MaterialTheme.colorScheme.surface
   val view = LocalView.current
   val fill = inUseFill()
@@ -332,7 +339,15 @@ internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @C
   Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
     if (half != null) Box(Modifier.fillMaxSize().pointerInput(onOutside) { detectTapGestures { onOutside() } })
     Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
-      Column(Modifier.systemBarsPadding().imePadding(), content = content)
+      val keys =
+        if (onFind == null) Modifier
+        else
+          Modifier.onPreviewKeyEvent { event ->
+            val asked = event.isCtrlPressed && event.key == Key.F
+            if (asked && event.type == KeyEventType.KeyDown) onFind()
+            asked
+          }
+      Column(Modifier.systemBarsPadding().imePadding().then(keys), content = content)
     }
     fill?.let { StatusBarFill(it, dialogWindow, view) }
   }
@@ -368,6 +383,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       val keyboard = LocalSoftwareKeyboardController.current
       val focusManager = LocalFocusManager.current
       val focus = remember { FocusRequester() }
+      val field = remember { FocusRequester() }
       // The keyboard goes before the leave question opens, so the question opens where it stays.
       val density = LocalDensity.current
       val ime = WindowInsets.ime
@@ -391,7 +407,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       // A manifest of a Secret, or of a kind that takes a credential in clear, is one from the word that names it.
       val secret = remember(draft.value.text) { InlineCredentials.mayShow(draft.value.text) }
       SecureWindow(secret)
-      EditorFrame(half, onOutside = ask) {
+      EditorFrame(half, onOutside = ask, onFind = { if (finding) field.requestFocus() else finding = true }) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
           Column(Modifier.weight(1f)) {
@@ -401,7 +417,6 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
         }
         if (finding) {
-          val field = remember { FocusRequester() }
           LaunchedEffect(Unit) { field.requestFocus() }
           YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
             finding = false
