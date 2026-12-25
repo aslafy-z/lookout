@@ -63,11 +63,20 @@ class ObjectFactsTest {
   }
 
   @Test
+  fun whatAJobWritesUnderTwoNamesIsShownOnce() {
+    val now = mapOf("batch.kubernetes.io/controller-uid" to "u", "batch.kubernetes.io/job-name" to "backup")
+    assertEquals(now + ("app" to "backup"), ObjectFacts.shownLabels(now + mapOf("controller-uid" to "u", "job-name" to "backup", "app" to "backup")))
+    val older = mapOf("controller-uid" to "u", "job-name" to "backup")
+    assertEquals("a cluster before 1.27 writes the older names alone", older, ObjectFacts.shownLabels(older))
+    assertEquals("one a person set to something else", now + ("job-name" to "mine"), ObjectFacts.shownLabels(now + ("job-name" to "mine")))
+  }
+
+  @Test
   fun readsWhatEveryKindHas() {
     val obj =
       json(
         """{"metadata":{"creationTimestamp":"2026-12-01T10:00:00Z","ownerReferences":[{"kind":"Deployment","name":"web"}],
-        "annotations":{"kubectl.kubernetes.io/last-applied-configuration":"{}","team":"infra"}},
+        "annotations":{"kubectl.kubernetes.io/last-applied-configuration":"{}","deployment.kubernetes.io/revision":"7","team":"infra"}},
         "status":{"conditions":[{"type":"Ready","status":"False","reason":"Pending"},{"type":"DiskPressure","status":"False"}]}}"""
       )
     val facts = ObjectFacts.general(obj, Instant.parse("2026-12-04T10:00:00Z")).en()

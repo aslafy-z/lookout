@@ -2612,8 +2612,8 @@
     <string name="write_diff_copy">the diff</string>
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
-    <string name="shell_none_running">No container is running: no shell to open.</string>
-    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
+    <string name="shell_none_running">Shell needs a running container.</string>
+    <string name="shell_none_running_debug">Shell needs a running container. A debug container opens one.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -3259,8 +3259,8 @@
     <string name="machine_reading_live">Reading load, CPU and memory…</string>
     <string name="machine_load">Load</string>
     <string name="machine_load_note">1, 5, 15 min · %1$d CPUs</string>
-    <string name="machine_load_high">Above the %1$d CPUs: tasks wait for a CPU or a disk</string>
-    <string name="machine_load_over">Over twice the %1$d CPUs: tasks pile up waiting for a CPU or a disk</string>
+    <string name="machine_load_high">More than its CPUs</string>
+    <string name="machine_load_over">More than twice its CPUs</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
     <string name="machine_swap">Swap</string>
     <string name="machine_image_disk">Image disk</string>
@@ -4052,14 +4052,6 @@
     <plurals name="stat_routes_attached">
         <item quantity="one">route attached</item>
         <item quantity="other">routes attached</item>
-    </plurals>
-    <plurals name="stat_backends">
-        <item quantity="one">backend</item>
-        <item quantity="other">backends</item>
-    </plurals>
-    <plurals name="stat_redirects">
-        <item quantity="one">redirect</item>
-        <item quantity="other">redirects</item>
     </plurals>
     <string name="stat_gateways_ok">gateways ok</string>
     <string name="stat_retention">retention</string>

@@ -913,7 +913,7 @@ private fun LazyListScope.kindOverview(
     val open = "policies" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, null, open, counted = false, { onUnfold("policies") }, navigate) }) else null
     item(key = "policies") { SectionTitle(stringResource(R.string.list_network_policies), trailing = more) }
-    item(key = "policy-stance") { Facts(rows) }
+    if (rows.isNotEmpty()) item(key = "policy-stance") { Facts(rows) }
     rowList("policy-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   if (d.pods.isNotEmpty()) {

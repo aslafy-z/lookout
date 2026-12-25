@@ -236,6 +236,14 @@ class NetworkPoliciesTest {
   }
 
   @Test
+  fun theLineOfTheOnlyPolicySaysWhatItMakesOfTheTraffic() {
+    val p = NetworkPolicyPages.forPod(all.filter { it.name == "default-deny-ingress" }, pod(api), namespaces["netpol-shop"].orEmpty())
+    val (rows, entries) = NetworkPolicyPages.podRows(p)
+    assertEquals(emptyList<Pair<String, String>>(), rows.en())
+    assertEquals("NetworkPolicy · All incoming denied", entries.single().en().detail)
+  }
+
+  @Test
   fun aPodNoPolicyPicksHasNoRow() {
     val p = NetworkPolicyPages.forPod(all, pod(Ref("Pod", "kube-system", "coredns-559f6c778d-kcfcc")), namespaces["kube-system"].orEmpty())
     assertEquals(emptyList<PodPolicy>(), p.policies)

@@ -332,9 +332,10 @@ object GatewayPages {
           Entry(match ?: shown, detail, ok = Backends.ok(backend, fares).takeIf { it == true || !idle }, target = target, look = refused || (fares?.health == PageHealth.WARN && !idle))
         }.mapIndexed { n, row -> if (n == 0) row.with(RouteRules.does(rule)).after(older) else row }
       }
-    val backends = entries.count { it.target != null }
-    val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
     val refusedParent = parents.firstOrNull { !it.ok }
+    val alone = asked.size == 1
+    // The headline and the problem say what the only parent answered: its row has the listener the route names, if any.
+    val told = if (alone) parents.filter { it.ok }.distinctBy { it.name } else parents
     val lead =
       when {
         refusedParent != null || !served -> null
@@ -344,11 +345,10 @@ object GatewayPages {
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
       listOfNotNull(
-        countStat(backends, R.plurals.stat_backends).takeIf { backends > 0 || redirects == 0 },
-        countStat(redirects, R.plurals.stat_redirects).takeIf { redirects > 0 },
-        stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size),
+        // Of the only one, the headline says how it fares.
+        stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size).takeIf { !alone && asked.isNotEmpty() },
       ),
-      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
+      hostnames.map { row(R.string.label_hostname, it) } + told.map { row(R.string.label_gateway, if (alone) raw(it.name) else raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
       txt(R.string.list_rules),
       entries,
       headline =

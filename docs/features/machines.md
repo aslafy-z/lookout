@@ -404,8 +404,8 @@ the second one), memory in use and, once open, the load averages, the
 memory's cache ("6.2Gi of cache": the page cache, buffers and reclaimable kernel memory,
 mostly given back when asked; left out beside a store's memory, read at
 another time) and swap where the machine has some, read again every 10 s while the page
-shows. A 1 minute load above the CPU count is flagged, folded too, with one
-line saying that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
+shows. A 1 minute load above the CPU count is flagged, folded too: "More than its
+CPUs", or more than twice. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
 percent; one above 85 % is flagged, and a tap opens its files. Those in
 memory (tmpfs) are folded under "In memory" while they have room. Each
 filesystem has one line, at its shortest path: the layers of containers

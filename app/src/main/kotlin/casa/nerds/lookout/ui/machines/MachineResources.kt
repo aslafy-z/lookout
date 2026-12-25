@@ -160,6 +160,6 @@ private fun Load(s: MachineStats) {
 private fun LoadFlag(s: MachineStats) {
   Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     HealthGlyph(Health.WARN, size = 10.dp)
-    Text(stringResource(if (s.loadLevel == LoadLevel.HIGH) R.string.machine_load_high else R.string.machine_load_over, s.cores), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(if (s.loadLevel == LoadLevel.HIGH) R.string.machine_load_high else R.string.machine_load_over), style = MaterialTheme.typography.bodySmall)
   }
 }
