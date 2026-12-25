@@ -126,7 +126,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   suspend fun podSummaries(fieldSelector: String? = null, namespace: String? = null): List<PodSummary> =
     withContext(Dispatchers.IO) {
       val select = fieldSelector?.let { "&fieldSelector=" + enc(it) }.orEmpty()
-      val req = Request.Builder().url(server + collection("/api/v1", "pods", namespace) + "?includeObject=Metadata&resourceVersion=0$select").header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url(ApiPath.url(server, collection("/api/v1", "pods", namespace) + "?includeObject=Metadata&resourceVersion=0$select")).header("Accept", PodTable.ACCEPT).get().build()
       try {
         http.newCall(req).await().use { response ->
           if (!response.isSuccessful) throw KubeApiException.from(response)
@@ -165,7 +165,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
    */
   suspend fun replicaCounts(kind: String, namespace: String? = null): List<ReplicaCount> =
     withContext(Dispatchers.IO) {
-      val req = Request.Builder().url(server + collection("/apis/apps/v1", Replicas.PLURALS.getValue(kind), namespace) + "?includeObject=Metadata&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url(ApiPath.url(server, collection("/apis/apps/v1", Replicas.PLURALS.getValue(kind), namespace) + "?includeObject=Metadata&resourceVersion=0")).header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         Replicas.parse(kind, response.body.string())
@@ -190,7 +190,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       val prefix = if (type.group.isEmpty()) "/api/${type.version}" else "/apis/${type.group}/${type.version}"
       val req =
         Request.Builder()
-          .url(server + collection(prefix, type.plural, namespace) + "?resourceVersion=0")
+          .url(ApiPath.url(server, collection(prefix, type.plural, namespace) + "?resourceVersion=0"))
           .header("Accept", "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1,application/json")
           .get()
           .build()
@@ -215,7 +215,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
     withContext(Dispatchers.IO) {
       val req =
         Request.Builder()
-          .url(server + collection("/apis/batch/v1", "jobs", namespace) + "?resourceVersion=0")
+          .url(ApiPath.url(server, collection("/apis/batch/v1", "jobs", namespace) + "?resourceVersion=0"))
           .header("Accept", PodTable.ACCEPT)
           .get()
           .build()
@@ -227,7 +227,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
 
   private suspend fun listServices(namespace: String?): List<IndexedObject> =
     withContext(Dispatchers.IO) {
-      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + ServiceIndex.QUERY).header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url(ApiPath.url(server, collection("/api/v1", "services", namespace) + ServiceIndex.QUERY)).header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         ServiceIndex.parse(response.body.string())
@@ -237,7 +237,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** The Services of [namespace] by their selector, from their Table lines without the objects. */
   suspend fun serviceSelectors(namespace: String): List<ServiceSelector> =
     withContext(Dispatchers.IO) {
-      val req = Request.Builder().url(server + collection("/api/v1", "services", namespace) + "?includeObject=None&resourceVersion=0").header("Accept", PodTable.ACCEPT).get().build()
+      val req = Request.Builder().url(ApiPath.url(server, collection("/api/v1", "services", namespace) + "?includeObject=None&resourceVersion=0")).header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         ServiceSelectors.parse(response.body.string())
@@ -286,7 +286,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** The body of [path] as bytes, for a file behind the proxy that is no text (a gzipped file). */
   suspend fun bytes(path: String): ByteArray =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", "*/*").get().build()).await().use { response ->
+      http.newCall(Request.Builder().url(ApiPath.url(server, path)).header("Accept", "*/*").get().build()).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.bytes()
       }
@@ -295,7 +295,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   /** [path] as JSON, asking for [accept]: discovery answers in another shape when asked. */
   suspend fun raw(path: String, accept: String): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", accept).get().build()).await().use { response ->
+      http.newCall(Request.Builder().url(ApiPath.url(server, path)).header("Accept", accept).get().build()).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
@@ -452,7 +452,7 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   private val streams = Dispatchers.IO.limitedParallelism(256)
 
   private fun request(path: String, headers: Map<String, String> = emptyMap()) =
-    Request.Builder().url(server + path).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
+    Request.Builder().url(ApiPath.url(server, path)).header("Accept", "application/json").apply { headers.forEach { (name, value) -> header(name, value) } }.get().build()
 
   companion object {
     /** How long [probe] waits to connect, and then for an answer. */

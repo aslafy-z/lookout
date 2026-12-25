@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Ref
@@ -163,7 +164,7 @@ object FluxWrites {
    */
   private suspend fun fetched(api: WriteApi, source: Ref, at: Instant): List<Sent> {
     val kind = source.kind
-    val path = "/apis/${FluxPages.SOURCE}/${api.version(FluxPages.SOURCE, kind)}/namespaces/${source.namespace}/${FluxModule.SOURCES.getValue(kind)}/${source.name}"
+    val path = "/apis/${FluxPages.SOURCE}/${api.version(FluxPages.SOURCE, kind)}/namespaces/${ApiPath.segment(source.namespace.orEmpty())}/${FluxModule.SOURCES.getValue(kind)}/${ApiPath.segment(source.name)}"
     val obj = api.get(path)
     if (address(obj)) return emptyList()
     val ahead = FluxPages.fluxFetches(obj)?.let { fetched(api, it, at) }.orEmpty()

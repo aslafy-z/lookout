@@ -64,7 +64,7 @@ class KubeExec(private val server: String, private val http: OkHttpClient) {
    */
   fun tty(namespace: String, pod: String, container: String, argv: List<String>): ExecTty = ExecTty(sockets, request(path(namespace, pod, container, argv, tty = true)))
 
-  private fun request(path: String): Request = Request.Builder().url(server + path).header("Sec-WebSocket-Protocol", ExecChannel.PROTOCOLS.joinToString(", ")).build()
+  private fun request(path: String): Request = Request.Builder().url(ApiPath.url(server, path)).header("Sec-WebSocket-Protocol", ExecChannel.PROTOCOLS.joinToString(", ")).build()
 
   /** Asks the API server whether these credentials may `create pods/exec` in [namespace], which a WebSocket exec needs from Kubernetes 1.35 on. */
   suspend fun mayExec(namespace: String): ExecAccess =
@@ -83,7 +83,7 @@ class KubeExec(private val server: String, private val http: OkHttpClient) {
       }
       val request =
         Request.Builder()
-          .url("$server/apis/authorization.k8s.io/v1/selfsubjectaccessreviews")
+          .url(ApiPath.url(server, "/apis/authorization.k8s.io/v1/selfsubjectaccessreviews"))
           .header("Accept", "application/json")
           .post(review.toString().toRequestBody("application/json".toMediaType()))
           .build()

@@ -179,6 +179,10 @@ package `casa.nerds.lookout`).
   request, and the object it creates (`Made`) or the file it only asks for
   (`Fetch`), which the page then opens, and sends with the `WriteApi` it is handed by `KubeWrites.apply`
   only, whose every request is a dry run until the proof is taken.
+  The address of a request to an API server is built by `ApiPath.url`
+  (`kube/ApiPath.kt`; `ApiPathTest` finds one built elsewhere), which
+  refuses a path that does not lead where it reads: a name an object holds
+  goes in as one segment (`ApiPath.segment`).
   A change
   to an Alertmanager (a silence, its expiry) goes through
   `ClusterData.silences.write`, behind the same gate and the same proof;

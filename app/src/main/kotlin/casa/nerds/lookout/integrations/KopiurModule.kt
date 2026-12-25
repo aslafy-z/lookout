@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.gone404
 import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.integrations.IntegrationReads.kept
+import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.KindPage
@@ -119,7 +120,7 @@ object KopiurModule : IntegrationModule<KopiurLists> {
   /** Whether the API server answers that [policy] does not exist; any other failure does not tell. */
   private suspend fun isGone(policy: Ref, kube: KubeClient, versionOf: VersionOf): Boolean {
     val version = versionOf(KopiurPages.GROUP, policy.kind) ?: return false
-    val error = runCatching { kube.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", POLICIES, policy.namespace) + "/" + policy.name) }.exceptionOrNull()
+    val error = runCatching { kube.raw(KubeClient.collection("/apis/${KopiurPages.GROUP}/$version", POLICIES, policy.namespace) + "/" + ApiPath.segment(policy.name)) }.exceptionOrNull()
     return (error as? KubeApiException)?.code == 404
   }
 

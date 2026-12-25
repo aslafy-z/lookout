@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.R
@@ -63,7 +64,7 @@ object ArgoProjects {
   fun namedPath(version: String, name: String): String = "/apis/$GROUP/$version/appprojects?fieldSelector=" + java.net.URLEncoder.encode("metadata.name=$name", "UTF-8")
 
   /** The path of the AppProject [name] of [namespace], at [version]. */
-  fun path(version: String, namespace: String, name: String): String = "/apis/$GROUP/$version/namespaces/$namespace/appprojects/$name"
+  fun path(version: String, namespace: String, name: String): String = "/apis/$GROUP/$version/namespaces/$namespace/appprojects/${ApiPath.segment(name)}"
 
   /** The project [name] of an app in [appNamespace], from a list of AppProjects: the one beside the app first. */
   fun pick(list: JsonObject, name: String, appNamespace: String): JsonObject? {

@@ -325,7 +325,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** What the API server answers to a review; [unmasked], of the credentials themselves when they act as another. */
   private suspend fun post(resource: String, body: String, group: String = AUTHORIZATION, unmasked: Boolean = false): String =
     withContext(Dispatchers.IO) {
-      val request = Request.Builder().url("$server/apis/$group/v1/$resource").header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).apply { if (unmasked) tag(Impersonation.Unmasked::class.java, Impersonation.Unmasked) }.build()
+      val request = Request.Builder().url(ApiPath.url(server, "/apis/$group/v1/$resource")).header("Accept", "application/json").post(body.toRequestBody("application/json".toMediaType())).apply { if (unmasked) tag(Impersonation.Unmasked::class.java, Impersonation.Unmasked) }.build()
       http.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         response.body.string()

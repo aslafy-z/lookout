@@ -60,6 +60,13 @@ class KubeWritesTest {
   }
 
   @Test
+  fun aPathThatWouldLoseItsDryRunIsNeverSent() = runTest {
+    val lost = WriteAction.Delete("/api/v1/namespaces/shop/pods/web#", "Pod", null, "shop", "web", uid = null)
+    for (dryRun in listOf(true, false)) assertTrue(runCatching { writes().apply(lost, dryRun) }.exceptionOrNull() is ApiPathException)
+    assertEquals(0, server.requestCount)
+  }
+
+  @Test
   fun aScaleFromACountTheClusterNoLongerHasIsRefusedWithTheLiveCount() = runTest {
     // The page showed 3; an autoscaler has since gone to 10: sending 4 would stop six pods.
     server.enqueue(scale(10, "9"))

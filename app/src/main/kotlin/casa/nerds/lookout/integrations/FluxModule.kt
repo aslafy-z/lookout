@@ -2,6 +2,7 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.integrations.IntegrationReads.kept
+import casa.nerds.lookout.kube.ApiPath
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.KindPage
@@ -206,7 +207,7 @@ object FluxModule : IntegrationModule<FluxLists> {
     val version = source?.let { versionOf(FluxPages.SOURCE, FluxSources.GIT) }
     val repository =
       if (source == null || version == null) null
-      else orNone { kube.raw(KubeClient.collection("/apis/${FluxPages.SOURCE}/$version", SOURCES.getValue(FluxSources.GIT), source.namespace) + "/${source.name}") }
+      else orNone { kube.raw(KubeClient.collection("/apis/${FluxPages.SOURCE}/$version", SOURCES.getValue(FluxSources.GIT), source.namespace) + "/${ApiPath.segment(source.name)}") }
     return FluxPages.kustomization(obj, repository)
   }
 

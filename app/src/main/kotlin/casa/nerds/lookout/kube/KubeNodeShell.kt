@@ -61,7 +61,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
       val body = pod(name, namespace, node, image)
       val request =
         Request.Builder()
-          .url(server + path + "?fieldManager=lookout" + if (dryRun) "&dryRun=All" else "")
+          .url(ApiPath.url(server, path + "?fieldManager=lookout" + if (dryRun) "&dryRun=All" else ""))
           .header("Accept", "application/json")
           .post(OnceBody.json(body, JSON))
           .build()
@@ -90,7 +90,7 @@ class KubeNodeShell(private val server: String, private val http: OkHttpClient) 
 
   private suspend fun get(path: String): JsonObject =
     withContext(Dispatchers.IO) {
-      http.newCall(Request.Builder().url(server + path).header("Accept", "application/json").build()).execute().use { response ->
+      http.newCall(Request.Builder().url(ApiPath.url(server, path)).header("Accept", "application/json").build()).execute().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         KubeClient.json.decodeFromString(JsonObject.serializer(), response.body.string())
       }
