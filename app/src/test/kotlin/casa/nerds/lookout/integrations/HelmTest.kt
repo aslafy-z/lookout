@@ -236,9 +236,9 @@ class HelmTest {
 
   @Test
   fun searchListsReleasesUnderTheirOwnKind() {
-    val indexed = Helm.indexed(releases(stored("shop", "3", "deployed"), stored("broken", "1", "failed")))
-    assertEquals(listOf("Release" to "helm.sh", "Release" to "helm.sh"), indexed.map { it.kind to it.group })
-    assertEquals(listOf("failed", null), indexed.map { it.problem })
+    val indexed = Helm.indexed(releases(stored("shop", "3", "deployed"), stored("broken", "1", "failed"), stored("going", "2", "uninstalling")))
+    assertEquals(setOf("Release" to "helm.sh"), indexed.map { it.kind to it.group }.toSet())
+    assertEquals(listOf("failed", "uninstalling", null), indexed.map { it.problem })
   }
 
   @Test
@@ -330,7 +330,7 @@ class HelmTest {
     assertEquals("Helm stopped half way and $refuses To go back to revision 1, the last one deployed, on a computer:" to "helm rollback shop 1 -n apps", way(stored("shop", "1", "deployed"), stored("shop", "2", "pending-upgrade", long)))
     assertEquals("Helm stopped in the middle of the first install and $refuses To delete what it made, then install again, on a computer:" to "helm uninstall shop -n apps", way(stored("shop", "1", "pending-install", long)))
     assertEquals(
-      "Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To delete the rest, on a computer:" to "helm uninstall shop -n apps",
+      "Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To try again, on a computer:" to "helm uninstall shop -n apps",
       way(stored("shop", "1", "superseded"), stored("shop", "2", "uninstalling", long)),
     )
     assertEquals("Helm stopped half way and $refuses It keeps no revision that was deployed, to go back to." to null, way(stored("shop", "1", "failed"), stored("shop", "2", "pending-upgrade", long)))

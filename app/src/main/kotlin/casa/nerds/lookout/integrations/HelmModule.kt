@@ -50,13 +50,13 @@ object HelmModule : IntegrationModule<HelmList> {
   /** From the names and labels of the objects that store the releases: no payload is read. One revision is one object, so the list is read seldom. */
   override suspend fun read(kube: KubeClient, versionOf: VersionOf): HelmList = HelmReads.releases(kube)
 
-  /** A pending release turns stuck with time alone, so the list is told again while it holds one. */
+  /** A release under way turns stuck with time alone, so the list is told again while it holds one. */
   @OptIn(ExperimentalCoroutinesApi::class)
   override fun live(read: Flow<Loaded<HelmList>>, objects: LiveObjects, stale: () -> Unit): Flow<Loaded<HelmList>> =
     read.transformLatest { loaded ->
       emit(loaded)
       val list = loaded.value ?: return@transformLatest
-      while (list.releases.any { Helm.isPending(it.latest.status) }) {
+      while (list.releases.any { Helm.underWay(it.latest.status) }) {
         delay(LOOK_AGAIN)
         // Another list of the same releases: what it tells is worked out again.
         emit(loaded.copy(value = list.copy()))

@@ -97,5 +97,9 @@ class HelmModuleTest {
     runCurrent()
     advanceTimeBy(600_000)
     assertEquals("nothing pending: nothing to look at again", 3, told.size)
+    read.value = Loaded(list(release("going", 2, "uninstalling")))
+    runCurrent()
+    advanceTimeBy(61_000)
+    assertEquals("an uninstall may have stopped too", 5, told.size)
   }
 }

@@ -234,10 +234,8 @@ object Helm {
       }
       .sortedWith(compareBy({ it.namespace }, { it.name }))
 
-  fun isPending(status: String): Boolean = status.startsWith(PENDING)
-
   /** Whether Helm leaves [status] only for as long as it works on the release. */
-  private fun underWay(status: String): Boolean = isPending(status) || status == UNINSTALLING
+  fun underWay(status: String): Boolean = status.startsWith(PENDING) || status == UNINSTALLING
 
   /** Since when [release] has been in a pending status, or uninstalling, for longer than [PENDING_GRACE], or null. */
   fun stuckSince(release: HelmRelease, now: Instant): Instant? =
@@ -328,7 +326,7 @@ object Helm {
    * The way out for [release], null when it needs none or when Lookout knows none. Helm takes an upgrade over a
    * revision that failed, but refuses any over one left pending ("another operation (install/upgrade/rollback)
    * is in progress"): a rollback clears it, or an uninstall when that was the first install. One left uninstalling
-   * takes no install under its name, and a second uninstall ends the first.
+   * takes no install under its name, and a second uninstall takes up the first.
    */
   fun wayOut(release: HelmRelease, now: Instant): HelmWayOut? {
     val stuck = stuckSince(release, now) != null
@@ -368,7 +366,7 @@ object Helm {
 
   /** The releases as Search lists them. */
   fun indexed(releases: List<HelmRelease>): List<IndexedObject> =
-    releases.map { r -> IndexedObject(KIND, r.namespace, r.name, group = GROUP, problem = r.latest.status.takeIf { it == FAILED || isPending(it) }) }
+    releases.map { r -> IndexedObject(KIND, r.namespace, r.name, group = GROUP, problem = r.latest.status.takeIf { it == FAILED || underWay(it) }) }
 
   /**
    * What the storage object [stored] holds of its revision. Only an object Helm wrote is read: a
