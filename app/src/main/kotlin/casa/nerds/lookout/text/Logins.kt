@@ -14,8 +14,9 @@ object Logins {
   /**
    * A user with a password, or the token that stands for both: a user's name is shorter. The bucket of
    * a store, `s3://backups@eu-west-1/`, is neither. It ends at the last `@` before the path, and a quote ends its address.
+   * A password written as dots is hidden already.
    */
-  private val LOGIN = Regex("""(?<=://)(?:[^/\s"'@]*:[^/\s"']+|(?<!\b(?:s3|azblob)://)[^/\s"'@:]{20,})(?=@)""")
+  private val LOGIN = Regex("""(?<=://)(?:[^/\s"'@]*:(?!•+@)[^/\s"']+|(?<!\b(?:s3|azblob)://)[^/\s"'@:]{20,})(?=@)""")
 
   /** [text] with [HIDDEN] in place of the login of each address. */
   fun hidden(text: String): String = if ("://" in text && '@' in text) text.replace(LOGIN, HIDDEN) else text

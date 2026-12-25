@@ -35,6 +35,7 @@ class LoginsTest {
       listOf(
         shown,
         "ssh://git@git.example:22/web",
+        "http://shop:•••@proxy.example:3128",
         "s3://the-backups-of-the-cluster@eu-west-1/",
         "azblob://the-backups-of-the-cluster@core.windows.net/",
         "https://git.example:8443/web@v1.2",
