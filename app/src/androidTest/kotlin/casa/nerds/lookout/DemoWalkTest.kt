@@ -148,7 +148,7 @@ class DemoWalkTest {
         "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0",
         "object/Certificate.cert-manager.io/gateway/lab-wildcard" to app.getString(R.string.stat_to_renewal),
         "object/Cluster.postgresql.cnpg.io/databases/pg-main" to app.getString(R.string.stat_instances_ready),
-        "object/HTTPRoute.gateway.networking.k8s.io/home/homepage" to app.getString(R.string.stat_gateways_ok),
+        "object/HTTPRoute.gateway.networking.k8s.io/home/homepage" to app.getString(R.string.object_endpoints_ready, 1, 1),
         "object/PublishedApp.platform.example.com/media/radarr" to app.getString(R.string.crossplane_revision_follows, "publishedapp-5f1c9d2"),
         "object/Release.helm.sh/home/homepage" to "Rollback to 2",
         "object/Schedule.velero.io/velero/nightly" to app.getString(R.string.stat_velero_next_run),

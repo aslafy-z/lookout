@@ -70,6 +70,7 @@ import casa.nerds.lookout.kube.Admission
 import casa.nerds.lookout.kube.AdmissionPages
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.ApiKind
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.AdmissionRead
 import casa.nerds.lookout.kube.AdmissionTarget
 import casa.nerds.lookout.kube.AdmissionView
@@ -103,8 +104,10 @@ import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayReads
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.Evictions
 import casa.nerds.lookout.kube.ForwardPorts
 import casa.nerds.lookout.kube.ScaleUpEvents
+import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.Jobs
 import casa.nerds.lookout.kube.KindPages
@@ -126,6 +129,7 @@ import casa.nerds.lookout.kube.NetworkPolicies
 import casa.nerds.lookout.kube.NodePorts
 import casa.nerds.lookout.kube.PodInfo
 import casa.nerds.lookout.kube.PodMachine
+import casa.nerds.lookout.kube.PodNetwork
 import casa.nerds.lookout.kube.PodPolicies
 import casa.nerds.lookout.kube.Policy
 import casa.nerds.lookout.kube.NetworkPolicyPages
@@ -143,6 +147,7 @@ import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.ObjectState
 import casa.nerds.lookout.kube.ObjectStates
 import casa.nerds.lookout.kube.SetClaims
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodEnd
 import casa.nerds.lookout.kube.PodEnds
@@ -187,6 +192,7 @@ import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.StoredCluster
+import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -1286,6 +1292,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           if (word.coming) facts = listOf(txt(R.string.label_node_autoscaler) to word.said) else problem = problem?.let { it + "\n" + word.said } ?: word.said
         }
       }
+      facts = facts + PodNetwork.rows(raw.path("spec"))
       val now = Instant.now()
       headline = PodDeletion.said(p, now) ?: if (p.replaced) PodTrouble.ending(p) else PodTrouble.stopped(p) ?: ObjectStates.containersReady(p)
       underWay = PageHealth.underWay(p, now)
@@ -1311,7 +1318,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val read = policyLists.map { it.await() }
       if (ns != null && read.any { it != null }) {
         val nsLabels = podNamespace.await()?.let { (it.path("metadata", "labels") as? JsonObject)?.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull.orEmpty() } }.orEmpty()
-        PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels) }
+        PodInfo.one(raw)?.let { info -> policies = NetworkPolicyPages.forPod(read.filterNotNull().flatten(), info, nsLabels).copy(onHost = PodNetwork.onHost(raw.path("spec"))) }
       }
     }
   }
@@ -1355,14 +1362,23 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val ready = raw.path("status", "readyReplicas")?.int() ?: raw.path("status", "numberReady")?.int() ?: 0
       headline = readyOf(ready, want)
       problem = pods.firstNotNullOfOrNull { it.problem }?.let(::raw)
+      var scaleUp: ScaleUpWord? = null
       if (problem == null) {
-        val now = java.time.Instant.now()
+        val now = Instant.now()
         val count = if (type.group == "apps") Replicas.of(key.kind, raw) else if (key.kind == "Job") Jobs.count(raw) else null
-        val lasting = ObjectStates.lasting(pods, count, EventFold.about(eventRead.await().getOrDefault(emptyList()), uid), now)
-        (lasting ?: ObjectStates.unscheduled(pods, now))?.let {
+        val about = EventFold.about(eventRead.await().getOrDefault(emptyList()), uid)
+        val lasting = ObjectStates.lasting(pods, count, about, now)
+        val state = lasting ?: ObjectStates.unscheduled(pods, now)
+        state?.let {
           problem = it.problem
           health = it.health
         }
+        // What a node autoscaler did about a pod that waits is written on that pod, and told as on its page.
+        if (state?.waits == true) scaleUp = pods.firstOrNull { it.isUnschedulable }?.let { ScaleUpEvents.read(client, it) }
+        scaleUp?.let { word -> if (!word.coming) problem = problem?.let { it + "\n" + word.said } ?: word.said else if (ObjectStates.onlyWaits(pods, about, now)) health = PageHealth.PENDING }
+        // The machine that was short when it evicted the last of them.
+        val evicted = Evictions.ofDay(pods, now).firstOrNull()?.takeIf { lasting?.problem == Evictions.said(pods, now) }
+        evicted?.spec?.nodeName?.let { links += Link(txt(R.string.link_evicted_from), it, ObjectKey("Node", null, it)) }
         // The quota that refuses its pods, with what fills it: what there is to change.
         val refusal = (lasting?.problem as? Txt.Raw)?.let { QuotaRefusal.of(it.value) }
         if (refusal != null && ns != null) {
@@ -1394,6 +1410,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "ReplicaSet" -> KindPages.replicaSet(raw)
         else -> KindPages.workload(raw, key.kind, revisions).also { facts = it.details }
       }.let { it.copy(entries = ImageBuilds.told(it.entries, pods, data?.nodes?.last?.value?.value.orEmpty())) }
+      scaleUp?.takeIf { it.coming }?.let { facts = listOf(txt(R.string.label_node_autoscaler) to it.said) + facts }
       setClaims.await()?.let { claims ->
         page = page?.let { it.copy(lists = it.lists + listOfNotNull(SetClaims.list(raw, claims, data?.volumeUse?.last?.value?.value))) }
         ofSet = SetClaims.grow(raw, claims)
@@ -1553,10 +1570,14 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       val ready = (raw.path("status", "conditions") as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }.firstOrNull { it.path("type")?.str() == "Ready" }
       val isReady = ready?.path("status")?.str() == "True"
       val cordoned = raw.path("spec", "unschedulable")?.str() == "true"
-      val joins = KubeClient.json.decodeFromJsonElement(KubeNode.serializer(), raw).joiningSince(Instant.now()) != null
-      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_joining).takeIf { joins }, txt(R.string.page_cordoned).takeIf { cordoned }).joined(" · ")
+      val now = Instant.now()
+      val node = KubeClient.json.decodeFromJsonElement(KubeNode.serializer(), raw)
+      val joins = node.joiningSince(now) != null
+      val closed = node.leftClosed(now)
+      headline = listOfNotNull(raw(if (isReady) "Ready" else "NotReady"), txt(R.string.page_joining).takeIf { joins }, txt(R.string.page_cordoned).takeIf { cordoned }, txt(R.string.page_closed).takeIf { closed != null }).joined(" · ")
       if (!isReady) problem = listOfNotNull(ready?.path("reason")?.str(), ready?.path("message")?.str()).joinToString(": ").ifEmpty { null }?.let(::raw)
-      health = if (joins) PageHealth.PENDING else if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned }
+      if (closed != null) problem = txt(R.string.page_closed_by, closed.taint, ObjectFacts.age(Duration.between(closed.since, now)))
+      health = if (joins) PageHealth.PENDING else if (!isReady) PageHealth.FAIL else PageHealth.WARN.takeIf { cordoned || closed != null }
     }
 
   /** An autoscaler, a budget over pods, or a namespace. */
@@ -1673,6 +1694,8 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
           !designed -> null
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
           type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
+          type.group == SigningRequests.GROUP && key.kind == SigningRequests.KIND -> SigningRequests.page(client, raw, java.time.Instant.now())
+          type.group == ApiServices.GROUP && key.kind == ApiServices.KIND -> ApiServices.page(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)
           type.group.isEmpty() && key.kind == "PersistentVolume" -> PersistentVolumes.read(client, raw, java.time.Instant.now())
           type.group == VolumeSnapshots.GROUP && key.kind == "VolumeSnapshot" -> VolumeSnapshots.read(client, raw)

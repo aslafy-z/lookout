@@ -951,7 +951,7 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message?.let { AutoscalerWords.say(it).text() }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
-      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.hold.why?.text(), item.hold.remains?.text()).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
@@ -987,21 +987,9 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         }
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.ClocksApart -> {
-      val apart = ObjectFacts.age(Duration.ofMinutes(item.minutes).abs())
-      SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), stringResource(if (item.minutes > 0) R.string.now_clock_ahead else R.string.now_clock_behind, apart), note = note, onSnooze = onSnooze) { open() }
-    }
-    is AttentionItem.AlertRules -> {
-      val lost = item.lost
-      val detail =
-        when {
-          item.down -> stringResource(R.string.now_alerts_unsent, item.engine)
-          lost != null -> pluralStringResource(R.plurals.now_alerts_lost, lost, lost, item.engine)
-          item.total == 0 -> stringResource(R.string.now_rules_down, item.engine)
-          else -> pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
-        }
-      SimpleRow(health, nested, where, stringResource(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.ClocksApart -> SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), item.said.text(), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.AlertRules ->
+      SimpleRow(health, nested, where, item.title.text(), listOfNotNull(item.said.text(), item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()

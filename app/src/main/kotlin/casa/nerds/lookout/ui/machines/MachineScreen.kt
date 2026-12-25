@@ -91,6 +91,7 @@ import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosRoster
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
@@ -320,7 +321,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   }
                   ofNode != null -> {
                     val left = if (cordoned && podAccess != null && allPods.error == null) pods?.let { Fleet.leftToDrain(it, whole = podAccess.everyNamespace) } else null
-                    ofNode.copy(body = ofNode.body ?: left)
+                    // What was to take the taint away is most often a pod that fails here.
+                    val failing = machine?.takeIf { it.closed != null }?.nodePods?.takeIf { it.isNotEmpty() }?.let { txt(R.string.fleet_node_pods_failing, it.joinToString()) }
+                    ofNode.copy(body = joined("\n", ofNode.body ?: left, failing))
                   }
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
                   // Refused for its credentials or its role, say: the header is red for it.

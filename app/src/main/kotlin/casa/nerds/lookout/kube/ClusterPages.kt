@@ -29,7 +29,6 @@ object ClusterPages {
       RBAC to "ClusterRoleBinding", RBAC to "RoleBinding" -> binding(obj)
       VolumeSnapshots.GROUP to "VolumeSnapshot" -> VolumeSnapshots.snapshot(obj)
       VolumeSnapshots.GROUP to "VolumeSnapshotContent" -> VolumeSnapshots.content(obj)
-      SigningRequests.GROUP to "CertificateSigningRequest" -> SigningRequests.page(obj)
       Deletes.CRD_GROUP to "CustomResourceDefinition" -> definition(obj)
       else -> null
     }

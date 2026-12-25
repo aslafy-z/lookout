@@ -156,6 +156,17 @@ class FleetTest {
   }
 
   @Test
+  fun aStartupTaintNothingTakesAwayAsksForALook() {
+    fun tainted(at: String, key: String = "node.cilium.io/agent-not-ready", cordoned: Boolean = false) = Fleet.machine(node("wasabi", "space").copy(spec = NodeSpec(cordoned, listOf(NodeTaint(key, "NoSchedule", at)))), now)
+    val closed = tainted("2026-12-05T11:40:00Z")
+    assertEquals(LeftClosed("node.cilium.io/agent-not-ready", Instant.parse("2026-12-05T11:40:00Z")), closed.closed)
+    assertEquals(MachineRank.LOOK, closed.rank)
+    assertEquals("it starts", MachineRank.FINE, tainted("2026-12-05T11:55:00Z").rank)
+    assertEquals("one a person put", null, tainted("2026-12-05T11:40:00Z", "dedicated").closed)
+    assertEquals("cordoned says it", null, tainted("2026-12-05T11:40:00Z", cordoned = true).closed)
+  }
+
+  @Test
   fun aMachineThatDoesNotAnswerIsDown() {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)

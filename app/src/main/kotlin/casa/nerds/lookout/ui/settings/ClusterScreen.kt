@@ -1,6 +1,13 @@
 package casa.nerds.lookout.ui.settings
 
+import casa.nerds.lookout.data.Fix
+import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.CertificateEnd
+import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.ui.components.Health
+import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.deviceFixes
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -172,7 +179,7 @@ fun ClusterScreen(key: ClusterKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
         is ContextStatus.Broken -> item { BrokenNote(status) }
         else -> Unit
       }
-      item { ConnectionFacts(cluster, connection, now) }
+      item { ConnectionFacts(cluster, connection, serverTroubles(app, cluster, inUse), now) }
       if (newConfig != NewConfig.NO)
         item {
           Column {
@@ -440,10 +447,10 @@ private fun connectionFailure(app: LookoutApplication, cluster: StoredCluster, i
  * failure in its own words (under Details), then what is set about the way: the address the
  * kubeconfig gives when another is used, that the server's certificate is not checked, the name
  * asked of the server, the proxy (its password masked), and until when its client certificate is
- * valid. Nothing when there is nothing to tell.
+ * valid. Then the [troubles] Now lists of the server. Nothing when there is nothing to tell.
  */
 @Composable
-private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: Long) {
+private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, troubles: List<AttentionItem>, now: Long) {
   val facts =
     listOfNotNull(
       cluster.address?.takeIf { cluster.moved }?.let { FactRow(stringResource(R.string.cluster_address_written), it, mono = true) },
@@ -451,19 +458,51 @@ private fun ConnectionFacts(cluster: StoredCluster, failure: ReadFailure?, now: 
       cluster.way?.proxy?.let { FactRow(stringResource(R.string.cluster_proxy), it, mono = true) },
     )
   val unchecked = cluster.way?.unchecked == true
-  if (failure == null && facts.isEmpty() && cluster.ends == null && !unchecked) return
+  if (failure == null && facts.isEmpty() && cluster.ends == null && !unchecked && troubles.isEmpty()) return
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Section(stringResource(R.string.cluster_connection))
     failure?.let { ReadFailed(it, Modifier.padding(horizontal = 4.dp)) }
     if (unchecked) Box(Modifier.padding(horizontal = 4.dp)) { Caution(txt(R.string.way_unchecked)) }
     FlatRows(facts) { Fact(it) }
-    cluster.ends?.let { end ->
-      Column(Modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
-        Text(stringResource(if (end.token) R.string.cluster_token else R.string.cluster_certificate), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        CertificateLine(end, now)
-      }
+    cluster.ends?.let { end -> Labelled(stringResource(if (end.token) R.string.cluster_token else R.string.cluster_certificate)) { CertificateLine(end, now) } }
+    for (trouble in troubles) {
+      if (trouble is AttentionItem.ServerCertificate) Labelled(stringResource(R.string.now_server_certificate_title)) { CertificateLine(CertificateEnd(trouble.expires, CertificateEnd.KUBECONFIG_SOON), now) }
+      if (trouble is AttentionItem.ClocksApart) ClocksApart(trouble)
     }
   }
+}
+
+@Composable
+private fun Labelled(label: String, modifier: Modifier = Modifier, value: @Composable () -> Unit) {
+  Column(modifier.heightIn(min = 48.dp).padding(start = 4.dp), verticalArrangement = Arrangement.Center) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    value()
+  }
+}
+
+/** Which clock is ahead, with the page of Android that sets the one of this device. */
+@Composable
+private fun ClocksApart(item: AttentionItem.ClocksApart) {
+  val context = LocalContext.current
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Labelled(stringResource(R.string.now_clock_title), Modifier.weight(1f)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        HealthGlyph(Health.WARN)
+        Text(item.said.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      }
+    }
+    deviceFixes(context)[Fix.DATE_SETTINGS]?.let { open -> TextButton(onClick = open, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.notice_fix_date)) } }
+  }
+}
+
+/** What Now lists of the server of the cluster in use: a certificate near its end, a clock apart from that of this device. */
+@Composable
+private fun serverTroubles(app: LookoutApplication, cluster: StoredCluster, inUse: Boolean): List<AttentionItem> {
+  if (!inUse) return emptyList()
+  val data = remember(cluster.key) { app.data(cluster) }
+  val certificate by data.watches.getValue(ClusterWatch.CERTIFICATE).collectOnPage()
+  val clock by data.watches.getValue(ClusterWatch.CLOCK).collectOnPage()
+  return certificate.value.orEmpty() + clock.value.orEmpty()
 }
 
 /** How the cluster signs people in, and who is signed in until when. Tokens are never shown. */

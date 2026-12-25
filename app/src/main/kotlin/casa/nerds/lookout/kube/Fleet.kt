@@ -72,6 +72,8 @@ data class FleetMachine(
   val rebooting: Instant? = null,
   /** When its Node was made, while it joins the cluster ([KubeNode.joiningSince]). */
   val joining: Instant? = null,
+  /** The startup taint that still closes it to new pods though it is ready ([KubeNode.leftClosed]). */
+  val closed: LeftClosed? = null,
 ) {
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
@@ -81,7 +83,7 @@ data class FleetMachine(
 
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = (!ready && joining == null) || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || closed != null || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -127,7 +129,7 @@ enum class MachineRank {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
      * [critical] is a critical alert about the machine.
-     * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
+     * [flagged] is what else is said of the machine itself (cordoned, closed by a startup taint, under pressure, a Talos service unhealthy,
      * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short, a DaemonSet or a static pod
      * that breaks on it). A load however high is a look: the machine still answers. Other pods that fail, are degraded or
      * wait are not: such a pod on a sound machine is the pod's trouble, shown on the pod and its workload.
@@ -305,6 +307,7 @@ object Fleet {
       runsTalos = n.runsTalos,
       origin = NodeOrigin.of(n, kubeadm),
       joining = n.joiningSince(now),
+      closed = n.leftClosed(now),
     )
   }
 

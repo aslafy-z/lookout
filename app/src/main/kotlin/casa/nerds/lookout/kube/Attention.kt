@@ -261,6 +261,19 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class AlertRules(val engine: String, val failing: Int, val total: Int, val error: String?, val lost: Int? = null, val down: Boolean = false) : AttentionItem {
+    val title: Txt
+      get() = txt(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title)
+
+    /** How many rules fail or alerts are lost, and where. */
+    val said: Txt
+      get() =
+        when {
+          down -> txt(R.string.now_alerts_unsent, engine)
+          lost != null -> plural(R.plurals.now_alerts_lost, lost, lost, engine)
+          total == 0 -> txt(R.string.now_rules_down, engine)
+          else -> plural(R.plurals.now_rules_failing, total, failing, total, engine)
+        }
+
     /** No rule is evaluated, or no alert is sent: every alert is silent. */
     val blind: Boolean
       get() = total == 0 || failing == total
@@ -313,6 +326,10 @@ sealed interface AttentionItem {
    */
   @Serializable
   data class ClocksApart(val minutes: Long) : AttentionItem {
+    /** Which of the two is ahead, and by how much. */
+    val said: Txt
+      get() = txt(if (minutes > 0) R.string.now_clock_ahead else R.string.now_clock_behind, ObjectFacts.age(Duration.ofMinutes(minutes).abs()))
+
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -387,9 +404,9 @@ sealed interface AttentionItem {
       get() = Severity.WARN
   }
 
-  /** The namespace [name], asked to go at [since] and still there, with what holds it in the words of its conditions. */
+  /** The namespace [name], asked to go at [since] and still there, with what holds it. */
   @Serializable
-  data class StuckNamespace(val name: String, val since: String, val holding: String?) : AttentionItem {
+  data class StuckNamespace(val name: String, val since: String, val hold: NamespaceHold = NamespaceHold()) : AttentionItem {
     override val severity: Severity
       get() = Severity.WARN
   }
@@ -603,8 +620,8 @@ object Attention {
         .sortedBy { it.node }
     val closed =
       nodes
-        .filter { it.isReady && it.pressures.isEmpty() && !it.spec.unschedulable }
-        .mapNotNull { n -> n.closedSince?.takeIf { Duration.between(it, now) > TAINT_GRACE }?.let { AttentionItem.NodeClosed(n.metadata.name, n.startupTaint.orEmpty(), it.toString()) } }
+        .filter { it.pressures.isEmpty() }
+        .mapNotNull { n -> n.leftClosed(now)?.let { AttentionItem.NodeClosed(n.metadata.name, it.taint, it.since.toString()) } }
         .sortedBy { it.node }
     // Each run of a CronJob is refused as the one before it.
     val shortOfPods =

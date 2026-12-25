@@ -108,9 +108,16 @@ object ObjectFacts {
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
-  /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML. */
+  /** Those of [labels] a page shows: what a Job writes on its pods under two names is shown under the current one. */
+  fun shownLabels(labels: Map<String, String>): Map<String, String> = labels.filterNot { (key, value) -> key in OF_JOB && labels["batch.kubernetes.io/$key"] == value }
+
+  private val OF_JOB = setOf("controller-uid", "job-name")
+
+  /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML, and the page has a row for its revision. */
   fun annotations(obj: JsonObject): Map<String, String> =
-    strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= READABLE }
+    strings(obj.at("metadata", "annotations")).filterKeys { it !in NOT_SHOWN }.filterValues { it.length <= READABLE }
+
+  private val NOT_SHOWN = setOf("kubectl.kubernetes.io/last-applied-configuration", "deployment.kubernetes.io/revision")
 
   /** The longest annotation a page shows. */
   const val READABLE = 300

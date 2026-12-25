@@ -40,6 +40,9 @@ object Scheduling {
   /** Whether [message] says that a node was left out as the pod would then not be spread as it asks. */
   fun spreads(message: String): Boolean = "didn't match pod topology spread" in message
 
+  /** Whether [message] says that nodes were left out as a port of theirs the pod asks for is taken. */
+  fun lacksPort(message: String): Boolean = NO_PORT in message
+
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
     val own = taint?.groupValues?.get(1)?.let(OWN_TAINTS::get)
@@ -54,6 +57,7 @@ object Scheduling {
 
   private const val NODES = "node(s) "
   private const val LACKS = "Insufficient "
+  private const val NO_PORT = "node(s) didn't have free ports"
 
   private val COUNTED = Regex("^0/(\\d+) nodes are available: (.*)$", RegexOption.DOT_MATCHES_ALL)
 
@@ -96,7 +100,7 @@ object Scheduling {
       "node(s) didn't match pod topology spread" to R.plurals.unfit_spread,
       "node(s) had volume node affinity conflict" to R.plurals.unfit_volume,
       "node(s) didn't match PersistentVolume's node affinity" to R.plurals.unfit_volume,
-      "node(s) didn't have free ports" to R.plurals.unfit_ports,
+      NO_PORT to R.plurals.unfit_ports,
       "node(s) exceed max volume count" to R.plurals.unfit_volumes,
       "Too many pods" to R.plurals.unfit_pods,
     )

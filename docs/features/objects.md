@@ -198,7 +198,11 @@ ask for, by a node selector or a required affinity, "Only on
 disktype=ssd", are there too, as on a ReplicaSet, a Job and a CronJob, and
 so are the rules its pods keep to among themselves and by others, "Placement
 One per node (app=web)", from their required affinity and the spread they
-insist on, never what they only prefer; on how many
+insist on, never what they only prefer; what they share with their machine
+(its network, processes or IPC), whom they ask for names when it is not the
+DNS of the cluster alone, "the machine's, not the cluster's"
+with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
+they add to their hosts file, as on a pod (`PodNetwork`); on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
 only n1", as its loss stops the workload), ReplicaSets (the
@@ -222,7 +226,12 @@ of the same on one row, with what it asks and what is left there, "cpu:
 asks 2, 1.5 left", or what they
 have in all when none is large enough, or that none has the device it asks
 for, and whether a device plugin offers it; `kube/PodRooms.kt`, for a pod open
-to 10 machines at most, as the pods of each are read), the
+to 10 machines at most, as the pods of each are read; one that waits for a
+port of its machine says which, "Takes port 80 of its machine", and lists the
+pods that hold it, by workload and machine, its own pod of another version (which
+`maxSurge: 0` stops first) or another copy of it told as such; `kube/HostPorts.kt`; the
+page of its workload has the same lists, for the first of its pods that waits, and what a
+node autoscaler said of that pod), the
 scheduling gates that hold it before that ("Held before
 scheduling by example.com/queue", under way however long, as a queue may
 take its time) or its last warning event, "FailedMount: ..."; a pod
@@ -236,7 +245,7 @@ Now or of a machine: its row comes last on the workload's page, in gray,
 pod evicted in a day, the page of the workload and Now say so in amber,
 the page with why the last one was, from the kubelet's sentence: "The
 machine was short of disk space · app used 12Gi and asks for none",
-`kube/Evictions.kt`); one that no object owns and that its node evicted, or
+and that machine among its links, `kube/Evictions.kt`); one that no object owns and that its node evicted, or
 stopped as it shut down, is failing instead, on Now too ("Evicted, nothing
 brings it back", then what the node was short of; "Stopped by a node
 shutdown, nothing brings it back"), and its page tells how to make it again
@@ -366,8 +375,12 @@ none go the headline says a drain waits, amber, and a row says why: too
 few pods healthy, or a budget that keeps every pod it covers, and whether
 more replicas would let one go or only a looser budget) and
 Namespaces (Active, or Terminating with the amber glyph, for how long and
-what holds it in the words of its conditions; pods ready of how many
-and failing as tiles, the failing pods, the limits of its LimitRanges,
+what holds it (`kube/NamespaceHold.kt`): the finalizers, the API that does not
+answer, whose APIService is among its links, or its conditions in their own words,
+and what it holds is then what its controller says is left, a kind Lookout does not
+know by its resource, "widgets.example.com"; pods ready of how many
+and failing as tiles, the failing pods, the level of Pod Security its labels
+enforce, "baseline · warns of restricted", the limits of its LimitRanges,
 its ResourceQuotas, each resource a gray bar of what is used of the cap,
 in the unit of the cap ("13.5Gi used of 14Gi", `ContainerResources.inUnitOf`),
 amber from 85 %, red with "Nearly full" from 95 %, a tap unfolding the five
@@ -505,7 +518,13 @@ A CertificateSigningRequest (`SigningRequests`) says where it stands, from
 waiting for an approval to issued, denied or failed, who asks, and what the
 request itself holds: its common name, its groups, its names and addresses;
 then its signer, its usages and its duration, with a chip to the node when a
-kubelet asks.
+kubelet asks. One nobody approved nor denied for 10 minutes is amber, in the
+words of Now, and lists the other requests of the same user that wait.
+
+An APIService (`ApiServices`) says whether it answers, with a chip to the Service
+behind it and the other APIs of that Service. One that does not answer has the
+words of the API server, is amber then red after 5 minutes, and says that no
+namespace can be deleted until it does. An API of the server itself says so.
 
 A VolumeAttachment (`VolumeAttachments`) is Attached, Attaching, Not attached
 or Not detached, the last two with the error of the driver, on its page and
@@ -542,7 +561,8 @@ A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
 once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The list of leases names the holder of each. On the page
+the device may differ. The late lease of the scheduler or of the controllers says
+what it means for the cluster, as Now does, in red. The list of leases names the holder of each. On the page
 of a workload with several pods, the row of the one that holds a lease of the
 namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
 the one to read. Nothing is said when several hold one, as they share the work.
@@ -558,7 +578,7 @@ and Secrets), one row each, a pod with the state its own page gives and
 what it is at (red when it fails, a ring while it starts, terminates or
 is not ready, amber once Now lists it), a claim 85 % full or more with
 its fill (the kubelets' read Now shares), and a row on the Overview
-counting them and those that need a look. Each of them names its owner
+when some need a look. Each of them names its owner
 in a chip. The pods come from the pod list Now shows, read as often, one
 that is not ready also read whole, once, for since when. The names and
 owners of the Services, claims, Secrets, ConfigMaps, ServiceAccounts,
@@ -636,7 +656,8 @@ tells it, "ends in 40 d", "ended 2 d ago" or "made for old.example.com",
 with its names where the listener takes any host, and the routes of every
 kind that attach, each with what the Gateway said of it), GatewayClasses; HTTPRoutes,
 GRPCRoutes, TLSRoutes, TCPRoutes and UDPRoutes (hostnames, what each
-gateway said, accepted and backends resolved in plain words, the reason
+gateway said, accepted and backends resolved in plain words, in the headline
+alone when there is one gateway, the reason
 of a refusal once, in the card under the headline, each rule to
 its backends with their weights, a gRPC rule by service and method, a rule
 with no backend by where it redirects or what it answers; a parent that
@@ -681,9 +702,9 @@ line that says so; VMSingle, VMCluster, VMAgent, VMAlert, and the
 groups of a VMRule or PrometheusRule; Flux Kustomizations and HelmReleases
 (Ready, revision, source; a Kustomization's inventory on a Resources tab,
 one row per object it applied with the problem Lookout's search index
-sees on it, or "Missing", and a row on the Overview counting them and
-those that need a look; one that failed lists the objects its message
-names, each opening its page, and a revision opens its commit in the
+sees on it, or "Missing", and a row on the Overview when some need a
+look; the applied revision whole when the changes below do not have it; one
+that failed lists the objects its message names, each opening its page, and a revision opens its commit in the
 browser where the forge is one Lookout knows; with Flux 2.7 or later, "Last
 changes" lists the last sets of manifests it applied, up to 5, each with
 its revision, when it came and how it ended when not well, and opens what
@@ -785,8 +806,10 @@ what the new version gets of the traffic. A row per version that runs: whether i
 is the new, the stable or an old one, its revision, its ready pods and its images,
 opening its ReplicaSet. Then its steps as the spec names them, the analyses its
 status tells of, its containers and its pods, with links to its Services and to the
-workload it takes its pods from. It gives the command that promotes it, retries it
-or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics with how many measures
+workload it takes its pods from. A restart it is asked for (`spec.restartAt`) has a
+row until it is over or while it is planned, and the last one is in its details. It
+can be promoted, aborted, retried, restarted, paused and resumed from its page
+([writes.md](writes.md)). An AnalysisRun lists its metrics with how many measures
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a
@@ -872,7 +895,9 @@ CiliumClusterwideNetworkPolicy (cilium.io/v2), and Calico NetworkPolicy and
 GlobalNetworkPolicy (projectcalico.org/v3 through the Calico API server,
 crd.projectcalico.org/v1 where only the CRDs are served). The headline says
 what the policy makes of each direction ("All incoming denied", "Outgoing
-restricted"); tiles count the pods it selects and its rules (and Calico's
+restricted"), or, for a policy Cilium refused (its condition Valid is False),
+"Refused by Cilium: not applied as written" with why, there and wherever the
+policy is listed; tiles count the pods it selects and its rules (and Calico's
 order). Its pods are listed, each opening its page, with "See all" opening
 Search when the selector is one namespace and plain labels; then its
 incoming and outgoing rules, one line per peer, the ports as title and
@@ -896,18 +921,26 @@ page. A policy is read in the version listed above even when the cluster
 prefers a newer one; served only in a version Lookout does not know, it
 opens on the generic page with one gray line saying so. Fields Lookout
 does not know are ignored. A pod's page has a "Network policies" section
-when any policy selects it: what incoming and outgoing traffic become ("All
-denied", "Denied unless one of these policies allows it"; one row when it is
-the same in both directions), then one line
-per policy, opening its page. **Can it reach…**, in the menu of a pod or of
+when any policy selects it: what incoming and outgoing traffic become when
+several do ("All denied", "Denied unless one of these policies allows it"; one
+row when it is the same in both directions), then one line
+per policy, opening its page. Of a pod on the network of its machine it says that
+they are often not applied. **Can it reach…**, in the menu of a pod or of
 an app that has pods, asks for another app (their pods come from the
 shared list) and says what the policies make of the traffic between the
 two, each way: one row per answer with the ports the other pod declares,
 "Let in by db", "Not let out: no rule for it in default-deny" or "Denied
 on its way in by no-web", opening the policy when it is only one
-(`kube/PolicyPaths.kt`). An app that no rule lets ask the DNS of the
+(`kube/PolicyPaths.kt`). An address outside the cluster can be typed or pasted
+in its place, a name, an IP address or a link, with its port ("api.example.com",
+"192.0.2.7:5432"; TCP 443 without one): one row for the way out, and for a name
+let out by a Cilium rule (`toFQDNs`), whether a DNS rule has Cilium read its
+address and lets the app ask for it. The address of a pod stands for its app; one
+of a Service opens it, and a name that an Ingress or a route of the cluster serves
+opens that one: the connection may never leave the cluster. An app that no rule lets ask the DNS of the
 cluster says so in a row of its own. Kubernetes and Cilium policies add
-up, a Cilium denial wins; a Calico policy, a rule by address or by
+up, a Cilium denial wins; a Calico policy, a policy Cilium refused (its agents
+keep the version they took before), a rule by address or by
 Service and a pod on the network of its machine cannot be told, and say
 so. Nothing is sent, and one pod stands for each app. Nothing goes to Now: a policy that selects
 no pod is no fault. Admission webhooks and policies (MutatingWebhookConfiguration and
@@ -1021,7 +1054,7 @@ others, each with its glyph, and unfolds them; a type Lookout does not know show
 what an object at rest writes, such as an autoscaler of KEDA with no load
 (Active=False) or a Longhorn volume that restores nothing, asks for no look; the
 card comes right under the state when a condition is news the state
-does not tell), labels and annotations; tabs for metrics, events and YAML, swiped between.
+does not tell), labels and annotations (without the revision, which has its row, and the older names a Job writes beside `batch.kubernetes.io/`); tabs for metrics, events and YAML, swiped between.
 The Events tab of a Deployment, a StatefulSet, a DaemonSet, a ReplicaSet or
 a Job has the events of its pods too, and that of a Deployment those of its
 ReplicaSets: each names its object (`pod/web-7c9f`) and opens it on a tap. The

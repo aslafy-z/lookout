@@ -1867,10 +1867,6 @@
     <string name="flux_resources_none">Its inventory names no object.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
-    <plurals name="managed_count">
-        <item quantity="one">%1$d resource</item>
-        <item quantity="other">%1$d resources</item>
-    </plurals>
     <plurals name="managed_look">
         <item quantity="one">%1$d needs a look</item>
         <item quantity="other">%1$d need a look</item>
@@ -1961,8 +1957,9 @@
     <string name="stat_rollouts_step">step</string>
     <string name="stat_rollouts_weight">to the new version</string>
     <string name="label_rollouts_until">Goes on</string>
-    <string name="label_rollouts_promote">To go on</string>
-    <string name="label_rollouts_retry">To try again</string>
+    <string name="label_rollouts_restart">Restart</string>
+    <string name="label_rollouts_restarted">Last restart</string>
+    <string name="rollouts_restart_on">Asked %1$s, under way</string>
     <string name="list_rollouts_versions">Versions</string>
     <string name="list_rollouts_analyses">Analyses</string>
     <string name="rollouts_no_version">It has no ReplicaSet now.</string>
@@ -2006,6 +2003,32 @@
     <string name="label_rollouts_success">Good when</string>
     <string name="label_rollouts_failure">Failed when</string>
     <string name="label_rollouts_interval">Measured every</string>
+    <string name="write_rollouts_promote">Promote</string>
+    <string name="write_rollouts_promote_title">Promote this update?</string>
+    <string name="write_rollouts_promote_effect">The update goes on from where it waits.</string>
+    <string name="write_rollouts_promote_last_effect">No step is left: the new version takes all the traffic.</string>
+    <string name="write_rollouts_promote_switch_effect">The traffic switches to the new version.</string>
+    <string name="write_rollouts_promote_full_effect">The new version takes all the traffic as soon as its pods are ready, whatever steps, pauses and analyses are left.</string>
+    <!-- %1$s is a step as the spec names it: setWeight 50% -->
+    <string name="write_rollouts_next">Next step: %1$s</string>
+    <string name="write_rollouts_full">Skip the steps left</string>
+    <string name="write_rollouts_abort">Abort</string>
+    <string name="write_rollouts_abort_title">Abort this update?</string>
+    <string name="write_rollouts_abort_effect">The stable version serves all the traffic. The spec still asks for the new one: Retry starts its update over.</string>
+    <string name="write_rollouts_retry">Retry</string>
+    <string name="write_rollouts_retry_title">Try this update again?</string>
+    <string name="write_rollouts_retry_effect">Its update starts over from the beginning.</string>
+    <string name="write_rollouts_moved_on">The update moved on since this page was read: nothing was sent.</string>
+    <string name="write_rollouts_pause_effect">Holds the rollout where it is until it is resumed. A new version waits, and so does a scale, by hand or by its autoscaler.</string>
+    <string name="write_rollouts_pause_green_effect">The traffic stays on the version it goes to until it is resumed. The pods of a new version still start.</string>
+    <string name="write_rollouts_restart_effect">Stops its pods in turns, the stable version first, and new ones take their place.</string>
+    <string name="write_rollouts_restart_all_effect">May stop all its pods at once: nothing answers until a new one is ready.</string>
+    <string name="write_rollouts_restart_none_effect">Too few of its pods are ready: it replaces none until more are.</string>
+    <string name="write_rollouts_restart_detail">It goes on only while enough of its pods are ready, and a PodDisruptionBudget can hold it.</string>
+    <plurals name="write_rollouts_restart_at_once">
+        <item quantity="one">At most %1$d pod at a time</item>
+        <item quantity="other">At most %1$d pods at a time</item>
+    </plurals>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
@@ -2612,8 +2635,8 @@
     <string name="write_diff_copy">the diff</string>
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
-    <string name="shell_none_running">No container is running: no shell to open.</string>
-    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
+    <string name="shell_none_running">Shell needs a running container.</string>
+    <string name="shell_none_running_debug">Shell needs a running container. A debug container opens one.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -3259,8 +3282,8 @@
     <string name="machine_reading_live">Reading load, CPU and memory…</string>
     <string name="machine_load">Load</string>
     <string name="machine_load_note">1, 5, 15 min · %1$d CPUs</string>
-    <string name="machine_load_high">Above the %1$d CPUs: tasks wait for a CPU or a disk</string>
-    <string name="machine_load_over">Over twice the %1$d CPUs: tasks pile up waiting for a CPU or a disk</string>
+    <string name="machine_load_high">Load above its CPUs</string>
+    <string name="machine_load_over">Load over twice its CPUs</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
     <string name="machine_swap">Swap</string>
     <string name="machine_image_disk">Image disk</string>
@@ -3376,8 +3399,8 @@
     <string name="link_switch">Switch</string>
     <string name="shell_switch_text">The open shell closes: it runs in the cluster in use.</string>
     <string name="shell_close_title">Close the shell?</string>
-    <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
-    <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
+    <string name="shell_close_text">The open shell closes, and what runs in it ends.</string>
+    <string name="shell_close_node_text">The open node shell closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
     <string name="alerts_link_over">%1$s is not listed any more: it resolved, or its labels changed.</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
@@ -3723,8 +3746,6 @@
     <string name="lh_disk_closed">closed to new copies</string>
     <string name="lh_disk_full">too full for new copies</string>
     <string name="lh_store_none">No address: nothing can be backed up</string>
-    <string name="lh_store_out">Does not answer</string>
-    <string name="lh_store_answers">Answers</string>
     <string name="label_lh_read">Last read</string>
     <string name="lh_backup_done">Complete</string>
     <string name="lh_backup_failed">Failed</string>
@@ -3930,6 +3951,8 @@
     <string name="link_member_of">member of</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
+    <!-- The machine that evicted the last pod of a workload. -->
+    <string name="link_evicted_from">evicted from</string>
     <string name="link_pvc">pvc</string>
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>
@@ -4052,14 +4075,6 @@
     <plurals name="stat_routes_attached">
         <item quantity="one">route attached</item>
         <item quantity="other">routes attached</item>
-    </plurals>
-    <plurals name="stat_backends">
-        <item quantity="one">backend</item>
-        <item quantity="other">backends</item>
-    </plurals>
-    <plurals name="stat_redirects">
-        <item quantity="one">redirect</item>
-        <item quantity="other">redirects</item>
     </plurals>
     <string name="stat_gateways_ok">gateways ok</string>
     <string name="stat_retention">retention</string>
@@ -4221,6 +4236,11 @@
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
+    <string name="list_also_requested">Its other requests that wait</string>
+    <string name="label_answered_by">Answered by</string>
+    <string name="api_of_server">the API server itself</string>
+    <string name="api_down_holds">No namespace can be deleted until it answers</string>
+    <string name="list_api_same_service">Other APIs of this Service</string>
     <string name="label_usages">Usages</string>
     <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
@@ -4315,6 +4335,8 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_answers">Answers</string>
+    <string name="state_no_answer">Does not answer</string>
     <string name="state_attached">Attached</string>
     <string name="volume_attached_to">Attached to %1$s</string>
     <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>
@@ -4343,6 +4365,8 @@
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_closed">closed to new pods</string>
+    <string name="page_closed_by">Startup taint %1$s for %2$s</string>
     <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">
@@ -4647,6 +4671,7 @@
         <item quantity="other">%1$d groups</item>
     </plurals>
     <string name="intg_every">every %1$s</string>
+    <string name="route_no_service">No rule sends to a Service</string>
     <string name="intg_no_rule">No rule</string>
     <string name="intg_rules_in_groups">%1$s in %2$s</string>
     <string name="intg_failures_install">%1$d install</string>
@@ -5136,6 +5161,13 @@
     <string name="pod_room_left">%1$s: asks %2$s, %3$s left</string>
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
+    <string name="pod_asks_port">Takes port %1$s of its machine</string>
+    <string name="host_port_holders">Port held by</string>
+    <!-- %1$s: "80, 443"; %2$s: "n1, n2". -->
+    <string name="host_port_on">%1$s on %2$s</string>
+    <string name="host_port_version">Its pod of another version: maxSurge 0 frees the port first</string>
+    <string name="host_port_leaving">Stopping: the port is free once it has ended</string>
+    <string name="host_port_copy">Another copy of it: one fits per machine</string>
     <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
     <!-- %1$s is the name of a scheduler: default-scheduler. -->
     <string name="pod_unseen">Its scheduler, %1$s, has written nothing on it yet</string>
@@ -5717,11 +5749,17 @@
     <string name="netpath_action">Can it reach…</string>
     <string name="netpath_title">Can %1$s reach…</string>
     <string name="netpath_between">%1$s and %2$s</string>
-    <string name="netpath_search">App or namespace</string>
+    <string name="netpath_search">App, namespace or address</string>
     <string name="netpath_no_app">No app matches.</string>
     <string name="netpath_reading_apps">Reading the apps</string>
     <string name="netpath_reading">Reading the network policies</string>
-    <string name="netpath_other">Another app</string>
+    <string name="netpath_other">Another app or address</string>
+    <string name="netpath_outside">Outside the cluster · TCP %1$s</string>
+    <string name="netpath_served">This cluster serves that name: look at its gateway or ingress controller.</string>
+    <string name="netpath_service">This Service has that address: look at the app behind it.</string>
+    <!-- %1$s is the name asked for, %2$s the policies. -->
+    <string name="netpath_other_names">Not let out to ask for %1$s: only other names in %2$s</string>
+    <string name="netpath_name_unread">%2$s lets %1$s out by its name, but no DNS rule has Cilium read its address: it works only once another pod of the machine asked for it through one</string>
     <string name="netpath_to">To %1$s</string>
     <string name="netpath_how">Read from the network policies: nothing was sent, and one pod stands for its app.</string>
     <string name="netpath_portless">%1$s declares no port: those its policies name are told.</string>
@@ -5736,6 +5774,9 @@
     <string name="netpath_in_denied">Denied on its way in by %1$s</string>
     <string name="netpath_untold">Cannot be told: rules by address, by Service, by cluster or in an order in %1$s</string>
     <string name="netpath_on_host">%1$s is on the network of its machine: policies might not apply to it</string>
+    <string name="netpath_refused">Cannot be told: Cilium refused %1$s</string>
+    <!-- A Cilium policy: its agents keep what they took of it before, when they had. -->
+    <string name="netpol_refused">Refused by Cilium: not applied as written</string>
     <string name="netpol_isolates_nothing">Isolates no traffic</string>
     <string name="netpol_no_incoming_rule">No rule: all incoming traffic is denied.</string>
     <string name="netpol_no_outgoing_rule">No rule: all outgoing traffic is denied.</string>
@@ -5743,6 +5784,7 @@
     <string name="netpol_pods_not_allowed_cluster">These credentials may not list the pods of the cluster.</string>
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
+    <string name="netpol_pod_on_host">Often not applied: the pod is on the network of its machine</string>
     <string name="netpol_pod_open">Not restricted</string>
     <!-- A policy on a pod's page: its kind, then what it makes of the traffic. -->
     <string name="netpol_policy_line">%1$s · %2$s</string>
@@ -5833,8 +5875,23 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
+    <!-- A namespace being deleted. 1: "2 widgets.example.com, 1 ConfigMap". -->
+    <string name="ns_left">Still in it: %1$s</string>
+    <plurals name="ns_held_by">
+        <item quantity="one">Held by the finalizer %1$s</item>
+        <item quantity="other">Held by the finalizers %1$s</item>
+    </plurals>
+    <!-- 1: "metrics.k8s.io/v1beta1". -->
+    <plurals name="ns_waits_for_api">
+        <item quantity="one">Goes once the API %1$s answers</item>
+        <item quantity="other">Goes once the APIs %1$s answer</item>
+    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="label_limits_for">%1$s limits</string>
+    <!-- The check of the API server on the rights of pods. Its value is a level: baseline, restricted, privileged. -->
+    <string name="label_pod_security">Pod Security</string>
+    <!-- Follows the level that is enforced: "baseline · warns of restricted". -->
+    <string name="pod_security_warns">warns of %1$s</string>
     <string name="limit_default">default %1$s</string>
     <string name="limit_default_request">default request %1$s</string>
     <string name="limit_min">min %1$s</string>
@@ -5947,6 +6004,12 @@
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
     <string name="label_only_on">Only on</string>
+    <string name="label_shares_machine">Shares with its machine</string>
+    <string name="pod_shares_network">network</string>
+    <string name="pod_shares_processes">processes</string>
+    <string name="label_pod_dns">DNS</string>
+    <string name="pod_dns_machine">the machine\'s, not the cluster\'s</string>
+    <string name="label_hosts_file">Hosts file</string>
     <!-- Where the pods of a workload may run by the pods that run there already. Its value is one or more of the placed_ texts. -->
     <string name="label_placement">Placement</string>
     <!-- %1$s is node, zone, region or the name of a label; %2$s picks pods by their labels: app=web. -->

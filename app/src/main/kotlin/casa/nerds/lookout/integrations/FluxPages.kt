@@ -65,19 +65,21 @@ object FluxPages {
     val (headline, problem) = fluxState(obj)
     val applied = status?.at("lastAppliedRevision")?.text()
     val attempted = status?.at("lastAttemptedRevision")?.text()
+    // The revisions the list of the last changes has below: no row repeats one.
+    val listed = status.list("history").mapNotNull { it.text("metadata", "revision") }
     val source = fluxSource(spec?.at("sourceRef"), ns)
     val needs = spec.list("dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { Ref("Kustomization", d.at("namespace")?.text() ?: ns, it, KUSTOMIZE) } }
     val stats =
       listOfNotNull(
-        // The commit alone fits a tile; the branch is in the row below.
+        // The commit alone fits a tile; the branch is in the list of changes, or in the row below.
         applied?.let { stat(shortRevision(it).substringAfter('@'), R.string.stat_applied_revision, attempted != null && attempted != it) },
       )
     val rows =
       listOfNotNull(
         source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
         spec?.at("path")?.text()?.let { row(R.string.label_path, it) },
-        applied?.let { row(R.string.label_applied_revision, it) },
-        attempted?.takeIf { it != applied }?.let { row(R.string.label_attempted_revision, it) },
+        applied?.takeIf { it !in listed }?.let { row(R.string.label_applied_revision, it) },
+        attempted?.takeIf { it != applied && it !in listed }?.let { row(R.string.label_attempted_revision, it) },
         spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         spec?.at("prune")?.text()?.let { row(R.string.label_prune, txt(if (it == "true") R.string.word_on else R.string.word_off)) },
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
@@ -220,17 +222,18 @@ object FluxPages {
         (version ?: attempted)?.let { stat(it, R.string.stat_chart_version, attempted != null && version != null && attempted != version) },
         current?.at("version")?.text()?.let { stat(it, R.string.stat_release_revision) },
       )
+    val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
     val rows =
       listOfNotNull(
         (chart?.at("chart")?.text() ?: current?.at("chartName")?.text())?.let { c -> row(R.string.label_chart, c + chart?.at("version")?.text()?.let { " · $it" }.orEmpty()) },
         source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
-        current?.at("name")?.text()?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
+        // The chip names the release: the row is for one that is not simply deployed.
+        current?.at("name")?.text()?.takeIf { release == null || current.text("status") != Helm.DEPLOYED }?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
         current?.at("appVersion")?.text()?.let { row(R.string.label_app_version, it) },
         attempted?.takeIf { it != version }?.let { row(R.string.label_attempted_version, it) },
         spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
-    val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
     return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()), stopped = stopped(obj))
   }
 

@@ -64,7 +64,7 @@ class IngressPagesTest {
     )
     assertEquals(listOf(Ref("Secret", "media", "lab"), null), page.lists.single().entries.map { it.target }.distinct())
     assertNull(page.headline)
-    assertEquals("yes", page.en().stats.last().value)
+    assertTrue("its certificates are listed", page.stats.isEmpty() && page.en().rows.none { it.first == "TLS" })
   }
 
   @Test
@@ -82,7 +82,9 @@ class IngressPagesTest {
     assertEquals("Certificate of tv.lab: ended 2 d ago", page.headline?.en())
     assertEquals("another host is well served", PageHealth.WARN, page.health)
     assertEquals(Stat("1/5", "TLS", warn = true), page.en().stats.last())
-    assertEquals(PageHealth.FAIL, page(ingress("""{"hosts":["tv.lab"],"secretName":"over"}""")).health)
+    val only = page(ingress("""{"hosts":["tv.lab"],"secretName":"over"}"""))
+    assertEquals(PageHealth.FAIL, only.health)
+    assertTrue("the headline says it of the only one", only.stats.isEmpty())
   }
 
   @Test

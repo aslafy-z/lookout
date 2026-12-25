@@ -296,7 +296,10 @@ label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
 failed (`failedStat`), with the glyph of that state after it. The label of a
-count follows it, "1 backend", "2 backends" (`countStat`). The
+count follows it, "1 route", "2 routes" (`countStat`). Where a page lists a
+few rows under its tiles (the routes of an Ingress, the pods of a claim), no
+tile counts them: the rows do, and "See all 12" past the cap. Nor does one say
+"1/1" of the only thing the headline is about. The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 
@@ -699,7 +702,7 @@ row (a snapshot of an earlier run is no read). A shell open beside the list
 is asked about first: the switch would cut it. So is anything else that
 would close it in two panes: a row of the list beside it, a tab (from the
 rail, the bar, or a tile or line of Now), Settings (`shellClosedBy`,
-`ClosingShell`), while its session can still run: its shell window is
+`ClosingShell`), and a link in any window (`shellToLeave`), while its session can still run: its shell window is
 open (`asksBeforeClosing`). A node shell always asks, what becomes of its
 pod, as its own Back does: Delete pod (through the confirmation of any
 removal), Keep it, or Cancel.
@@ -964,9 +967,9 @@ the kind picked and shown only when it keeps a row of that kind (of any
 kind when none is picked; All and the selected chip always show), then a Kind
 chip whose menu narrows to one kind (by group too: a kind two groups name
 says its group); a line says how many are shown and where their states come
-from, with Copy for those rows. The Overview does not list them: one row
-under "Resources" counts them and those that need a look, and opens the
-tab, on those when there are some; under "Last sync" a row counts those the sync
+from, with Copy for those rows. The Overview does not list them, and
+leaves their count to the tab: one row under "Resources" counts those that need a
+look, when some do, and opens the tab on them; under "Last sync" a row counts those the sync
 failed on (its hooks too) and opens the tab on them. Orphans (objects of the app's namespace
 no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
 where Argo CD warns of them: they stay out of All and of the tab's count,
@@ -2472,10 +2475,10 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
-| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
-| The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting them and those that need a look, which opens the tab; the Kustomization's Overview has the same row |
-| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting them and those that need a look, which opens the tab. The page of each part tells its state itself |
-| What an object of a custom kind owns through ownerReferences (what its operator made for it), a pod with the state of its page, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
+| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting those that need a look, when some do, which opens the tab on them; the orphan warning opens the orphans |
+| The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting those that need a look, when some do, which opens the tab on them; the Kustomization's Overview has the same row |
+| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting those that need a look, when some do, which opens the tab on them. The page of each part tells its state itself |
+| What an object of a custom kind owns through ownerReferences (what its operator made for it), a pod with the state of its page, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting those that need a look, when some do, which opens the tab on them |
 | What Argo CD, Flux and Helm changed in the last 7 days: the last sync of an app, the manifests a Kustomization applied, the revision a release took | The page of the app, of the Kustomization and of the release (its History) | Now: a line of "Changed lately" while nothing needs a person, or of "Changed just before" while a workload fails, which opens the object. It lists no event: Events owns them |
 | What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits, and says there what a pod used in the last 7 days; the YAML holds them as written |
 | Objects opened lately | Browse (one line under the namespaces, the pinned ones first) | Nowhere |

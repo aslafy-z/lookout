@@ -62,7 +62,7 @@ data class PathOn(val ports: List<PodPort>, val out: Passage, val into: Passage)
  * Whether the network policies let one pod connect to another. Kubernetes and Cilium policies
  * add up: an end that one of them isolates takes what any of them allows, less what a Cilium
  * rule denies. Calico's have an order and tiers, which are not followed: an end one of them picks is
- * [Passage.State.UNTOLD]. Answers to a connection that was let through always come back.
+ * [Passage.State.UNTOLD], as is one picked by a policy Cilium refused, whose former version may still hold. Answers to a connection that was let through always come back.
  */
 object PolicyPaths {
   /** How many ports named by rules are looked at for a pod that declares none. */
@@ -72,9 +72,18 @@ object PolicyPaths {
   fun between(from: PathEnd, to: PathEnd, policies: List<Policy>): List<PathOn> {
     val ports = to.ports.ifEmpty { ruled(from, to, policies) }
     return ports.ifEmpty { listOf(null) }
-      .map { port -> port to (passage(from, to, to, port, TrafficDirection.EGRESS, policies) to passage(to, from, to, port, TrafficDirection.INGRESS, policies)) }
+      .map { port ->
+        val out = passage(from, to.ports, port, TrafficDirection.EGRESS, policies) { p, family -> peer(p, family, to) }
+        port to (out to passage(to, to.ports, port, TrafficDirection.INGRESS, policies) { p, family -> peer(p, family, from) })
+      }
       .groupBy({ it.second }, { it.first })
       .map { (ways, on) -> PathOn(on.filterNotNull(), ways.first, ways.second) }
+  }
+
+  /** What [policies] make of a connection of [from] to an address that is [outside] the cluster: only its own end has any. */
+  fun toOutside(from: PathEnd, outside: Outside, policies: List<Policy>): PathOn {
+    val port = PodPort(outside.port, "TCP")
+    return PathOn(listOf(port), passage(from, emptyList(), port, TrafficDirection.EGRESS, policies) { p, _ -> peer(p, outside) }, Passage(Passage.State.OPEN))
   }
 
   private fun ruled(from: PathEnd, to: PathEnd, policies: List<Policy>): List<PodPort> =
@@ -89,8 +98,8 @@ object PolicyPaths {
       .sortedBy { it.number }
       .take(PORTS)
 
-  /** What the policies that pick [held] make of the traffic of [direction] with [other], on [port] of [target]. */
-  private fun passage(held: PathEnd, other: PathEnd, target: PathEnd, port: PodPort?, direction: TrafficDirection, policies: List<Policy>): Passage {
+  /** What the policies that pick [held] make of the traffic of [direction] with the other end, which a peer names or not ([other]), on [port], among the [named] ones of the end that answers. */
+  private fun passage(held: PathEnd, named: List<PodPort>, port: PodPort?, direction: TrafficDirection, policies: List<Policy>, other: (PolicyPeer, PolicyFamily) -> Boolean?): Passage {
     if (held.onHost) return Passage(if (policies.any { p -> p.specs.any { reaches(p, it, held, direction) } }) Passage.State.UNTOLD else Passage.State.OPEN)
     val isolating = LinkedHashSet<Policy>()
     val allowed = LinkedHashMap<Policy, Boolean>()
@@ -98,17 +107,22 @@ object PolicyPaths {
     val maybeIsolating = LinkedHashSet<Policy>()
     val maybeAllowed = LinkedHashSet<Policy>()
     val maybeDenied = LinkedHashSet<Policy>()
+    val refused = LinkedHashSet<Policy>()
     for (p in policies) for (spec in p.specs) {
       val picks = picks(p, spec, held)
       val rules = spec.rules.filter { it.direction == direction }
       if (picks == false || (direction !in spec.governs && rules.isEmpty())) continue
+      if (p.refused != null) {
+        refused += p
+        continue
+      }
       if (p.family == PolicyFamily.CALICO) {
         maybeDenied += p
         continue
       }
       if (direction in spec.governs) if (picks == true) isolating += p else maybeIsolating += p
       for (r in rules) {
-        val hit = both(anyOf(r.peers.map { peer(it, p.family, other) }), portOf(r.ports, port, target))
+        val hit = both(anyOf(r.peers.map { other(it, p.family) }), portOf(r.ports, port, named))
         val denies = r.action == PolicyAction.DENY
         when {
           hit == false -> Unit
@@ -120,6 +134,7 @@ object PolicyPaths {
     }
     return when {
       denied.isNotEmpty() -> Passage(Passage.State.DENIED, denied.toList())
+      refused.isNotEmpty() -> Passage(Passage.State.UNTOLD, refused.toList())
       maybeDenied.isNotEmpty() -> Passage(Passage.State.UNTOLD, maybeDenied.toList())
       allowed.isNotEmpty() -> Passage(Passage.State.ALLOWED, allowed.keys.toList(), someRequests = allowed.values.all { it })
       // What nothing isolates needs no rule to let it through.
@@ -158,14 +173,41 @@ object PolicyPaths {
     return if (end.onHost && p != PolicyPeer.Entity("all")) null else told
   }
 
+  /** Whether the address [to] is what [p] names; null when it cannot be told. */
+  private fun peer(p: PolicyPeer, to: Outside): Boolean? =
+    when (p) {
+      // A reserved label of Cilium may stand for what is outside.
+      is PolicyPeer.Pods -> if ((p.pods as? PolicySelector.Match)?.requirements.orEmpty().any { it.key.startsWith("reserved") }) null else false
+      is PolicyPeer.Cidr ->
+        if (to.isIp) {
+          val held = IpRange.holds(p.cidr, to.host)
+          if (held == true && p.except.any { IpRange.holds(it, to.host) == true }) false
+          // The address of a machine is not one of a range for each plugin.
+          else if (held == true && to.machine != false) null
+          else held
+        } else if (p.cidr == EVERYWHERE && p.except.isEmpty()) true else null
+      is PolicyPeer.Entity ->
+        when {
+          p.name == "all" -> true
+          p.name == "world" -> if (to.isIp) to.machine?.not() else true
+          p.name == "world-ipv4" || p.name == "world-ipv6" -> if (!to.isIp) null else if ((':' in to.host) != (p.name == "world-ipv6")) false else to.machine?.not()
+          !to.isIp -> false
+          // The API server may be outside, at an address its Service does not say.
+          p.name == "kube-apiserver" -> null
+          else -> if (to.machine == false) false else null
+        }
+      is PolicyPeer.Fqdn -> if (to.isIp) null else if (p.pattern) to.isNamed(p.name) else to.host == p.name.trim().lowercase().removeSuffix(".")
+      is PolicyPeer.Service, is PolicyPeer.Written -> null
+    }
+
   private fun inRange(range: PolicyPeer.Cidr, ips: List<String>): Boolean? {
     // An address left out by one of the exceptions is out, whatever the others say.
     fun out(ip: String) = IpRange.holds(range.cidr, ip) == false || range.except.any { IpRange.holds(it, ip) == true }
     return if (ips.isNotEmpty() && ips.all(::out)) false else null
   }
 
-  /** Whether [port] of [target] is among [ports]; null for a port not known that the rule limits. */
-  private fun portOf(ports: List<PolicyPort>, port: PodPort?, target: PathEnd): Boolean? {
+  /** Whether [port] is among [ports], which may say one of [named] by its name; null for a port not known that the rule limits. */
+  private fun portOf(ports: List<PolicyPort>, port: PodPort?, named: List<PodPort>): Boolean? {
     if (ports.isEmpty() || ports.any { it.port == null && it.protocol == null }) return true
     if (port == null) return null
     return ports.any { p ->
@@ -174,7 +216,7 @@ object PolicyPaths {
         when {
           p.port == null -> true
           number != null -> port.number in number..(p.endPort ?: number)
-          else -> target.ports.any { it.name == p.port && it.number == port.number && it.protocol == port.protocol }
+          else -> named.any { it.name == p.port && it.number == port.number && it.protocol == port.protocol }
         }
     }
   }
@@ -189,6 +231,7 @@ object PolicyPaths {
   private val NOT_PODS = setOf("world", "world-ipv4", "world-ipv6", "host", "remote-node", "kube-apiserver", "health", "init", "unmanaged", "ingress")
 
   const val DNS = 53
+  private const val EVERYWHERE = "0.0.0.0/0"
 
   // In words
 
@@ -200,9 +243,43 @@ object PolicyPaths {
 
   /** The row told when [from] cannot ask [dns] for a name, null when it can or when that cannot be told: without it, no name of a Service leads anywhere. */
   fun dnsRow(from: PathEnd, name: String, dns: PathEnd, policies: List<Policy>): Entry? {
-    val out = passage(from, dns, dns, dns.ports.firstOrNull { it.number == DNS && it.protocol == "UDP" } ?: PodPort(DNS, "UDP"), TrafficDirection.EGRESS, policies)
+    val out = lookup(from, dns, policies)
     return if (out.stops) row("DNS", false, listOf(Side(out, name, out = true))) else null
   }
+
+  private fun lookup(from: PathEnd, dns: PathEnd, policies: List<Policy>): Passage =
+    passage(from, dns.ports, dns.ports.firstOrNull { it.number == DNS && it.protocol == "UDP" } ?: PodPort(DNS, "UDP"), TrafficDirection.EGRESS, policies) { p, family -> peer(p, family, dns) }
+
+  /**
+   * The row told when the app [app] of [from] cannot have the address of the name [to]: it cannot ask [dns] (null when that one is
+   * not known), it may ask for other names only, or it is let out by that name alone and no rule has Cilium read the answer.
+   */
+  fun nameRow(from: PathEnd, app: String, to: Outside, dns: PathEnd?, policies: List<Policy>): Entry? {
+    if (to.isIp || from.onHost) return null
+    if (dns != null) dnsRow(from, app, dns, policies)?.let { return it }
+    // What Cilium answers for a name is what its DNS rules list, and there it reads the address a rule by name lets out.
+    val names = policies.flatMap { p -> p.specs.filter { picks(p, it, from) != false }.flatMap { it.rules } }.filter { it.direction == TrafficDirection.EGRESS }.flatMap { it.l7 }.filterIsInstance<L7.Dns>()
+    if (names.isNotEmpty()) {
+      val asked = dns?.let { lookup(from, it, policies) } ?: return null
+      return if (asked.someRequests && names.all { to.isNamed(it.pattern) == false }) stopped(asked.by, txt(R.string.netpath_other_names, to.host, named(asked.by))) else null
+    }
+    val out = toOutside(from, to, policies).out
+    return if (out.state == Passage.State.ALLOWED && toOutside(from, to, policies.map(::nameless)).out.stops) unread(out.by, to) else null
+  }
+
+  /** Cilium lets a name out at the addresses it read for any pod of the machine, so this app may get through after another. */
+  private fun unread(by: List<Policy>, to: Outside): Entry = stopped(by, txt(R.string.netpath_name_unread, to.host, named(by))).copy(ok = null, look = true)
+
+  /** [p] without what its rules let out by a name. */
+  private fun nameless(p: Policy): Policy =
+    p.copy(
+      specs =
+        p.specs.map { s ->
+          s.copy(rules = s.rules.mapNotNull { r -> if (r.peers.isEmpty()) r else r.peers.filter { it !is PolicyPeer.Fqdn }.takeIf { it.isNotEmpty() }?.let { r.copy(peers = it) } })
+        }
+    )
+
+  private fun stopped(by: List<Policy>, why: Txt): Entry = Entry("DNS", why, ok = false, target = by.singleOrNull()?.let { Ref(it.kind, it.namespace, it.name, it.group) })
 
   private class Side(val passage: Passage, val app: String, val out: Boolean)
 
@@ -231,7 +308,10 @@ object PolicyPaths {
       Passage.State.ALLOWED -> txt(if (side.out) R.string.netpath_out_allowed else R.string.netpath_in_allowed, by).let { if (side.passage.someRequests) txt(R.string.netpath_some_requests, it) else it }
       Passage.State.CLOSED -> txt(if (side.out) R.string.netpath_out_closed else R.string.netpath_in_closed, by)
       Passage.State.DENIED -> txt(if (side.out) R.string.netpath_out_denied else R.string.netpath_in_denied, by)
-      Passage.State.UNTOLD -> if (side.passage.by.isEmpty()) txt(R.string.netpath_on_host, side.app) else txt(R.string.netpath_untold, by)
+      Passage.State.UNTOLD ->
+        if (side.passage.by.isEmpty()) txt(R.string.netpath_on_host, side.app)
+        else if (side.passage.by.all { it.refused != null }) txt(R.string.netpath_refused, by)
+        else txt(R.string.netpath_untold, by)
     }
   }
 

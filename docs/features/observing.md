@@ -315,7 +315,10 @@ then.
 
 The active alerts of Alertmanager, grouped by name with their
 count and severities, the group with the most severe alert first; a group
-shows 3 alerts until opened whole. Chips filter firing or silenced, and by
+shows 3 alerts until opened whole. While rules fail to evaluate, their engine
+does not answer or no alert is sent, what Now says of it stands over the list
+in a card, with the Service of what is at fault, and an empty list does not
+say "Nothing here." (`AlertRulesCard`). Chips filter firing or silenced, and by
 severity, those that ask for someone with their glyph. "Firing" counts what
 Now's tile counts: alerts of severity `none`, which fire at all times by
 design, are under an "Always on N" chip of their own, with no Silence. An "Inhibited N" chip shows while Alertmanager holds alerts back

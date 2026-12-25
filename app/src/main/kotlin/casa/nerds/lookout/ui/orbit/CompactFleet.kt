@@ -343,6 +343,8 @@ internal fun why(m: FleetMachine): Why? {
     m.pressures.isNotEmpty() -> Why(m.pressures.joinToString(", "))
     m.cordoned -> Why(stringResource(R.string.fleet_cordoned))
     m.nodePods.isNotEmpty() -> Why(stringResource(R.string.fleet_node_pods_failing, m.nodePods.joinToString(", ")))
+    // Behind a pod that fails on it, which is most often what was to take the taint away.
+    m.closed != null -> Why(stringResource(R.string.now_node_closed, ObjectFacts.age(Duration.between(m.closed.since, Instant.now())), m.closed.taint))
     m.unhealthyServices.isNotEmpty() -> Why(stringResource(R.string.fleet_services_unhealthy, m.unhealthyServices.joinToString(", ")), services = true)
     m.link != null && m.link != "up" -> Why(stringResource(R.string.fleet_link_state, m.link))
     finding != null -> Why(finding.line(Instant.now()).text(), finding = finding)

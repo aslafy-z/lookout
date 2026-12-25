@@ -471,7 +471,7 @@ Each line opens on its detail. The full description of every screen is in
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
-  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Crossplane pause and resume, cert-manager renew,
+  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Argo Rollouts promote, abort, retry, restart, pause and resume, Crossplane pause and resume, cert-manager renew,
   External Secrets refresh, CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and

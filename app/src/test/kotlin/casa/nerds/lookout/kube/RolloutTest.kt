@@ -104,7 +104,7 @@ class RolloutTest {
     val progressing = """{"type":"Progressing","status":"False","reason":"ProgressDeadlineExceeded","message":"ReplicaSet \"web-new\" has timed out progressing."}"""
     val refused = """{"type":"ReplicaFailure","status":"True","reason":"FailedCreate","message":"pods is forbidden: exceeded quota: shop"}"""
     val r = Rollouts.of("Deployment", deployment(updated = 0, progressing = progressing, available = refused), listOf(replicaSet("web-new", 5, 4, 0, 0)))!!
-    assertEquals("FailedCreate: pods is forbidden: exceeded quota: shop", r.failure?.body?.en())
+    assertEquals("pods is forbidden: exceeded quota: shop", r.failure?.body?.en())
   }
 
   @Test

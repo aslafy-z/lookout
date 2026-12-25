@@ -161,6 +161,9 @@ interface WriteApi {
 
   suspend fun get(path: String): JsonObject
 
+  /** The time of the API server, for a change its controller compares with the times the cluster wrote; that of this device when the server does not tell. */
+  suspend fun clusterNow(): Instant = Instant.now()
+
   /** Sends [body], a JSON merge patch. */
   suspend fun patch(path: String, body: String): Sent
 

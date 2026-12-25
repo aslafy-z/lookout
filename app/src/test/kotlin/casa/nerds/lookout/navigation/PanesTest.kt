@@ -374,4 +374,13 @@ class PanesTest {
     assertTrue("a node shell keeps its pod: always", node.asksBeforeClosing(null, "kind"))
   }
 
+  @Test
+  fun aLinkAsksBeforeItClosesAShellThatCanStillRun() {
+    val open = ShellPlace("kind", ExecTarget("media", "jellyfin-0", "main"))
+    assertEquals(shell, listOf(Tabs, pod, shell).shellToLeave(open, "kind"))
+    assertEquals("under another page too", shell, listOf(Tabs, shell, deployment).shellToLeave(open, "kind"))
+    assertNull("its window closed", listOf(Tabs, pod, shell).shellToLeave(null, "kind"))
+    assertNull("no shell open", listOf(Tabs, pod).shellToLeave(open, "kind"))
+  }
+
 }
