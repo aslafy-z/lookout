@@ -12,6 +12,7 @@ import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.MemoryFull
 import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Owned
 import casa.nerds.lookout.kube.PodFailure
 import casa.nerds.lookout.kube.PodLogs
@@ -73,7 +74,7 @@ fun ObjectDetail.model(cluster: String?, log: String? = null, owned: Managed? = 
         kind?.values?.takeIf { it.isNotEmpty() }?.let { PageSection.Values(kind.listTitle ?: txt(R.string.list_keys), it) },
         PageSection.Facts(txt(R.string.object_details), facts, urls),
         PageSection.Conditions(txt(R.string.object_conditions), if (designed?.tellsCauses == true) emptyList() else conditions, toldConditions),
-        PageSection.Values(txt(R.string.object_labels), labels.map { (k, v) -> KeyValue(k, v) }),
+        PageSection.Values(txt(R.string.object_labels), ObjectFacts.shownLabels(labels).map { (k, v) -> KeyValue(k, v) }),
         PageSection.Values(txt(R.string.object_annotations), annotations.map { (k, v) -> KeyValue(k, v) }),
       ),
     yaml = yaml,

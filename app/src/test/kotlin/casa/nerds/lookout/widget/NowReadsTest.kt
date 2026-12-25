@@ -160,7 +160,7 @@ class NowReadsTest {
     assertEquals(emptyList<AttentionItem>(), answered.webhooks)
     assertEquals(emptyMap<String, Long>(), answered.webhooksSince)
     assertEquals(now.toEpochMilli(), answered.webhooksAt)
-    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-12T10:00:00Z", null))
+    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-12T10:00:00Z"))
     ClusterWatch.entries.forEach { watch ->
       val held = previous.copy(watches = mapOf(watch to stuck))
       assertEquals("the read of $watch failed", stuck, reads.snapshot(held, now).watches[watch])

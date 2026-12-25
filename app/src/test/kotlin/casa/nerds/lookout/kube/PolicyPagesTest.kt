@@ -284,10 +284,9 @@ class PolicyPagesTest {
     val page = Namespaces.page(json("namespace-terminating.json"), emptyList(), HeldKinds(), emptyList())
     assertEquals(PageHealth.WARN, page.health)
     assertEquals("Terminating", page.en().headline)
-    assertEquals(
-      "Some resources are remaining: configmaps. has 1 resource instances; Some content in the namespace has finalizers remaining: example.com/hold in 1 resource instances",
-      page.en().problem,
-    )
+    assertEquals("Held by the finalizer example.com/hold", page.en().problem)
+    assertEquals(listOf(HeldKind("ConfigMap", 1, 0, "ns:hp-term kind:${Search.short("ConfigMap")} ")), page.holds)
+    assertEquals("1", page.en().stats.single { it.label == "object" }.value)
   }
 
   @Test

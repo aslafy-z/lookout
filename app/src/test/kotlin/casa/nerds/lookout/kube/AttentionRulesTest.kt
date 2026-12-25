@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.integrations.RuleGroup
 import casa.nerds.lookout.integrations.RuleState
 import casa.nerds.lookout.integrations.RulesReply
+import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,6 +36,11 @@ class AttentionRulesTest {
     assertEquals(Severity.FAIL, all.severity)
     assertEquals(Reason.BLIND, all.trouble)
     assertTrue(AttentionItem.AlertRules("vmalert", 0, 0, "503").blind)
+    fun said(item: AttentionItem.AlertRules) = item.title.en() to item.said.en()
+    assertEquals("Alerts not evaluated" to "vmalert does not answer: no alert can fire", said(AttentionItem.AlertRules("vmalert", 0, 0, "503")))
+    assertEquals("Alerts not evaluated" to "1 of 3 alert rules fail in vmalert", said(AttentionItem.AlertRules("vmalert", 1, 3, null)))
+    assertEquals("Alerts not sent" to "2 alerts fire in vmalert and none reached Alertmanager", said(AttentionItem.AlertRules("vmalert", 0, 0, null, lost = 2)))
+    assertEquals("Alerts not sent" to "Alertmanager does not answer: no alert is sent", said(AttentionItem.AlertRules("Alertmanager", 0, 0, null, lost = 0, down = true)))
   }
 
   @Test

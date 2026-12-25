@@ -50,7 +50,7 @@ class GatewayPagesTest {
       ),
       page.entries,
     )
-    assertEquals(listOf("Hostname" to "web.lab.example", "Gateway" to "edge/https: accepted · backends resolved"), page.rows)
+    assertEquals(listOf("Hostname" to "web.lab.example", "Gateway" to "edge/https"), page.rows)
     assertEquals(mapOf("web.lab.example" to "https://web.lab.example"), page.urls)
   }
 
@@ -79,8 +79,8 @@ class GatewayPagesTest {
       assertEquals(expected, page.entries.single())
       assertEquals("Backends not resolved", page.headline)
       assertEquals("edge/http: accepted, backends not resolved (RefNotPermitted: Backend ref to Service gwfx-other/grpc not permitted by any ReferenceGrant)", page.problem)
-      assertEquals("edge/http: accepted, backends not resolved", page.rows.single { it.first == "Gateway" }.second)
-      assertEquals(listOf(Stat("1", "backend"), Stat("0/1", "gateways ok", true)), page.stats)
+      assertTrue("the problem says it", page.rows.none { it.first == "Gateway" })
+      assertTrue(page.stats.isEmpty())
       assertTrue(page.urls.isEmpty())
     }
   }
@@ -323,7 +323,7 @@ class GatewayPagesTest {
       ).en()
     assertEquals("Backends not resolved", page.headline)
     assertEquals("internal: accepted, backends not resolved (BackendNotFound: service jellyfin not found)", page.problem)
-    assertEquals(Stat("1/2", "gateways ok", true), page.stats[1])
+    assertEquals(listOf(Stat("1/2", "gateways ok", true)), page.stats)
     assertEquals("main/https: accepted · backends resolved", page.rows.first { it.first == "Gateway" }.second)
     assertEquals(
       listOf("gateway" to Ref("Gateway", "edge", "main", "gateway.networking.k8s.io"), "gateway" to Ref("Gateway", "media", "internal", "gateway.networking.k8s.io")),
@@ -413,16 +413,24 @@ class GatewayPagesTest {
   }
 
   @Test
+  fun aRouteThatSendsNowhereSaysSo() {
+    for ((kind, rules) in listOf("GRPCRoute" to "[]", "TCPRoute" to "[{}]")) {
+      val page = GatewayPages.route(kind, json("""{"metadata":{"namespace":"media"},"spec":{"rules":$rules}}""")).en()
+      assertTrue(kind, page.entries.isEmpty() && page.stats.isEmpty())
+      assertEquals(kind, "No rule sends to a Service", page.empty)
+    }
+  }
+
+  @Test
   fun aRuleWithoutBackendsSaysWhatItDoes() {
     fun page(rules: String) = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"rules":[$rules]}}""")).en()
     val redirect = """{"filters":[{"type":"RequestRedirect","requestRedirect":{"scheme":"https","statusCode":301}}]}"""
     val only = page(redirect)
     assertEquals(Entry("/", "Redirects to https, 301"), only.entries.single())
-    assertEquals("redirect", only.stats.first().label)
     val mixed = page("""$redirect,{"matches":[{"path":{"value":"/old"}}],"filters":[{"type":"RequestRedirect","requestRedirect":{"hostname":"new.lab","port":8443,"path":{"type":"ReplaceFullPath","replaceFullPath":"/x"}}}]},{"backendRefs":[{"name":"web","port":80}]},{"matches":[{"path":{"value":"/none"}}]},{"filters":[{"type":"ExtensionRef","extensionRef":{"group":"g","kind":"HTTPRouteFilter","name":"teapot"}}]}""")
     assertEquals(listOf("Redirects to https, 301", "Redirects to new.lab:8443/x, 302", "→ web:80", "No backend: answers 500", "No backend · filter HTTPRouteFilter/teapot"), mixed.entries.map { it.detail })
     assertEquals(listOf(false, false, false, true, false), mixed.entries.map { it.look })
-    assertEquals(listOf("1" to "backend", "2" to "redirects"), mixed.stats.take(2).map { it.value to it.label })
+    assertTrue("the rules are listed", mixed.stats.isEmpty())
   }
 
   @Test
@@ -433,11 +441,11 @@ class GatewayPagesTest {
     val one = page(said("internal", true))
     assertEquals("Accepted in part", one.headline)
     assertEquals("publlic has not answered", one.problem)
-    assertEquals(Stat("1/2", "gateways ok", true), one.stats[1])
+    assertEquals(listOf(Stat("1/2", "gateways ok", true)), one.stats)
     // Two controllers on the same parent, and one the route names no more.
     val two = page(listOf(said("internal", true), said("internal", false), said("gone", true)).joinToString(","))
     assertEquals("Not accepted", two.headline)
-    assertEquals(Stat("0/2", "gateways ok", true), two.stats[1])
+    assertEquals(listOf(Stat("0/2", "gateways ok", true)), two.stats)
     val all = page(listOf(said("internal", true, ""","namespace":"media""""), said("publlic", true, ""","sectionName":"http"""")).joinToString(","))
     assertEquals("Accepted", all.headline)
     assertEquals(null, all.problem)
@@ -447,7 +455,7 @@ class GatewayPagesTest {
   fun anHttpRouteNoGatewayReportedOn() {
     val page = GatewayPages.route("HTTPRoute", json("""{"metadata":{"namespace":"media"},"spec":{"parentRefs":[{"name":"gone"}]}}""")).en()
     assertEquals("No gateway", page.headline)
-    assertEquals(Stat("0/1", "gateways ok", true), page.stats[1])
+    assertTrue("the headline says it of the only one", page.stats.isEmpty())
     assertTrue(page.problem!!.startsWith("No gateway reported"))
   }
 }

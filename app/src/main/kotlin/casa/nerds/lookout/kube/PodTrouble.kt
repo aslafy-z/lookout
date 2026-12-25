@@ -120,7 +120,7 @@ object PodTrouble {
     return joined("\n", pod.unschedulableMessage?.let { refused(it, asked(pod)) }, room)
   }
 
-  /** The rules of [pod] that the scheduler left nodes out for, a line each: the nodes it asks for, the pods it keeps from or stays by, its spread. */
+  /** The rules of [pod] that the scheduler left nodes out for, a line each: the nodes it asks for, the pods it keeps from or stays by, its spread, the ports it takes. */
   fun asked(pod: KubePod): Txt? {
     val message = pod.unschedulableMessage ?: return null
     val nodes = if (Scheduling.asksOthers(message)) NodeFit.asked(pod.spec.nodeSelector, pod.spec.affinity)?.let { txt(R.string.pod_asks_node, it) } else null
@@ -128,7 +128,8 @@ object PodTrouble {
       listOfNotNull(nodes) +
         (if (Scheduling.keepsApart(message)) PodPlacement.apart(pod.spec.affinity, pod.metadata.labels) else emptyList()) +
         (if (Scheduling.staysBeside(message)) PodPlacement.beside(pod.spec.affinity) else emptyList()) +
-        (if (Scheduling.spreads(message)) PodPlacement.spread(pod.spec.topologySpreadConstraints) else emptyList())
+        (if (Scheduling.spreads(message)) PodPlacement.spread(pod.spec.topologySpreadConstraints) else emptyList()) +
+        listOfNotNull(if (Scheduling.lacksPort(message)) HostPorts.asked(pod)?.let { txt(R.string.pod_asks_port, it) } else null)
     return if (rules.isEmpty()) null else rules.joined("\n")
   }
 

@@ -3,6 +3,7 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.navigation.ClusterKey
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.testing.FakeServer
+import casa.nerds.lookout.text.en
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -27,6 +28,8 @@ class ClusterClockTest {
     assertEquals(listOf(AttentionItem.ClocksApart(12)), read(Duration.ofSeconds(-12 * 60 - 30)))
     val behind = read(Duration.ofSeconds(5 * 60 + 30)).single()
     assertEquals(AttentionItem.ClocksApart(-5), behind)
+    assertEquals("This device is 5 min behind the cluster", AttentionItem.ClocksApart(-5).said.en())
+    assertEquals("This device is 2 h ahead of the cluster", AttentionItem.ClocksApart(125).said.en())
     assertEquals(ClusterKey("lab"), behind.target("lab"))
   }
 

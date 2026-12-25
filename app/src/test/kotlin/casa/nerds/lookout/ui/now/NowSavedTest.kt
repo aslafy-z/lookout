@@ -60,7 +60,7 @@ class NowSavedTest {
 
   @Test
   fun backFromAFailureWhatAWatchedListSavedGoesUntilItAnswers() {
-    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z", null))
+    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z"))
     ClusterWatch.entries.forEach { watch ->
       val cold = snapshot.copy(watches = mapOf(watch to stuck))
       assertEquals(stuck, cold.assessed(emptyList(), READ, failedMeanwhile = false).watches[watch])

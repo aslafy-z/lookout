@@ -63,12 +63,15 @@ import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainRoom
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.HostPorts
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -91,6 +94,7 @@ import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.Outside
 import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.PathApp
 import casa.nerds.lookout.kube.PathReads
@@ -401,13 +405,28 @@ class ClusterData(
   fun podRoom(namespace: String, name: String): Resource<PodRoom?> =
     read("pod-room|$namespace|$name", SLOW_POLL) {
       val kube = kube()
-      val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
-      val nodes = items(kube.raw("/api/v1/nodes"))
-      val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else emptyList()
-      val open = withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
+      val (pod, open) = openTo(kube, namespace, name)
       val asked = PodRooms.toRead(pod, open).associateWith { NodeResources.asks(items(kube.raw(podsOn(it)))) }
       PodRooms.of(pod, open, asked)
     }
+
+  /** The pods that hold the ports of its machine the pod [name] of [namespace] asks for ([HostPorts]); none when too many machines are open to it. */
+  fun portHolders(namespace: String, name: String): Resource<List<Entry>> =
+    read("port-holders|$namespace|$name", SLOW_POLL) {
+      val kube = kube()
+      val (pod, open) = openTo(kube, namespace, name)
+      fun whole(raw: JsonObject) = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
+      val there = open.keys.takeIf { it.size <= DrainRoom.NODES }.orEmpty().flatMap { items(kube.raw(podsOn(it))) }
+      withContext(Dispatchers.Default) { HostPorts.holders(whole(pod), there.map(::whole)) }
+    }
+
+  /** The pod [name] of [namespace], and what the machines it may run on have for their pods. */
+  private suspend fun openTo(kube: KubeClient, namespace: String, name: String): Pair<JsonObject, Map<String, Map<String, Double>>> {
+    val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
+    val nodes = items(kube.raw("/api/v1/nodes"))
+    val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else emptyList()
+    return pod to withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
+  }
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D${ApiPath.segment(node)}"
 
@@ -1137,10 +1156,15 @@ class ClusterData(
   }
 
   /** What the network policies make of the traffic between the apps [a] and [b] ([PathReads]). */
-  suspend fun policyPath(a: PathApp, b: PathApp): PathReport {
+  suspend fun policyPath(a: PathApp, b: PathApp): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, a, b) }
+
+  /** The same, from [app] to an address outside the cluster. */
+  suspend fun policyPath(app: PathApp, to: Outside): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, app, to, ::versionOf) }
+
+  private suspend fun underPolicies(read: suspend (KubeClient, List<ResourceType>, List<ResourceType>) -> PathReport): PathReport {
     val types = policyTypes(certain = true)
     val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> kindOf(kind, NetworkPolicies.ADMIN)?.type }
-    return call(Priority.USER) { kube -> PathReads.read(kube, types, admin, a, b) }
+    return call(Priority.USER) { kube -> read(kube, types, admin) }
   }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */

@@ -73,7 +73,7 @@ thing to know of it when there is one, the worst first (NotReady and for
 how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
 services, a KubeSpan link down, a finding of the fleet's health, a load
 above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
-pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
+a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
 rest. Pods failing, degraded or pending are told in the second text
 color and leave the machine's glyph as expected: only what is about the
 machine itself makes it need a look (asked by the owner, 2026-12-19),
@@ -178,8 +178,9 @@ Search (kind `node`), an item of Now, an event, a member of etcd, a
 machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
 as `kubectl` does (with "joining the cluster" while it is not ready yet in its
-first 5 min, with "cordoned" when it is, and under it the reason and
-message of the kubelet when it is not ready, or how many pods are left to
+first 5 min, with "cordoned" when it is, with "closed to new pods" once a
+startup taint outstays its 10 min on a ready machine, and under it the reason and
+message of the kubelet when it is not ready, that taint and what fails of the machine's own pods, or how many pods are left to
 drain on a cordoned one: static pods and those of DaemonSets stay, and with
 credentials held to some namespaces the count is a least), and a machine that runs
 Talos has its Talos version under the headline, from the machine when a
@@ -404,8 +405,8 @@ the second one), memory in use and, once open, the load averages, the
 memory's cache ("6.2Gi of cache": the page cache, buffers and reclaimable kernel memory,
 mostly given back when asked; left out beside a store's memory, read at
 another time) and swap where the machine has some, read again every 10 s while the page
-shows. A 1 minute load above the CPU count is flagged, folded too, with one
-line saying that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
+shows. A 1 minute load above the CPU count is flagged, folded too: "Load above
+its CPUs", or over twice. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
 percent; one above 85 % is flagged, and a tap opens its files. Those in
 memory (tmpfs) are folded under "In memory" while they have room. Each
 filesystem has one line, at its shortest path: the layers of containers

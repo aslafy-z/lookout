@@ -124,7 +124,7 @@ object Rollouts {
     // A Deployment fails a rollout only past its progress deadline, 10 min unless its spec says.
     val deadline = Duration.ofSeconds((obj.int("spec", "progressDeadlineSeconds") ?: 600).toLong())
     // The title is what the condition of the deadline says: under it comes only why no pod is made. Every condition is in its details.
-    val refused = telling.firstOrNull { it.text("type") == "ReplicaFailure" }?.let(::words)
+    val refused = telling.firstOrNull { it.text("type") == "ReplicaFailure" }?.let { c -> c.text("message")?.ifEmpty { null }?.let { raw(Replicas.cause(it)) } ?: words(c) }
     val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = refused, scope = Scope.SECTION) }
     return Rollout(
       phase,

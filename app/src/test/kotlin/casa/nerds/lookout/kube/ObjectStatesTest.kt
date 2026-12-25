@@ -7,7 +7,9 @@ import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObjectStatesTest {
@@ -141,6 +143,7 @@ class ObjectStatesTest {
     assertEquals(PageHealth.WARN, long.health)
     assertEquals(PageHealth.PENDING, ObjectStates.unscheduled(listOf(waiting("2026-12-22T07:59:30Z")), now)!!.health)
     assertNull(ObjectStates.unscheduled(listOf(KubePod(status = PodStatus(phase = "Running"))), now))
+    assertTrue(long.waits)
   }
 
   @Test
@@ -235,6 +238,11 @@ class ObjectStatesTest {
     assertNull("within its grace", lasting(unready("2026-12-22T07:55:00Z")))
     assertEquals("Starting for 2 h" to PageHealth.WARN, lasting(web("Pending")))
     assertEquals("0 of 3 nodes fit: 3 lack cpu" to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
+    val told = listOf(waiting("2026-12-22T07:00:00Z"), unready("2026-12-22T07:00:00Z")).map { ObjectStates.lasting(listOf(it), null, emptyList(), now)?.waits }
+    assertEquals("an autoscaler speaks of the first alone", listOf(true, false), told)
+    fun onlyWaits(vararg pods: KubePod) = ObjectStates.onlyWaits(pods.toList(), emptyList(), now)
+    assertTrue(onlyWaits(waiting("2026-12-22T07:00:00Z")))
+    assertFalse("a node on its way does not end the second", onlyWaits(waiting("2026-12-22T07:00:00Z"), unready("2026-12-22T07:00:00Z")))
   }
 
   @Test

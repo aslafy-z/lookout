@@ -12,10 +12,11 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /**
- * What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. When the
- * problem is a container that fails again and again and runs in between, [crashed] is the run whose log tells why.
+ * What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. It [waits]
+ * when the problem is that no machine takes a pod. When it is a container that fails again and again and runs in
+ * between, [crashed] is the run whose log tells why.
  */
-data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?, val crashed: CrashedRun? = null)
+data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?, val waits: Boolean = false, val crashed: CrashedRun? = null)
 
 /**
  * The states of objects whose page would otherwise judge them apart from the lists that show
@@ -112,8 +113,11 @@ object ObjectStates {
     val waiting = pods.filter { it.isUnschedulable }
     val said = waiting.firstNotNullOfOrNull(PodTrouble::noNode) ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
-    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING)
+    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING, waits = true)
   }
+
+  /** Whether that no machine takes some of [pods] is all that lasts about them: a node on its way then ends it. */
+  fun onlyWaits(pods: List<KubePod>, events: Collection<KubeEvent>, now: Instant): Boolean = lasting(pods.filterNot { it.isUnschedulable }, null, events, now) == null
 
   /**
    * What lasts about [pods] and the workload they are of, past the graces of Now and with its
@@ -137,7 +141,7 @@ object ObjectStates {
         else -> return null
       }
     val crashed = if (worst is AttentionItem.RestartsAgain) RepeatedFailures.crashed(pods.filter { it.workload == worst.workload }, now) else null
-    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN, crashed)
+    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN, waits = worst is AttentionItem.Unschedulable, crashed = crashed)
   }
 
   /**
