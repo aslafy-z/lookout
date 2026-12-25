@@ -327,6 +327,7 @@
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
     <string name="now_group_ap_unreached">%1$d Services whose address no machine announces</string>
+    <string name="now_group_ap_unheard">%1$d policies whose addresses no machine announces</string>
     <string name="now_group_ap_overlap">%1$d address pools overlap another</string>
     <string name="now_group_kq_closed">%1$d queues that let nothing in</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
@@ -3458,6 +3459,11 @@
     <string name="ap_unreached">No machine announces %1$s</string>
     <!-- An address, a machine, how long ago -->
     <string name="ap_unreached_since">No machine announces %1$s: %2$s did, last %3$s</string>
+    <!-- Of a policy that has machines announce the addresses of Services -->
+    <plurals name="ap_unheard">
+        <item quantity="one">No machine announces the address of its %1$d Service</item>
+        <item quantity="other">No machine announces the addresses of its %1$d Services</item>
+    </plurals>
     <!-- Another pool, its range -->
     <string name="ap_overlaps">Overlaps %1$s (%2$s)</string>
     <string name="ap_overlaps_itself">Its ranges overlap: %1$s and %2$s</string>

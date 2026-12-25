@@ -5,7 +5,6 @@ import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.integrations.AddressPools.CILIUM
 import casa.nerds.lookout.integrations.AddressPools.CILIUM_POOL
 import casa.nerds.lookout.integrations.AddressPools.CILIUM_POOLS
-import casa.nerds.lookout.integrations.AddressPools.LEASE
 import casa.nerds.lookout.integrations.AddressPools.METALLB
 import casa.nerds.lookout.integrations.AddressPools.METALLB_POOL
 import casa.nerds.lookout.integrations.AddressPools.METALLB_POOLS
@@ -37,8 +36,14 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
-/** What Now reads of the addresses: the [pools] and the [policies] of Cilium, and where a policy has addresses announced, the [services] and the [leases] that say which machine does; null for leases that could not be read. */
-data class AddressLists(val pools: List<JsonObject>, val policies: List<JsonObject> = emptyList(), val services: List<JsonObject> = emptyList(), val leases: List<JsonObject>? = null)
+/** What Now reads of the addresses: the [pools] and the [policies] of Cilium, and where a policy has addresses announced, the [services] and the [leases] that say which machine does; null for leases that could not be read. With none that says so, [on] is whether Cilium is set to announce. */
+data class AddressLists(
+  val pools: List<JsonObject>,
+  val policies: List<JsonObject> = emptyList(),
+  val services: List<JsonObject> = emptyList(),
+  val leases: List<JsonObject>? = null,
+  val on: Boolean = false,
+)
 
 /** The Services whose address no machine announces, and the pools that give nothing as they overlap another. */
 object AddressPoolsModule : IntegrationModule<AddressLists> {
@@ -66,8 +71,14 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
     val policies = kept(kinds, kube, versionOf, CILIUM, POLICY, POLICIES, namespaced = false).filter { it.text("spec", "loadBalancerIPs") == "true" }
     val services = if (policies.isEmpty()) emptyList() else services(kube)
     val leases = if (services.isEmpty()) null else orNull { kube.raw(LEASES + "metadata.namespace!%3Dkube-node-lease") }
-    AddressLists(pools.await(), policies, services, leases).also { kinds.check() }
+    val on = leases != null && !AddressPools.announcing(leases, AddressPools.clock(leases, Instant.now())) && turnedOn(kube)
+    AddressLists(pools.await(), policies, services, leases, on).also { kinds.check() }
   }
+
+  /** Whether the settings of Cilium have it announce addresses: its chart writes the key only then. Not known without them. */
+  private suspend fun turnedOn(kube: KubeClient): Boolean = orNull { kube.raw(SETTINGS) }.orEmpty().any { it.text("data", "enable-l2-announcements") == "true" }
+
+  private const val SETTINGS = "/api/v1/configmaps?fieldSelector=metadata.name%3Dcilium-config"
 
   /** None before Kubernetes 1.31, which does not list Services by type. */
   private suspend fun services(kube: KubeClient): List<JsonObject> =
@@ -88,12 +99,22 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
       null
     }
 
-  /** Without one lease of an announcement renewed lately in the cluster, Cilium does not announce at all, whatever its policies ask for: that was turned off, or MetalLB does it now. */
+  /**
+   * Without one lease of an announcement renewed lately in the cluster, Cilium does not announce at
+   * all, whatever its policies ask for: that was turned off, or MetalLB does it now. When its
+   * settings still have it announce, each policy is told once for all its Services: no machine
+   * matches it any more, as when the label it looks for was lost.
+   */
   override fun problems(read: AddressLists, now: Instant): List<AttentionItem.OfModule> {
-    val leases = read.leases.orEmpty().associateBy { it.text("metadata", "name").orEmpty() }
+    val all = read.leases.orEmpty()
+    val at = AddressPools.clock(all, now)
+    val leases = all.associateBy { it.text("metadata", "name").orEmpty() }
     val unreached =
-      if (leases.none { (name, lease) -> name.startsWith(LEASE) && AddressPools.fresh(lease, now) }) emptyList()
-      else read.services.mapNotNull { s -> AddressPools.unreached(s, read.policies, leases, now)?.let { item("Service", "", s, it, failing = true, Reason.DOWN) } }
+      when {
+        AddressPools.announcing(all, at) -> read.services.mapNotNull { s -> AddressPools.unreached(s, read.policies, leases, at)?.let { item("Service", "", s, it, failing = true, Reason.DOWN) } }
+        read.on -> read.policies.mapNotNull { p -> AddressPools.unheard(p, read.services, at)?.let { item(POLICY, CILIUM, p, it, failing = true, Reason.FAILING) } }
+        else -> emptyList()
+      }
     val overlaps = read.pools.mapNotNull { p -> AddressPools.overlap(p)?.let { item(CILIUM_POOL, CILIUM, p, it, failing = false, Reason.BLOCKED) } }
     return (unreached + overlaps).sortedWith(compareBy({ it.severity }, { it.namespace }, { it.name }))
   }
@@ -137,5 +158,10 @@ object AddressPoolsModule : IntegrationModule<AddressLists> {
 
   private fun pooled(group: String, kind: String): Boolean = group == CILIUM && kind == CILIUM_POOL || group == METALLB && kind == METALLB_POOL
 
-  override fun groupTitle(trouble: String): Int = if (trouble == Reason.DOWN) R.string.now_group_ap_unreached else R.string.now_group_ap_overlap
+  override fun groupTitle(trouble: String): Int =
+    when (trouble) {
+      Reason.DOWN -> R.string.now_group_ap_unreached
+      Reason.FAILING -> R.string.now_group_ap_unheard
+      else -> R.string.now_group_ap_overlap
+    }
 }
