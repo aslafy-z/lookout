@@ -420,7 +420,8 @@ path itself, with its pod UID, stays in the copied rows and is what a tap
 opens. Processes
 and Network connections open on a tap and are read only while open, every
 10 s: processes by resident memory or CPU time, the first 30 then "Show
-all", with PID, state, threads and command line; sockets of the host
+all", with PID, state, threads and command line, whose credentials read
+`<hidden>` as on the page of a pod; sockets of the host
 network with their process, the listening ones or all of them. Each list
 has a copy button that copies its rows as tab-separated lines. A call the
 talosconfig's role may not make says so ("the role of this talosconfig may

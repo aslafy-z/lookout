@@ -84,6 +84,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
 
@@ -221,7 +222,7 @@ private fun SourceCard(line: ArgoSourceLine) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
         Column {
-          Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+          Text(Logins.hidden(s.repoURL), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           Text(
             listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }, line.revision?.takeIf { it != s.targetRevision }?.let { Argo.short(it) }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
@@ -349,7 +350,7 @@ private fun RevisionCard(line: ArgoSourceLine?, revision: String?, compared: Arg
         Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             line?.source?.let { s ->
-              Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+              Text(Logins.hidden(s.repoURL), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
               Text(listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(revision ?: stringResource(R.string.argo_unknown), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)

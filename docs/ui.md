@@ -1188,7 +1188,9 @@ writes them as `<hidden>` and sends them back as they were unless one is
 typed over (the last-applied annotation of any object too: the word is
 never sent, and one pasted from another object is dropped), and the Edit sheet shows such a field as dots until its Show, as
 it does a Secret's value. A copy of such an object leaves them out, and the
-editor names them for the person to set.
+editor names them for the person to set. The login of an address in an object
+of any kind is one too (`kube/LoginWords.kt`): only the login is replaced, so
+the host stays to be read and changed.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.

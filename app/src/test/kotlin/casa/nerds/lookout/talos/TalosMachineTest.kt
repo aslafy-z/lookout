@@ -99,6 +99,15 @@ class TalosMachineTest {
   }
 
   @Test
+  fun theArgumentsOfAProcessShowNoCredential() {
+    fun shown(arguments: String) = TalosMachine.processes(listOf(process(1, "web", 1.0, 10, args = arguments))).single().args
+    assertEquals("/web --db postgres://<hidden>@db/web --password <hidden> --token=<hidden> -v", shown("/web --db postgres://web:s3cret@db/web --password s3cret --token=s3cret -v"))
+    assertEquals("longer than what it was, and whole", "/web --db p://<hidden>@db", shown("/web --db p://a:b@db"))
+    val kubelet = "/usr/local/bin/kubelet --kubeconfig=/etc/kubernetes/kubeconfig-kubelet --tls-private-key-file=/pki/kubelet.key  --v=2"
+    assertEquals(kubelet, shown(kubelet))
+  }
+
+  @Test
   fun processesSortByMemoryOrCpuHeaviestFirst() {
     val list = TalosMachine.processes(listOf(process(7, "a", 5.0, 100), process(3, "b", 9.0, 50), process(5, "c", 5.0, 300), process(1, "d", 0.0, 100)))
     assertEquals(listOf(5, 1, 7, 3), TalosMachine.sorted(list, ProcessSort.MEMORY).map { it.pid })
