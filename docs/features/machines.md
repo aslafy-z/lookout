@@ -93,7 +93,9 @@ line (three dots, in place of a row of chips, which took a line of the
 page) has, while the machines are rows, **Group by** with Pool, Zone, Role
 and None, the one in use checked; then **Show machines as** with
 Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid
-(beside the page of a machine the list is rows whatever is chosen);
+(beside the page of a machine there are no cards: the menu offers Rows and
+Grid alone, the one shown checked, and closing the page brings back what was
+chosen);
 and **Group nodes by label…**, which asks for the label that names the
 pools, as the cluster's page does (see Node pools). Every choice is kept
 per cluster, and the cluster's page offers the same Show machines as
@@ -112,7 +114,7 @@ expected"), which lists them; a tap on a header folds its group, and
 a second tap shows again what it showed by itself, until the grouping
 changes or the app is closed. **Grid**, in that menu, draws each machine as a cell of 32 dp in place of a
 row, its glyph alone, every group open, and a tap on a cell opens its
-machine.
+machine; the cell of the machine whose page is open is marked, as its row is.
 
 ## Node pools
 
