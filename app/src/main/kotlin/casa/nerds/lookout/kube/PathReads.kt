@@ -1,5 +1,7 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.txt
 import java.net.URLEncoder
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -25,6 +27,9 @@ data class PathApp(val workload: WorkloadRef, val pod: String) {
       val words = typed.trim().lowercase().split(' ', '/').filter { it.isNotEmpty() }
       return apps.filter { a -> words.all { it in a.workload.namespace || it in a.workload.name || it in a.workload.kind.lowercase() } }
     }
+
+    /** The app of the only one of [pods] that answers on [ip], with that pod: those on the network of their machine share its address. */
+    fun at(pods: List<PodSummary>, ip: String): PathApp? = pods.filter { it.ip == ip && it.state != PodState.DONE }.singleOrNull()?.let { PathApp(it.asPod().workload, it.name) }
   }
 }
 
@@ -35,16 +40,49 @@ data class PathApp(val workload: WorkloadRef, val pod: String) {
  */
 data class PathReport(val there: List<Entry>, val back: List<Entry>, val portless: List<String>, val admin: Boolean)
 
-/** Reads what [PolicyPaths] needs of two apps. */
+/** Reads what [PolicyPaths] needs of an app, and of the other end. */
 object PathReads {
   /**
    * The answer for the apps [a] and [b], from the policies of the kinds [types] in their namespaces and of
    * the whole cluster, and from the [adminTypes] it has. A list that cannot be read fails it all: without it, nothing is certain.
    */
-  suspend fun read(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, a: PathApp, b: PathApp): PathReport = coroutineScope {
-    val namespaces = listOf(a.workload.namespace, b.workload.namespace).distinct()
+  suspend fun read(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, a: PathApp, b: PathApp): PathReport {
+    val read = common(client, types, adminTypes, listOf(a, b))
+    val (from, to) = read.ends
+    fun way(x: PathEnd, xApp: PathApp, y: PathEnd, yApp: PathApp) =
+      PolicyPaths.rows(PolicyPaths.between(x, y, read.policies), xApp.workload.name, yApp.workload.name) + listOfNotNull(read.resolver?.let { PolicyPaths.dnsRow(x, xApp.workload.name, it, read.policies) })
+    return PathReport(
+      way(from, a, to, b),
+      way(to, b, from, a),
+      listOfNotNull(b.workload.name.takeIf { to.ports.isEmpty() }, a.workload.name.takeIf { from.ports.isEmpty() }),
+      read.admin,
+    )
+  }
+
+  /** The answer for [app] and an address [to] outside the cluster; for one of a Service of the cluster, that Service alone, as what counts is the app behind it. */
+  suspend fun read(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, app: PathApp, to: Outside): PathReport = coroutineScope {
+    val own = async { common(client, types, adminTypes, listOf(app)) }
+    val services = async { if (to.isIp) runCatching { client.listServices(null) }.getOrNull().orEmpty() else emptyList() }
+    val machines = async { if (to.isIp) runCatching { client.raw("/api/v1/nodes").list("items").flatMap { it.list("status", "addresses") }.mapNotNull { it.text("address") } }.getOrNull() else null }
+    services.await().firstOrNull { to.host in it.addresses }?.let { s ->
+      own.cancel()
+      machines.cancel()
+      return@coroutineScope PathReport(listOf(Entry("${s.namespace}/${s.name}", txt(R.string.netpath_service), target = Ref("Service", s.namespace, s.name), look = true)), emptyList(), emptyList(), admin = false)
+    }
+    val address = to.copy(machine = machines.await()?.contains(to.host))
+    val read = own.await()
+    val from = read.ends.single()
+    val name = app.workload.name
+    PathReport(PolicyPaths.rows(listOf(PolicyPaths.toOutside(from, address, read.policies)), name, to.host) + listOfNotNull(PolicyPaths.nameRow(from, name, address, read.resolver, read.policies)), emptyList(), emptyList(), read.admin)
+  }
+
+  /** The [policies] that may hold the [ends], which are the pods of the apps asked for, a pod that answers the names of the cluster, and whether its administrators have policies of their own. */
+  private class Common(val policies: List<Policy>, val ends: List<PathEnd>, val resolver: PathEnd?, val admin: Boolean)
+
+  private suspend fun common(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, apps: List<PathApp>): Common = coroutineScope {
+    val namespaces = apps.map { it.workload.namespace }.distinct()
     val labels = (namespaces + DNS_NAMESPACE).distinct().associateWith { ns -> async { runCatching { labels(client.raw("/api/v1/namespaces/" + ApiPath.segment(ns))) }.getOrNull() } }
-    val pods = listOf(a, b).map { app -> async { client.raw("/api/v1/namespaces/${ApiPath.segment(app.workload.namespace)}/pods/${ApiPath.segment(app.pod)}") } }
+    val pods = apps.map { app -> async { client.raw("/api/v1/namespaces/${ApiPath.segment(app.workload.namespace)}/pods/${ApiPath.segment(app.pod)}") } }
     val lists =
       types
         .flatMap { t -> if (t.namespaced) namespaces.map { t to it } else listOf(t to null) }
@@ -53,16 +91,9 @@ object PathReads {
     val dns = async { runCatching { client.raw("/api/v1/namespaces/$DNS_NAMESPACE/pods?limit=50&labelSelector=" + URLEncoder.encode(DNS_PODS, "UTF-8")).list("items") }.getOrNull().orEmpty() }
 
     val policies = lists.awaitAll().flatten()
-    val (from, to) = listOf(a, b).zip(pods.awaitAll()).map { (app, raw) -> checkNotNull(PathEnd.of(raw, labels.getValue(app.workload.namespace).await())) }
+    val ends = apps.zip(pods.awaitAll()).map { (app, raw) -> checkNotNull(PathEnd.of(raw, labels.getValue(app.workload.namespace).await())) }
     val resolver = resolver(dns.await())?.let { PathEnd.of(it, labels.getValue(DNS_NAMESPACE).await()) }
-    fun way(x: PathEnd, xApp: PathApp, y: PathEnd, yApp: PathApp) =
-      PolicyPaths.rows(PolicyPaths.between(x, y, policies), xApp.workload.name, yApp.workload.name) + listOfNotNull(resolver?.let { PolicyPaths.dnsRow(x, xApp.workload.name, it, policies) })
-    PathReport(
-      way(from, a, to, b),
-      way(to, b, from, a),
-      listOfNotNull(b.workload.name.takeIf { to.ports.isEmpty() }, a.workload.name.takeIf { from.ports.isEmpty() }),
-      admin.awaitAll().any { it },
-    )
+    Common(policies, ends, resolver, admin.awaitAll().any { it })
   }
 
   private fun path(type: ResourceType, namespace: String?) = KubeClient.collection("/apis/${type.group}/${type.version}", type.plural, namespace)

@@ -225,7 +225,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
-  private suspend fun listServices(namespace: String?): List<IndexedObject> =
+  /** The Services of [namespace], or of the whole cluster, with the addresses they answer on. */
+  suspend fun listServices(namespace: String?): List<IndexedObject> =
     withContext(Dispatchers.IO) {
       val req = Request.Builder().url(ApiPath.url(server, collection("/api/v1", "services", namespace) + ServiceIndex.QUERY)).header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
