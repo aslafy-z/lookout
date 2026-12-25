@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterWatch
+import casa.nerds.lookout.kube.ItemId
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.Snooze
 import casa.nerds.lookout.kube.Snoozes
@@ -35,9 +36,10 @@ import java.time.Instant
 
 /**
  * One item on the widget: its glyph, what it goes by, its kind and namespace, the link a tap
- * follows, and [cluster], the name of its cluster when the widget reports on several.
+ * follows, and [cluster], the name of its cluster when the widget reports on several. [seenAt]
+ * is when the app read it, for what no background read asks and the app has not read of late.
  */
-data class WidgetItem(val severity: Severity, val name: Txt, val where: String, val link: String, val cluster: String? = null)
+data class WidgetItem(val severity: Severity, val name: Txt, val where: String, val link: String, val cluster: String? = null, val seenAt: Long? = null)
 
 /**
  * One cluster on the widget: what Now last saved for it at [savedAt] (null: never read), [count]
@@ -95,9 +97,10 @@ sealed interface NowWidgetModel {
   /**
    * The [clusters] the widget reports on, in the order it names them. With several, their
    * items are mixed worst first; with [namesHidden] (the app lock is on) nothing here names an
-   * object. [link] opens Now: on the one cluster, or on the cluster in use.
+   * object. [link] opens Now: on the one cluster, or on the cluster in use. With [readsOff]
+   * only the app reads.
    */
-  data class Report(val clusters: List<ClusterReport>, val namesHidden: Boolean, val link: String) : NowWidgetModel {
+  data class Report(val clusters: List<ClusterReport>, val namesHidden: Boolean, val link: String, val readsOff: Boolean = false) : NowWidgetModel {
     val single: ClusterReport?
       get() = clusters.singleOrNull()
 
@@ -186,13 +189,19 @@ object NowWidgetModels {
         }
       }
     val tag = name.takeIf { tagged }
-    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, cluster.context, at), tag) }
+    val seenAt = snapshot.appReadAt?.takeIf { now - it > RefreshSchedule.OLD_AFTER }
+    val seen = if (seenAt == null) emptySet() else seenBefore(snapshot)
+    val items = if (namesHidden) emptyList() else shown.map { WidgetItem(it.severity, name(it), where(it), link(it, cluster.context, at), tag, seenAt.takeIf { _ -> it.id in seen }) }
     return ClusterReport(name, link, snapshot.savedAt, shown.size, shown.count { it.severity == Severity.FAIL }, items, snapshot.summary, trouble, checking, old)
   }
 
-  /** The widget of [reports], none with [chosenGone] when the ones it was set to are gone. One of several clusters opens Now on the cluster in use. */
-  fun of(reports: List<ClusterReport>, namesHidden: Boolean, chosenGone: Boolean = false): NowWidgetModel =
-    if (reports.isEmpty()) (if (chosenGone) NowWidgetModel.ChosenGone else NowWidgetModel.NoCluster) else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now))
+  /** The items of [snapshot] that no background read asks for ([NowSnapshot.appReadAt]) nor tells of by itself. */
+  private fun seenBefore(snapshot: NowSnapshot): Set<ItemId> =
+    with(snapshot) { listOf(talos, fleet, etcd, volumes, alertRules).flatten().mapTo(HashSet()) { it.id } - core.orEmpty().mapTo(HashSet()) { it.id } }
+
+  /** The widget of [reports], none with [chosenGone] when the ones it was set to are gone; with [readsOff] only the app reads. One of several clusters opens Now on the cluster in use. */
+  fun of(reports: List<ClusterReport>, namesHidden: Boolean, chosenGone: Boolean = false, readsOff: Boolean = false): NowWidgetModel =
+    if (reports.isEmpty()) (if (chosenGone) NowWidgetModel.ChosenGone else NowWidgetModel.NoCluster) else NowWidgetModel.Report(reports, namesHidden, reports.singleOrNull()?.link ?: Links.text(LinkTarget.Now), readsOff)
 
   /**
    * The items of several clusters as one list, worst first. Within a severity the clusters take

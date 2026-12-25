@@ -176,6 +176,10 @@
     <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
     <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <!-- 1: a ServiceAccount, 2: a verb (list), 3: what of (pods), 4: a namespace. -->
+    <string name="pod_refused">Its account %1$s may not %2$s %3$s</string>
+    <string name="pod_refused_in">Its account %1$s may not %2$s %3$s in %4$s</string>
+    <string name="pod_refused_wide">Its account %1$s may not %2$s %3$s cluster-wide</string>
     <!-- 1: the line of its log: "exec /app: exec format error". -->
     <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
@@ -435,6 +439,11 @@
     <string name="events_shown">%1$d of %2$d shown</string>
     <string name="clear_filters">Clear filters</string>
     <string name="events_none_match">No events match these filters.</string>
+    <!-- 1: how many events that are no warnings match the search, while only warnings show. -->
+    <plurals name="events_hidden_match">
+        <item quantity="one">No warning matches, %1$d other event does.</item>
+        <item quantity="other">No warning matches, %1$d other events do.</item>
+    </plurals>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
@@ -3148,6 +3157,7 @@
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
     <string name="drains_channel">Node drains and reboots</string>
+    <string name="drains_channel_ended">How a drain or a reboot ended</string>
     <string name="reboot_notify_title">Rebooting %1$s</string>
     <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
@@ -3980,9 +3990,7 @@
     <string name="ap_left">%1$s free</string>
     <!-- Under the name of a machine -->
     <string name="ap_answers">Announces it on the network</string>
-    <string name="ap_silent">Announced it, last %1$s</string>
-    <!-- Under an address -->
-    <string name="ap_nobody">No machine announces it</string>
+    <string name="ap_answered">Last to announce it</string>
     <string name="stat_ap_given">given</string>
     <string name="stat_ap_free">free</string>
     <string name="label_ap_ranges">Addresses</string>
@@ -5475,6 +5483,7 @@
     <string name="widget_as_of">As of %1$s</string>
     <string name="widget_as_of_trouble">As of %1$s · %2$s</string>
     <string name="widget_missed">not read since</string>
+    <string name="widget_seen">seen %1$s</string>
     <plurals name="widget_failing">
         <item quantity="one">%1$d failing</item>
         <item quantity="other">%1$d failing</item>
@@ -5485,6 +5494,7 @@
     </plurals>
     <string name="widget_never">%1$s. Open Lookout to see why.</string>
     <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <string name="widget_never_off">Background reads are off. Open Lookout to read.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>
@@ -5926,6 +5936,11 @@
     <string name="hpa_held_at_max">held at its maximum</string>
     <string name="hpa_behavior_off">never</string>
     <string name="hpa_behavior_window">waits %1$s</string>
+    <string name="hpa_behavior_at_once">at once</string>
+    <plurals name="hpa_moves">
+        <item quantity="one">%1$d time in %2$s, %3$d to %4$d pods</item>
+        <item quantity="other">%1$d times in %2$s, %3$d to %4$d pods</item>
+    </plurals>
     <string name="hpa_policy_percent">%1$d %% per %2$s</string>
     <plurals name="hpa_policy_pods">
         <item quantity="one">%1$d pod per %2$s</item>
@@ -5939,6 +5954,7 @@
     <string name="label_metrics">Metrics</string>
     <string name="label_range">Range</string>
     <string name="label_last_scale">Last scale</string>
+    <string name="label_hpa_moves">Back and forth</string>
     <string name="label_scale_up">Scale up</string>
     <string name="label_scale_down">Scale down</string>
 
@@ -6140,6 +6156,7 @@
     <string name="label_only_named">Only named</string>
     <string name="role_every_verb">every verb</string>
     <string name="role_any_label">any label or none</string>
+    <string name="role_gone">not in this cluster</string>
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>

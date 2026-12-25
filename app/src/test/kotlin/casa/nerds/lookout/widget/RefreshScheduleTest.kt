@@ -136,6 +136,14 @@ class RefreshScheduleTest {
   }
 
   @Test
+  fun aClusterTheAppHasJustReadIsNotReadAgain() {
+    assertTrue(RefreshSchedule.recent(NOW - 60_000, NOW, half))
+    assertFalse(RefreshSchedule.recent(NOW - half / 3, NOW, half))
+    assertFalse("the clock was set back", RefreshSchedule.recent(NOW + 60_000, NOW, half))
+    assertFalse("never saved", RefreshSchedule.recent(null, NOW, half))
+  }
+
+  @Test
   fun aFailureIsOverOnceTheAppReadTheClusterAfterIt() {
     val lapsed = ReadStatus(triedAt = NOW, failures = 3, trouble = FailureKind.SIGN_IN)
     assertEquals(lapsed, RefreshSchedule.standing(lapsed, null))

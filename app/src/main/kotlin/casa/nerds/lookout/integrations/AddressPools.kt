@@ -54,7 +54,7 @@ object AddressPools {
   /** The lease by which the machines agree on which one announces a Service is named after this and the Service. */
   const val LEASE = "cilium-l2announce"
 
-  /** What a lease may be late by, past the time it was taken for: the clock of the device and those of the machines differ. */
+  /** What a lease may be late by, past the time it was taken for: the clocks of the machines differ. */
   private val SILENT: Duration = Duration.ofMinutes(5)
 
   private const val A_DAY = 86_400L
@@ -164,7 +164,7 @@ object AddressPools {
     return if (count == 0) null else plural(R.plurals.ap_unheard, count, count)
   }
 
-  /** What to say of [service] when a policy among [policies] has its address announced and no machine does, by the [leases] of the cluster; null when one does. */
+  /** What to say of [service] when a policy among [policies] has its address announced and no machine does, by the [leases], those of the cluster or its own, by name; null when one does. */
   fun unreached(service: JsonObject, policies: List<JsonObject>, leases: Map<String, JsonObject>, now: Instant): Txt? {
     val address = due(service, now) ?: return null
     if (!asked(policies, service, now)) return null
@@ -174,10 +174,10 @@ object AddressPools {
     return by.silent?.let { txt(R.string.ap_unreached_since, address, by.node, ObjectFacts.ago(it, now)) }
   }
 
-  /** What is read around a Service for [entries]: null for what could not be. */
-  data class Around(val pools: List<JsonObject> = emptyList(), val policies: List<JsonObject> = emptyList(), val leases: List<JsonObject>? = null, val statuses: List<JsonObject> = emptyList())
+  /** What is read around a Service for [entries]. Its [leases] are left out when they could not be read; [unreached] is what is wrong with its address. */
+  data class Around(val pools: List<JsonObject> = emptyList(), val leases: List<JsonObject> = emptyList(), val statuses: List<JsonObject> = emptyList(), val unreached: Txt? = null)
 
-  /** For the page of [service], the pool that gave each of its addresses, and the machine that answers there. */
+  /** For the page of [service], the pool that gave each of its addresses, and the machine that answers there, or last did when none does and one should. */
   fun entries(service: JsonObject, around: Around, now: Instant): List<Entry> {
     val addresses = addresses(service)
     val from = addresses.mapNotNull { a -> around.pools.filter { gave(it, service, a) }.minByOrNull { if (overlap(it) == null) 0 else 1 }?.let { it to a } }.groupBy({ it.first }, { it.second })
@@ -186,16 +186,13 @@ object AddressPools {
         val gives = if (addresses.size == 1) txt(R.string.ap_gave_it) else txt(R.string.ap_gave, given.joinToString())
         Entry(pool.text("metadata", "name").orEmpty(), listOfNotNull(gives, free(pool)?.let { txt(R.string.ap_left, it) }).joined(" · "), target = ref(pool))
       }
-    val metal = byMetal(service, around.statuses)
-    // A cluster that went from Cilium's announcements to MetalLB may keep the policies and the leases of the first.
-    return pools + byCilium(service, around, addresses, now).filter { it.ok != false || metal.isEmpty() } + metal
+    return pools + listOfNotNull(byCilium(around, now)) + byMetal(service, around.statuses)
   }
 
-  private fun byCilium(service: JsonObject, around: Around, addresses: List<String>, now: Instant): List<Entry> {
-    if (around.leases == null || addresses.isEmpty()) return emptyList()
-    val by = announcer(around.leases, now) ?: return if (asked(around.policies, service, now) && around.leases.none { fresh(it, now) }) listOf(Entry(addresses.joinToString(), txt(R.string.ap_nobody), ok = false)) else emptyList()
-    val said = by.silent?.let { txt(R.string.ap_silent, ObjectFacts.ago(it, now)) } ?: txt(R.string.ap_answers)
-    return listOf(Entry(by.node, said, ok = false.takeIf { by.silent != null }, target = Ref("Node", null, by.node)))
+  /** A lease left from before the announcements were turned off names a machine that is not asked for anything any more. */
+  private fun byCilium(around: Around, now: Instant): Entry? {
+    val by = announcer(around.leases, now)?.takeIf { it.silent == null || around.unreached != null } ?: return null
+    return Entry(by.node, txt(if (by.silent == null) R.string.ap_answers else R.string.ap_answered), ok = false.takeIf { by.silent != null }, target = Ref("Node", null, by.node))
   }
 
   private fun byMetal(service: JsonObject, statuses: List<JsonObject>): List<Entry> {

@@ -6,6 +6,7 @@ import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.WorkloadLive
 import casa.nerds.lookout.kube.ApiKind
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.Change
 import casa.nerds.lookout.kube.ComingUp
 import casa.nerds.lookout.kube.Entry
@@ -32,6 +33,7 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.ScaleUpWord
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.WorkloadRef
+import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.navigation.IntegrationScreen
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.Owner
@@ -318,6 +320,10 @@ class PageObject(
 /** The [row] of an object that changes the pods of a workload, given these pods and the HorizontalPodAutoscalers of its namespace. */
 fun interface WorkloadGuard {
   fun row(pods: List<KubePod>, autoscalers: List<JsonObject>): Entry
+
+  /** The name of the HorizontalPodAutoscaler this object made for the workload, whose state its own [row] tells. */
+  val autoscaler: String?
+    get() = null
 }
 
 /** A chip of an object's page: [name], said to be [said], opens [target]. With [check], it shows only once the read of that module holds its target ([IntegrationModule.holds]): the marks of an object may outlive what they name. */
@@ -479,6 +485,13 @@ object IntegrationModules {
 
   /** What changes the pods of the workload [of], of every module. */
   suspend fun guards(of: PageObject, kube: KubeClient, versionOf: VersionOf): List<WorkloadGuard> = all.mapNotNull { it.guard(of, kube, versionOf) }
+
+  /** The rows of [guards] and of [hpa], the one of [autoscalers] that scales the workload: first what scales it, in a single row when one of [guards] made [hpa]. */
+  fun guardRows(hpa: JsonObject?, guards: List<WorkloadGuard>, pods: List<KubePod>, autoscalers: List<JsonObject>): List<Entry> {
+    val name = hpa?.text("metadata", "name")
+    val (makers, others) = guards.partition { name != null && it.autoscaler == name }
+    return listOfNotNull(hpa?.takeIf { makers.isEmpty() }?.let(Autoscalers::row)) + (makers + others).map { it.row(pods, autoscalers) }
+  }
 
   /** What the marks of [obj], in [group], link it to, of every module; [read] gives what a module holds now. */
   fun marked(obj: MarkedObject, group: String, on: (IntegrationKind) -> Boolean, read: (IntegrationKind) -> ModuleRead?): List<ModuleLink> = all.flatMap { marked(it, obj, group, on, read(it.kind)) }

@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.ClusterData
+import casa.nerds.lookout.data.EventsFeedState
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.TalosEventsState
@@ -17,6 +18,8 @@ import casa.nerds.lookout.kube.EventIndex
 import casa.nerds.lookout.kube.EventLine
 import casa.nerds.lookout.kube.EventQuery
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.kube.KubeEvent
+import casa.nerds.lookout.talos.MachineEvent
 import casa.nerds.lookout.talos.TalosEvents
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,6 +60,16 @@ enum class EventFacet {
   REASON,
 }
 
+/** The [events] of the cluster and those of its Talos [machines] in one list, newest first, ready to be narrowed. */
+internal fun indexOf(events: Collection<KubeEvent>, machines: Collection<MachineEvent>, warningsOnly: Boolean, foldRepeats: Boolean): EventIndex {
+  val rows = EventFold.rows(events, warningsOnly, foldRepeats)
+  if (machines.isEmpty()) return EventIndex(rows)
+  return EventIndex((rows + TalosEvents.rows(machines, warningsOnly, foldRepeats)).sortedWith(compareByDescending<EventRow> { it.lastSeen }.thenBy { it.key }))
+}
+
+/** The [feed] and the events of the Talos machines, folded in [index]; [all] is what it would be with the normal events, while warnings alone show. */
+private class Folded(val feed: EventsFeedState, val talos: Pair<Boolean, TalosEventsState?>, val index: EventIndex?, val all: Lazy<EventIndex>?)
+
 sealed interface EventsUiState {
   data object NoCluster : EventsUiState
 
@@ -73,6 +86,8 @@ sealed interface EventsUiState {
     val total: Int,
     /** Rows before the chips and the text narrow them. */
     val unfiltered: Int,
+    /** While no warning matches the query and warnings alone show: how many of the other events do. */
+    val hidden: Int = 0,
     /** The chips the rows offer, from before the chips and the text narrow them. */
     val chips: EventChips,
     /** The chips and the text [rows] were narrowed by. */
@@ -114,12 +129,13 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
           // Folding runs when the events or its two toggles change; a chip or a keystroke only narrows the folded rows.
           combine(app.data(cluster).events.state, talosEvents(app.data(cluster)), filters.map { it.warningsOnly to it.foldRepeats }.distinctUntilChanged()) { feed, talos, (warningsOnly, foldRepeats) ->
               val machines = talos.second?.events.orEmpty()
-              val rows = feed.events?.let { EventFold.rows(it, warningsOnly, foldRepeats) }
-              // One list of both, newest first.
-              val merged = rows?.let { if (machines.isEmpty()) it else (it + TalosEvents.rows(machines, warningsOnly, foldRepeats)).sortedWith(compareByDescending<EventRow> { r -> r.lastSeen }.thenBy { r -> r.key }) }
-              Triple(feed, talos, merged?.let(::EventIndex))
+              val events = feed.events.orEmpty()
+              Folded(feed, talos, feed.events?.let { indexOf(it, machines, warningsOnly, foldRepeats) }, if (warningsOnly) lazy { indexOf(events, machines, warningsOnly = false, foldRepeats) } else null)
             }
-            .combine(filters.map { it.query to it.foldRepeats }.distinctUntilChanged()) { (feed, talos, index), (query, foldRepeats) ->
+            .combine(filters.map { it.query to it.foldRepeats }.distinctUntilChanged()) { folded, (query, foldRepeats) ->
+              val feed = folded.feed
+              val talos = folded.talos
+              val index = folded.index
               val events = feed.events
               when {
                 events == null || index == null ->
@@ -133,6 +149,7 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
                     lines = EventBursts.lines(rows, foldRepeats),
                     total = events.size + (talos.second?.events?.size ?: 0),
                     unfiltered = index.rows.size,
+                    hidden = if (rows.isEmpty() && !query.isEmpty) folded.all?.value?.filter(query)?.size ?: 0 else 0,
                     chips = index.chips,
                     query = query,
                     connected = feed.connected,
@@ -186,6 +203,9 @@ class EventsViewModel(private val app: LookoutApplication, page: PageReads?, kep
           }
       )
     }
+
+  /** Takes off what is of one cluster, its namespaces: a kind, a reason and a text mean the same on the next. */
+  fun leaveCluster() = filters.update { it.copy(query = it.query.copy(namespaces = emptySet())) }
 
   fun setText(text: String) = filters.update { it.copy(query = it.query.copy(text = text)) }
 

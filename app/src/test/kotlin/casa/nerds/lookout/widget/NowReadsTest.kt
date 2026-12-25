@@ -130,6 +130,24 @@ class NowReadsTest {
   }
 
   @Test
+  fun whatOnlyTheAppReadsKeepsItsTimeAndGoesWithItsMachine() {
+    fun services(machine: String) = TalosItem.Services(machine, "10.0.0.1", listOf("etcd"))
+    fun stage(machine: String) = TalosItem.Stage(machine, "10.0.0.1", "booting", "2026-12-07T10:00:00Z")
+    fun disk(node: String) = AttentionItem.NodePressure(node, emptyList())
+    val previous =
+      NowSnapshot(core = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 5, talos = listOf(services("w1"), services("gone")), fleet = listOf(stage("w2"), stage("gone")), volumes = listOf(disk("w2"), disk("gone")))
+    val first = reads.snapshot(previous, now)
+    assertEquals("the app saved it then", 5L, first.appReadAt)
+    assertEquals(listOf<AttentionItem>(services("w1")), first.talos)
+    assertEquals(listOf<AttentionItem>(disk("w2")), first.volumes)
+    assertEquals(listOf<AttentionItem>(stage("w2")), first.fleet)
+    assertEquals("through the reads that follow", 5L, reads.snapshot(first, now.plusSeconds(60)).appReadAt)
+    assertNull("nothing kept", reads.snapshot(null, now).appReadAt)
+    val refused = reads.copy(nodes = emptyList(), refused = setOf(NowTile.NODES)).snapshot(previous, now)
+    assertEquals("the nodes are not known", previous.talos, refused.talos)
+  }
+
+  @Test
   fun aModuleKeepsWhatItLastSaidOnlyWhenItsReadFailed() {
     val told = mapOf(IntegrationKind.CROSSPLANE to listOf(AttentionItem.OfModule(IntegrationKind.CROSSPLANE, "Website", "platform.example.com", "web", "blog", raw("not ready"), failing = true, "failing")))
     val previous = NowSnapshot(core = emptyList(), firstFailureLog = null, summary = NowSummary(), savedAt = 1, modules = told)
@@ -144,7 +162,7 @@ class NowReadsTest {
 
   @Test
   fun keepsWhatABackgroundReadDoesNotAskFor() {
-    val talos = listOf(TalosItem.Services("cp-1", "10.0.0.1", listOf("etcd")))
+    val talos = listOf(TalosItem.Services("w1", "10.0.0.1", listOf("etcd")))
     val etcd = listOf(TalosItem.Etcd(null, listOf("NOSPACE"), 3, 3))
     val volumes = listOf(AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1")))
     val rules = listOf(AttentionItem.AlertRules("vmalert", 1, 12, "bad query"))

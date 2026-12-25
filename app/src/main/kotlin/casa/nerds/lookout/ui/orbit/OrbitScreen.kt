@@ -61,6 +61,7 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.FleetGrouping
 import casa.nerds.lookout.kube.FleetLayoutChoice
+import casa.nerds.lookout.kube.FleetList
 import casa.nerds.lookout.kube.FleetLayout
 import casa.nerds.lookout.kube.FleetMachine
 import casa.nerds.lookout.kube.FleetSite
@@ -140,7 +141,7 @@ fun OrbitScreen(navigate: (NavKey) -> Unit) {
     StaleStrip(staleSince?.let { since -> s.problem?.toNotice()?.stale(Instant.ofEpochMilli(since)) }, fixes)
     PullToRead(vm::refresh, Modifier.fillMaxSize()) {
       BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = gridColumns(maxWidth - 32.dp)
+        val columns = gridColumns(maxWidth - side * 2)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = side, end = side, top = 4.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp)) {
           if (!s.noNodeAccess && !pane.compact && !overHeld) item(key = "summary") { Summary(s, compact, grouping, vm::group, vm::layout) { labeling = true } }
           if (s.findings.isNotEmpty() && !pane.compact) item(key = "health") { FindingLines(s.findings, gap, selectable = true) }
@@ -207,7 +208,10 @@ private fun Summary(s: FleetUiState.Ready, compact: Boolean, grouping: FleetGrou
       color = if (sum.ready < sum.machines) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.weight(1f),
     )
-    ViewMenu(compact, grouping, s.view.layout, onGroup, onLayout, onLabel)
+    // Beside a page there are no cards: the menu offers what the list may be there.
+    val beside = LocalPane.current.beside
+    val layouts = if (beside) listOf(FleetLayoutChoice.ROWS, FleetLayoutChoice.GRID) else FleetLayoutChoice.entries
+    ViewMenu(compact, grouping, layouts, if (beside) FleetLayoutChoice.of(FleetList.ROWS, s.view.grid) else s.view.layout, onGroup, onLayout, onLabel)
   }
 }
 

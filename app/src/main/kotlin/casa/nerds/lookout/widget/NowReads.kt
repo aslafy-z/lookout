@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.ScaleUpEvents
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.kube.id
 import casa.nerds.lookout.store.NowSnapshot
 import casa.nerds.lookout.store.NowSummary
@@ -69,8 +70,9 @@ data class NowReads(
   /**
    * The snapshot Now would save from these lists, with the same derivations Now runs, at [now].
    * What a background read does not ask for (Talos, etcd, the volumes the kubelets measure, the
-   * alerting rules, the last log line of a failing pod) is kept from [previous]: the app reads
-   * it again when it opens.
+   * alerting rules, the last log line of a failing pod) is kept from [previous], with the time
+   * the app read it, but for a machine that is not a node any more: the app reads it again when
+   * it opens.
    */
   fun snapshot(previous: NowSnapshot?, now: Instant): NowSnapshot = kept(fresh(previous, now), previous)
 
@@ -114,6 +116,8 @@ data class NowReads(
   private fun fresh(previous: NowSnapshot?, now: Instant): NowSnapshot {
     val core = core(previous, now)
     val webhooks = admission?.let { Admission.lasting(Admission.attention(it), previous?.webhooksSince.orEmpty(), previous?.webhooksAt, now.toEpochMilli()) }
+    val machines = nodes.mapTo(HashSet()) { it.metadata.name }.takeUnless { NowTile.NODES in refused }
+    fun held(items: List<AttentionItem>?) = items.orEmpty().let { if (machines == null) it else TalosItems.ofNodes(it, machines) }
     val summary =
       NowSummary(
         nodesReady = nodes.count { it.isReady }.takeUnless { NowTile.NODES in refused },
@@ -134,18 +138,19 @@ data class NowReads(
       summary = summary,
       savedAt = now.toEpochMilli(),
       claims = if (CoreList.CLAIMS in unread) previous?.claims.orEmpty() else Attention.warned(claims, EventFold.lastClaimWarnings(warnings)),
-      talos = previous?.talos.orEmpty(),
+      talos = held(previous?.talos),
       etcd = previous?.etcd.orEmpty(),
       alerts = firing?.items.orEmpty(),
-      fleet = previous?.fleet.orEmpty(),
+      fleet = held(previous?.fleet),
       modules = modules,
       tiles = tiles,
-      volumes = previous?.volumes.orEmpty(),
+      volumes = held(previous?.volumes),
       webhooks = webhooks?.items ?: previous?.webhooks.orEmpty(),
       webhooksSince = webhooks?.since ?: previous?.webhooksSince.orEmpty(),
       webhooksAt = if (webhooks != null) now.toEpochMilli() else previous?.webhooksAt,
       watches = previous?.watches.orEmpty() + watches,
       alertRules = previous?.alertRules.orEmpty(),
+      appReadAt = previous?.let { it.appReadAt ?: it.savedAt },
     )
   }
 

@@ -79,9 +79,19 @@ data class Entry(
  * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
  * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
  * when it has no entry; [search] lists the same objects in Search for "See all", where Search
- * can name them. [unread] are the kinds that belong in it and could not be read.
+ * can name them. [unread] are the kinds that belong in it and could not be read. [problem] is what
+ * is wrong with the object of the page by what was read for the list: the head of the page says it,
+ * for the lists a module adds to the page of an object that is not its own.
  */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null, val unread: List<String> = emptyList())
+data class EntryList(
+  val key: String,
+  val title: Txt,
+  val entries: List<Entry>,
+  val empty: Txt? = null,
+  val search: String? = null,
+  val unread: List<String> = emptyList(),
+  val problem: Txt? = null,
+)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {

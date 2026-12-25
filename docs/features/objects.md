@@ -165,7 +165,10 @@ value of an item whose name says a credential: a variable of a container, a para
 a chart, a header of a route or a probe. The values of a chart typed in an object, as fields or
 as a text (`values`, `valuesObject`, `valuesContent`, `set`), are read whole but for the fields
 named as a credential, whose value alone is hidden: so are the items of a list named so
-(`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a Secret, all that is under `stringData`, and a private key under any name. What names where
+(`passwords`), each field right under `passwords`, `tokens` or `apiKeys` but the name of a
+Secret, or its `value`, all that is under `stringData` or the `data` of a Secret, and a private key
+under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
+same way, and so are comments. What names where
 it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
@@ -365,7 +368,10 @@ enough for it to succeed, "2 of indexes 1-4", by its `podFailurePolicy` and
 HorizontalPodAutoscalers (min and max replicas as tiles,
 each metric of any type, resource, pods, object or external, its current
 value against its target, whether it is held at an end of its range, the
-last scale and how its behavior lets the count move; the headline says what
+last scale, "Back and forth: 18 times in 55 min, 3 to 9 pods" when its
+events tell of six scales or more, four an hour at least, that set each count
+more than twice (a load that rises then falls does not), and how its behavior lets the count move, "at once" for a scale
+down set to wait for nothing; the headline says what
 matters, that it cannot scale (a tile then says how many there are), that its
 metrics are not read, "Scaling 4 → 6", its count, or "At its maximum", with
 the amber glyph there and on the metrics that ask for more when the
@@ -472,8 +478,10 @@ when its selector is empty; then who has it and in which namespaces, those
 of every namespace first) and their bindings (a chip to the role, then who
 it is given to, a ServiceAccount opening its page). A ServiceAccount lists
 its roles and where it has them, its own before those every account is given
-(what anyone signed in may do is left out), the pods that run as it, its
-image pull secrets as chips, and says when its pods get no token. Both read
+(what anyone signed in may do is left out), in red one the cluster does not
+have, then what they allow, rule by rule, for its first ten roles, the pods
+that run as it, its image pull secrets as chips, and says when its pods get
+no token. Both read
 the bindings of the cluster with the page; credentials that may not list
 those of every namespace get those of the account's, and the page says some
 are missing.
@@ -566,8 +574,8 @@ does not start there. Without the right to list them, only the limit shows.
 A Lease (`Leases`) says who holds it, since when, how long ago it was renewed
 and how often it changed hands, with a chip to the pod that holds it when one
 of its namespace goes by that name (one or two reads of a pod). It needs a look
-once it was not renewed for its own duration and a minute more, as the clock of
-the device may differ. The late lease of the scheduler or of the controllers says
+once it was not renewed for its own duration and a minute more, by the clock of the
+API server (`ClusterClock.now`), as that of the device may differ. The late lease of the scheduler or of the controllers says
 what it means for the cluster, as Now does, in red. The list of leases names the holder of each. On the page
 of a workload with several pods, the row of the one that holds a lease of the
 namespace ends with "leader" (`Leases.leader`, one list of leases): its log is
@@ -631,7 +639,8 @@ IPAddressPool (how many addresses are given and left, its ranges, which
 Services may have one, and those that do; a Cilium pool that overlaps another
 says which, as it gives no address), and on a LoadBalancer Service the pool its
 address is from and the machine that announces it on the network, by the lease
-of Cilium's L2 announcements or MetalLB's ServiceL2Status, or that none does;
+of Cilium's L2 announcements or MetalLB's ServiceL2Status; that none does is told
+at the head of the page, in red, when Now tells it;
 Longhorn's Volumes (how the data is, how many copies are up to date, where each
 is, how far one that is rebuilt is, why a restore is tried again, the last backup, the recurring jobs that take it, the claim and the machine it
 is used on), RecurringJobs (what they do, when, what they keep, and the volumes they take,
@@ -804,8 +813,10 @@ that names one with a user or a query. A
 ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
 ClusterTriggerAuthentication say where each parameter is read, never its value,
 and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
-ScaledObject has its row under "Autoscalers and budgets", also while it is paused
-and KEDA took its HPA away.
+ScaledObject has its row under "Autoscalers and budgets": how that one scales and what the
+HPA it made sets there ("Active · sets 3 replicas, 1 to 12"), or why that HPA stops. That HPA has
+no row of its own: the page of the ScaledObject links to it. The row stays while the ScaledObject
+is paused and KEDA took its HPA away.
 A Rollout of Argo Rollouts says where its update is (rolling out, paused and until
 when, waiting to be promoted, aborted, failed) and, during an update, its step and
 what the new version gets of the traffic. A row per version that runs: whether it
@@ -1120,7 +1131,8 @@ red or amber, with its state, since when, and what is wrong (that a
 container was killed for memory, with its limit, that its liveness or
 startup probe stopped it, with what the probe got, or that its `postStart` hook
 failed, which stops it with a code and a log that do not tell (`KubeletStops`), the line of the log that
-says why one crashed (after what "exec format error" means), what the kubelet said of one that cannot start, in words for an image it
+says why one crashed (after what "exec format error" means; a refusal of the API server in a few words, "Its account web may not
+list pods in shop", `ApiRefusal`), what the kubelet said of one that cannot start, in words for an image it
 cannot pull, with the login it lacks when its registry refuses the pull: the pod names
 no pull secret (nor has its machine a login with the right to it, for a
 registry of ECR, Google or Azure), the one it names is not there, is of a

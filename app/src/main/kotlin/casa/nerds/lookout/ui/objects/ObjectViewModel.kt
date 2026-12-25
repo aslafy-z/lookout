@@ -21,6 +21,7 @@ import casa.nerds.lookout.kube.IngressPages
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.ClaimGrowth
+import casa.nerds.lookout.kube.ClusterClock
 import casa.nerds.lookout.kube.ClusterPages
 import casa.nerds.lookout.kube.DaemonNodes
 import casa.nerds.lookout.kube.PodSpread
@@ -1063,7 +1064,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     val leaseList =
       async {
         val several = ns != null && key.kind in GUARDED && type.group == "apps" && workloadPods.await()?.pods.orEmpty().size > 1
-        if (several) items(runCatching { client.raw("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull()) else emptyList()
+        if (several) runCatching { client.rawAt("/apis/${Leases.GROUP}/v1/namespaces/$ns/leases") }.getOrNull() else null
       }
     // A namespace's own page reads its pods, quotas and limit ranges.
     val namespaced = key.kind == "Namespace" && type.group.isEmpty()
@@ -1119,7 +1120,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         "CronJob" -> ofCronJob(client, raw, jobList)
         "Service" -> ofService(client, raw, endpointSlices, workloadPods, eventRead)
         "Node" -> ofNode(raw)
-        "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, namespacePodList, quotaList, limitRangeList, policyLists)
+        "HorizontalPodAutoscaler", "PodDisruptionBudget", "Namespace" -> ofNamespaced(client, type, raw, index, workloadPods, eventRead, namespacePodList, quotaList, limitRangeList, policyLists)
         "ConfigMap" -> ofRead(client, raw, modulePage.await() ?: KindPages.configMap(raw), readerPods, used = false)
         "Secret" -> ofRead(client, raw, KindPages.secret(raw), readerPods, used = servedWith.await()?.entries?.isNotEmpty() == true)
         "Ingress" -> ofPage(IngressPages.page(raw, IngressPages.related(client, raw, versionOf)))
@@ -1133,6 +1134,11 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     var problem = family.problem
     var health = family.health
     var underWay = family.underWay
+    val lists = moduleLists.await()
+    lists.firstNotNullOfOrNull { it.problem }?.let { said ->
+      problem = listOfNotNull(problem, said).joined("\n")
+      health = PageHealth.FAIL
+    }
     val deleting = raw.path("metadata", "deletionTimestamp")?.str()
     // A pod says it in its own words (PodDeletion); any other kind being deleted says since when and what holds it, as its state.
     // A namespace is also held by the finalizers of its spec, which its controller clears once it is empty.
@@ -1189,7 +1195,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       devices = deviceReads.await().groups(pods.mapTo(HashSet()) { it.metadata.name }),
       room = raw.takeIf { key.builtIn == "Node" }?.let(NodeResources::room),
       podsRefused = family.podsRefused,
-      leader = Leases.leader(leaseList.await(), pods.map { it.metadata.name }, Instant.now()),
+      leader = leaseList.await()?.let { (leases, at) -> Leases.leader(items(leases), pods.map { it.metadata.name }, at) },
       endpointsUnread = family.endpointsUnread,
       latestRun = family.latestRun,
       blamed = family.blamed,
@@ -1234,7 +1240,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
       quotas = family.quotas,
       managedBy = managedBy,
       actions = actions,
-      about = listOfNotNull(routedBy.await(), servedWith.await()) + moduleLists.await(),
+      about = listOfNotNull(routedBy.await(), servedWith.await()) + lists.filterNot { it.entries.isEmpty() && it.empty == null && it.unread.isEmpty() },
       edits =
         raw.takeIf { managedBy == null && it.path("metadata", "resourceVersion") != null }?.let {
           ObjectEdits.Source(type.path(key.namespace, key.name), it, ObjectEdits.kinds(type.group, key.kind, resizes), type, SchemaFields.taken(actions, type.group, key.kind), expansion.await(), family.ofSet.takeIf { key.builtIn == "PersistentVolumeClaim" })
@@ -1448,8 +1454,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
         autoscaler = hpa?.let(Autoscalers::hold)
         val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-        // Those of the integrations sit next to the HPA one may fight, before the budgets.
-        guards = listOfNotNull(hpa?.let(Autoscalers::row)) + moduleGuards.await().map { it.row(pods, autoscalerList.await()) } + Budgets.rows(Budgets.covering(budgetList.await(), templateLabels))
+        guards = IntegrationModules.guardRows(hpa, moduleGuards.await(), pods, autoscalerList.await()) + Budgets.rows(Budgets.covering(budgetList.await(), templateLabels))
       }
     }
   }
@@ -1603,6 +1608,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     raw: JsonObject,
     index: MetadataIndex?,
     workloadPods: Deferred<WorkloadPods?>,
+    eventRead: Deferred<Result<List<KubeEvent>>>,
     namespacePodList: Deferred<WorkloadPods?>,
     quotaList: Deferred<List<JsonObject>>,
     limitRangeList: Deferred<List<JsonObject>>,
@@ -1613,7 +1619,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
     return Family(raw(key.kind)).apply {
       val own =
         when {
-          key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw).also { autoscaler = Autoscalers.hold(raw) }
+          key.kind == "HorizontalPodAutoscaler" && type.group == "autoscaling" -> Autoscalers.page(raw, events = eventRead.await().getOrNull().orEmpty()).also { autoscaler = Autoscalers.hold(raw) }
           key.kind == "PodDisruptionBudget" && type.group == "policy" -> {
             // An empty selector picks every pod of the namespace.
             val everyPod = raw.path("spec", "selector")?.jsonObject?.isEmpty() == true && ns != null
@@ -1670,8 +1676,9 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
 
   private suspend fun ofAccount(client: KubeClient, raw: JsonObject, namespacePods: Deferred<WorkloadPods?>): Family {
     val bindings = Bindings.everywhere(client, key.namespace)
+    val allowed = Bindings.allowed(client, key.namespace.orEmpty(), key.name, bindings.bindings)
     val read = namespacePods.await()
-    val account = Bindings.account(raw, bindings, read?.pods, bindings.failure?.let { app.failure(it).sentence })
+    val account = Bindings.account(raw, bindings, read?.pods, bindings.failure?.let { app.failure(it).sentence }, allowed)
     return Family(raw(key.kind)).apply {
       page = account
       podsRefused = read?.refused
@@ -1709,7 +1716,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         when {
           !designed -> null
           type.group == EndpointSlices.GROUP && key.kind == "EndpointSlice" -> EndpointSlices.page(raw)
-          type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, java.time.Instant.now())
+          type.group == Leases.GROUP && key.kind == Leases.KIND -> Leases.read(client, raw, ClusterClock.now(client))
           type.group == SigningRequests.GROUP && key.kind == SigningRequests.KIND -> SigningRequests.page(client, raw, java.time.Instant.now())
           type.group == ApiServices.GROUP && key.kind == ApiServices.KIND -> ApiServices.page(client, raw, java.time.Instant.now())
           type.group == CsiNodes.GROUP && key.kind == CsiNodes.KIND -> CsiNodes.read(client, raw)

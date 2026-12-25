@@ -45,6 +45,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ForwardReads
 import casa.nerds.lookout.data.ForwardTarget
+import casa.nerds.lookout.data.PortForward
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.kube.ForwardPort
@@ -137,7 +138,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   val choices = loaded
   val port = typed?.let { it.toIntOrNull()?.takeIf { number -> number in 1..65535 } } ?: picked?.port.takeIf { typed == null }
   val pod = choices?.pod
-  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }) else null
+  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }, pods.firstOrNull { kind == "DaemonSet" && it.metadata.name == pod }?.spec?.nodeName) else null
 
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(
@@ -205,11 +206,14 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
           busy = true
           error = null
           scope.launch {
+            // Until the service holds it, nothing outside the app says that its port is open.
+            var unheld: PortForward? = null
             try {
               askNotifications()
               val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}", cluster)
-              withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
+              withContext(Dispatchers.IO) { unheld = app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
+              unheld = null
               ForwardsList.open.value = true
               onDone()
             } catch (e: CancellationException) {
@@ -217,6 +221,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             } catch (e: Exception) {
               error = e.message ?: e::class.simpleName
             } finally {
+              unheld?.let { app.forwards.stop(it.id) }
               busy = false
             }
           }

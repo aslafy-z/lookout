@@ -697,8 +697,11 @@ nodes, pods, Jobs, claims, warning events and the integrations Now
 lists (alerts, Argo CD, Ceph, certificates, CloudNativePG, Flux,
 Karpenter, Cluster Autoscaler, Helm); the warning events alone tell
 nothing of Cluster Autoscaler's words on a pod, which are Normal events;
-no watch, no log, no metric, and no Talos call: Talos and etcd items stay
-as Now last saw them. It saves the same encrypted snapshot Now saves, so
+no watch, no log, no metric, and no Talos call: what only the app reads
+(Talos, etcd, the volumes and disks that fill, the alerting rules) stays as
+Now last saw it, but for a machine that is not a node any more. Past 6 h
+its row says so ("Machine · seen Mon 14:02"). A cluster that Now saved
+less than a third of the interval ago is not read. A read saves the same encrypted snapshot Now saves, so
 the app opens on it. The widget is also drawn again whenever Now saves,
 a snooze changes, a cluster is put in use or removed, or the app lock
 turns. Removing the last widget stops the reads.
@@ -707,7 +710,7 @@ stale icon in the tone of the cause, and the title Now gives the failure
 ("As of Mon 14:02 · Connection timed out", "· Signed out", "· Credentials
 refused", "· Access denied"); one never read says "Cluster not read" and
 the title under it, with where to go ("Credentials refused. Open Lookout
-to see why."). It is asked less often after each failure (up
+to see why."), also when the background reads are off. It is asked less often after each failure (up
 to every 4 h); a lapsed sign-in and refused credentials are asked at the
 longest wait, as only the person can end them, in the app. Once the app
 read the cluster itself, that failure is over: the widget says no more of
