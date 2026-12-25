@@ -1,12 +1,14 @@
 package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.HeldPods
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeCondition
 import casa.nerds.lookout.kube.NodeMeta
 import casa.nerds.lookout.kube.NodeSpec
 import casa.nerds.lookout.kube.NodeStatus
 import casa.nerds.lookout.kube.NodeWrites
+import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.en
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -36,6 +38,15 @@ class NodeWordsTest {
   fun aNodeSetAsideBeforeSaysSinceWhenItIsCordoned() {
     assertEquals("Node NotReady for 5 min · cordoned for 25 min", said("2026-12-24T20:55:00Z", cordoned = true, cordonedAt = "2026-12-24T20:35:00Z"))
     assertEquals("the cluster does not date the cordon", "Node NotReady for 5 min · cordoned", said("2026-12-24T20:55:00Z", cordoned = true))
+  }
+
+  @Test
+  fun theWorkloadsItHoldsAreNamedThoseOfEveryMachineLast() {
+    fun held(vararg of: String) = of.map { HeldPods(WorkloadRef(it.substringBefore('/'), "shop", it.substringAfter('/')), listOf("p")) }
+    fun said(held: List<HeldPods>) = NodeWords.notReady(AttentionItem.NodeNotReady(KubeNode(NodeMeta(name = "n1")), held = held), now).en()
+    assertEquals("Node NotReady\nHolds pods of web", said(held("Deployment/web", "Deployment/web")))
+    assertEquals("Node NotReady\nHolds pods of db, web, agent", said(held("DaemonSet/agent", "Deployment/web", "StatefulSet/db")))
+    assertEquals("Node NotReady\nHolds pods of api, db, web and 2 more", said(held("DaemonSet/agent", "DaemonSet/logs", "Deployment/web", "StatefulSet/db", "Deployment/api")))
   }
 
   @Test

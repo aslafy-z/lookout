@@ -357,15 +357,16 @@ that work under way stays out:
   the taint or, without a time on it, by when the taints were last written;
 - pods on a node for over 10 min whose containers have not started
   (ContainerCreating, Init), one item per workload, with the last warning
-  event of one of them (FailedAttachVolume, FailedMount), and the machine
-  when it is not ready;
+  event of one of them (FailedAttachVolume, FailedMount);
 - pods running but not ready for over 10 min (since their Ready condition
   turned false), one item per workload, with the last warning event of one
   of them (a failed readiness probe, say);
 - pods still there 10 min after the end of their grace period (stuck
-  Terminating, a finalizer or a dead node), one item per workload, naming
-  the machines when none of those that hold its pods is ready ("On
-  worker-2, which is not ready"), as only their kubelet ends a pod;
+  Terminating, a finalizer), one item per workload. These, the pods that do
+  not start and the ones not ready have no item of their own when every
+  machine they are on is NotReady: the item of the machine names their
+  workloads ("Holds pods of db, web and 4 more", DaemonSets last), and takes
+  the alerts about them;
 - Deployments, StatefulSets, DaemonSets and ReplicaSets of their own (no
   Deployment owns them) short of available pods while
   none of their pods is in trouble (failing, waiting, not ready, being

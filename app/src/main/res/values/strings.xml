@@ -61,6 +61,8 @@
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_node_holds">Holds pods of %1$s</string>
+    <string name="now_node_holds_more">Holds pods of %1$s and %2$d more</string>
     <string name="now_cordoned">cordoned</string>
     <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
