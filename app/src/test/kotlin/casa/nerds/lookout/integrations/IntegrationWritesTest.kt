@@ -270,6 +270,10 @@ class IntegrationWritesTest {
     )
     val bucket = """{"metadata":{"name":"media","annotations":{"crossplane.io/paused":"true"}},"spec":{"forProvider":{},"providerConfigRef":{"name":"aws"}}}"""
     assertEquals("one of the whole cluster", listOf(CrossplaneWrites.Pause(path, "", "media", pause = false)), IntegrationModules.actions("s3.aws.upbound.io", "Bucket", json(bucket), path))
+    val leaving = json(bucket.replace("\"name\":\"media\",", "\"name\":\"media\",\"deletionTimestamp\":\"2026-12-25T01:00:00Z\","))
+    val resume = IntegrationModules.actions("s3.aws.upbound.io", "Bucket", leaving, path).single()
+    assertEquals(CrossplaneWrites.Pause(path, "", "media", pause = false, leaving = true), resume)
+    assertTrue(resume.destructive)
   }
 
   @Test

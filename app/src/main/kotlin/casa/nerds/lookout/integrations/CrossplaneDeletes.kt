@@ -32,8 +32,13 @@ internal object CrossplaneDeletes {
       else -> null
     }
 
+  /** What goes with [obj] as soon as its annotation no longer pauses it; null when it is not being deleted, or takes nothing. */
+  fun onResume(obj: JsonObject): Txt? = if (obj.text("metadata", "deletionTimestamp") == null || (Crossplane.isManaged(obj) && policies(obj).isEmpty())) null else of(obj)?.warning
+
+  private fun policies(obj: JsonObject): List<String> = (obj.at("spec", "managementPolicies") as? JsonArray)?.mapNotNull { it.text() } ?: listOf(EVERYTHING)
+
   private fun managed(obj: JsonObject): ModuleDelete {
-    val policies = (obj.at("spec", "managementPolicies") as? JsonArray)?.mapNotNull { it.text() } ?: listOf(EVERYTHING)
+    val policies = policies(obj)
     val paused = paused(obj, policies.isEmpty())
     if (policies.isNotEmpty() && "Delete" !in policies) {
       val kept =
