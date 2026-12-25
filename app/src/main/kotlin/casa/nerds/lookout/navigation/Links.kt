@@ -152,14 +152,16 @@ object Links {
 
   /**
    * The stored cluster [wanted] names: by its context, else by its server address (with or
-   * without `https://`). With [at], a server address, one at another server is not the one
+   * without `https://`), the one of its kubeconfig or the one it was given here. With [at], a server address, one at another server is not the one
    * named. When several match, the one in use wins, so no switch is asked for.
    */
   fun cluster(wanted: String, clusters: List<StoredCluster>, selected: StoredCluster?, at: String? = null): StoredCluster? {
-    val named = clusters.filter { it.context == wanted }.ifEmpty { clusters.filter { c -> c.server != null && server(c.server) == server(wanted) } }
-    val matches = named.filter { c -> at == null || c.server != null && server(c.server) == server(at) }
+    val named = clusters.filter { it.context == wanted }.ifEmpty { clusters.filter { isAt(it, wanted) } }
+    val matches = named.filter { at == null || isAt(it, at) }
     return matches.firstOrNull { it.key == selected?.key } ?: matches.firstOrNull()
   }
+
+  private fun isAt(cluster: StoredCluster, address: String): Boolean = listOfNotNull(cluster.server, cluster.address).any { server(it) == server(address) }
 
   /** What to do with the link [text], given the stored [clusters] and the one in use. */
   fun plan(text: String, clusters: List<StoredCluster>, selected: StoredCluster?): LinkPlan {

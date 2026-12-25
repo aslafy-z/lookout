@@ -36,6 +36,29 @@ class FoundClusterTest {
   }
 
   @Test
+  fun tellsAnAddressThatIsTheDeviceItself() {
+    val (k3s, tunneled) =
+      found(
+        """
+        clusters:
+        - {name: k3s, cluster: {server: "https://127.0.0.1:6443"}}
+        - {name: tunneled, cluster: {server: "https://127.0.0.1:6443", proxy-url: "socks5://bastion.example.com:1080"}}
+        users: [{name: me, user: {token: t}}]
+        contexts:
+        - {name: k3s, context: {cluster: k3s, user: me}}
+        - {name: tunneled, context: {cluster: tunneled, user: me}}
+        """
+      )
+    assertEquals("127.0.0.1", k3s.here)
+    assertNull(k3s.given)
+    k3s.address = "https://192.168.1.20:6443"
+    assertNull(k3s.here)
+    assertEquals("https://192.168.1.20:6443", k3s.given)
+    // Through a proxy, that address is the proxy's own machine.
+    assertNull(tunneled.here)
+  }
+
+  @Test
   fun namesACloudClusterByItsOwnName() {
     assertEquals("shop", proposedName("arn:aws:eks:eu-west-3:111122223333:cluster/shop"))
     assertEquals("shop", proposedName("gke_my-project_europe-west1-b_shop"))

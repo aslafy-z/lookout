@@ -14,7 +14,7 @@ and how to move the config onto it.
 
 | Field | Lookout |
 |---|---|
-| `server` | Used as written, with `https://` before an address that has no scheme. The device must resolve and reach it. `http://` is refused, but to the device itself (`localhost`, `127.0.0.1`): the credentials would go in clear |
+| `server` | Used as written, with `https://` before an address that has no scheme. The device must resolve and reach it; another address can be given in its place, see [An address that is the computer's own](#an-address-that-is-the-computers-own). `http://` is refused, but to the device itself (`localhost`, `127.0.0.1`): the credentials would go in clear |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
 | `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
@@ -41,6 +41,26 @@ to `server:`, the name is sent as SNI and the certificate is checked against
 it. An IP address there is checked and not sent. With
 `insecure-skip-tls-verify` the name is still sent and nothing is checked.
 The cluster's page shows the name under Connection.
+
+### An address that is the computer's own
+
+k3s, kind, k3d, minikube and Docker Desktop write a kubeconfig for the
+computer they run on: `https://127.0.0.1:6443`, `https://0.0.0.0:6550`,
+`https://kubernetes.docker.internal:6443`. On a device that address is the
+device itself, which the import says in amber. Give the address of the
+computer in the pencil of the cluster's row, or later with **Change
+address** on the cluster's page: `192.168.1.20:6443`, or its name on a
+VPN. The kubeconfig is kept as it is.
+
+The certificate may then name the address given or the host of the
+kubeconfig, so the one k3s or kind made for `127.0.0.1` is still checked
+against the cluster's CA. At an IP address, the kubeconfig's host is asked
+for (SNI) when it is a name; a `tls-server-name` stays the one name asked
+for and checked.
+
+The API server must also listen beyond the computer: k3s does; kind and
+k3d publish the port on the address set at creation (`apiServerAddress` in
+kind's config, `--api-port 0.0.0.0:6550` for k3d).
 
 ### Acting as another user
 

@@ -38,10 +38,12 @@ import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeWay
+import casa.nerds.lookout.kube.ServerAddress
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.cloud.short
+import casa.nerds.lookout.ui.components.AddressField
 import casa.nerds.lookout.ui.components.Caution
 import casa.nerds.lookout.ui.components.ClusterColorChoice
 import casa.nerds.lookout.ui.components.ColorDot
@@ -83,10 +85,10 @@ internal fun FoundRow(cluster: FoundCluster, stored: StoredCluster? = null, tick
           !cluster.ticked -> Text(stringResource(if (stored != null) R.string.import_left else R.string.first_run_not_added), style = MaterialTheme.typography.bodySmall, color = secondary)
           auth is Auth.Cloud -> Text(stringResource(R.string.context_cloud_sign_in, auth.plugin.provider.short()), style = MaterialTheme.typography.bodySmall, color = secondary)
           auth is Auth.Oidc -> Text(stringResource(R.string.context_sign_in), style = MaterialTheme.typography.bodySmall, color = secondary)
-          else -> cluster.line.where?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
+          else -> (stored?.server ?: cluster.address)?.let { Text(it.substringAfter("://"), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = secondary, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) }
         }
         if (cluster.ticked) {
-          (cautions + cluster.line.way?.open.orEmpty().map { txt(if (it in shared) it.tag else it.means) }).forEach { Caution(it) }
+          (listOfNotNull(cluster.here?.takeIf { stored == null }?.let { txt(R.string.cluster_here, it) }) + cautions + cluster.line.way?.open.orEmpty().map { txt(if (it in shared) it.tag else it.means) }).forEach { Caution(it) }
           (told + cluster.line.way?.told.orEmpty()).forEach { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = secondary) }
         }
       }
@@ -104,15 +106,20 @@ internal fun sharedOf(found: List<FoundCluster>): List<KubeWay.Open> = KubeWay.s
 @Composable
 internal fun SharedCautions(shared: List<KubeWay.Open>) = shared.forEach { Caution(txt(it.means)) }
 
-/** The name and the color [cluster] takes once added. An empty name goes back to the context's. */
+/** The name, the address and the color [cluster] takes once added. An empty name goes back to the context's. */
 @Composable
 internal fun EditDialog(cluster: FoundCluster, onDismiss: () -> Unit) {
   var name by remember { mutableStateOf(cluster.name) }
   var color by remember { mutableStateOf(cluster.color) }
+  var address by remember { mutableStateOf(cluster.address.orEmpty()) }
+  val typed = ServerAddress.typed(address)
   val save = {
-    cluster.name = name.trim().ifEmpty { cluster.line.name }
-    cluster.color = color
-    onDismiss()
+    if (typed != null) {
+      cluster.name = name.trim().ifEmpty { cluster.line.name }
+      cluster.color = color
+      cluster.address = typed
+      onDismiss()
+    }
   }
   PaneDialog(
     onDismissRequest = onDismiss,
@@ -130,10 +137,11 @@ internal fun EditDialog(cluster: FoundCluster, onDismiss: () -> Unit) {
           keyboardActions = KeyboardActions(onDone = { save() }),
           modifier = Modifier.fillMaxWidth(),
         )
+        AddressField(address, { address = it }) { save() }
         ClusterColorChoice(color) { color = it }
       }
     },
-    confirmButton = { TextButton(onClick = save) { Text(stringResource(R.string.cluster_pool_label_save)) } },
+    confirmButton = { TextButton(onClick = save, enabled = typed != null) { Text(stringResource(R.string.cluster_pool_label_save)) } },
     dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.write_cancel)) } },
   )
 }
