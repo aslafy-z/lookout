@@ -56,6 +56,7 @@ import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.AdmissionView
 import casa.nerds.lookout.kube.DeleteScope
 import casa.nerds.lookout.kube.Deletes
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.Button
@@ -104,6 +105,8 @@ fun ConfirmDelete(
   admission: AdmissionView? = null,
   /** What the page does once the object is gone, when it is deleted for that. */
   next: String? = null,
+  /** What the page says goes with the object by its shape, until [scope] reads it again. */
+  told: ModuleDelete? = null,
   onDone: (String?) -> Unit,
 ) {
   val context = LocalContext.current
@@ -125,7 +128,7 @@ fun ConfirmDelete(
   // The last delete got no answer: the next check may find the object gone, deleted by it.
   var unconfirmed by remember { mutableStateOf(false) }
   // An integration may ask for the name too, until the read says that nothing more goes with the object.
-  val typing = Deletes.typed(action.kind, action.group) || (goes.let { if (it == null) IntegrationModules.deletes(action.kind, action.group) else it.module })?.typed == true
+  val typing = Deletes.typed(action.kind, action.group) || (goes.let { if (it == null) IntegrationModules.deletes(action.kind, action.group) ?: told else it.module })?.typed == true
 
   LaunchedEffect(action, checks) {
     runCatching { send(action, true, null) }

@@ -2092,6 +2092,17 @@
     <string name="delete_flux_release_cascade">Flux also uninstalls the Helm release, with what it installed.</string>
     <string name="delete_flux_release_except">Those annotated helm.sh/resource-policy: keep stay.</string>
     <string name="delete_flux_release_keeps">Flux leaves the Helm release: it is suspended.</string>
+    <!-- %1$s is the name of a thing outside the cluster: a database, a bucket. -->
+    <string name="delete_crossplane_external">Its provider also deletes %1$s, outside the cluster.</string>
+    <!-- %1$s is an object, as route/shop. -->
+    <string name="delete_crossplane_applied">Its provider also deletes %1$s, which it applied.</string>
+    <string name="delete_crossplane_release">Its provider also uninstalls the Helm release, with what it installed.</string>
+    <string name="delete_crossplane_claim">Crossplane also deletes the composite it asked for, with all that one made, outside the cluster too.</string>
+    <string name="delete_crossplane_composite">Crossplane also deletes all it is made of, with what that made outside the cluster.</string>
+    <string name="delete_crossplane_except">What a managed resource made stays when its policies leave out Delete.</string>
+    <string name="delete_crossplane_keeps_policies">What it manages stays: its managementPolicies leave out Delete.</string>
+    <string name="delete_crossplane_keeps_orphan">What it manages stays: its deletionPolicy is Orphan.</string>
+    <string name="delete_crossplane_paused">It is paused: nothing goes until it is resumed.</string>
     <string name="delete_volume_lost">The data on its volume is lost.</string>
     <plurals name="delete_volumes_lost">
         <item quantity="one">The data on %1$d volume is lost.</item>

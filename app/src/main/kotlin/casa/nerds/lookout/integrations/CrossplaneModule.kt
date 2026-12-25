@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Known
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.Listed
+import casa.nerds.lookout.kube.ModuleDelete
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ResourceType
@@ -115,6 +116,8 @@ object CrossplaneModule : IntegrationModule<CrossplaneLists> {
     if (group == Crossplane.OBJECTS || group == Crossplane.CLUSTER_OBJECTS) Crossplane.secretFields(obj) else emptyList()
 
   override fun actions(group: String, kind: String, obj: JsonObject, path: String): List<ModuleWrite> = CrossplaneWrites.actions(obj, path)
+
+  override fun deletes(obj: JsonObject): ModuleDelete? = CrossplaneDeletes.of(obj)
 
   override fun page(group: String, kind: String, obj: JsonObject, now: Instant): KindPage? = CrossplanePages.of(group, kind, obj, now)
 
