@@ -411,10 +411,15 @@ class IntegrationWritesTest {
       return writes().apply(action, dryRun = true).caution?.en()
     }
     val asks = "The sync asks for approval to delete pvc/data."
-    val named = "$asks\nPrune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
+    val named = "Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old."
     assertEquals(named, caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$waiting}}"""))
     val limited = waiting.replace(""""phase"""", """"operation":{"sync":{"resources":[{"kind":"PersistentVolumeClaim","name":"data"}]}},"phase"""")
-    assertEquals("the sync is limited to one", "$asks\nPrune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
+    val elsewhere = waiting.replace(""""sync":{"revision":"a1"""", """"sync":{"revision":"b2"""")
+    val other = "The application was last compared at another revision or source than this sync: the sync may delete more than is told here."
+    assertEquals("a list of another revision", "$asks\n$named\n$other", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$elsewhere}}"""))
+    val more = waiting.replace("PersistentVolumeClaim/data", "PersistentVolumeClaim/data and 2 more resources")
+    assertEquals("more ask than are left over", "The sync asks for approval to delete pvc/data and 2 more.\n$named", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$more}}"""))
+    assertEquals("the sync is limited to one", "Prune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
     val ofSet = """{"metadata":{"ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]},"status":{"resources":[],$waiting}}"""
     assertEquals("$asks\nApplicationSet shops made this application, and may remove the approval before Argo CD reads it.", caution(approvePrune, ofSet))
     val asking = resource("PersistentVolumeClaim", "data", ""","requiresDeletionConfirmation":true""")

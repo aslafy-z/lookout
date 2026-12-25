@@ -336,25 +336,31 @@ object ArgoWrites {
 
   /**
    * What a sync of [app] that prunes deletes: the objects its last comparison found in the cluster and no longer in the
-   * source, of those the sync is limited to ([only]) when it is. Null when there is none. One annotated `Prune=false`
-   * stays, which the comparison does not tell.
+   * source. Null when there is none. One annotated `Prune=false` stays, which the comparison does not tell.
    */
-  fun pruned(app: JsonObject, only: List<JsonElement> = emptyList()): Txt? {
-    val goes = app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" && (only.isEmpty() || only.any { o -> same(o, it) }) }
-    return if (goes.isEmpty()) null else plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(heavyFirst(goes)))
-  }
+  fun pruned(app: JsonObject): Txt? = pruned(leftOver(app))
+
+  private fun pruned(goes: List<JsonElement>): Txt? = if (goes.isEmpty()) null else plural(R.plurals.write_argo_prunes, goes.size, goes.size, named(goes))
+
+  /** The objects of [app] that its last comparison found left over, the heavy ones first; those among [only] when the sync is limited to some. */
+  private fun leftOver(app: JsonObject, only: List<JsonElement> = emptyList()): List<JsonElement> =
+    heavyFirst(app.list("status", "resources").filter { it.text("requiresPruning") == "true" && it.text("hook") != "true" && (only.isEmpty() || only.any { o -> same(o, it) }) })
 
   /**
    * What the sync of [app] deletes once it is approved: what it says it asks for, then what the
-   * last comparison found left over, which tells it all only when it is of what the sync is of.
+   * last comparison found left over. One of what the sync is of tells it all: what is asked for is
+   * then said only when that list does not name it.
    */
   private fun waiting(app: JsonObject): Txt? {
     val asked = ArgoApprovals.asked(KubeClient.json.decodeFromJsonElement(ArgoApp.serializer(), app)) as? ArgoApproval.Prune
+    val goes = leftOver(app, app.list("status", "operationState", "operation", "sync", "resources"))
+    val whole = comparedAsSynced(app)
+    val told = whole && asked != null && asked.more < goes.size && goes.take(NAMED).any { spelled(it) == asked.first }
     return joined(
       "\n",
-      asked?.let { txt(R.string.write_argo_approve_asks, it.asks) },
-      pruned(app, app.list("status", "operationState", "operation", "sync", "resources")),
-      if (comparedAsSynced(app)) null else txt(R.string.write_argo_approve_other),
+      asked?.takeUnless { told }?.let { txt(R.string.write_argo_approve_asks, it.asks) },
+      pruned(goes),
+      if (whole) null else txt(R.string.write_argo_approve_other),
     )
   }
 
@@ -390,9 +396,11 @@ object ArgoWrites {
 
   /** The first of [resources] by name, and how many more there are. */
   private fun named(resources: List<JsonElement>): Txt {
-    val told = resources.take(NAMED).joinToString { KindName(it.text("kind"), it.text("name").orEmpty()).text }
+    val told = resources.take(NAMED).joinToString { spelled(it) }
     return if (resources.size > NAMED) txt(R.string.now_argo_objects, told, resources.size - NAMED) else raw(told)
   }
+
+  private fun spelled(resource: JsonElement): String = KindName(resource.text("kind"), resource.text("name").orEmpty()).text
 
   /** The name of the ApplicationSet that made [app], null for an app of its own. */
   private fun madeBy(app: JsonObject): String? = app.list("metadata", "ownerReferences").firstOrNull { it.text("kind") == ArgoSets.KIND }?.text("name")
