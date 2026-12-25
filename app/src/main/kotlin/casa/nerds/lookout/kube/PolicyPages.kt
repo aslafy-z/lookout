@@ -143,9 +143,10 @@ object Autoscalers {
    * and the line of its row on the page of the workload it scales, which adds the
    * range and the metric its own page shows under its headline. [trouble]: it
    * cannot scale, its metrics are not read, or it is held at its maximum while it asks for more;
-   * [held] is the last alone, the look of its page (the other two have a problem line).
+   * [held] is the last alone, the look of its page (the other two have a problem line). [off]: it
+   * waits for its workload to leave 0 replicas.
    */
-  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt, val why: Txt? = null)
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt, val why: Txt? = null, val off: Boolean = false)
 
   /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
   fun row(hpa: JsonObject): Entry {
@@ -182,7 +183,7 @@ object Autoscalers {
         held -> metrics.firstOrNull { it.over }?.let { txt(R.string.hpa_at_max_over, current, max, shortName(it.name), it.current.orEmpty(), it.target) } ?: txt(R.string.hpa_at_max, current, max)
         else -> plural(R.plurals.hpa_row_sets, current, current, min, max)
       }
-    return State(headline, said?.let(::raw), trouble, held, line, why)
+    return State(headline, said?.let(::raw), trouble, held, line, why, off)
   }
 
   /**

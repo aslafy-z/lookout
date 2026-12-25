@@ -804,8 +804,10 @@ that names one with a user or a query. A
 ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
 ClusterTriggerAuthentication say where each parameter is read, never its value,
 and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
-ScaledObject has its row under "Autoscalers and budgets", also while it is paused
-and KEDA took its HPA away.
+ScaledObject has its row under "Autoscalers and budgets": how that one scales and what the
+HPA it made sets there ("Active · sets 3 replicas, 1 to 12"), or why that HPA stops. That HPA has
+no row of its own: the page of the ScaledObject links to it. The row stays while the ScaledObject
+is paused and KEDA took its HPA away.
 A Rollout of Argo Rollouts says where its update is (rolling out, paused and until
 when, waiting to be promoted, aborted, failed) and, during an update, its step and
 what the new version gets of the traffic. A row per version that runs: whether it

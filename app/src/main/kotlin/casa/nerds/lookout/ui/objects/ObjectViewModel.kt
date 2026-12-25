@@ -1448,8 +1448,7 @@ class ObjectViewModel(private val app: LookoutApplication, private val key: Obje
         val hpa = Autoscalers.targeting(autoscalerList.await(), key.kind, key.name)
         autoscaler = hpa?.let(Autoscalers::hold)
         val templateLabels = raw.path("spec", "template", "metadata", "labels")?.jsonObject?.mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() }.orEmpty()
-        // Those of the integrations sit next to the HPA one may fight, before the budgets.
-        guards = listOfNotNull(hpa?.let(Autoscalers::row)) + moduleGuards.await().map { it.row(pods, autoscalerList.await()) } + Budgets.rows(Budgets.covering(budgetList.await(), templateLabels))
+        guards = IntegrationModules.guardRows(hpa, moduleGuards.await(), pods, autoscalerList.await()) + Budgets.rows(Budgets.covering(budgetList.await(), templateLabels))
       }
     }
   }
