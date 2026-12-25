@@ -4975,6 +4975,8 @@
     <string name="label_matches">Matches</string>
     <string name="label_incoming">Incoming</string>
     <string name="label_outgoing">Outgoing</string>
+    <!-- What becomes of the traffic, the same in each direction. -->
+    <string name="label_both_ways">Incoming and outgoing</string>
     <string name="list_selected_pods">Selected pods</string>
     <string name="list_incoming">Incoming</string>
     <string name="list_outgoing">Outgoing</string>

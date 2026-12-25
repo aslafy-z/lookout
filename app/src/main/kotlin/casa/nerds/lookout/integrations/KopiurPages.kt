@@ -20,6 +20,7 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.failedStat
 import casa.nerds.lookout.kube.countStat
 import casa.nerds.lookout.kube.failedCountStat
+import casa.nerds.lookout.kube.startedRow
 import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
@@ -388,7 +389,7 @@ object KopiurPages {
         repository?.let { row(R.string.label_kopiur_repository, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         copiedFrom?.let { row(R.string.label_kopiur_copied_from, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         stats.long("filesFailed")?.takeIf { it > 0 }?.let { row(R.string.label_kopiur_files_failed, "$it") },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, ended, now),
         ended?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         (spec.text("description") ?: status?.at("snapshot").text("description"))?.let { row(R.string.label_kopiur_description, it) },
         tags.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_tags, it.joinToString("\n")) },
@@ -530,7 +531,7 @@ object KopiurPages {
         repository?.let { row(R.string.label_kopiur_repository, listOfNotNull(it.namespace, it.name).joinToString("/")) },
         spec.list("selection", "paths").mapNotNull { it.text() }.takeIf { it.isNotEmpty() }?.let { row(R.string.label_kopiur_paths, it.joinToString("\n")) },
         spec?.at("options").text("enableFileDeletion")?.takeIf { it == "true" }?.let { row(R.string.label_kopiur_mirror, txt(R.string.word_on)) },
-        started?.let { row(R.string.label_started, ObjectFacts.moment(it, now)) },
+        startedRow(started, ended, now),
         ended?.let { row(R.string.label_velero_completed, ObjectFacts.moment(it, now)) },
         retry.int("attempts")?.takeIf { it > 0 }?.let { n -> row(R.string.label_kopiur_attempts, listOfNotNull(raw("$n"), time(retry?.at("nextAttemptAt"))?.let { txt(R.string.kopiur_next_attempt, ObjectFacts.age(Duration.between(now, it).coerceAtLeast(Duration.ZERO))) }).joined(" · ")) },
         status.text("logTail")?.let { row(R.string.label_kopiur_log_tail, it) },

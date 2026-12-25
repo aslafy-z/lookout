@@ -114,6 +114,9 @@ object AlertTargets {
   fun annotations(alert: AmAlert): Map<String, String> =
     alert.annotations.filterKeys { it != "summary" && it != detail(alert) && (it != RUNBOOK || runbook(alert) == null) }.toSortedMap()
 
+  /** The labels of [alert] the page tells nowhere else: neither its name, which is the title, nor its severity. */
+  fun labels(alert: AmAlert): Map<String, String> = alert.labels.filterKeys { it != "alertname" && it != "severity" }.toSortedMap()
+
   /** The address of the runbook of [alert] a browser opens. */
   fun runbook(alert: AmAlert): String? = webUrl(alert.annotations[RUNBOOK])
 
