@@ -152,18 +152,18 @@ object MonitoringPages {
       if (report.failed.isNotEmpty()) rows += row(R.string.mon_label_not_asked, report.failed.map { (scraper, why) -> listOf(raw(scraper), why).joined(": ") }.joined("\n"))
     }
 
-    val (state, failed) = vmState(obj)
+    val refused = MonitoringRefusals.problem(obj, kind, now)
     val headline =
       when {
         mine.isNotEmpty() -> txt(R.string.mon_targets_up, up, mine.size)
         picked != null && picked.isEmpty() -> txt(R.string.mon_scrapes_nothing)
         picked != null -> plural(R.plurals.mon_selects_count, picked.size, picked.size)
         static.isNotEmpty() -> plural(R.plurals.mon_static_count, static.size, static.size)
-        else -> state ?: raw(kind)
+        else -> vmState(obj).first ?: raw(kind)
       }
     val problem =
       when {
-        failed != null -> failed
+        refused != null -> refused
         down.isNotEmpty() -> txt(R.string.mon_target_problem, down.first().instance, Monitoring.errorText(down.first().lastError))
         picked != null && picked.isEmpty() && selects != null -> selectsNone(selects)
         else -> null
@@ -332,7 +332,11 @@ object MonitoringPages {
   }
 
   /** The Prometheus operator kind the VictoriaMetrics operator converts into each of its own, under the same name. */
-  val CONVERTED = mapOf("VMServiceScrape" to "ServiceMonitor", "VMPodScrape" to "PodMonitor", "VMProbe" to "Probe", "VMScrapeConfig" to "ScrapeConfig")
+  val CONVERTED =
+    mapOf(
+      "VMServiceScrape" to "ServiceMonitor", "VMPodScrape" to "PodMonitor", "VMProbe" to "Probe", "VMScrapeConfig" to "ScrapeConfig",
+      "VMRule" to "PrometheusRule", "VMAlertmanagerConfig" to "AlertmanagerConfig",
+    )
 
   /** What [kind] of a Service's or a Pod's page lists as "Scraped by": the scrape objects of [monitors] that pick [target]. */
   fun scrapedBy(target: JsonObject, kind: String, monitors: List<Pair<String, JsonObject>>): List<Entry> {
@@ -549,14 +553,13 @@ object MonitoringPages {
         val types = (r as? JsonObject).orEmpty().filter { (k, v) -> k.endsWith(suffix) && v is JsonArray && v.isNotEmpty() }.map { (k, v) -> k.removeSuffix(suffix) + ((v as JsonArray).size.takeIf { it > 1 }?.let { " ×$it" }.orEmpty()) }
         Entry(name, listOfNotNull(if (types.isEmpty()) txt(R.string.mon_receiver_drops) else raw(types.joinToString(", ")), txt(R.string.mon_not_routed).takeIf { name !in routed }).joined(" · "))
       }
-    val (state, failed) = vmState(obj)
     return KindPage(
       listOf(countStat(receivers.size, R.plurals.mon_stat_receivers), countStat(subRoutes.size, R.plurals.mon_stat_routes)),
       rows,
       txt(R.string.mon_list_receivers),
       receivers,
-      headline = route?.at("receiver")?.text()?.let { txt(R.string.mon_routes_to, it) } ?: state,
-      problem = failed,
+      headline = route?.at("receiver")?.text()?.let { txt(R.string.mon_routes_to, it) } ?: vmState(obj).first,
+      problem = MonitoringRefusals.problem(obj, if (vm) "VMAlertmanagerConfig" else "AlertmanagerConfig"),
     )
   }
 
@@ -719,14 +722,13 @@ object MonitoringPages {
           Entry(t.at("static", "url")?.text() ?: t.list("static", "urls").mapNotNull { it.text() }.joinToString(", "), detail)
         }
       }
-    val (state, failed) = vmState(obj)
     return KindPage(
       emptyList(),
       listOfNotNull(row(R.string.mon_label_username, spec?.at("username")?.text() ?: name), row(R.string.mon_label_password, password), token?.let { row(R.string.mon_label_token, it) }),
       txt(R.string.mon_list_reaches),
       targets,
-      headline = state,
-      problem = failed,
+      headline = vmState(obj).first,
+      problem = MonitoringRefusals.problem(obj, "VMUser"),
       links =
         listOfNotNull(
           passwordRef?.at("name")?.text()?.let { txt(R.string.link_secret) to Ref("Secret", ns, it) },

@@ -5252,6 +5252,13 @@
     <string name="mon_now_down">%1$d of %2$d targets down: %3$s</string>
     <string name="now_group_scrapes_down">%1$d scrapes with targets down</string>
     <string name="now_group_scrapes_failing">%1$d scrapes with every target down</string>
+    <string name="now_group_mon_refused">%1$d rules, scrapes or alert routes refused by their operator</string>
+    <!-- A rule, a scrape or an alert route its operator refused: what it stops, a full stop, then "vmalert main refused it: the error". -->
+    <string name="mon_refused_rules">None of its rules runs</string>
+    <string name="mon_refused_scrape">Nothing of it is scraped</string>
+    <string name="mon_refused_routes">None of its routes is used</string>
+    <string name="mon_refused_user">It gives no access</string>
+    <string name="mon_refused_by">%1$s refused it: %2$s</string>
     <string name="now_group_scrapes_nothing">%1$d scrapes that select nothing</string>
     <plurals name="mon_relabelings">
         <item quantity="one">%1$d relabeling</item>

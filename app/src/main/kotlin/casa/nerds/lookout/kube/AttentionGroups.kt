@@ -90,6 +90,7 @@ object Reason {
   const val DOWN = "down"
   const val SELECTS_NOTHING = "selects-nothing"
   const val SKIPPED = "skipped"
+  const val REFUSED = "refused"
   const val GENERATOR = "generator"
 
   /** Every way the kubelet says that a container has no image to start from. */
