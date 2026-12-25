@@ -27,6 +27,12 @@ class PodNetworkTest {
   }
 
   @Test
+  fun containersThatSeeEachOthersProcessesAreTold() {
+    assertEquals(listOf("Its containers share" to "processes"), rows(""""shareProcessNamespace":true"""))
+    assertEquals(emptyList<Pair<String, String>>(), rows(""""shareProcessNamespace":false"""))
+  }
+
+  @Test
   fun whatAPodAddsToItsDnsAndItsHostsFileIsWrittenAsInTheFile() {
     val config = """"dnsConfig":{"nameservers":["192.0.2.53","192.0.2.54"],"searches":["lab.example"],"options":[{"name":"ndots","value":"2"},{"name":"edns0"}]}"""
     val added = "192.0.2.53 192.0.2.54 · search lab.example · options ndots:2 edns0"
