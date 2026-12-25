@@ -30,8 +30,8 @@ data class KubeEvent(
    */
   val said: String
     get() {
-      val text = message?.trim().orEmpty()
-      if (involvedObject.kind != "Pod") return SaidAddresses.of(involvedObject.kind, text)
+      val text = SaidAddresses.of(involvedObject.kind, message?.trim().orEmpty())
+      if (involvedObject.kind != "Pod") return text
       val at = text.indexOf("${involvedObject.name}_${involvedObject.namespace}(")
       val end = if (at < 0) -1 else text.indexOf(')', at)
       if (end < 0) return text

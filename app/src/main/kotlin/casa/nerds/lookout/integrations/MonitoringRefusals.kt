@@ -72,7 +72,7 @@ object MonitoringRefusals {
   }
 
   /** The problem of the page of [obj], of [kind]; null when nothing refused it. */
-  fun problem(obj: JsonObject, kind: String, now: Instant = Instant.now()): Txt? = of(obj, now)?.let { said(it, kind) }
+  fun problem(obj: JsonObject, kind: String, now: Instant): Txt? = of(obj, now)?.let { said(it, kind) }
 
   /** What each server of the Prometheus operator that picks [obj] answered, with its name. */
   private fun bindings(obj: JsonObject): List<Pair<String, JsonElement>> =

@@ -66,6 +66,7 @@ import casa.nerds.lookout.kube.InlineCredentials
 import casa.nerds.lookout.kube.ObjectEdit
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.SecretText
+import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaFields
@@ -93,7 +94,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
   var name by rememberSaveable { mutableStateOf("") }
   val secret = remember(source.obj) { ObjectEdits.secret(source.obj) }
   // A value that may be a credential stays out of the state saved for the screen.
-  val sensitive = remember(source.obj) { secret || InlineCredentials.holds(source.obj) }
+  val sensitive = remember(source.obj) { secret || YamlView.hides(source.obj) }
   var value by if (sensitive) remember { mutableStateOf(TextFieldValue("")) } else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
   var revealed by remember { mutableStateOf(false) }
   // The value of [name] was cleared by the person: a value too long for a field (or compressed) is only replaced once cleared.
