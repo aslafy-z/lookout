@@ -264,8 +264,11 @@ object PolicyPaths {
       return if (asked.someRequests && names.all { to.isNamed(it.pattern) == false }) stopped(asked.by, txt(R.string.netpath_other_names, to.host, named(asked.by))) else null
     }
     val out = toOutside(from, to, policies).out
-    return if (out.state == Passage.State.ALLOWED && toOutside(from, to, policies.map(::nameless)).out.stops) stopped(out.by, txt(R.string.netpath_name_unread, to.host, named(out.by))) else null
+    return if (out.state == Passage.State.ALLOWED && toOutside(from, to, policies.map(::nameless)).out.stops) unread(out.by, to) else null
   }
+
+  /** Cilium lets a name out at the addresses it read for any pod of the machine, so this app may get through after another. */
+  private fun unread(by: List<Policy>, to: Outside): Entry = stopped(by, txt(R.string.netpath_name_unread, to.host, named(by))).copy(ok = null, look = true)
 
   /** [p] without what its rules let out by a name. */
   private fun nameless(p: Policy): Policy =

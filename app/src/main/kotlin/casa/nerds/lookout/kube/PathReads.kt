@@ -59,21 +59,32 @@ object PathReads {
     )
   }
 
-  /** The answer for [app] and an address [to] outside the cluster; for one of a Service of the cluster, that Service alone, as what counts is the app behind it. */
-  suspend fun read(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, app: PathApp, to: Outside): PathReport = coroutineScope {
+  /**
+   * The answer for [app] and an address [to] outside the cluster. The address of a Service gives that Service alone, and a name the
+   * cluster serves its route: where Cilium replaces kube-proxy, such a connection goes to the pods behind it before the policies are read.
+   */
+  suspend fun read(client: KubeClient, types: List<ResourceType>, adminTypes: List<ResourceType>, app: PathApp, to: Outside, versionOf: VersionOf): PathReport = coroutineScope {
     val own = async { common(client, types, adminTypes, listOf(app)) }
     val services = async { if (to.isIp) runCatching { client.listServices(null) }.getOrNull().orEmpty() else emptyList() }
     val machines = async { if (to.isIp) runCatching { client.raw("/api/v1/nodes").list("items").flatMap { it.list("status", "addresses") }.mapNotNull { it.text("address") } }.getOrNull() else null }
+    val hosts = async { if (to.isIp) emptyList() else runCatching { Carriers.read(Carried.HOST, client, versionOf) }.getOrNull().orEmpty() }
     services.await().firstOrNull { to.host in it.addresses }?.let { s ->
       own.cancel()
       machines.cancel()
+      hosts.cancel()
       return@coroutineScope PathReport(listOf(Entry("${s.namespace}/${s.name}", txt(R.string.netpath_service), target = Ref("Service", s.namespace, s.name), look = true)), emptyList(), emptyList(), admin = false)
     }
     val address = to.copy(machine = machines.await()?.contains(to.host))
     val read = own.await()
     val from = read.ends.single()
     val name = app.workload.name
-    PathReport(PolicyPaths.rows(listOf(PolicyPaths.toOutside(from, address, read.policies)), name, to.host) + listOfNotNull(PolicyPaths.nameRow(from, name, address, read.resolver, read.policies)), emptyList(), emptyList(), read.admin)
+    val named = PolicyPaths.nameRow(from, name, address, read.resolver, read.policies)
+    Carriers.serving(hosts.await(), to.host)?.let { route ->
+      val served = Entry(listOfNotNull(route.namespace, route.name).joinToString("/"), txt(R.string.netpath_served), target = Ref(route.kind, route.namespace, route.name, route.group), look = true)
+      // Without the answer of the DNS there is no connection at all.
+      return@coroutineScope PathReport(listOfNotNull(served, named?.takeIf { it.ok == false }), emptyList(), emptyList(), read.admin)
+    }
+    PathReport(PolicyPaths.rows(listOf(PolicyPaths.toOutside(from, address, read.policies)), name, to.host) + listOfNotNull(named), emptyList(), emptyList(), read.admin)
   }
 
   /** The [policies] that may hold the [ends], which are the pods of the apps asked for, a pod that answers the names of the cluster, and whether its administrators have policies of their own. */

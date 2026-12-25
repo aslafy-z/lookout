@@ -184,10 +184,11 @@ class PolicyPathsTest {
     val api = cilium("api", """{"toFQDNs":[{"matchName":"api.example.com"}]}""")
     val world = cilium("world", """{"toEntities":["world"]}""")
     assertEquals(listOf("+ TCP 443: Let out by api"), outside("https://api.example.com/v1?x=1", asks, api))
-    assertEquals(listOf("+ TCP 443: Let out by api", "- DNS: api lets api.example.com out by its name, and no DNS rule has Cilium read its address"), outside("api.example.com", blind, api))
+    assertEquals(listOf("+ TCP 443: Let out by api", "? DNS: api lets api.example.com out by its name, but no DNS rule has Cilium read its address: it works only once another pod of the machine asked for it through one"), outside("api.example.com", blind, api))
     assertEquals("any address will do", listOf("+ TCP 443: Let out by world"), outside("api.example.com", blind, world))
     assertEquals(listOf("+ TCP 443: Let out by world", "- DNS: Not let out to ask for example.org: only other names in dns"), outside("example.org", asks, world))
     assertEquals(listOf("- TCP 443: Not let out: no rule for it in api", "- DNS: Not let out: no rule for it in api"), outside("example.org", api))
+    assertEquals("a machine is not of the world", listOf("- TCP 443: Not let out: no rule for it in world"), outside("192.0.2.1", world, machine = true))
     assertEquals("the API server is not outside by its name", listOf("- TCP 443: Not let out: no rule for it in kube"), outside("example.org", cilium("kube", """{"toEntities":["kube-apiserver"]}"""), machine = null).take(1))
   }
 
@@ -255,6 +256,8 @@ class PolicyPathsTest {
               path.startsWith("/api/v1/namespaces/") -> items("namespaces").firstOrNull { it.text("metadata", "name") == path.substringAfterLast('/') }
               path == "/api/v1/services" -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"api"},"spec":{"clusterIP":"10.96.0.12"}}]}""") as JsonObject
               path == "/api/v1/nodes" -> Json.parseToJsonElement("""{"items":[{"status":{"addresses":[{"type":"InternalIP","address":"192.0.2.1"}]}}]}""") as JsonObject
+              path == "/apis/networking.k8s.io/v1/ingresses" -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"site"},"spec":{"rules":[{"host":"*.example.com"}]}}]}""") as JsonObject
+              path.endsWith("/httproutes") -> Json.parseToJsonElement("""{"items":[{"metadata":{"namespace":"netpol-shop","name":"shop"},"spec":{"hostnames":["shop.example.com"]}}]}""") as JsonObject
               path.endsWith("/clusternetworkpolicies") -> JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("one")))))
               else -> null
             }
@@ -271,11 +274,15 @@ class PolicyPathsTest {
     assertTrue(report.admin)
     assertEquals(emptyList<String>(), report.portless)
     assertEquals(setOf("netpol-ops", "netpol-shop"), asked.filter { it.endsWith("/networkpolicies") }.map { it.split('/')[5] }.toSet())
-    val away = PathReads.read(client, listOf(type), listOf(admin), app("prometheus"), Outside.of("198.51.100.7")!!)
+    suspend fun out(to: String, vararg admins: ResourceType) = PathReads.read(client, listOf(type), admins.toList(), app("prometheus"), Outside.of(to)!!) { _, kind -> "v1".takeIf { kind == "HTTPRoute" } }
+    val away = out("198.51.100.7", admin)
     assertEquals(listOf("TCP 443"), away.there.map { it.title })
     assertTrue(away.back.isEmpty() && away.admin)
-    val service = PathReads.read(client, listOf(type), emptyList(), app("prometheus"), Outside.of("10.96.0.12:8080")!!)
-    assertEquals(listOf(Ref("Service", "netpol-shop", "api")), service.there.map { it.target })
+    assertEquals(listOf(Ref("Service", "netpol-shop", "api")), out("10.96.0.12:8080").there.map { it.target })
+    fun served(report: PathReport) = report.there.filter { it.title != "DNS" }.map { it.target?.kind to it.title }
+    assertEquals("a name of the cluster itself", listOf("HTTPRoute" to "netpol-shop/shop"), served(out("shop.example.com")))
+    assertEquals("under a wildcard", listOf("Ingress" to "netpol-shop/site"), served(out("www.example.com")))
+    assertEquals("a part of a name is another", listOf("TCP 443"), served(out("example.com")).map { it.second })
     refused.set(true)
     assertTrue(runCatching { PathReads.read(client, listOf(type), emptyList(), app("prometheus"), app("api")) }.exceptionOrNull() is KubeApiException)
   }

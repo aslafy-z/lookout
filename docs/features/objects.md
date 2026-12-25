@@ -915,7 +915,8 @@ in its place, a name, an IP address or a link, with its port ("api.example.com",
 "192.0.2.7:5432"; TCP 443 without one): one row for the way out, and for a name
 let out by a Cilium rule (`toFQDNs`), whether a DNS rule has Cilium read its
 address and lets the app ask for it. The address of a pod stands for its app; one
-of a Service opens it. An app that no rule lets ask the DNS of the
+of a Service opens it, and a name that an Ingress or a route of the cluster serves
+opens that one: the connection may never leave the cluster. An app that no rule lets ask the DNS of the
 cluster says so in a row of its own. Kubernetes and Cilium policies add
 up, a Cilium denial wins; a Calico policy, a policy Cilium refused (its agents
 keep the version they took before), a rule by address or by
