@@ -39,7 +39,7 @@ class FluxPagesTest {
       ).en()
     assertEquals("Not ready", failing.headline)
     assertEquals("BuildFailed: kustomize build failed", failing.problem)
-    assertEquals(Stat("4be1a7f", "applied revision", true), failing.stats[1])
+    assertEquals(listOf(Stat("4be1a7f", "applied revision", true)), failing.stats)
     assertEquals("main@sha1:99aa00bb", failing.rows.first { it.first == "Attempted revision" }.second)
     val suspended = FluxPages.kustomization(json("""{"spec":{"suspend":true},"status":{"conditions":[{"type":"Ready","status":"False","reason":"x"}]}}""")).en()
     assertEquals("Suspended", suspended.headline)
