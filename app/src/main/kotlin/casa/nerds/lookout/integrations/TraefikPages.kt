@@ -7,6 +7,7 @@ import casa.nerds.lookout.kube.Backends
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.GatewayPages
+import casa.nerds.lookout.kube.HeaderNames
 import casa.nerds.lookout.kube.HostTls
 import casa.nerds.lookout.kube.HostUrl
 import casa.nerds.lookout.kube.KindPage
@@ -361,19 +362,20 @@ object TraefikPages {
   /** The settings a page tells as a link or a list, or by one of their own fields. */
   private val REFERENCES = setOf("secret", "service", "middlewares", "tls", "clientAuth")
 
-  /** Names a setting of a plugin or a header has when it holds a credential. */
-  private val HIDDEN = Regex("(key|token|secret|password|authorization)$", RegexOption.IGNORE_CASE)
+  /** Names a setting of a plugin has when it holds a credential. */
+  private val OPTION = Regex("(key|token|secret|password|authorization)$", RegexOption.IGNORE_CASE)
 
   /** The paths of what may be a credential in clear in the middleware [obj]: the options of a plugin and the headers it sets, by their names. */
   fun credentials(obj: JsonObject): List<List<String>> {
     val found = mutableListOf<List<String>>()
-    fun walk(path: List<String>, value: JsonElement?, depth: Int = 0) {
+    fun walk(path: List<String>, value: JsonElement?, hides: (String) -> Boolean, depth: Int = 0) {
       when {
-        value is JsonObject && depth < DEEP -> value.forEach { (key, inner) -> walk(path + key, inner, depth + 1) }
-        value is JsonPrimitive && HIDDEN.containsMatchIn(path.last()) && !value.text().isNullOrEmpty() -> found += path
+        value is JsonObject && depth < DEEP -> value.forEach { (key, inner) -> walk(path + key, inner, hides, depth + 1) }
+        value is JsonPrimitive && hides(path.last()) && !value.text().isNullOrEmpty() -> found += path
       }
     }
-    listOf(listOf("spec", PLUGIN), listOf("spec", "headers", "customRequestHeaders"), listOf("spec", "headers", "customResponseHeaders")).forEach { path -> walk(path, obj.at(*path.toTypedArray())) }
+    walk(listOf("spec", PLUGIN), obj.at("spec", PLUGIN), OPTION::containsMatchIn)
+    for (headers in listOf("customRequestHeaders", "customResponseHeaders")) walk(listOf("spec", "headers", headers), obj.at("spec", "headers", headers), HeaderNames::mayLetIn)
     return found
   }
 
