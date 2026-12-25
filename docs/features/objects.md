@@ -327,7 +327,11 @@ last scale and how its behavior lets the count move; the headline says what
 matters, that it cannot scale (a tile then says how many there are), that its
 metrics are not read, "Scaling 4 → 6", its count, or "At its maximum", with
 the amber glyph there and on the metrics that ask for more when the
-controller does, its workload as a link),
+controller does, its workload as a link; why it sets nothing is said in
+plain words, "Container app has no CPU request, which the target is a
+percentage of", the sentence of the controller under its details, with a
+link to what else it takes: the other autoscalers of the same pods, or the
+API that does not answer, `kube/AutoscalerWords.kt`),
 PodDisruptionBudgets (disruptions allowed, healthy pods of how many it
 keeps and pods covered as tiles, its min available or max unavailable,
 its selector, and the pods it covers, the failing first; when it lets
@@ -371,7 +375,7 @@ workload names its
 autoscalers and the disruption budgets that cover its pods under
 "Autoscalers and budgets", one row each opening their page, in the words
 of that page: the autoscaler's headline with the amber glyph when it
-cannot scale or its metrics are not read, "At max 2 of 2, CPU 92 % of 70 %"
+cannot scale or its metrics are not read, then why, "At max 2 of 2, CPU 92 % of 70 %"
 when it asks for more than its maximum, else what it sets and its range
 ("sets 2 replicas, 1 to 2");
 a budget's headline, amber when it lets no pod go, or, in amber, that no

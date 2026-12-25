@@ -118,7 +118,8 @@ val Entry.tap: RowTap
  * compares its object with, are not known. [holds] is what a namespace holds, by kind. [plain] is
  * the page of a kind Lookout has none for, which lists its fields as they come ([PlainFields]).
  * [next] is what can be made from the object. [stopped] is the word for an object stopped on
- * purpose (suspended, paused, hibernated): neither healthy nor under way.
+ * purpose (suspended, paused, hibernated): neither healthy nor under way. [found] is what Lookout
+ * made out of [problem], in its own words.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -144,6 +145,7 @@ data class KindPage(
   val plain: Boolean = false,
   val next: Drafted? = null,
   val stopped: Txt? = null,
+  val found: Txt? = null,
 ) {
   /**
    * This page without the rows one of its [links] says already: the same label, as [say] words it,

@@ -5421,6 +5421,21 @@
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
     </plurals>
+    <!-- Why an autoscaler sets nothing. %1$s is a container, %2$s "CPU" or "memory". -->
+    <string name="hpa_why_request">Container %1$s has no %2$s request, which the target is a percentage of</string>
+    <string name="hpa_why_request_pods">Its pods have no %1$s request, which the target is a percentage of</string>
+    <!-- %1$s is the name of an API: metrics.k8s.io. -->
+    <string name="hpa_why_no_server">No metrics-server in this cluster (%1$s)</string>
+    <string name="hpa_why_no_adapter">No metrics adapter in this cluster (%1$s)</string>
+    <string name="hpa_why_api_down">%1$s does not answer</string>
+    <string name="hpa_why_no_figure">metrics-server has no figures of its pods</string>
+    <string name="hpa_why_not_ready">No figures of its pods, which may not be ready</string>
+    <string name="hpa_why_no_pod">Its workload has no pod</string>
+    <!-- %1$s is the name of a metric. -->
+    <string name="hpa_why_no_value">No value for %1$s</string>
+    <string name="hpa_why_gone">Its workload %1$s does not exist</string>
+    <!-- %1$s are the names of the autoscalers. -->
+    <string name="hpa_why_shared">Several autoscalers target its pods, so none scales them: %1$s</string>
     <string name="hpa_metric_of">%1$s of %2$s</string>
     <string name="hpa_metric_unknown">not read</string>
     <string name="hpa_metric_per_pod">per pod</string>
