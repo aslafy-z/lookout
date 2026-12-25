@@ -88,6 +88,8 @@ import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeAsks
 import casa.nerds.lookout.kube.NodeResources
 import casa.nerds.lookout.kube.NodeUsages
+import casa.nerds.lookout.kube.PodRoom
+import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
@@ -379,6 +381,21 @@ class ClusterData(
     read("node-asks|$node", SLOW_POLL) {
       val pods = items(kube().raw(podsOn(node)))
       withContext(Dispatchers.Default) { NodeResources.asks(pods) }
+    }
+
+  /**
+   * The machines the closest to have room for the pod [name] of [namespace], one the scheduler finds none for ([PodRooms]);
+   * null when it waits for something else, or when too many machines are open to it.
+   */
+  fun podRoom(namespace: String, name: String): Resource<PodRoom?> =
+    read("pod-room|$namespace|$name", SLOW_POLL) {
+      val kube = kube()
+      val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
+      val nodes = items(kube.raw("/api/v1/nodes"))
+      val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull().orEmpty() else emptyList()
+      val open = withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
+      val asked = PodRooms.toRead(pod, open).associateWith { NodeResources.asks(items(kube.raw(podsOn(it)))) }
+      PodRooms.of(pod, open, asked)
     }
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D${ApiPath.segment(node)}"
