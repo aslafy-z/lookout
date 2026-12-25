@@ -19,6 +19,25 @@ class LinksTest {
     assertEquals(DeepLink(LinkTarget.Alerts), Links.parse("lookout://alerts"))
     assertEquals(LinkTarget.Now, target("lookout://now/"))
     assertEquals(LinkTarget.Alerts, target("  LOOKOUT://Alerts\n"))
+    assertEquals(LinkTarget.Machines, target("lookout://machines"))
+    assertEquals(LinkTarget.Events, target("lookout://events"))
+  }
+
+  @Test
+  fun aSearchOnWhatItsFieldTakes() {
+    assertEquals(LinkTarget.Search(), target("lookout://search"))
+    assertEquals(LinkTarget.Search(), target("lookout://search?q="))
+    assertEquals(DeepLink(LinkTarget.Search("ns:media is:failing"), "lab"), Links.parse("lookout://search?q=ns:media%20is:failing&cluster=lab"))
+    assertEquals("a template writes a space as a plus", LinkTarget.Search("kind:pod image:web:1.2+b"), target("lookout://search?q=kind%3Apod+image%3Aweb%3A1.2%2Bb"))
+    assertNull("a line break", target("lookout://search?q=a%0Ab"))
+    assertEquals(LinkRoute(TopLevel.SEARCH, listOf(SearchKey("is:failing "))), Links.route(LinkTarget.Search("is:failing")))
+    assertEquals(LinkRoute(TopLevel.SEARCH, emptyList(), typing = true), Links.route(LinkTarget.Search()))
+  }
+
+  @Test
+  fun theIconOffersEachTabButTheOneItOpens() {
+    assertEquals(TopLevel.entries.toSet() - TopLevel.NOW, IconShortcut.entries.map { Links.route(it.target).tab }.toSet())
+    assertTrue(IconShortcut.entries.all { Links.parse(Links.text(it.target))?.target == it.target && Links.route(it.target).stack.isEmpty() })
   }
 
   @Test
@@ -107,6 +126,9 @@ class LinksTest {
         "lookout://shell/media/jellyfin-0",
         "lookout://restart/Deployment/media/jellyfin",
         "lookout://now/extra",
+        "lookout://search/web",
+        "lookout://machines/worker-1",
+        "lookout://events/media",
         "lookout://alert",
         "lookout://alert/a/b",
         "lookout://object/Pod",
@@ -138,6 +160,10 @@ class LinksTest {
       listOf(
         DeepLink(LinkTarget.Now),
         DeepLink(LinkTarget.Alerts, "lab"),
+        DeepLink(LinkTarget.Machines),
+        DeepLink(LinkTarget.Events, "lab"),
+        DeepLink(LinkTarget.Search()),
+        DeepLink(LinkTarget.Search("ns:media app=web+b & more"), "lab"),
         DeepLink(LinkTarget.Alert("3c8f1e0a9b7d2c45"), "admin@prod"),
         DeepLink(LinkTarget.Alert("3c8f", "Disk full & hot", LinkTarget.Object("Certificate", "media", "tls", "cert-manager.io")), "lab"),
         DeepLink(LinkTarget.Alert("3c8f", "KubeNodeNotReady", LinkTarget.Object("Node", null, "worker-1"))),
@@ -183,6 +209,8 @@ class LinksTest {
   fun everyPageOpensOverTheTabItBelongsTo() {
     assertEquals(LinkRoute(TopLevel.NOW, emptyList()), Links.route(LinkTarget.Now))
     assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertsKey)), Links.route(LinkTarget.Alerts))
+    assertEquals(LinkRoute(TopLevel.ORBIT, emptyList()), Links.route(LinkTarget.Machines))
+    assertEquals(LinkRoute(TopLevel.EVENTS, emptyList()), Links.route(LinkTarget.Events))
     assertEquals(LinkRoute(TopLevel.NOW, listOf(AlertLinkKey("ab"))), Links.route(LinkTarget.Alert("ab")))
     assertEquals(LinkRoute(TopLevel.SEARCH, listOf(ObjectKey("Deployment", "media", "jellyfin"))), Links.route(LinkTarget.Object("Deployment", "media", "jellyfin")))
   }
@@ -216,7 +244,7 @@ class LinksTest {
 
   @Test
   fun noLinkOpensAShell() {
-    val links = listOf("lookout://now", "lookout://alerts", "lookout://alert/ab", "lookout://object/Pod/media/jellyfin-0", "lookout://object/Node/worker-1", "lookout://logs/media/jellyfin-0", "lookout://machine/talos-cp-1")
+    val links = listOf("lookout://now", "lookout://alerts", "lookout://alert/ab", "lookout://object/Pod/media/jellyfin-0", "lookout://object/Node/worker-1", "lookout://logs/media/jellyfin-0", "lookout://machine/talos-cp-1", "lookout://machines", "lookout://events", "lookout://search?q=shell")
     for (link in links) assertTrue(link, Links.route(Links.parse(link)!!.target).stack.none { it is ShellKey })
   }
 

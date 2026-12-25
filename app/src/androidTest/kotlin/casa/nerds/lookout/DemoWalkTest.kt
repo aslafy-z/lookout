@@ -144,6 +144,7 @@ class DemoWalkTest {
     val pages =
       listOf(
         "alerts" to "KubePodCrashLooping",
+        "search?q=kind:deploy%20immich" to "immich-server",
         "object/Application.argoproj.io/argocd/media" to "media",
         "object/CephCluster.ceph.rook.io/rook-ceph/rook-ceph" to "osd.0",
         "object/Certificate.cert-manager.io/gateway/lab-wildcard" to app.getString(R.string.stat_to_renewal),

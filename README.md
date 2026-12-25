@@ -513,8 +513,9 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Links</b>: <code>lookout://</code> opens a page from a notification</summary>
 
 - `lookout://` links open a page from a notification: an alert by its
-  fingerprint, an object, a pod's logs, a machine, with the cluster named in
-  the link. They only navigate. [docs/links.md](docs/links.md) has the
+  fingerprint, an object, a pod's logs, a machine, a search, with the cluster
+  named in the link. They only navigate. A long press on the app's icon offers
+  Search, Machines and Events. [docs/links.md](docs/links.md) has the
   scheme and examples for ntfy and Alertmanager.
 
 </details>
