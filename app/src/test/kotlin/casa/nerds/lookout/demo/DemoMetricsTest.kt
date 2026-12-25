@@ -4,6 +4,7 @@ import casa.nerds.lookout.integrations.AlertLines
 import casa.nerds.lookout.integrations.EndedAlerts
 import casa.nerds.lookout.integrations.Prom
 import casa.nerds.lookout.integrations.RangeResponse
+import casa.nerds.lookout.integrations.WeekUse
 import casa.nerds.lookout.kube.KubeClient
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
@@ -42,6 +43,20 @@ class DemoMetricsTest {
     val each = ask(Prom.cpuByContainer("media", pod), "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").single()
     assertEquals(mapOf("pod" to "jellyfin-1", "container" to "jellyfin"), each.labels)
     assertEquals(ask(Prom.cpu("media", pod), "2026-12-07T16:25:00Z", "2026-12-07T16:30:00Z").single().points, each.points)
+  }
+
+  @Test
+  fun aContainerHasWhatItUsedInTheWeek() {
+    fun of(resource: String, set: String) =
+      WeekUse.queries(resource, "media", WeekUse.podsOf("StatefulSet", set)!!, "jellyfin")!!.let { q ->
+        fun points(query: String) = ask(query, "2026-11-30T16:30:00Z", "2026-12-07T16:30:00Z", 3600).firstOrNull()?.points.orEmpty()
+        WeekUse.of(points(q.average), points(q.most))
+      }
+    val cpu = of("cpu", "jellyfin")!!
+    assertEquals(java.time.Duration.ofDays(7), cpu.over)
+    assertEquals("about what it uses now", 0.02, cpu.average, 0.015)
+    assertTrue("the burst of each day is its peak", cpu.most > 2 * cpu.average)
+    assertEquals("no pod of that name", null, of("cpu", "jelly"))
   }
 
   @Test
