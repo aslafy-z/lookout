@@ -31,6 +31,15 @@ object Scheduling {
   /** Whether [message] says that a node was left out for not being one the pod asks for. */
   fun asksOthers(message: String): Boolean = "didn't match Pod's node affinity" in message || NARROWED.containsMatchIn(message)
 
+  /** Whether [message] says that a node was left out for a pod it has that the new one keeps from. */
+  fun keepsApart(message: String): Boolean = "didn't match pod anti-affinity" in message
+
+  /** Whether [message] says that a node was left out for lacking the pod the new one stays by. */
+  fun staysBeside(message: String): Boolean = "didn't match pod affinity" in message
+
+  /** Whether [message] says that a node was left out as the pod would then not be spread as it asks. */
+  fun spreads(message: String): Boolean = "didn't match pod topology spread" in message
+
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
     val own = taint?.groupValues?.get(1)?.let(OWN_TAINTS::get)

@@ -253,6 +253,7 @@ data class PodSpec(
   val schedulerName: String? = null,
   val nodeSelector: Map<String, String> = emptyMap(),
   val affinity: JsonObject? = null,
+  val topologySpreadConstraints: List<JsonObject> = emptyList(),
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>

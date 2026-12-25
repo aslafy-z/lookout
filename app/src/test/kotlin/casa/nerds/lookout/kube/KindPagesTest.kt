@@ -45,6 +45,21 @@ class KindPagesTest {
   }
 
   @Test
+  fun whereThePodsOfAWorkloadMayRunIsAmongItsDetails() {
+    val template =
+      """{"metadata":{"labels":{"app":"web"}},"spec":{"nodeSelector":{"disktype":"ssd"},
+      "affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"app":"web"}}}]}},
+      "topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule"}]}}"""
+    val said = listOf("Only on" to "disktype=ssd", "Placement" to "One per node (app=web) · Spread by zone, max skew 1")
+    val spec = json("""{"spec":{"template":$template}}""")
+    assertEquals(said, KindPages.workload(spec, "StatefulSet").details.en().drop(1))
+    assertEquals(said, KindPages.replicaSet(spec).details.en())
+    assertEquals(said, KindPages.job(spec).details.en())
+    assertEquals(said, KindPages.cronJob(json("""{"spec":{"jobTemplate":{"spec":{"template":$template}}}}"""), emptyList()).details.en())
+    assertEquals(emptyList<Pair<String, String>>(), KindPages.replicaSet(json("""{"spec":{"template":{"spec":{"containers":[]}}}}""")).details.en())
+  }
+
+  @Test
   fun aStrategyThatHoldsPodsBackComesFirst() {
     fun page(kind: String, spec: String, status: String) = KindPages.workload(json("""{"spec":$spec,"status":$status}"""), kind)
     val partition = """{"replicas":3,"serviceName":"db","updateStrategy":{"type":"RollingUpdate","rollingUpdate":{"partition":2}}}"""
