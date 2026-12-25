@@ -4479,7 +4479,8 @@
     <string name="talosconfig_no_context">This talosconfig has no context</string>
     <string name="talosconfig_no_certificate">Context \"%1$s\" has no client certificate; Lookout needs ca, crt and key</string>
     <string name="talosconfig_no_endpoint">Talos context \"%1$s\" lists no endpoint</string>
-    <string name="talosconfig_key_format">The talosconfig key is not a PKCS#8 private key</string>
+    <string name="talosconfig_key_format">The talosconfig key is not a private key Lookout reads</string>
+    <string name="talosconfig_key_post_quantum">The talosconfig key is post-quantum (ML-DSA), which Lookout cannot sign in with yet</string>
     <string name="talosconfig_no_certificate_found">No certificate found in the talosconfig</string>
     <string name="etcd_finding_no_leader">No member reports a leader: an election is under way or quorum is lost.</string>
 
