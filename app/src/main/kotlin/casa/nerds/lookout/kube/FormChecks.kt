@@ -27,8 +27,8 @@ object FormChecks {
   private fun name(type: ResourceType, t: String): Problem? =
     when {
       type.group == RBAC -> Problem(What.PATTERN, "[^/%]+").takeIf { t == "." || t == ".." || '/' in t || '%' in t }
-      type.group.isEmpty() && type.kind in SHORT -> short(t)
-      else -> long(t)
+      (type.kind to type.group) in SHORT -> short(t)
+      else -> MOST[type.kind to type.group]?.let { most -> Problem(What.LENGTH, "≤ $most").takeIf { t.length > most } } ?: long(t)
     }
 
   private fun long(t: String) = Problem(What.LENGTH, "≤ $NAME_MOST").takeIf { t.length > NAME_MOST } ?: Problem(What.NAME).takeIf { !ObjectEdits.DNS.matches(t) }
@@ -45,7 +45,7 @@ object FormChecks {
       field.isKey -> null
       map in LABELS -> Problem(What.LENGTH, "≤ $LABEL_MOST").takeIf { t.length > LABEL_MOST } ?: Problem(What.LABEL).takeIf { !ObjectEdits.NAME.matches(t) }
       field.type == ValueType.QUANTITY -> Problem(What.QUANTITY).takeIf { !ObjectEdits.QUANTITY.matches(t) }
-      key == "image" || key == "mountPath" -> Problem(What.SPACE).takeIf { t.any(Char::isWhitespace) }
+      key == "image" -> Problem(What.SPACE).takeIf { t.any(Char::isWhitespace) }
       key in REFERENCES -> long(t)
       key in PORTS && field.type != ValueType.TEXT -> port(t)
       field.type == ValueType.INTEGER && (key in COUNTS || key.endsWith("Seconds")) -> Problem(What.RANGE, "≥ 0").takeIf { t.startsWith('-') }
@@ -92,7 +92,12 @@ object FormChecks {
     }
 
   private const val RBAC = "rbac.authorization.k8s.io"
-  private val SHORT = setOf("Namespace", "Service")
+
+  /** The kinds whose name is one label: no dot, 63 characters. */
+  private val SHORT = setOf("Namespace" to "", "Service" to "", "StatefulSet" to "apps")
+
+  /** The longest name of a kind whose name goes on elsewhere: a Job in a label of its pods, a CronJob in the names of its Jobs, which add 11 characters. */
+  private val MOST = mapOf(("Job" to "batch") to 63, ("CronJob" to "batch") to 52)
   private val LABELS = setOf("labels", "matchLabels", "nodeSelector", "selector")
   private val DATA = setOf("data", "stringData", "binaryData")
   private val REFERENCES = setOf("claimName", "secretName", "serviceAccountName", "storageClassName", "ingressClassName", "priorityClassName")
