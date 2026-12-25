@@ -26,8 +26,8 @@ Events share it),
 Rook Ceph
 (every CephCluster: health, capacity, placement groups, OSDs, and a page
 per pool, filesystem and object store), plus
-cert-manager, CloudNativePG, Gateway API, Envoy Gateway, Flux, Velero and Kopiur, whose kinds have pages
-of their own, and vmalert detection. An object of an integration opens on
+cert-manager, External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Flux, Velero and Kopiur,
+whose kinds have pages of their own, and vmalert detection. An object of an integration opens on
 the screen that knows it, from Search, Events or a link: an Argo CD
 Application, ApplicationSet or AppProject on its page, a
 CephCluster on the Ceph screen showing it, a Ceph pool, filesystem or

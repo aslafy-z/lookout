@@ -93,6 +93,13 @@ a row, a renewal a day late, or one overdue within 7 days of the end), each
 with why: the ACME Challenge of the name that does not pass, read only
 while a certificate has a trouble, else what cert-manager wrote of its last
 try,
+SecretStores and ClusterSecretStores of External Secrets that are not Ready,
+each with the count of the ExternalSecrets that read from it, those that got
+no value from it having no item of their own, ExternalSecrets that never made
+their Secret (red), and those whose Secret keeps older values as it cannot
+be refreshed, or whose refresh is late by a whole interval and at least
+15 min (amber), each with the key of the store that fails and why, from its
+last event, read only while one has a trouble: its conditions do not say it,
 Gateways that no controller took or programmed for over 5 min, or with a
 listener whose conditions are not met (no certificate, a port in conflict),
 each with the count of the routes that go through nothing else, HTTPRoutes

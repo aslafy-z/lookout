@@ -59,6 +59,8 @@ object Reason {
   const val FAILING = "failing"
   const val EXPIRING = "expiring"
   const val ISSUER = "issuer"
+  const val STORE = "store"
+  const val STALE = "stale"
   const val DEGRADED = "degraded"
   const val PENDING = "pending"
   const val LOST = "lost"

@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.objects
 
 import casa.nerds.lookout.integrations.ArgoWrites
 import casa.nerds.lookout.integrations.CertManagerWrites
+import casa.nerds.lookout.integrations.ExternalSecretsWrites
 import casa.nerds.lookout.integrations.VeleroWrites
 import casa.nerds.lookout.kube.AdmissionOp
 import casa.nerds.lookout.kube.AdmissionTarget
@@ -31,6 +32,8 @@ class WriteAdmissionTest {
     assertNull(opBefore(WriteAction.AutoscalerRange("shop", "web", 1, 3, 2, 4), web))
     val cert = AdmissionTarget("cert-manager.io", "v1", "certificates", true, "shop", "web")
     assertEquals(AdmissionOp("UPDATE", "status"), opBefore(CertManagerWrites.Renew("/apis/cert-manager.io/v1/namespaces/shop/certificates/web", "shop", "web"), cert))
+    val external = AdmissionTarget("external-secrets.io", "v1", "externalsecrets", true, "shop", "web")
+    assertEquals(AdmissionOp("UPDATE"), opBefore(ExternalSecretsWrites.Refresh("/apis/external-secrets.io/v1/namespaces/shop/externalsecrets/web", "shop", "web"), external))
     // A rollback writes the app itself; a restore makes another object.
     val app = AdmissionTarget("argoproj.io", "v1alpha1", "applications", true, "argocd", "shop")
     assertEquals(AdmissionOp("UPDATE"), opBefore(ArgoWrites.Rollback("argocd", "shop", 7, "aaaaaaa"), app))

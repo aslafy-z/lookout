@@ -36,6 +36,8 @@ class FormNamesTest {
     // The Secret a Certificate names is the one it makes.
     assertEquals(emptyList<String>(), named(certificate, "spec.secretName"))
     assertEquals(listOf("AppProject"), named(type("Application", "argoproj.io"), "spec.project"))
+    val external = type("ExternalSecret", "external-secrets.io")
+    for (path in listOf("spec.secretStoreRef.name", "spec.data.[0].sourceRef.storeRef.name")) assertEquals(path, listOf("ClusterSecretStore", "SecretStore"), named(external, path))
     assertEquals(emptyList<String>(), named(type("Application", "example.com"), "spec.project"))
     assertEquals(listOf("Namespace"), named(type("Application", "example.com"), "spec.destination.namespace"))
   }

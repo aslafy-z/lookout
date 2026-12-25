@@ -222,6 +222,7 @@ ones that add screens can be turned off per cluster.
 | Platform | Crossplane |
 | Storage | Rook Ceph |
 | Certificates | cert-manager |
+| Secrets | External Secrets |
 | Databases | CloudNativePG |
 | Backups | Velero, Kopiur |
 | Routing | Gateway API, Envoy Gateway |
@@ -418,7 +419,7 @@ Each line opens on its detail. The full description of every screen is in
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
   how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  CloudNativePG, Gateway API, Envoy Gateway, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
+  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -467,7 +468,7 @@ Each line opens on its detail. The full description of every screen is in
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
   sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Crossplane pause and resume, cert-manager renew,
-  CloudNativePG restart and switch primary, Velero back up now, pause and
+  External Secrets refresh, CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and
   errors (through a DownloadRequest), Kopiur back up now, suspend and
