@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -198,7 +197,7 @@ private fun label(resource: String): String =
 /** A resource on one line: its name, its bar, and the use of the limit. */
 @Composable
 private fun ShortLine(line: ResourceLine) {
-  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
     val fill = line.fill
     // The names of the lines with a bar share a width, so the bars start in one column.
     val named = if (fill != null) Modifier.width(NAME_WIDTH * LocalDensity.current.fontScale) else Modifier.weight(1f)
@@ -212,7 +211,7 @@ private fun ShortLine(line: ResourceLine) {
 /** What is waited for the most on one line, with the share of the time as its bar. A disk that is slow is no trouble in itself: it stays in the color of a use. */
 @Composable
 private fun ShortWaits(waits: Waits) {
-  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(stringResource(R.string.res_waits), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(NAME_WIDTH * LocalDensity.current.fontScale))
     ProgressBar({ (waits.most / 100).toFloat() }, Modifier.weight(1f).padding(vertical = 4.dp))
     Text(waits.said.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End, modifier = Modifier.weight(VALUE_WEIGHT))
@@ -238,7 +237,7 @@ private fun FullWaits(waits: Waits) {
 @Composable
 private fun ShortDevices(group: DeviceGroup) {
   val held = group.held
-  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(group.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     if (group.look) HealthGlyph(Health.WARN, size = 10.dp)
     Text(if (held != null) "$held / ${group.of}" else group.short.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)

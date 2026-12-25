@@ -50,7 +50,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -230,10 +229,11 @@ private fun Notice.reason(): String? =
   if (freshness is Freshness.Stale) listOfNotNull(title.text(), body?.text()).joinToString(". ") else body?.text()
 
 /**
- * The live region a notice announces itself in: at once when something is blocked, else when the
- * reader is idle. The state of a page's object is none: it is the content, read in its place.
+ * Has the words of a notice read out: at once when something is blocked, else when the reader is
+ * idle. Those of the state of a page's object are not: they are the content, read in its place.
  */
-private fun Modifier.announced(n: Notice, tone: Tone = n.loudest): Modifier = if (n.scope == Scope.STATE) this else semantics { liveRegion = if (tone == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite }
+@Composable
+private fun Modifier.announced(n: Notice): Modifier = readOut(if (n.scope == Scope.STATE) null else if (n.loudest == Tone.CRITICAL) LiveRegionMode.Assertive else LiveRegionMode.Polite, n.title to n.body)
 
 /** Where a notice stands: a card of its own, a strip that folds, or in its host's container. */
 private enum class Frame { CARD, STRIP, INLINE }
@@ -273,7 +273,7 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
       val toggle = if (frame == Frame.STRIP) Modifier.clickable(onClickLabel = stringResource(if (open) R.string.notice_less else R.string.notice_more)) { open = !open } else Modifier
       Row(
         // A text button brings its own inset at the end; the words alone keep the container's.
-        toggle.fillMaxWidth().heightIn(min = if (boxed) 48.dp else 0.dp).padding(start = inset, end = if (besides) 4.dp else inset, top = inset, bottom = if (open && footer) 0.dp else inset),
+        toggle.announced(n).fillMaxWidth().heightIn(min = if (boxed) 48.dp else 0.dp).padding(start = inset, end = if (besides) 4.dp else inset, top = inset, bottom = if (open && footer) 0.dp else inset),
         verticalAlignment = if (open) Alignment.Top else Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
@@ -307,8 +307,8 @@ private fun Anatomy(n: Notice, shown: List<Fix>, run: Map<Fix, () -> Unit>, now:
   val sized: @Composable () -> Unit = {
     if (n.excerpt) BoxWithConstraints { content(isCut(n.reason().orEmpty(), words, maxWidth - inset * 2 - WORDS - if (frame == Frame.STRIP) WORDS else 0.dp)) } else content(false)
   }
-  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize().announced(n), content = sized)
-  else Box(modifier.fillMaxWidth().announced(n)) { sized() }
+  if (boxed) Surface(shape = Corners.card, color = colors.container, modifier = modifier.fillMaxWidth().animateContentSize(), content = sized)
+  else Box(modifier.fillMaxWidth()) { sized() }
 }
 
 /** Whether [text] takes more than [EXCERPT_LINES] of [width], a dp less so that it is never cut unknown. */
@@ -338,15 +338,14 @@ private fun Headline(n: Notice, now: Instant, ink: Ink, folded: Boolean) {
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.Bottom) {
     val state = n.scope == Scope.STATE
     Text(n.headline(now), style = if (state) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall, color = ink.title, maxLines = if (folded) 2 else Int.MAX_VALUE, overflow = TextOverflow.Ellipsis, modifier = if (state) Modifier.semantics { heading() } else Modifier)
-    // The age counts up every minute: kept out of what a screen reader hears, so the live region is not read again for it.
+    // The age counts up every minute: kept out of what a screen reader hears.
     if (age != null) Text(age, style = MaterialTheme.typography.labelSmall, color = ink.body, modifier = Modifier.clearAndSetSemantics {})
   }
 }
 
 /**
  * The folded strip's second line: how long ago the content was read, unless it was just now,
- * then the reason, cut to the line. A screen reader hears the reason alone: the age counts up
- * every minute and would read the live region again.
+ * then the reason, cut to the line. A screen reader hears the reason alone.
  */
 @Composable
 private fun FoldedReason(n: Notice, now: Instant, color: Color) {

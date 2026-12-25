@@ -69,6 +69,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -227,7 +228,7 @@ private fun InhibitorsOf(alert: AmAlert, alerts: List<AmAlert>, now: Instant, na
   val found = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
   val gone = alert.status.inhibitedBy.filter { id -> found.none { it.fingerprint == id } }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.alert_inhibited_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SectionTitle(stringResource(R.string.alert_inhibited_by))
     Text(stringResource(R.string.alert_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (found.isNotEmpty()) {
       Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -256,7 +257,7 @@ private fun SilencesOf(alert: AmAlert, now: Instant, readOnly: Boolean, onLonger
   val loaded by app.data(cluster).silences.all.collectOnPage()
   val silences = loaded.value.orEmpty().filter { it.id in alert.status.silencedBy }
   Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    Text(stringResource(R.string.alert_silenced_by), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    SectionTitle(stringResource(R.string.alert_silenced_by))
     if (silences.isEmpty()) {
       if (loaded.value == null && loaded.error == null) Reading(stringResource(R.string.alert_silences_reading))
       else Text(loaded.error?.line() ?: stringResource(R.string.alert_silences_gone), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -300,7 +301,7 @@ fun SilenceFacts(silence: AmSilence, now: Instant, modifier: Modifier = Modifier
 private fun Pairs(title: String, pairs: Map<String, String>, open: (String) -> Unit, namesAreData: Boolean = true) {
   val openLabel = stringResource(R.string.alert_open_link)
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+    SectionTitle(title)
     Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
       Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
         pairs.entries.forEachIndexed { i, (name, value) ->

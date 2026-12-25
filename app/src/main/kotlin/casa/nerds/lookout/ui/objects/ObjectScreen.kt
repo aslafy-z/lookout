@@ -999,10 +999,13 @@ private fun StatRow(stats: List<Stat>) {
   Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     stats.forEach { s ->
       Surface(shape = Corners.card, color = if (s.warn || s.failed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Column(Modifier.semantics(mergeDescendants = true) {}.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.number.copy(color = if (s.failed) LookoutTheme.colors.healthFail else if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
-          Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Selectable(Modifier.weight(1f, fill = false)) { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
+            if (s.failed || s.warn) HealthGlyph(if (s.failed) Health.FAIL else Health.WARN, size = 10.dp)
+          }
           Text(s.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
       }
@@ -1021,7 +1024,7 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       rows.forEach { (k, v) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f).padding(end = 12.dp)) {
+          Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(end = 12.dp)) {
             Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }

@@ -86,7 +86,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
@@ -164,6 +163,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.shownBeside
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
@@ -320,7 +320,7 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
       snoozed.forEach { (item, snooze) ->
         val id = item.id
         val until = snooze.until?.let { stringResource(R.string.now_snoozed_until, clockTime(it)) } ?: stringResource(R.string.now_snoozed_until_change)
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 56.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           HealthGlyph(if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN, size = 12.dp)
           Column(Modifier.weight(1f)) {
             Text(itemName(item), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -726,10 +726,7 @@ private fun Modifier.flatRow(nested: Boolean, end: Dp, onClick: () -> Unit): Mod
 
 /** The box of a flat row without the insets of its content: the whole line, marked while its page shows beside the list. */
 @Composable
-private fun Modifier.rowTap(onClick: () -> Unit): Modifier {
-  val mark = if (LocalRowSelected.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
-  return fillMaxWidth().then(mark).clickable(onClick = onClick)
-}
+private fun Modifier.rowTap(onClick: () -> Unit): Modifier = fillMaxWidth().shownBeside(LocalRowSelected.current).clickable(onClick = onClick)
 
 /**
  * Lays a flat row that follows another over the list's [gap] above it, when [join]: its hairline
@@ -804,13 +801,14 @@ private fun RankHeader(severity: Severity, count: Int) {
 
 /**
  * An item in a compact list: its glyph, its name cut in the middle, and the one [line] that
- * tells its state. A tap opens it beside the list, which marks the row.
+ * tells its state. A tap opens it beside the list, which marks the row; that of a group unfolds
+ * it, and [state] says whether it is.
  */
 @Composable
-private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, onClick: () -> Unit) {
+private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, state: String? = null, onClick: () -> Unit) {
   val selected = LocalRowSelected.current
   Row(
-    Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 24.dp else 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+    Modifier.fillMaxWidth().shownBeside(selected).then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 24.dp else 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -1029,7 +1027,7 @@ private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, ope
   val line = what(instant(since)?.let { ArgoProgress.elapsed(Duration.between(it, now)) })
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
-    CompactRow(Health.PENDING, nested, itemName(item), line, open)
+    CompactRow(Health.PENDING, nested, itemName(item), line, onClick = open)
     return
   }
   Row(
@@ -1138,7 +1136,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
 @Composable
 private fun GroupLines(group: AttentionEntry.Group, title: String, where: String, state: String, divider: Boolean, onSnooze: (() -> Unit)?, open: Boolean, onToggle: () -> Unit) {
   if (LocalPane.current.compact) {
-    Box(Modifier.semantics { stateDescription = state }) { CompactRow(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, nested = false, title, where, onToggle) }
+    CompactRow(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, nested = false, title, where, state, onToggle)
     return
   }
   Column(Modifier.joinAbove(divider, listGap(LocalPane.current.compact))) {
@@ -1403,7 +1401,7 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
 @Composable
 private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   if (LocalPane.current.compact) {
-    CompactRow(health, nested, title, compactLine(detail), onClick)
+    CompactRow(health, nested, title, compactLine(detail), onClick = onClick)
     return
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

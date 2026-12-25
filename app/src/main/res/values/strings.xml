@@ -3204,6 +3204,7 @@
     <string name="machine_files">Files</string>
     <string name="files_title">Files</string>
     <string name="files_path">Path, such as /etc/os-release</string>
+    <string name="files_folder_above">The folder above</string>
     <string name="files_empty">Empty directory.</string>
     <string name="files_empty_file">Empty file.</string>
     <string name="files_refused">Not read: %1$s</string>

@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,10 +75,7 @@ fun LoadLine(page: PageReads, modifier: Modifier = Modifier) {
   val updating = stringResource(R.string.load_updating)
   LinearProgressIndicator(
     modifier =
-      modifier.fillMaxWidth().height(2.dp).semantics {
-        contentDescription = updating
-        if (wait != Wait.OVERDUE) liveRegion = LiveRegionMode.Polite
-      },
+      modifier.fillMaxWidth().height(2.dp).readOut(LiveRegionMode.Polite.takeIf { wait != Wait.OVERDUE }).semantics { contentDescription = updating },
     color = LookoutTheme.colors.usage,
     trackColor = Color.Transparent,
     strokeCap = StrokeCap.Butt,

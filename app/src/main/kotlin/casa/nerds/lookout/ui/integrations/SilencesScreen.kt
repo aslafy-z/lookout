@@ -64,6 +64,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
 import casa.nerds.lookout.ui.components.agoPhrase
@@ -288,7 +289,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     }
     item(key = "matchers") {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        SectionTitle(stringResource(R.string.silence_matchers))
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
             silence.matchers.forEachIndexed { i, m ->
@@ -305,7 +306,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     if (state != SilenceState.EXPIRED && covered != null) {
       item(key = "covered") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+          SectionTitle(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title))
           Text(
             if (covered.isEmpty()) stringResource(R.string.silence_covered_none)
             else pluralStringResource(if (state == SilenceState.ACTIVE) R.plurals.silence_covers else R.plurals.silence_would_cover, covered.size, covered.size),
