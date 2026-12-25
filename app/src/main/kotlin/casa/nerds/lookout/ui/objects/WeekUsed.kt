@@ -21,6 +21,10 @@ import casa.nerds.lookout.integrations.SharedStore
 import casa.nerds.lookout.integrations.StoreCircuit
 import casa.nerds.lookout.integrations.WeekUse
 import casa.nerds.lookout.kube.ContainerResources
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.NamespaceDefaults
+import casa.nerds.lookout.kube.ObjectEdits
+import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
@@ -52,6 +56,20 @@ internal fun WeekUsed(obj: JsonObject, container: String, resource: String, limi
       Text(stringResource(R.string.edit_resource_under_peak), style = MaterialTheme.typography.bodyMedium)
     }
   }
+}
+
+/** What the namespace gives of [resource] to a container of [obj] that names no [limit], or no request; nothing for a pod, which is given it once, when it is made. */
+@Composable
+internal fun NamespaceDefault(obj: JsonObject, resource: String, limit: Boolean) {
+  val namespace = obj.text("metadata", "namespace") ?: return
+  if (ObjectEdits.pod(obj)) return
+  val ranges =
+    rememberRead("limit-ranges|$namespace", ClusterData.SLOW_POLL) { kube().raw(KubeClient.collection("/api/v1", "limitranges", namespace)).list("items").mapNotNull { it as? JsonObject } }
+      ?.collectOnPage()
+      ?.value
+      ?.value
+  val gives = ranges?.let { NamespaceDefaults.gives(it, resource, limit) } ?: return
+  Text(stringResource(R.string.edit_resource_default, gives), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable

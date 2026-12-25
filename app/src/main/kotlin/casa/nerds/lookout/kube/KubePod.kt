@@ -225,7 +225,7 @@ data class PodMeta(
  * applied configuration), and every pod of a cluster is read.
  */
 object KeptPodAnnotations : JsonTransformingSerializer<Map<String, String>>(MapSerializer(String.serializer(), String.serializer())) {
-  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER)
+  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER, NamespaceDefaults.NOTE, NamespaceDefaults.AUTOSCALED)
 
   override fun transformDeserialize(element: JsonElement): JsonElement = JsonObject((element as? JsonObject).orEmpty().filter { (k, v) -> k in KEPT && v is JsonPrimitive && v.isString })
 }

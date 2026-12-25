@@ -365,6 +365,7 @@ fun EditSheet(source: ObjectEdits.Source, schema: SchemaRead, refused: String?, 
               if (!remove) SLOTS[slot].let { s -> WeekUsed(source.obj, container, s.resource, limit = value.text.takeIf { s.limit && s.resource == ContainerResources.MEMORY }) }
               if (now == null) Text(stringResource(R.string.edit_resource_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
               else if (!ObjectEdits.pod(source.obj)) RemoveChip(remove) { remove = !remove; hold.touched = true }
+              if (now == null || remove) SLOTS[slot].let { s -> NamespaceDefault(source.obj, s.resource, s.limit) }
               if (ObjectEdits.together(source.obj)) Text(stringResource(R.string.edit_resize_together), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
           }

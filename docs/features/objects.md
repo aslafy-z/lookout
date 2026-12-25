@@ -1032,7 +1032,11 @@ what they ask for and may use: a line for CPU and for memory ("420m / 2",
 from 85 %, and a dashed mark where the request stands; ephemeral storage
 and extended resources (`nvidia.com/gpu`) when set. A tap opens the same
 in words with what one pod asks for, and the split by container and by
-pod, the closest to its limit first. The use comes from the metrics
+pod, the closest to its limit first. What one pod asks for is read from the
+pods that run when they all ask for the same, else from the template. A
+request or a limit that a LimitRange of the namespace set says so ("limit by
+namespace default"), as the workload does not hold it: the API server notes it
+on the pod (`kube/NamespaceDefaults.kt`). The use comes from the metrics
 store, else from metrics-server, which stands in when the store does not
 answer; without either the lines say what is asked for ("100m–500m",
 "128Mi, no limit"). **Waits** tells what slows a pod down when it uses little: the

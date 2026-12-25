@@ -46,6 +46,7 @@ data class PodsUse(val byPod: Map<String, Map<String, NodeUsage>>) {
  * when the line adds up several. [unbounded] of [containers] have no limit. [measured] of [pods]
  * are in what is used, told when some are not. [look] marks one that cannot all be given.
  * [warnFrom] is the share of the limit from which it is short, where it has a mark of its own.
+ * [given] says what of it the namespace set ([NamespaceDefaults]).
  */
 data class ResourceLine(
   val resource: String,
@@ -59,6 +60,7 @@ data class ResourceLine(
   val pods: Int = 0,
   val look: Boolean = false,
   val warnFrom: Double? = null,
+  val given: Txt? = null,
 ) {
   /** Where the bar ends: the limit, or without one the request, or the use once it is past it. */
   private val end: Double?
@@ -112,7 +114,7 @@ data class ResourceLine(
         else -> null
       }
     val part = if (used != null && measured in 1..<pods) txt(R.string.res_measured, measured, pods) else null
-    return listOfNotNull(asked, most, part, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
+    return listOfNotNull(asked, most, part, each?.let { txt(R.string.res_each_pod, ContainerResources.value(resource, it)) }, given).takeIf { it.isNotEmpty() }?.joined(" \u00b7 ")
   }
 }
 
@@ -153,6 +155,18 @@ object ResourceUse {
   /** What the pods made from [obj] of [kind] ask for; null for a kind that makes none. */
   fun asks(obj: JsonObject, kind: String): PodAsks? = TemplateRefs.podSpec(obj, kind)?.let { PodAsks(ContainerResources.pod(it), ContainerResources.containers(it)) }
 
+  /**
+   * [asks] as the [running] pods have it, once they all ask for the same: a LimitRange or an
+   * autoscaler sets on a pod what the template it is made from does not say.
+   */
+  fun asMade(asks: PodAsks, running: List<KubePod>): PodAsks {
+    val specs = running.map { PodSpec(containers = bare(it.spec.containers), initContainers = bare(it.spec.initContainers), resources = it.spec.resources, overhead = it.spec.overhead) }
+    val spec = specs.distinct().singleOrNull()?.takeIf { it.containers.isNotEmpty() }?.let { KubeClient.json.encodeToJsonElement(PodSpec.serializer(), it) } ?: return asks
+    return PodAsks(ContainerResources.pod(spec), ContainerResources.containers(spec))
+  }
+
+  private fun bare(containers: List<ContainerSpec>) = containers.map { ContainerSpec(name = it.name, resources = it.resources, restartPolicy = it.restartPolicy) }
+
   /** The pods of [pods] that hold what they ask for: one that ended holds nothing. */
   fun running(pods: List<KubePod>): List<KubePod> = pods.filter { it.status.phase != "Succeeded" && it.status.phase != "Failed" }
 
@@ -175,8 +189,8 @@ object ResourceUse {
         if (levels != null) {
           val isCpu = k == ContainerResources.CPU
           val kept = if (isCpu) PodResources.cpuKept(pods) else PodResources.memoryKept(pods)
-          ResourceLine(k, now, kept, levels.limit, each, levels.unbounded, levels.containers, measured.count { (if (isCpu) it.cpuCores else it.memoryBytes) != null }, pods.size)
-        } else ResourceLine(k, now, total[k]?.request, total[k]?.limit, each)
+          ResourceLine(k, now, kept, levels.limit, each, levels.unbounded, levels.containers, measured.count { (if (isCpu) it.cpuCores else it.memoryBytes) != null }, pods.size, given = NamespaceDefaults.words(k, pods))
+        } else ResourceLine(k, now, total[k]?.request, total[k]?.limit, each, given = NamespaceDefaults.words(k, pods))
       }
     return if (lines.all { it.used == null && it.request == null && it.limit == null }) emptyList() else lines
   }
