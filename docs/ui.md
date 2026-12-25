@@ -2591,7 +2591,7 @@ gets none:
   when it is down or out.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
-  "as of 14:02, updating").
+  "as of 14:02, updating", with its day once it is not today).
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
   when it has one. Being listed is what says it was found; one added by
