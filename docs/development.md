@@ -854,7 +854,7 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 A release APK built here is about 10 MB larger than CI's: the terminal
 library ships its debug symbols, and the build strips them only where
 `ANDROID_NDK_HOME` names an NDK, as on GitHub's runners. The build needs none
-otherwise. CI fails above 23.5 MB, and tells the size against the last edge
+otherwise. CI fails above 23.75 MB, and tells the size against the last edge
 build in the summary of its run.
 
 ## Measuring performance

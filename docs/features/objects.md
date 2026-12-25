@@ -751,7 +751,9 @@ counts only for an object with a fallback), the hours of a cron trigger in words
 its query folds under it. Of the fields of a trigger only those that name what it
 looks at and its target are shown, as the others may hold a credential: the YAML
 tab and the editor show one that may as `<hidden>` (a password, an address with a
-user in it, any field Lookout does not know). A
+user in it, any field Lookout does not know). In what KEDA says of a request that
+failed, an address stops at its host, and the YAML tab hides a text of the status
+that names one with a user or a query. A
 ScaledJob has the same with the Jobs it started; a TriggerAuthentication and a
 ClusterTriggerAuthentication say where each parameter is read, never its value,
 and who uses them. A Deployment, StatefulSet or ReplicaSet scaled by a
@@ -768,8 +770,8 @@ or ends its pause, and changes nothing itself. An AnalysisRun lists its metrics 
 went well, the last value, the conditions and the query; an AnalysisTemplate and a
 ClusterAnalysisTemplate the same without results. Arguments are told by name, and
 the address and the headers of a web metric are not shown, as they may hold a
-credential: an address in the problem or in the message of a metric stops at its
-host. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
+credential: an address in a message stops at its host, be it in the problem, in a
+metric, in a condition or in an event. The YAML tab and the editor show as `<hidden>` what a metric sends that may be
 one (a header that is not known to be harmless, an address with a user or a key in
 it, a body or a plugin's setting that names one), the arguments named as one or
 used for one, those a Rollout or an Experiment passes on by their name, and a text of
