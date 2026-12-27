@@ -1,8 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.time
-import casa.nerds.lookout.integrations.Conditions.why
+import casa.nerds.lookout.kube.Conditions.time
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage

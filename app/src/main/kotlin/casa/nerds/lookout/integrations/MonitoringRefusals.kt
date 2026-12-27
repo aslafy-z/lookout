@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text

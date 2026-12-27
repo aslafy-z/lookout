@@ -1,9 +1,9 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.int
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.int
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
