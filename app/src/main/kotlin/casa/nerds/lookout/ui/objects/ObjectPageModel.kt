@@ -7,10 +7,12 @@ import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.navigation.Links
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.kube.ConditionReadings
+import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.Managed
 import casa.nerds.lookout.kube.ManagedFilter
 import casa.nerds.lookout.kube.MemoryFull
+import casa.nerds.lookout.kube.NamespaceDefaults
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.Owned
@@ -122,13 +124,15 @@ val ObjectDetail.saidWrong: String?
 
 /**
  * The container that keeps being killed for memory at [now], else the one whose memory is [full], when this object is where
- * its limit is set: it names the limit itself, and nothing that made the object sets it back.
+ * its limit is set: it names the limit itself, or names none and got that of the namespace ([NamespaceDefaults]), and nothing
+ * that made the object sets it back.
  */
 fun ObjectDetail.memoryToRaise(now: Instant = Instant.now(), full: MemoryFull? = null): String? {
   val source = edits?.takeIf { ObjectEdits.Kind.RESOURCES in it.kinds && WorkloadWrites.controller(it.obj) == null } ?: return null
   val failing = failingPod
   val killed = (if (failing != null) PodFailure.of(failing).killed else RepeatedFailures.killed(pods, now) ?: full?.container) ?: return null
-  return killed.takeIf { ObjectEdits.containers(source.obj).any { it.name == killed && "limits.memory" in it.resources } }
+  val given = pods.any { pod -> NamespaceDefaults.of(pod).any { it.container == killed && it.limit && it.resource == ContainerResources.MEMORY } }
+  return killed.takeIf { ObjectEdits.containers(source.obj).any { it.name == killed && (given || "limits.memory" in it.resources) } }
 }
 
 /**

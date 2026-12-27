@@ -83,12 +83,13 @@ import kotlinx.coroutines.coroutineScope
  * What the pods of a page use now against what they ask for and may use: of one pod ([one]), or
  * of the [pods] of a workload together. A line per resource; a tap opens the same in words, with
  * the split by container and by pod. Without a source of metrics the lines tell what is asked
- * for, and with no pod running, what one asks for ([asks]). What the pods wait for and the [devices]
+ * for, and with no pod running, what one asks for ([template]). What the pods wait for and the [devices]
  * claimed come after them.
  */
 @Composable
-internal fun ResourcesSection(namespace: String, asks: PodAsks, pods: List<KubePod>, one: Boolean, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit) {
+internal fun ResourcesSection(namespace: String, template: PodAsks, pods: List<KubePod>, one: Boolean, devices: List<DeviceGroup>, navigate: (NavKey) -> Unit) {
   val running = remember(pods) { ResourceUse.running(pods) }
+  val asks = remember(template, running) { ResourceUse.asMade(template, running) }
   val read = podsUse(namespace, running.map { it.metadata.name })
   val use = read?.value
   val lines = remember(asks, running, use) { ResourceUse.lines(asks, running, use) }
