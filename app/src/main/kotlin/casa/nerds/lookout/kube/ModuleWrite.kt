@@ -101,9 +101,10 @@ interface ModuleWrite : WriteAction {
 
 /**
  * A change of several objects that stopped midway: [txt] names the one it stopped at, why, and
- * those that took it. Asked for again, it leaves out those.
+ * those that took it. [left] is the change to ask for next, for the others; null for the same
+ * one, which leaves out by itself what took it.
  */
-class PartlyDoneException(txt: Txt, cause: Throwable) : TxtException(txt, cause)
+class PartlyDoneException(txt: Txt, cause: Throwable, val left: ModuleWrite? = null) : TxtException(txt, cause)
 
 /** An object a change creates: its page, what is [said] of it by name once it is there, and the word on the button that opens it. */
 data class Made(val key: ObjectKey, @StringRes val said: Int, @StringRes val open: Int)
@@ -153,6 +154,12 @@ sealed interface WritePart {
 
   /** What may be lost. */
   data class Risk(@StringRes val line: Int) : WritePart
+
+  /** Any of [choices], under [title]. */
+  data class Several(val title: Txt, val choices: List<Choice>) : WritePart
+
+  /** One of several, by its [name], that is [on] or not, and the change with it [toggled]. */
+  data class Choice(val name: String, val on: Boolean, val toggled: ModuleWrite)
 
   /** One of [choices], under [title]; [pick] gives the change with another one. */
   data class Pick(val title: Txt, val choices: List<String>, val picked: String, val pick: (String) -> ModuleWrite) : WritePart

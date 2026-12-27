@@ -224,6 +224,15 @@ own tool does:
   web:latest keeps its build". Only for an image named by a tag without a
   digit (`latest`, `stable`) or without a tag, which its `imagePullPolicy`
   does not pull again; a version, a commit or a digest names one build.
+- ConfigMaps and Secrets: Restart readers (`kube/ReaderRestart.kt`), while a
+  Deployment, a StatefulSet or a DaemonSet runs with what it read before the
+  last change: from its environment or a file mounted by `subPath`. One that
+  reads it from a volume gets the change by itself and is not offered. The
+  sheet lists them, all picked, and any can be left out. Each gets what
+  `kubectl rollout restart` sends, one after the other, once the dry run took
+  every one. A line for each says what becomes of its pods (`PodTurns`); a
+  paused Deployment is refused. When one is refused as they are sent, the sheet says
+  which were restarted, and "Check again" goes on with the others.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
