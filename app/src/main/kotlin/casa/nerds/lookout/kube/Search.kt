@@ -618,9 +618,10 @@ object Search {
   /** An exact address ranks with an exact name; the start of one with a name's prefix. A port after it is left out. */
   private fun byAddress(o: IndexedObject, typed: String): SearchHit? {
     if (typed.isEmpty() || o.addresses.isEmpty()) return null
-    val text = WITH_PORT.matchEntire(typed)?.groupValues?.drop(1)?.first { it.isNotEmpty() } ?: typed
+    val address = IpRange.plain(typed)
+    val text = WITH_PORT.matchEntire(address)?.groupValues?.drop(1)?.first { it.isNotEmpty() } ?: address
     val kindBonus = KIND_WEIGHT[o.kind] ?: 0
-    o.addresses.firstOrNull { it == text }?.let { return SearchHit(o, WHOLE + kindBonus, via = it) }
+    o.addresses.firstOrNull { IpRange.same(it, text) }?.let { return SearchHit(o, WHOLE + kindBonus, via = it) }
     return o.addresses.firstOrNull { it.startsWith(text) }?.let { SearchHit(o, START + kindBonus, via = it) }
   }
 

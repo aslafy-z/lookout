@@ -76,6 +76,7 @@ import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.STACKED_FONT
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.data.Scope
@@ -434,7 +435,7 @@ private fun detailOf(a: WriteAction): Int? =
 internal fun effectOf(a: WriteAction): Txt? =
   when (a) {
     is ModuleWrite -> txt(a.effect)
-    is WriteAction.Restart -> turnsOf(a.turns)
+    is WriteAction.Restart -> listOfNotNull(turnsOf(a.turns), a.kept).joined("\n")
     // What it stops at 0 is told by its check.
     is WriteAction.Scale, is WriteAction.AutoscalerRange -> null
     is WriteAction.Delete -> deleteEffect(a)?.let { txt(it) }

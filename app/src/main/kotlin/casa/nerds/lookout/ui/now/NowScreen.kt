@@ -399,10 +399,10 @@ private fun NowContent(
   val owned = s.withSavedOwners()
   // While something fails, what was deployed about when it began.
   val before =
-    remember(entries, owned.owners, s.changes) {
+    remember(entries, owned.owners, s.changes, s.restarts) {
       val listed = entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       val managers = listed.mapNotNull { owned.ownerOf(it)?.target }.toSet()
-      JustBefore.of(listed, s.changes.values.flatten(), now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
+      JustBefore.of(listed, s.changes.values.flatten() + s.restarts, now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
     }
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
@@ -615,9 +615,9 @@ private fun NowContent(
       val comingUp = s.comingUp
       val lately = s.lately
       if (!comingUp.isEmpty) item(key = "coming-up") { ComingUpSection(comingUp, s.key, now, navigate) }
-      if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) }
+      if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) { openTab(TopLevel.ORBIT) } }
     } else if (!pane.compact) {
-      if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) }
+      if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) { openTab(TopLevel.ORBIT) } }
     }
   }
 }
@@ -653,14 +653,16 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
   }
 }
 
-/** What the integrations changed, the newest first, under [title]: each line opens its object. */
+/** What the integrations changed and the machines that restarted, under [title]: each line opens its object, one of several machines [onMachines]. */
 @Composable
-private fun LatelySection(title: String, lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
+private fun LatelySection(title: String, lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit, onMachines: () -> Unit) {
   QuietSection(title, lines.more) {
     lines.shown.forEachIndexed { i, line ->
       if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
       val ago = agoPhrase(line.at, now)
-      QuietRow(line.name, "${line.said.text()} · $ago") { navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) }
+      QuietRow(few(listOf(line.name) + line.alike, MACHINES_NAMED), "${line.said.text()} · $ago") {
+        if (line.alike.isEmpty()) navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) else onMachines()
+      }
     }
   }
 }
@@ -685,6 +687,9 @@ private fun QuietRow(title: String, detail: String, onClick: () -> Unit) {
     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
+
+/** A line of machines names this many, then counts the rest. */
+private const val MACHINES_NAMED = 3
 
 /** Shown in a tile until its call answers. */
 private const val PENDING = "–"

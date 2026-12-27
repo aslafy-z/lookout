@@ -200,6 +200,8 @@ class PolicyPathsTest {
     assertEquals("192.0.2.7 5432", read("192.0.2.7:5432"))
     assertEquals("2001:db8::7 443", read("2001:db8::7"))
     assertEquals("2001:db8::7 8443", read("[2001:db8::7]:8443"))
+    assertEquals("as a server of both IP versions logs it", "192.0.2.7 5432", read("[::ffff:192.0.2.7]:5432"))
+    assertEquals("192.0.2.7 443", read("::ffff:192.0.2.7"))
     listOf("", "web", "shop/web", "db.shop.svc", "db.shop.svc.cluster.local", "1.2", "example.com:99999", "a..b", "-a.example.com").forEach { assertNull(it, read(it)) }
   }
 

@@ -1,15 +1,11 @@
-package casa.nerds.lookout.integrations
+package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.kube.at
-import casa.nerds.lookout.kube.instant
-import casa.nerds.lookout.kube.list
-import casa.nerds.lookout.kube.text
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-/** What the pages of the integrations read of an object: its conditions, its age, the fields every object has. */
+/** What the designed pages read of an object of any kind with conditions: these, its age, the fields every object has. */
 internal object Conditions {
   /** An object this young is still being set up: no certificate issued yet, no primary elected yet. */
   val SETUP_GRACE: Duration = Duration.ofMinutes(5)

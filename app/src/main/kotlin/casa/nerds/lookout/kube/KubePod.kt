@@ -225,7 +225,7 @@ data class PodMeta(
  * applied configuration), and every pod of a cluster is read.
  */
 object KeptPodAnnotations : JsonTransformingSerializer<Map<String, String>>(MapSerializer(String.serializer(), String.serializer())) {
-  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER)
+  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER, NamespaceDefaults.NOTE, NamespaceDefaults.AUTOSCALED)
 
   override fun transformDeserialize(element: JsonElement): JsonElement = JsonObject((element as? JsonObject).orEmpty().filter { (k, v) -> k in KEPT && v is JsonPrimitive && v.isString })
 }
@@ -348,12 +348,18 @@ data class DeviceHealth(val resourceID: String = "", val health: String = "", va
 @Serializable
 data class ContainerState(val waiting: StateWaiting? = null, val running: StateRunning? = null, val terminated: StateTerminated? = null)
 
-@Serializable data class StateWaiting(val reason: String? = null, val message: String? = null)
+@Serializable data class StateWaiting(val reason: String? = null, @Serializable(with = SaidMessage::class) val message: String? = null)
 
 @Serializable data class StateRunning(val startedAt: String? = null)
 
 @Serializable
-data class StateTerminated(val reason: String? = null, val exitCode: Int = 0, val message: String? = null, val startedAt: String? = null, val finishedAt: String? = null) {
+data class StateTerminated(
+  val reason: String? = null,
+  val exitCode: Int = 0,
+  @Serializable(with = SaidMessage::class) val message: String? = null,
+  val startedAt: String? = null,
+  val finishedAt: String? = null,
+) {
   /**
    * Ended in failure: a nonzero exit code, or a reason other than Completed (OOMKilled,
    * ContainerStatusUnknown), which the kubelet can give with a zero exit code too.

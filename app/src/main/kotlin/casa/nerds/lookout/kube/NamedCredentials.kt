@@ -10,7 +10,8 @@ import kotlinx.serialization.json.JsonPrimitive
 /**
  * The credentials an object of any kind holds in an item of a list that has a `name` and a `value`,
  * told by the name: a variable of a container, a parameter of a chart, a header a route asks for.
- * Its page hides the same ones ([ContainerStart.hides], [HeaderNames]). So are those of the values
+ * Its page hides the same ones ([ContainerStart.hides], [HeaderNames]). So are the word of a command
+ * after a flag that asks for one ([CommandLines.asked]), those of the values
  * of a chart held as fields ([ChartValues]), and, in an object of a kind Lookout does not know, any
  * field told by the same names: there is no page, and no list of its credentials, to say which they are.
  */
@@ -34,8 +35,9 @@ internal object NamedCredentials {
     return kinds.isEmpty() || kinds.any { kind -> groups.none { isKnown(it, kind) } }
   }
 
-  /** The schema of a CustomResourceDefinition has fields of any name, and none of their values. */
-  private fun isKnown(group: String, kind: String): Boolean = KnownVersions.of(group, kind) != null || ResourceTypes.forKind(kind)?.group == group || group == Deletes.CRD_GROUP
+  /** The schema of a CustomResourceDefinition has fields of any name, and none of their values. What an event says is a message ([SaidCommands]). */
+  private fun isKnown(group: String, kind: String): Boolean =
+    KnownVersions.of(group, kind) != null || ResourceTypes.forKind(kind)?.group == group || group == Deletes.CRD_GROUP || kind == "Event" && group in EVENT_GROUPS
 
   /** Whether [value] is how many passed: `pass: 3`, in the summary of a report. */
   private fun isCount(name: String, value: JsonElement?): Boolean = name.equals("pass", ignoreCase = true) && value is JsonPrimitive && !value.isString
@@ -43,7 +45,8 @@ internal object NamedCredentials {
   /** Their paths in [value], as [InlineCredentials.paths] gives them, [path] being that of [value]. */
   fun paths(value: JsonElement?, path: List<String> = emptyList()): List<List<String>> =
     when (value) {
-      is JsonObject -> value.flatMap { (key, inner) -> (if (ChartValues.areFields(key, inner)) ChartValues.paths(inner, path + key) else emptyList()) + paths(inner, path + key) }
+      is JsonObject ->
+        CommandLines.asked(value, path) + value.flatMap { (key, inner) -> (if (ChartValues.areFields(key, inner)) ChartValues.paths(inner, path + key) else emptyList()) + paths(inner, path + key) }
       is JsonArray -> {
         val asked = path.takeLast(2).any { ASKED.containsMatchIn(it) }
         value.flatMapIndexed { i, item -> (if (holds(item, asked)) listOf(path + "$i" + "value") else emptyList()) + paths(item, path + "$i") }
@@ -72,8 +75,8 @@ internal object NamedCredentials {
     return if (asked) value.isNotEmpty() && HeaderNames.mayLetIn(name) else ContainerStart.hides(name, value)
   }
 
-  /** What a request that may have one has: an item with a `value`, the values of a chart, or an object whole. */
-  private val HOLDS = listOf("\"value", "\"set\"", "\"apiVersion\"")
+  /** What a request that may have one has: an item with a `value`, the values of a chart, what a container runs, or an object whole. */
+  private val HOLDS = listOf("\"value", "\"set\"", "\"substitute\"", "\"extraArgs\"", "\"command\"", "\"args\"", "\"apiVersion\"")
 
   /** The fields every object has, whose names are not its kind's. */
   private val NOT_OWN = setOf("apiVersion", "kind", "metadata")
@@ -89,4 +92,7 @@ internal object NamedCredentials {
   private const val BETWEEN = """(?:#[^\n]*\n\s*|["']?\w+["']?\s*:[^\n,\{\}\[\]]*[\n,]\s*){0,4}?"""
   private val VALUE_AFTER = Regex("""\bname["']?\s*:\s*["']?([\w.-]+)["']?\s*,?\s*$BETWEEN["']?value["']?\s*:\s*["']?([^\s"',}]+)""")
   private val VALUE_BEFORE = Regex("""\bvalue["']?\s*:\s*["']?([^\s"',}]+)[^\n\}]*?[\n,]\s*$BETWEEN["']?name["']?\s*:\s*["']?([\w.-]+)""")
+
+  /** The groups of the API that serve events. */
+  private val EVENT_GROUPS = setOf("", "events.k8s.io")
 }

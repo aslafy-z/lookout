@@ -51,12 +51,11 @@ class ShellWindowTest {
   }
 
   @Test
-  fun endsAfterMoreThanAMinuteInTheBackground() {
+  fun endsAfterMoreThanTenMinutesInTheBackground() {
     window.open(app, Confirmed())
     window.onLeave()
     now += ShellWindow.AWAY_MS
     window.onReturn()
-    window.active()
     assertTrue(window.covers(app))
     window.onLeave()
     now += ShellWindow.AWAY_MS + 1
@@ -65,7 +64,7 @@ class ShellWindowTest {
   }
 
   @Test
-  fun endsWhileStillInTheBackgroundOnceAskedAfterAMinute() {
+  fun endsWhileStillInTheBackgroundOnceAskedAfterTenMinutes() {
     window.open(app, Confirmed())
     window.onLeave()
     now += ShellWindow.AWAY_MS
@@ -73,6 +72,29 @@ class ShellWindowTest {
     assertEquals(app, window.open.value)
     now += 1
     window.expire()
+    assertNull(window.open.value)
+  }
+
+  @Test
+  fun theTimeAwayIsWholeWhateverWasIdleBefore() {
+    window.open(app, Confirmed())
+    now += ShellWindow.IDLE_MS - 1
+    window.onLeave()
+    now += ShellWindow.AWAY_MS
+    window.expire()
+    assertEquals(app, window.open.value)
+    window.onReturn()
+    now += ShellWindow.IDLE_MS - 1
+    assertTrue(window.covers(app))
+    now += 1
+    assertFalse(window.covers(app))
+  }
+
+  @Test
+  fun leavingDoesNotOpenAgainWhatSatIdle() {
+    window.open(app, Confirmed())
+    now += ShellWindow.IDLE_MS
+    window.onLeave()
     assertNull(window.open.value)
   }
 

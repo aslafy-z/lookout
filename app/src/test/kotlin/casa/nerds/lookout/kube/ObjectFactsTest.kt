@@ -26,6 +26,9 @@ class ObjectFactsTest {
       listOf("Type" to "LoadBalancer", "Cluster IP" to "10.96.0.10", "External" to "192.168.22.200", "Port dns" to "53 → 5353/UDP · node 30053", "Selector" to "app=coredns"),
       ObjectFacts.service(svc).en(),
     )
+    fun inside(spec: String) = ObjectFacts.service(json("""{"spec":{$spec}}""")).en().toMap()["Cluster IP"]
+    assertEquals("one of each IP version", "10.96.0.10, fd00:96::a", inside(""""clusterIP":"10.96.0.10","clusterIPs":["10.96.0.10","fd00:96::a"]"""))
+    assertEquals("None (headless)", inside(""""clusterIP":"None","clusterIPs":["None"]"""))
     // Its first port is UDP: nothing for a browser.
     assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc))
   }

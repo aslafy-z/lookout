@@ -2,6 +2,11 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.int
+import casa.nerds.lookout.kube.Conditions.isTrue
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -553,15 +558,4 @@ object GatewayPages {
 
   /** Whether [obj] is being deleted. */
   internal fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null
-
-  private fun JsonElement.namespace(): String? = at("metadata", "namespace")?.text()
-
-  private fun JsonObject.condition(type: String): JsonElement? = list("status", "conditions").firstOrNull { it.at("type")?.text() == type }
-
-  private fun JsonElement?.isTrue(): Boolean = this?.at("status")?.text() == "True"
-
-  /** A condition's reason and message, as one line. */
-  internal fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
-
-  private fun JsonElement?.int(key: String): Int? = this?.at(key)?.text()?.toIntOrNull()
 }

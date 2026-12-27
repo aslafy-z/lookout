@@ -12,9 +12,20 @@ import kotlinx.serialization.json.JsonPrimitive
  * (`valuesObject`) are [NamedCredentials]'s. In a text, all the values as YAML or a file that one of
  * them is, a word stands for each, so the rest is read and changed as it is, and the editor puts the
  * credential back under the name it had. In a kind Lookout does not know, all its fields and texts
- * are read as such values ([NamedCredentials.isUnknown]).
+ * are read as such values ([NamedCredentials.isUnknown]). So are the variables a Flux Kustomization
+ * puts in its manifests, the options an operator adds to a command, what a container runs
+ * ([CommandLines]) and the messages that repeat it ([SaidCommands]).
  */
 internal object ChartValues {
+  /** What a text is read as: the values of a chart, a word of a command or the value of a variable, a message. */
+  private enum class Reading {
+    VALUES,
+    LINE,
+    MESSAGE,
+  }
+
+  /** The text [said] at [path] of an object. */
+  private class Text(val path: List<String>, val said: String, val reading: Reading)
 
   /** Whether [value], in the field [field] of an object, is the values of a chart held as fields. */
   fun areFields(field: String, value: JsonElement): Boolean = field in FIELDS && value is JsonObject
@@ -60,7 +71,7 @@ internal object ChartValues {
   fun isPrivateKey(text: String): Boolean = PRIVATE_KEY.containsMatchIn(text)
 
   /** The paths, as [InlineCredentials.paths] gives them, of the texts of [obj] that hold a credential among the rest. */
-  fun textPaths(obj: JsonObject): List<List<String>> = texts(obj).filter { (_, text) -> spots(text).any { !it.isWord } }.map { it.first }
+  fun textPaths(obj: JsonObject): List<List<String>> = texts(obj).filter { text -> spots(text.said, text.reading).any { !it.isWord } }.map { it.path }
 
   /**
    * [obj] with its word in place of each credential the texts of [before] hold: [YamlView.HIDDEN],
@@ -73,8 +84,8 @@ internal object ChartValues {
   fun masked(value: JsonElement, word: String): JsonElement = hidden(value, emptyList(), word)
 
   private fun hidden(value: JsonElement, known: List<ChartToken>, other: String?): JsonElement =
-    changed(value) { text ->
-      replaced(text) { spot ->
+    changed(value) { text, reading ->
+      replaced(text, reading) { spot ->
         val at = known.indexOf(spot.token)
         val word = if (spot.isWord) null else if (at < 0) other else if (known.size == 1) YamlView.HIDDEN else "<hidden, value ${at + 1}>"
         word?.let(spot::written)
@@ -91,8 +102,8 @@ internal object ChartValues {
     val known = held.map { it.token }.distinct()
     val named = held.flatMapTo(HashSet()) { spot -> spot.names.map { spot.token to it } }
     val still = held(now).mapTo(HashSet()) { it.token }
-    return changed(edited) { text ->
-      replaced(text) { spot ->
+    return changed(edited) { text, reading ->
+      replaced(text, reading) { spot ->
         val number = WORD.matchEntire(spot.value)?.groupValues?.get(1)
         val token = if (number == null) null else if (number.isEmpty()) known.singleOrNull() else known.getOrNull((number.toIntOrNull() ?: 0) - 1)
         token?.takeIf { it in still && spot.names.any { name -> (it to name) in named } && spot.takes(it) }?.let(spot::unmasked)
@@ -100,57 +111,76 @@ internal object ChartValues {
     } as JsonObject
   }
 
+  /** [text], a word of a command or the value of a variable, with [YamlView.HIDDEN] in place of each credential it holds. */
+  fun hiddenInLine(text: String): String = replaced(text, Reading.LINE) { it.written(YamlView.HIDDEN) }
+
+  /** [message], of a status or an event, with [YamlView.HIDDEN] in place of each credential of the commands it repeats. */
+  fun hiddenInMessage(message: String): String = replaced(message, Reading.MESSAGE) { if (it.isWord) null else it.written(YamlView.HIDDEN) }
+
   /** Whether [text], one of an object ([textsOf]), has a word left in it, wherever it stands. */
   fun hasWord(text: String): Boolean = ANY_WORD.containsMatchIn(text)
 
   /** Whether [text], a YAML being typed that may not parse yet, has a credential among the values of a chart, or anywhere in a kind Lookout does not know. */
-  fun mayShow(text: String): Boolean = (HOLDER.containsMatchIn(text) || NamedCredentials.mayBeUnknown(text)) && spots(text).any { !it.isWord }
+  fun mayShow(text: String): Boolean = (HOLDER.containsMatchIn(text) || NamedCredentials.mayBeUnknown(text)) && spots(text, Reading.VALUES).any { !it.isWord }
 
   /**
    * Whether the string at a path of [value], an object or a part of one, is a text that may hold
-   * some: the values of a chart, and in a kind Lookout does not know any that a person gives it.
+   * some: the values of a chart, what a container runs, a message, and in a kind Lookout does not know any that a person gives it.
    */
   fun textsOf(value: JsonElement): (List<String>) -> Boolean {
+    val reads = readings(value)
+    return { path -> reads(path) != null }
+  }
+
+  /** What the string at a path of [value] is read as; null when it is not one of [textsOf]. */
+  private fun readings(value: JsonElement): (List<String>) -> Reading? {
     val unknown = value is JsonObject && NamedCredentials.isUnknown(value)
-    return { path -> if (unknown) path.first() !in TOLD else isText(path) }
+    return { path ->
+      val typed = if (unknown) path.first() !in TOLD else isText(path)
+      when {
+        typed -> if (CommandLines.isOne(path)) Reading.LINE else Reading.VALUES
+        SaidCommands.isOne(path) -> Reading.MESSAGE
+        else -> null
+      }
+    }
   }
 
   /** The credentials in the texts of [obj], in the order of its fields; the same text, kept again in its status, is read once. */
-  private fun held(obj: JsonObject): List<ChartSpot> = texts(obj).map { it.second }.distinct().flatMap(::spots).filter { !it.isWord }
+  private fun held(obj: JsonObject): List<ChartSpot> = texts(obj).map { it.said to it.reading }.distinct().flatMap { (text, reading) -> spots(text, reading) }.filter { !it.isWord }
 
   /** The texts of [obj] with their paths, but those that are a credential as a whole ([InlineCredentials.paths]). */
-  private fun texts(obj: JsonObject): List<Pair<List<String>, String>> {
-    val all = texts(obj, emptyList(), textsOf(obj)).ifEmpty { return emptyList() }
+  private fun texts(obj: JsonObject): List<Text> {
+    val all = texts(obj, emptyList(), readings(obj)).ifEmpty { return emptyList() }
     val whole = InlineCredentials.paths(obj).toSet()
-    return all.filter { it.first !in whole }
+    return all.filter { it.path !in whole }
   }
 
-  private fun texts(value: JsonElement, path: List<String>, reads: (List<String>) -> Boolean): List<Pair<List<String>, String>> =
+  private fun texts(value: JsonElement, path: List<String>, reads: (List<String>) -> Reading?): List<Text> =
     when (value) {
       is JsonObject -> value.flatMap { (key, inner) -> texts(inner, path + key, reads) }
       is JsonArray -> value.flatMapIndexed { i, inner -> texts(inner, path + "$i", reads) }
-      is JsonPrimitive -> if (value.isString && reads(path) && SAYS_ONE.containsMatchIn(value.content)) listOf(path to value.content) else emptyList()
+      is JsonPrimitive -> listOfNotNull((if (value.isString) reads(path) else null)?.takeIf { it != Reading.VALUES || SAYS_ONE.containsMatchIn(value.content) }?.let { Text(path, value.content, it) })
     }
 
-  /** Whether [path] is that of values held as a text, or of one of those held as fields, which may be a file. A key of a ConfigMap is a name somebody chose. */
-  private fun isText(path: List<String>): Boolean = path.lastOrNull() in TEXTS && path.dropLast(1) != listOf(DATA) || path.dropLast(1).any { it in FIELDS }
+  /** Whether [path] is that of values held as a text, of one of those held as fields, which may be a file, or of what a container runs. A key of a ConfigMap is a name somebody chose. */
+  private fun isText(path: List<String>): Boolean = path.lastOrNull() in TEXTS && path.dropLast(1) != listOf(DATA) || path.dropLast(1).any { it in FIELDS } || CommandLines.isOne(path)
 
   /** [value] with each of its texts as [to] makes it. */
-  private fun changed(value: JsonElement, to: (String) -> String): JsonElement {
-    val made = HashMap<String, String>()
-    val reads = textsOf(value)
+  private fun changed(value: JsonElement, to: (text: String, reading: Reading) -> String): JsonElement {
+    val made = HashMap<Pair<String, Reading>, String>()
+    val reads = readings(value)
     fun at(inner: JsonElement, path: List<String>): JsonElement =
       when (inner) {
         is JsonObject -> JsonObject(inner.mapValues { at(it.value, path + it.key) })
         is JsonArray -> JsonArray(inner.mapIndexed { i, item -> at(item, path + "$i") })
-        is JsonPrimitive -> if (inner.isString && reads(path)) JsonPrimitive(made.getOrPut(inner.content) { to(inner.content) }) else inner
+        is JsonPrimitive -> (if (inner.isString) reads(path) else null)?.let { reading -> JsonPrimitive(made.getOrPut(Pair(inner.content, reading)) { to(inner.content, reading) }) } ?: inner
       }
     return at(value, emptyList())
   }
 
-  private fun replaced(text: String, to: (ChartSpot) -> String?): String = buildString {
+  private fun replaced(text: String, reading: Reading, to: (ChartSpot) -> String?): String = buildString {
     var from = 0
-    for (spot in spots(text)) {
+    for (spot in spots(text, reading)) {
       val new = to(spot) ?: continue
       append(text.substring(from, spot.start)).append(new)
       from = spot.end
@@ -158,7 +188,12 @@ internal object ChartValues {
     append(text.substring(from))
   }
 
-  private fun spots(text: String): List<ChartSpot> = ChartLines(text).read()
+  private fun spots(text: String, reading: Reading): List<ChartSpot> =
+    when (reading) {
+      Reading.VALUES -> ChartLines(text).read()
+      Reading.LINE -> CommandLines.spots(text, ChartLines(text, CommandLines.kind(text)).read())
+      Reading.MESSAGE -> SaidCommands.spots(text) { command -> spots(command, Reading.LINE) }
+    }
 
   /** What a Secret made by a chart is typed under: all of it is a credential, whatever the names in it. */
   const val STRING_DATA = "stringData"
@@ -173,12 +208,12 @@ internal object ChartValues {
   /** The fields of an object that are not typed as part of what it is for; a status says in prose what became of it. */
   private val TOLD = setOf("apiVersion", "kind", "metadata", "status")
 
-  private val FIELDS = setOf("values", "valuesObject", "set")
+  private val FIELDS = setOf("values", "valuesObject", "set", "substitute", "extraArgs")
   private val TEXTS = setOf("values", "valuesContent", "valuesTemplate")
 
   /** What a text that holds one has: a name before it, or a private key. */
   private val SAYS_ONE = Regex("[:=]|PRIVATE")
-  private val HOLDER = Regex("""\b(?:values|valuesObject|valuesContent|valuesTemplate|set)["']?\s*:""")
+  private val HOLDER = Regex("""\b(?:values|valuesObject|valuesContent|valuesTemplate|set|substitute|extraArgs)["']?\s*:""")
 
   /** The names ending with `key` that hold one: `apiKey`, `tls.key`, `ENCRYPTION_KEY`. */
   private val KEY = Regex("""(?i:(?:access|account|api|app|auth|client|consumer|cookie|deploy|encryption|hmac|jwt|license|master|private|secret|server|service|session|shared|signing|ssh|storage|webhook)[_.-]?key|\.key)$|[A-Z0-9]_KEY$""")
@@ -255,8 +290,9 @@ internal data class ChartSpot(
 /**
  * The credentials of a [text] of values, found line by line: such a text may be a template, have
  * anchors or be half typed, which a parser refuses, and what is around them has to stay as it is.
+ * [kind] says what its lines are of.
  */
-private class ChartLines(private val text: String) {
+private class ChartLines(private val text: String, private val kind: LineSettings.Kind = LineSettings.Kind.TEXT) {
   private data class Line(val start: Int, val end: Int)
 
   /**
@@ -406,13 +442,13 @@ private class ChartLines(private val text: String) {
     if (written.none { it in ":=" }) return
     val raw = written.substring(1, written.length - 1)
     val said = QuotedText(raw, quote)
-    for (spot in ChartLines(said.text).read()) found += Found(spot.asWritten(said, raw, quote).moved(scalar.start + 1), byText = false)
+    for (spot in ChartLines(said.text, kind).read()) found += Found(spot.asWritten(said, raw, quote).moved(scalar.start + 1), byText = false)
   }
 
   /** What is set from [start] on, up to [end] or the end of the line ([LineSettings]). */
   private fun assigned(start: Int, end: Int) {
     val line = text.substring(start, end).substringBefore('\n').trimEnd()
-    for (set in LineSettings.credentials(line)) inline(start + set.start, start + set.end)?.let { add(setOf(set.name), it) }
+    for (set in LineSettings.credentials(line, kind)) inline(start + set.start, start + set.end)?.let { add(setOf(set.name), it) }
   }
 
   /** What is in the comment that ends the line of a value, read from [at] on: where it ends, or the mark of a block. */
@@ -420,7 +456,7 @@ private class ChartLines(private val text: String) {
     val end = text.indexOf('\n', at).let { if (it < 0) text.length else it }
     val from = (maxOf(at, 1) until end).firstOrNull { text[it] == '#' && text[it - 1] in " \t" } ?: return
     if (text.substring(at, from).any { it !in " \t|>+-0123456789" }) return
-    for (spot in ChartLines(text.substring(from, end)).read()) found += Found(spot.moved(from), byText = false)
+    for (spot in ChartLines(text.substring(from, end), kind).read()) found += Found(spot.moved(from), byText = false)
   }
 
   /** The block of a key at [column] of line [i] that is a comment: the comments under it that start further. Null when its value, at [at], is none. */

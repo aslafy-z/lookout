@@ -27,7 +27,7 @@ data class Outside(val host: String, val port: Int, val machine: Boolean? = null
 
     /** The address [typed] says, alone, with its port or as a link; null for what is none, and for the name of a Service. */
     fun of(typed: String): Outside? {
-      val text = typed.trim().lowercase()
+      val text = IpRange.plain(typed.trim().lowercase())
       val scheme = text.substringBefore("://", "")
       val place = text.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
       val bare = place.count { it == ':' } > 1 && !place.startsWith("[")

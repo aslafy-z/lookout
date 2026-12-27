@@ -387,6 +387,10 @@ package `casa.nerds.lookout`).
   `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
   only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/Shortcuts.kt`: what the keys of a hardware keyboard ask.
+  `MainActivity` hears the keys no view took and gives each to the page that
+  answers it (`OnShortcut`), else to the app (`LookoutApp`), which hears none
+  behind the lock.
 - `navigation/IntegrationScreen.kt`: the screens of the integrations. Each
   key says its pane, whether it docks as a log, whether it reads a Secret
   and what it reopens as; `ui/integrations/IntegrationPage.kt` draws them.
@@ -493,6 +497,11 @@ package `casa.nerds.lookout`).
   link to the node when it is gone. A reboot is held the same way from the
   moment the machine took it (`Drains.reboot`), but runs in the app's scope,
   as nothing on screen has to last until the machine is back.
+- `shell/ShellService.kt`: the foreground service, of the same type, that
+  keeps the process running while a shell session of `data/OpenShells.kt` is
+  open. Android freezes a cached app after ten seconds and closes its TCP
+  sockets, which would end every shell left for another app. It holds no
+  shell longer than `data/ShellWindow.kt` allows.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519 up to Talos 1.14, which Android's TLS stack cannot sign with, and
   EC on a cluster made with 1.15, so this connection uses

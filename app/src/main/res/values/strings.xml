@@ -688,6 +688,12 @@
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
     <string name="now_change_flux">Flux Kustomization · new manifests</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
+    <!-- A machine that restarted, by itself or not; then several of them, named over this line. -->
+    <string name="now_change_restarted">Machine restarted</string>
+    <plurals name="now_change_restarted_together">
+        <item quantity="one">%1$d machine restarted</item>
+        <item quantity="other">%1$d machines restarted</item>
+    </plurals>
     <string name="now_change_rollout">Rollout · new version in place</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>
@@ -908,6 +914,9 @@
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
+    <!-- What the keys of a hardware keyboard do, in the list Android shows of them. -->
+    <string name="key_find">Find on this page</string>
+    <string name="key_refresh">Refresh this page</string>
     <string name="settings_clusters">Clusters</string>
     <string name="now_switch_cluster">Switch cluster</string>
     <string name="cluster_edit">Edit %1$s</string>
@@ -2291,6 +2300,8 @@
     <string name="write_turns_paused">Replaces no pod until its rollouts are resumed</string>
     <string name="write_turns_none">Replaces no pod: none runs</string>
     <string name="write_turns_unread">Replaces its pods as its update strategy says</string>
+    <!-- 1: IfNotPresent or Never, 2: images, "web:latest, proxy:stable +1" -->
+    <string name="write_restart_kept">imagePullPolicy %1$s: a machine that has %2$s keeps its build</string>
     <string name="write_scale_none">No pod left: the app stops</string>
     <plurals name="write_scale_silent">
         <item quantity="one">No pod left: the Service %1$s answers nothing</item>
@@ -2530,6 +2541,10 @@
     <string name="edit_resource_week">Used in %1$s, per pod: %2$s average, %3$s peak</string>
     <string name="edit_resource_under_peak">Under that peak: a pod may be killed for memory.</string>
     <string name="edit_resource_unset">Not set now</string>
+    <!-- What a LimitRange gives a container that names no limit, or no request: "512Mi". -->
+    <string name="edit_resource_default">Namespace default: %1$s</string>
+    <!-- The request of a container that names none and has a limit: "2Gi". -->
+    <string name="edit_resource_as_limit">Same as the limit: %1$s</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>
     <string name="edit_memory_request">Memory request</string>
@@ -2549,7 +2564,7 @@
     <string name="find_close">Close the search</string>
     <string name="yaml_close">Close the editor</string>
     <string name="yaml_review">Review</string>
-    <string name="yaml_changed">This object changed on the cluster since you opened it.</string>
+    <string name="yaml_changed">A value you edited changed on the cluster since you opened it.</string>
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
@@ -2567,7 +2582,7 @@
     <string name="yaml_leave_title">Discard your edits?</string>
     <string name="yaml_leave_discard">Discard</string>
     <string name="yaml_leave_stay">Keep editing</string>
-    <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
+    <string name="yaml_conflict">A value you edited changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change %1$s</string>
     <string name="write_yaml_done">Changed</string>
@@ -2902,7 +2917,7 @@
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
-    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than a minute away from Lookout ends it, with what runs in it.</string>
+    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than 10 minutes away from Lookout ends it, with what runs in it.</string>
     <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
@@ -2910,6 +2925,10 @@
     <string name="shell_term_exit">session ended · exit %1$d · %2$s</string>
     <string name="shell_term_dropped">session ended · %1$s · %2$s</string>
     <string name="shell_term_locked">session ended · locked</string>
+    <string name="shells_channel">Open shells</string>
+    <string name="shell_notify_title">Shell in %1$s</string>
+    <string name="shell_notify_unnamed">Shell open</string>
+    <string name="shell_notify_text">Ends after 10 min away from Lookout</string>
     <string name="shell_font_smaller">Smaller text</string>
     <string name="shell_font_larger">Larger text</string>
     <string name="shell_key_esc">Esc</string>
@@ -4502,6 +4521,10 @@
     <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
     <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
+    <!-- Where the limit or the request of a line comes from: a LimitRange, for a container that names none. -->
+    <string name="res_given_limit">limit by namespace default</string>
+    <string name="res_given_request">request by namespace default</string>
+    <string name="res_given_both">both by namespace default</string>
     <string name="dra_not_made">claim not made yet</string>
     <string name="dra_not_read">not read</string>
     <string name="dra_missing">claim %1$s not found</string>

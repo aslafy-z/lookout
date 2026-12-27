@@ -78,6 +78,17 @@ class ViewsTest {
   }
 
   @Test
+  fun aPageOfEtcdFollowsAControlPlaneToItsNewAddress() {
+    val nodes = listOf(node("worker", "10.0.0.9", cp = false), node("cp", "10.0.0.2", cp = true))
+    assertEquals("10.0.0.2", Views.etcdNow("10.0.0.1", nodes))
+    assertEquals("still there", "10.0.0.2", Views.etcdNow("10.0.0.2", nodes))
+    // The nodes are not read, no control plane is among them, or the talosconfig's endpoint was asked.
+    assertEquals("10.0.0.1", Views.etcdNow("10.0.0.1", null))
+    assertEquals("10.0.0.1", Views.etcdNow("10.0.0.1", nodes.take(1)))
+    assertNull(Views.etcdNow(null, nodes))
+  }
+
+  @Test
   fun etcdOpensThroughAControlPlaneThatIsReady() {
     val talos = "Talos (v1.14.6)"
     val down = node("cp-1", "10.0.0.1", cp = true, os = talos, ready = false)

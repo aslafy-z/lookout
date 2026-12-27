@@ -219,6 +219,11 @@ own tool does:
   db-2 up, 1 at a time"), and when none is replaced: paused, `OnDelete`, no
   replica. The count of a DaemonSet comes from its status; without it the
   sheet says that its update strategy decides.
+- A restart that may not bring what was pushed last says so under that line
+  (`kube/ImageKept.kt`): "imagePullPolicy IfNotPresent: a machine that has
+  web:latest keeps its build". Only for an image named by a tag without a
+  digit (`latest`, `stable`) or without a tag, which its `imagePullPolicy`
+  does not pull again; a version, a commit or a digest names one build.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
@@ -392,7 +397,11 @@ own tool does:
     one container, set or removed. The card of a workload whose container is
     killed for memory, or not ready with its memory at the limit, opens it on
     that limit ("Raise memory limit"), when the
-    container sets one and no operator owns the workload. With a metrics store
+    container sets one, or got that of its namespace, and no operator owns the
+    workload. Under a request or a limit that is not set, or about to be
+    removed, the form says what takes its place: the container's limit for a
+    request ("Same as the limit: 2Gi"), else what a LimitRange gives
+    ("Namespace default: 512Mi"). With a metrics store
     known to answer for this cluster alone (`SharedStore.own`), the form says
     what a pod's container used of it in the last 7 days, on average and at
     most (a CPU over 5 minutes), the pods of earlier rollouts included; a
@@ -583,15 +592,18 @@ own tool does:
   manager owned when a field is taken out of the text. The diff is the dry
   run's answer against the object now, in the YAML of the editor.
 
-  An object whose status alone moved since the editor opened is not a
-  conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent. When the API server refuses
+  An object that changed elsewhere since the editor opened is not a
+  conflict (its status, the annotation Argo CD puts on an application for a
+  refresh, a label somebody else set): the request takes the newer version
+  and holds only what the text changes. Labels, annotations and fields are
+  told apart one by one, a list counts as one value. When the text and the
+  cluster changed the same value, nothing is sent. When the API server refuses
   the patch as the object moved between the read and the patch, it is read
   and sent again, three times at most (a `test` that fails is answered
   422 without a reason, so Lookout reads the object again to tell a changed
   object from an edit the API server finds invalid). The confirmation says so and
-  goes back to the editor, which keeps the text and offers Keep my text (the
-  next diff then shows what the text would undo of the other change) or
+  goes back to the editor, which keeps the text and offers Keep my text (it
+  wins on the values both changed, and the next diff shows them) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
   text typed and not sent outlives the app: it is kept encrypted on the
@@ -601,8 +613,8 @@ own tool does:
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
   credential in clear (a Secret, a VMUser), or whose text or object holds one by
-  its name (the variable `DB_PASSWORD`, a parameter, a header or a field of
-  chart values named so) or the login of an address, is kept in memory only. In the text
+  its name (the variable `DB_PASSWORD`, a parameter, a header, an option of a
+  command or a field of chart values named so) or the login of an address, is kept in memory only. In the text
   such a credential is the word `<hidden>`, which keeps its value; in a list it
   names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
   list in the first item of another), so an item moved or copied takes its own
@@ -614,7 +626,7 @@ own tool does:
   with its number (`<hidden, login 2>`) in an object that holds several. The rest
   of the address can be changed, and the login goes along; with another host or
   scheme it is refused, and typed again. So are the credentials within a text of
-  chart values: `password: <hidden, value 2>`, with the quotes and the comments
+  chart values or a line of a command: `password: <hidden, value 2>`, with the quotes and the comments
   around it as they were, in a file among the values too. The rest of the text is edited in place, and such a word
   goes with its field, under the name it had. A
   Secret is not opened as YAML: the text would show its values. Its keys are
@@ -1078,7 +1090,7 @@ WebSocket. The button starts on the container the pod names in
 names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
 and the container's state. There is no dry run, and no manifest knows what a
-command changes. The sheet says so, and that more than a minute away from
+command changes. The sheet says so, and that more than 10 minutes away from
 Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
@@ -1093,7 +1105,12 @@ has the long press of a key as an action named after what it sends. A long press
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
-it ended, and Reconnect opens a new shell under it. Leaving the screen ends
+it ended, and Reconnect opens a new shell under it. An open session, or a
+line that runs, stays connected while you look at another app, to copy a
+command for instance: a foreground service holds it, with a notification
+that names the pod or the machine (not with the app lock on) and comes back
+to it on a tap, until the 10 min below are over. Lookout does not ask for the
+right to show it; without that right the shell is held the same. Leaving the screen ends
 the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
 connection closes. A program that takes neither key, an editor for one, stays
 in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
@@ -1307,7 +1324,7 @@ either of two keys.
 
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
-spends more than 60 s in the background. Output stays on the screen and in
+spends more than 10 min in the background. Output stays on the screen and in
 memory only, and nothing of a session or of a call to a Talos machine is
 stored on the device. A
 cluster can be set read-only: the data layer then refuses every write,

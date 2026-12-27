@@ -22,7 +22,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.focus.focusRequester
 import casa.nerds.lookout.R
+import casa.nerds.lookout.navigation.rememberFindFocus
 import casa.nerds.lookout.ui.theme.Corners
 
 /**
@@ -47,7 +49,7 @@ fun FilterField(text: String, placeholder: String, modifier: Modifier = Modifier
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
           ),
-        modifier = Modifier.weight(1f),
+        modifier = Modifier.weight(1f).focusRequester(rememberFindFocus()),
       )
       if (text.isNotEmpty()) TextButton(onClick = { onChange("") }, modifier = Modifier.heightIn(min = 48.dp).padding(end = 4.dp)) { Text(stringResource(R.string.filter_clear)) }
     }

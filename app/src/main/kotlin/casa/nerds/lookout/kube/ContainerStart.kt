@@ -20,24 +20,12 @@ object ContainerStart {
   private const val COMMAND = 400
 
   /** A name whose value is a credential, unless it says where that one is or how long it lasts. */
-  private const val SECRET_WORD = """(?:PASS(?:WORD|WD|PHRASE)?|PWD|SECRET|TOKEN|CREDENTIALS?)(?![A-Z])"""
+  internal const val SECRET_WORD = """(?:PASS(?:WORD|WD|PHRASE)?|PWD|SECRET|TOKEN|CREDENTIALS?)(?![A-Z])"""
   private val CREDENTIAL = Regex("""$SECRET_WORD|KEY$|ERLANG[_.-]?COOKIE""", RegexOption.IGNORE_CASE)
-  private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME|REF|TTL|SECONDS|MINUTES|HOURS|DAYS|EXPIRY|EXPIRATION|LENGTH)$|EXISTING[_.-]?SECRET""", RegexOption.IGNORE_CASE)
+  private val PLACE = Regex("""[_.-](FILE|PATH|DIR|NAME|NAMESPACE|REF|STDIN|TTL|SECONDS|MINUTES|HOURS|DAYS|EXPIRY|EXPIRATION|LENGTH)$|EXISTING[_.-]?SECRET""", RegexOption.IGNORE_CASE)
 
   /** The value of another variable, `$(DB_PASSWORD)`. */
   private val REFERENCE = Regex("""\$\([\w.-]+\)""")
-
-  /** Such a name and its value inside a text: `password=x`, `"token": "x"`. */
-  private val ASSIGNED = Regex("""([\w.-]*(?:$SECRET_WORD[\w.-]*|KEY))(["']?\s*[=:]\s*)("[^"]*"?|'[^']*'?|[^\s,;]+)""", RegexOption.IGNORE_CASE)
-
-  /** What an `Authorization` header says after its scheme, as a header is given to a flag or a variable, and what follows a scheme alone; a `$(VARIABLE)` names where it is. */
-  private const val AUTHORIZATION = """(?i:authorization)["']?\s*[=:]\s*["']?"""
-  private const val SCHEMES = """(?i:(?:basic|bearer|digest|token)(?:\s+|%20))"""
-  private val HEADER = Regex("""($AUTHORIZATION$SCHEMES?+)(?!\$)[^\s,;"']+""")
-
-  /** One of a scheme not known here, `ApiKey abc`: both words, as the first may be the credential; neither a flag, an address nor a setting is the second. */
-  private val OTHER_HEADER = Regex("""($AUTHORIZATION)(?!\$|$SCHEMES)[^\s,;"']+\s+(?![-$]|\w+://|\w+=[^=\s])[^\s,;"']+""")
-  private val SCHEME = Regex("""(\b(?i:basic|bearer)(?:\s+|%20))(?!\$)(?=[^\s,;"']*[A-Z0-9=])[^\s,;"']{6,}""")
 
   /** What the [container] of a pod spec sets, a row each; what it leaves to its image has none. */
   fun rows(container: JsonElement?): List<Pair<Txt, Txt>> =
@@ -58,9 +46,8 @@ object ContainerStart {
   /** The [arguments] of a process, as its machine gives them on one line, without the credentials they hold. */
   fun arguments(arguments: String): String = command(arguments.split(' '), Int.MAX_VALUE)
 
-  /** [words] without the one after a flag that asks for a credential: `--password x`. */
-  private fun shown(words: List<String>): List<String> =
-    words.mapIndexed { i, word -> if (i > 0 && !word.startsWith("-") && words[i - 1].let { it.startsWith("-") && '=' !in it && secret(it) }) HIDDEN else word }
+  /** [words] without the one after a flag that asks for a credential, `--password x`, and without what each of the others holds. */
+  private fun shown(words: List<String>): List<String> = words.mapIndexed { i, word -> if (i > 0 && CommandLines.isAsked(words[i - 1], word)) HIDDEN else ChartValues.hiddenInLine(word) }
 
   /**
    * A line for each variable: "LOG_LEVEL=info", or where it comes from: "DB_HOST: cm/web · host". The objects read whole
@@ -82,7 +69,7 @@ object ContainerStart {
     val from = variable.at("valueFrom") as? JsonObject
     if (from == null) {
       val value = variable.text("value").orEmpty()
-      return raw("$name=" + if (hides(name, value)) HIDDEN else shown(value, VALUE))
+      return raw("$name=" + if (hides(name, value)) HIDDEN else shown(ChartValues.hiddenInLine(value), VALUE))
     }
     fun key(kind: String, ref: String) = from.text(ref, "name")?.let { listOf(raw(KindName(kind, it).text), raw(from.text(ref, "key").orEmpty())).joined(" · ") }
     val source =
@@ -108,8 +95,7 @@ object ContainerStart {
   private fun shown(text: String, most: Int): String {
     val line = Logins.hidden(text.replace('\n', ' '))
     val cut = if (line.length > most) line.take(most) + "…" else line
-    val named = ASSIGNED.replace(cut) { if (secret(it.groupValues[1])) it.groupValues[1] + it.groupValues[2] + HIDDEN else it.value }
-    return listOf(OTHER_HEADER, HEADER, SCHEME).fold(named) { said, header -> header.replace(said) { it.groupValues[1] + HIDDEN } }
+    return CommandLines.hidden(cut, HIDDEN)
   }
 
   private fun JsonElement?.words(key: String): List<String> = list(key).mapNotNull { (it as? JsonPrimitive)?.contentOrNull }

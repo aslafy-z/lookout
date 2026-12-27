@@ -73,6 +73,7 @@ import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
@@ -147,6 +148,7 @@ fun ConfirmDelete(
     runCatching { send(action, true, null) }
       .onSuccess { request = it; passed = true }
       .onFailure {
+        if (it is CancellationException) throw it
         // Gone after a delete that got no answer: that delete went through.
         if (unconfirmed && (it as? KubeApiException)?.code == NOT_FOUND) onDone(context.getString(R.string.delete_done, action.name))
         else {
@@ -170,7 +172,10 @@ fun ConfirmDelete(
   }
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
-  LaunchedEffect(action, reads) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
+  LaunchedEffect(action, reads) {
+    if (action.force) return@LaunchedEffect
+    runCatching { scope() }.onSuccess { goes = it }.onFailure { if (it is CancellationException) throw it else goesFailed = ReadFailure.of(it) }
+  }
   LaunchedEffect(action, reads) {
     delay(GOES_WAIT)
     late = true

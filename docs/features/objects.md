@@ -10,10 +10,12 @@ has not answered after 10 s is named under the field and the others are
 searched without it), then matches as you type
 (`ns:`, `on:machine`, `pool:name`, `is:failing`, `deploy/name`, `app=x`, a
 pasted `kubectl` line). An address finds the pod, the machine or the
-Service that answers on it (its cluster address, the first one when it has
-one of each IP version, and its external ones),
-with or without the port a log writes after it: a Service is listed by the
-columns `kubectl` prints of it, which tell them. Of a kubectl line, the kind, the name, `-n`, `-l`
+Service that answers on it (its cluster address and its external ones; of a pod
+and of a Service that have one of each IP version, the first alone),
+with or without the port a log writes after it, however an IPv6 one is
+shortened, and as a server of both IP versions logs an IPv4 client
+(`::ffff:10.0.0.7`, `IpRange.plain`): both are listed by the
+columns `kubectl` prints of them, which tell the first. Of a kubectl line, the kind, the name, `-n`, `-l`
 with its labels and `kind/name` count; its verb, its other flags with
 their values and what follows `--` or a pipe do not (the pattern of a
 `grep` over a list of names does). A line pasted into the field is
@@ -171,7 +173,14 @@ Secret, or its `value`, all that is under `stringData` or the `data` of a Secret
 under any name. A file that is one of the values (YAML, JSON, lines of `NAME=value`) is read the
 same way, and so are comments. A line may set several: the arguments of a command, a connection
 string, the query of an address. Each value named as a credential is hidden alone. What names where
-it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The rest of its status is in the YAML. When its status tells an
+it is, `${DB_PASSWORD}` or `{{ .Values.password }}`, stays. The command of a container, its arguments,
+those of its probes and hooks, and the values of its variables follow one rule on the page and in the
+YAML: `--password=x`, `--password x` on a line or as two items of the list, `-e API_TOKEN=x`, a field of a
+JSON text, the password of an SQL statement and an `Authorization` header read `<hidden>`, and
+`$DB_PASSWORD` or `$(cat /run/password)` stays. A message that repeats such a command, that of a probe or
+a hook in an event or a status, reads the same.
+The variables a Flux Kustomization puts in its manifests (`substitute`) and the options an operator adds
+to a command (`extraArgs`) are hidden by their names too. The rest of its status is in the YAML. When its status tells an
 earlier generation than its spec (`observedGeneration`) five minutes after the
 last change, its operator is down or stuck: the page asks for a look and says
 that the state is from before the change. Nothing is said of an object that is
@@ -209,7 +218,8 @@ insist on, never what they only prefer; what they share with their machine
 (its network, processes or IPC), whom they ask for names when it is not the
 DNS of the cluster alone, "the machine's, not the cluster's"
 with `hostNetwork` unless `dnsPolicy` is `ClusterFirstWithHostNet`, and what
-they add to their hosts file, as on a pod (`PodNetwork`), and how long they
+they add to their hosts file, as on a pod (`PodNetwork`), which also has its
+address, one of each IP version, unless it is that of its machine; and how long they
 have to stop when it is not the usual 30 s; on how many
 machines and zones its copies run, from two of them on, is under Details
 too, and moves up when a single machine or zone holds them all, "Runs on
@@ -1034,7 +1044,11 @@ what they ask for and may use: a line for CPU and for memory ("420m / 2",
 from 85 %, and a dashed mark where the request stands; ephemeral storage
 and extended resources (`nvidia.com/gpu`) when set. A tap opens the same
 in words with what one pod asks for, and the split by container and by
-pod, the closest to its limit first. The use comes from the metrics
+pod, the closest to its limit first. What one pod asks for is read from the
+pods that run when they all ask for the same, else from the template. A
+request or a limit that a LimitRange of the namespace set says so ("limit by
+namespace default"), as the workload does not hold it: the API server notes it
+on the pod (`kube/NamespaceDefaults.kt`). The use comes from the metrics
 store, else from metrics-server, which stands in when the store does not
 answer; without either the lines say what is asked for ("100m–500m",
 "128Mi, no limit"). **Waits** tells what slows a pod down when it uses little: the

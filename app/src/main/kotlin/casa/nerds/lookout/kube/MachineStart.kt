@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 
@@ -20,6 +23,44 @@ object MachineStart {
    * board without a clock of its own has the wrong time by then.
    */
   fun past(started: Instant?, now: Instant): Instant? = started?.takeIf { it.isBefore(now + SLACK) }
+
+  /**
+   * The machines of [nodes] that restarted in the last day, by when each started ([starts]): what a
+   * power cut, a reboot or an upgrade did to the cluster, and what no tool wrote.
+   */
+  fun changes(starts: Map<String, Instant>, nodes: List<KubeNode>, now: Instant): List<Change> =
+    nodes.mapNotNull { n ->
+      restarted(starts[n.metadata.name], instant(n.metadata.creationTimestamp), now)?.let { Change(NODE, "", "", n.metadata.name, txt(R.string.now_change_restarted), it) }
+    }
+
+  /**
+   * [changes] with the machines that restarted one after the other on one line, that of the first of
+   * them in the list: a power cut or a rolling upgrade is one thing, and would fill the section.
+   */
+  fun together(changes: List<Change>): List<Change> {
+    val runs = mutableListOf<MutableList<Change>>()
+    for (c in changes.filter(::isRestart).sortedBy { it.at }) {
+      val last = runs.lastOrNull()?.takeIf { Duration.between(it.last().at, c.at) <= NEXT }
+      if (last != null) last.add(c) else runs.add(mutableListOf(c))
+    }
+    val lines = runs.associateBy { run -> changes.first { it in run } }
+    return changes.mapNotNull { c ->
+      val run = lines[c]
+      when {
+        !isRestart(c) -> c
+        run == null -> null
+        run.size == 1 -> c
+        else -> c.copy(said = plural(R.plurals.now_change_restarted_together, run.size, run.size), alike = (run - c).map { it.name }.sorted())
+      }
+    }
+  }
+
+  private fun isRestart(c: Change) = c.kind == NODE && c.group.isEmpty()
+
+  private const val NODE = "Node"
+
+  /** Two restarts this far apart at most are of one run. */
+  private val NEXT = Duration.ofHours(1)
 
   private val SLACK = Duration.ofMinutes(5)
 }
