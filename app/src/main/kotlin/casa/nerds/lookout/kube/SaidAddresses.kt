@@ -24,8 +24,11 @@ internal object SaidAddresses {
     return message.replace(QUOTED) { "\"${host(it)}\"" }.replace(BARE) { host(it) }
   }
 
-  /** The [message] about an object of [kind]: [toHost] for a kind that may hold a credential in clear, else without the logins of its addresses. */
-  fun of(kind: String?, message: String): String = if ("://" in message && kind in IntegrationModules.sensitive) toHost(message) else Logins.hidden(message)
+  /** The [message] about an object of [kind], the commands it repeats read as those of a container ([SaidCommands]): [toHost] for a kind that may hold a credential in clear, else without the logins of its addresses. */
+  fun of(kind: String?, message: String): String {
+    val said = ChartValues.hiddenInMessage(message)
+    return if ("://" in said && kind in IntegrationModules.sensitive) toHost(said) else Logins.hidden(said)
+  }
 
   /** The paths of the texts under [value], at [path], that name an address with what it was asked. */
   fun paths(value: JsonElement?, path: List<String>): List<List<String>> =
