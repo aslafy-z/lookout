@@ -150,7 +150,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Keeps the connection of a shell the person opened in a Kubernetes container while they look at another app, to copy a command for one, shown in a notification. The shell ends by itself after a minute away." />
+                android:value="Keeps the connection of a shell the person opened in a Kubernetes container while they look at another app, to copy a command for one, shown in a notification. The shell ends by itself after 10 minutes away." />
         </service>
         <receiver
             android:name=".update.InstallReceiver"

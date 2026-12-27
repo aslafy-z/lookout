@@ -1087,7 +1087,7 @@ WebSocket. The button starts on the container the pod names in
 names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
 and the container's state. There is no dry run, and no manifest knows what a
-command changes. The sheet says so, and that more than a minute away from
+command changes. The sheet says so, and that more than 10 minutes away from
 Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
@@ -1106,7 +1106,7 @@ it ended, and Reconnect opens a new shell under it. An open session, or a
 line that runs, stays connected while you look at another app, to copy a
 command for instance: a foreground service holds it, with a notification
 that names the pod or the machine (not with the app lock on) and comes back
-to it on a tap, until the 60 s below are over. Lookout does not ask for the
+to it on a tap, until the 10 min below are over. Lookout does not ask for the
 right to show it; without that right the shell is held the same. Leaving the screen ends
 the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
 connection closes. A program that takes neither key, an editor for one, stays
@@ -1321,7 +1321,7 @@ either of two keys.
 
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
-spends more than 60 s in the background. Output stays on the screen and in
+spends more than 10 min in the background. Output stays on the screen and in
 memory only, and nothing of a session or of a call to a Talos machine is
 stored on the device. A
 cluster can be set read-only: the data layer then refuses every write,
