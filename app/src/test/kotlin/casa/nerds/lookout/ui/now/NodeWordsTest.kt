@@ -69,7 +69,7 @@ class NodeWordsTest {
     val held = listOf(HeldPods(WorkloadRef("StatefulSet", "shop", "db"), listOf("db-0"), blocked = true), HeldPods(WorkloadRef("Deployment", "shop", "web"), listOf("p")))
     val item = AttentionItem.NodeNotReady(KubeNode(NodeMeta(name = "n1"), status = NodeStatus(conditions = conditions)), listOf("etcd"), held = held)
     assertEquals(
-      listOf("Node NotReady for 5 min", "db waits for its pod to be deleted", "Talos services not healthy: etcd", "Reports ContainerRuntimeUnhealthy", "Holds pods of web"),
+      listOf("Node NotReady for 5 min", "db waits for its pod to be deleted", "Talos service not healthy: etcd", "Reports ContainerRuntimeUnhealthy", "Holds pods of web"),
       NodeWords.notReady(item, now).en().lines(),
     )
   }
