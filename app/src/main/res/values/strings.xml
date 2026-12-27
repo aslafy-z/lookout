@@ -209,6 +209,8 @@
     <string name="now_node_pressure">Node under %1$s</string>
     <!-- %1$s: the names of conditions of a Kubernetes node, as it writes them (KernelDeadlock, StorageReady=False). -->
     <string name="now_node_reports">Reports %1$s</string>
+    <!-- 1: "Node under DiskPressure", 2: names of conditions, as in "Reports %1$s" -->
+    <string name="now_node_pressure_reports">%1$s · reports %2$s</string>
     <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
     <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
     <string name="now_node_space_back">Space is back: the kubelet lifts the pressure within 5 min</string>

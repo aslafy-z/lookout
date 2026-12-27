@@ -112,6 +112,7 @@ import casa.nerds.lookout.ui.components.headerPadding
 import casa.nerds.lookout.ui.components.rememberCollapsingHeader
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.NodeOrigin
 import casa.nerds.lookout.ui.integrations.rememberAlertsAbout
 import casa.nerds.lookout.ui.objects.ConfirmWrite
@@ -223,9 +224,9 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val restarted = remember(started, kubeNode?.metadata?.creationTimestamp) { MachineStart.restarted(started, instant(kubeNode?.metadata?.creationTimestamp), Instant.now()) }
   val findings = remember(key.name, address, talosHealth, restarted) { FleetHealth.of(key.name, address, talosHealth, restarted) }
   val machine =
-    remember(kubeNode, pods, usage, info.value, info.error, talosHealth) {
+    remember(kubeNode, pods, usage, info.value, info.error, talosHealth, kubelet) {
       val told = info.value
-      kubeNode?.let { Fleet.withPods(Fleet.machine(it), pods.orEmpty()).copy(usage = usage, unhealthyServices = told?.unhealthyServices.orEmpty(), load1 = told?.load1, cpus = told?.cpus ?: 0, talosError = info.error?.sentence, health = talosHealth, findings = findings) }
+      kubeNode?.let { Fleet.withPods(Fleet.machine(it), pods.orEmpty()).copy(usage = usage, unhealthyServices = told?.unhealthyServices.orEmpty(), load1 = told?.load1, cpus = told?.cpus ?: 0, talosError = info.error?.sentence, health = talosHealth, findings = findings) }?.let { m -> m.withDisk(kubelet?.disks?.copy(pressed = NodeDisks.PRESSURE in m.pressures)?.toldAt(Instant.now())) }
     }
   // Its Talos API does not answer while the cluster does: the machine is at fault, not the way to the cluster.
   val cut = info.error?.kind?.takeIf { it.cutsOff && it != FailureKind.OFFLINE && (state as? ObjectUiState.Ready)?.problem == null }

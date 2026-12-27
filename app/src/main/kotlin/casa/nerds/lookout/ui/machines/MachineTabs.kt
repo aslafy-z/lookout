@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.machines
 
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DiskParts
+import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -121,7 +122,7 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
   val news = ConditionReadings.news(readings, told)
   // One kubelet is asked, for its own disks and what its machine waits for; one that refuses or does not answer leaves them out.
   val measured = if (detail?.room != null) loaded(rememberMachineUse(name)).value else null
-  val pressed = readings.any { it.type == "DiskPressure" && it.status == "True" }
+  val pressed = readings.any { it.type == NodeDisks.PRESSURE && it.status == "True" }
   val disks = remember(measured, pressed) { measured?.disks?.copy(pressed = pressed) }
   val live: LazyListScope.() -> Unit = {
     item(key = "state") { state() }

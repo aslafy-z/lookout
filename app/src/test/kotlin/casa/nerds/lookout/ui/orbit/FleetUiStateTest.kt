@@ -9,6 +9,7 @@ import casa.nerds.lookout.integrations.Integration
 import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.MachineUse
 import casa.nerds.lookout.kube.NodeDisk
 import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.VolumeUse
@@ -72,34 +73,56 @@ class FleetUiStateTest {
 
   @OptIn(ExperimentalCoroutinesApi::class)
   @Test
-  fun aDiskReadLongAgoIsReadAgainAndLeftOutWhenThatFails() = runTest {
-    val use = VolumeUse(disks = mapOf("w-1" to NodeDisks(NodeDisk(100, 5), pressed = true)), starts = mapOf("w-1" to now))
+  fun onlyTheKubeletOfADiskToldIsFollowed() = runTest {
+    fun disks(percent: Long) = NodeDisks(NodeDisk(100, 100 - percent))
     val reads = MutableStateFlow(Loaded<VolumeUse>())
-    val told = mutableListOf<Pair<Long, Boolean>>()
-    val asked = mutableListOf<Long>()
-    var answers = true
-    fun answer(read: VolumeUse) {
-      reads.value = Loaded(read, fetchedAt = testScheduler.currentTime)
-    }
-    val again = suspend {
-      asked += testScheduler.currentTime / 60_000
-      if (answers) answer(use)
-    }
-    val job = launch { kubeletsTold(reads, { testScheduler.currentTime }, again).collect { told += testScheduler.currentTime / 60_000 to it.disks.isNotEmpty() } }
+    val kubelet = MutableStateFlow(Loaded<MachineUse>())
+    val asked = mutableListOf<String>()
+    val told = mutableListOf<Double?>()
+    val job =
+      launch {
+        kubeletsTold(reads, { testScheduler.currentTime }) { node ->
+            asked += node
+            kubelet
+          }
+          .collect { use -> told += use.disks["w-1"]?.main?.percent }
+      }
+    fun use(percent: Long) = Loaded(MachineUse(emptyMap(), null, disks(percent), null), fetchedAt = testScheduler.currentTime)
     delay(60_000)
-    answer(use)
-    delay(8 * 60_000)
-    answer(use)
-    delay(11 * 60_000)
-    assertEquals("ten minutes after the last answer", listOf(19L), asked)
-    assertEquals("it stays told", listOf(1L to true, 9L to true, 19L to true), told)
-    answers = false
-    delay(20 * 60_000)
-    assertEquals(29L to false, told.last())
-    assertEquals("once, not in a loop", listOf(19L, 29L), asked)
-    answer(VolumeUse(starts = use.starts))
+    reads.value = Loaded(VolumeUse(disks = mapOf("w-1" to disks(92), "w-2" to disks(40))), fetchedAt = testScheduler.currentTime)
+    delay(60_000)
+    assertEquals("not the one with room", listOf("w-1"), asked)
+    assertEquals("as Now told it, until its own kubelet answers", listOf<Double?>(92.0), told)
+    kubelet.value = use(95)
+    delay(60_000)
+    kubelet.value = kubelet.value.copy(refreshing = true)
+    delay(60_000)
+    assertEquals("a read on its way changes nothing", listOf<Double?>(92.0, 95.0), told)
+    kubelet.value = kubelet.value.copy(refreshing = false, error = Failures.of(IOException("reset")))
+    delay(60_000)
+    assertNull("not told while it does not answer", told.last())
+    kubelet.value = use(40)
+    delay(60_000)
+    assertEquals("room again", 40.0, told.last()!!, 0.01)
+    reads.value = Loaded(VolumeUse(disks = mapOf("w-1" to disks(40))), fetchedAt = testScheduler.currentTime)
+    delay(60_000)
+    assertEquals("nothing to follow without a disk to tell", listOf("w-1"), asked)
+    job.cancel()
+  }
+
+  @OptIn(ExperimentalCoroutinesApi::class)
+  @Test
+  fun aDiskReadLongAgoWaitsForItsKubelet() = runTest {
+    val full = NodeDisks(NodeDisk(100, 5))
+    val kubelet = MutableStateFlow(Loaded<MachineUse>())
+    val told = mutableListOf<Boolean>()
+    val starts = mapOf("w-1" to now)
     delay(60 * 60_000)
-    assertEquals("nothing to ask for without a disk to tell", 2, asked.size)
+    val job = launch { kubeletsTold(MutableStateFlow(Loaded(VolumeUse(disks = mapOf("w-1" to full), starts = starts), fetchedAt = 1)), { testScheduler.currentTime }) { kubelet }.collect { told += it.disks.isNotEmpty() && it.starts == starts } }
+    delay(60_000)
+    kubelet.value = Loaded(MachineUse(emptyMap(), null, full, null), fetchedAt = testScheduler.currentTime)
+    delay(60_000)
+    assertEquals(listOf(false, true), told)
     job.cancel()
   }
 

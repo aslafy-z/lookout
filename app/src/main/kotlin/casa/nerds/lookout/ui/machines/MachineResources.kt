@@ -18,7 +18,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.R
-import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Loaded
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -32,7 +31,6 @@ import casa.nerds.lookout.kube.NodeRoom
 import casa.nerds.lookout.kube.NodeUsage
 import casa.nerds.lookout.kube.NodeUsageParse
 import casa.nerds.lookout.kube.NodeUsages
-import casa.nerds.lookout.kube.PodUses
 import casa.nerds.lookout.kube.ResourceLine
 import casa.nerds.lookout.kube.Waits
 import casa.nerds.lookout.talos.LoadLevel
@@ -46,15 +44,17 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TopFailed
 import casa.nerds.lookout.ui.components.USAGE_WARN
 import casa.nerds.lookout.ui.components.collectOnPage
-import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.talosFixes
 import casa.nerds.lookout.ui.objects.FullLine
 import casa.nerds.lookout.ui.objects.ResourceCard
 import casa.nerds.lookout.ui.theme.Mono
 
-/** What the kubelet of the machine [name] says of it and of its pods, one read for all the pages that show some of it; null without a cluster. */
+/** What the kubelet of the machine [name] says of it and of its pods ([casa.nerds.lookout.data.ClusterData.machineUse]); null without a cluster. */
 @Composable
-internal fun rememberMachineUse(name: String): Resource<MachineUse>? = rememberRead("machine|use|$name", ClusterData.SLOW_POLL) { PodUses.read(kube(), name) }
+internal fun rememberMachineUse(name: String): Resource<MachineUse>? {
+  val data = rememberClusterData() ?: return null
+  return remember(data, name) { data.machineUse(name) }
+}
 
 /** What the pods of the machine [name] ask for, read while the caller shows; null until then. */
 @Composable
