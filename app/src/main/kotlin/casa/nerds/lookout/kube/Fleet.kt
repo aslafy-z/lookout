@@ -83,6 +83,9 @@ data class FleetMachine(
   /** When it last started, as its Talos API or its kubelet told; null until read. */
   val started: Instant? = null,
 ) {
+  /** With its disk as [told] by its kubelet: one with room again only while the pressure it ended is still reported. */
+  fun withDisk(told: DiskFill?): FleetMachine = copy(disk = told?.takeIf { it.nearlyFull || pressures.isNotEmpty() })
+
   /** Everything its node reports against itself, what it is short of first. */
   val reports: List<String>
     get() = pressures + problems

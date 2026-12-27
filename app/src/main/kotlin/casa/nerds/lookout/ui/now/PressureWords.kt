@@ -13,11 +13,13 @@ import casa.nerds.lookout.text.txt
 /** What Now says of a machine short of memory, disk or process ids, or that reports another problem of its own, line by line. */
 internal object PressureWords {
 
-  /** What its kubelet reports, how full its disk is, how many pods wait for it to end, then the other problems it reports and what the first says. */
+  /** What its kubelet reports, with the other problems it does; how full its disk is, how many pods wait for the pressure to end, then what the first problem says. */
   fun lines(item: AttentionItem.NodePressure): Txt {
     val under = item.conditions.takeIf { it.isNotEmpty() }?.let { txt(R.string.now_node_pressure, it.joinToString()) }
+    val state = if (under == null || item.problems.isEmpty()) under else txt(R.string.now_node_pressure_reports, under, item.problems.joinToString())
+    val others = if (under == null) reports(item.problems) else null
     val waiting = item.waiting.takeIf { it > 0 }?.let { plural(R.plurals.now_node_waiting, it, it) }
-    return listOfNotNull(under, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting, reports(item.problems), item.said?.let(::raw)).joined("\n")
+    return listOfNotNull(state, item.disk?.let(::fill), if (under != null && item.disk?.back == true) txt(R.string.now_node_space_back) else null, waiting, others, item.said?.let(::raw)).joined("\n")
   }
 
   /** What a machine reports against itself, by the names of its conditions; null for nothing. */

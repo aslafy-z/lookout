@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.now
 
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.DiskFill
 import casa.nerds.lookout.kube.HeldPods
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.NodeCondition
@@ -59,6 +60,24 @@ class NodeWordsTest {
     assertEquals("Node NotReady\ndb waits for its pod to be deleted\nHolds pods of web", said(held("Deployment/web", "StatefulSet/db") + db))
     val queue = db.copy(workload = WorkloadRef("StatefulSet", "shop", "queue"))
     assertEquals("Node NotReady\ndb, queue wait for their pods to be deleted", said(listOf(queue, db)))
+  }
+
+  @Test
+  fun whatWaitsForAPersonComesBeforeWhatTheMachineSays() {
+    // A row shows three lines.
+    val conditions = listOf(NodeCondition("Ready", "False", "2026-12-24T20:55:00Z"), NodeCondition("ContainerRuntimeUnhealthy", "True", "2026-12-24T20:50:00Z"))
+    val held = listOf(HeldPods(WorkloadRef("StatefulSet", "shop", "db"), listOf("db-0"), blocked = true), HeldPods(WorkloadRef("Deployment", "shop", "web"), listOf("p")))
+    val item = AttentionItem.NodeNotReady(KubeNode(NodeMeta(name = "n1"), status = NodeStatus(conditions = conditions)), listOf("etcd"), held = held)
+    assertEquals(
+      listOf("Node NotReady for 5 min", "db waits for its pod to be deleted", "Talos service not healthy: etcd", "Reports ContainerRuntimeUnhealthy", "Holds pods of web"),
+      NodeWords.notReady(item, now).en().lines(),
+    )
+  }
+
+  @Test
+  fun aMachineShortOfRoomSaysItsOtherProblemsOnTheLineOfItsPressure() {
+    val short = AttentionItem.NodePressure("n1", listOf("DiskPressure"), waiting = 2, disk = DiskFill(91, 9L shl 30), problems = listOf("KernelDeadlock"), said = "task umount blocked")
+    assertEquals(listOf("Node under DiskPressure · reports KernelDeadlock", "Disk 91 % full · 9Gi left", "2 pods wait for it", "task umount blocked"), PressureWords.lines(short).en().lines())
   }
 
   @Test

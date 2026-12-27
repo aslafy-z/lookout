@@ -81,6 +81,9 @@ data class NodeDisks(val main: NodeDisk, val images: NodeDisk? = null, val press
   }
 
   companion object {
+    /** The condition of a Node by which its kubelet reports that a disk runs out. */
+    const val PRESSURE = "DiskPressure"
+
     /** What the kubelet says in [summary] of its disks; null when it does not measure them. */
     fun of(summary: StatsSummary): NodeDisks? {
       val fs = summary.node.fs

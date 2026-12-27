@@ -17,7 +17,9 @@ import casa.nerds.lookout.kube.CarriedList
 import casa.nerds.lookout.kube.Carriers
 import casa.nerds.lookout.kube.Claim
 import casa.nerds.lookout.kube.NamespaceRules
+import casa.nerds.lookout.kube.MachineUse
 import casa.nerds.lookout.kube.NodeDisks
+import casa.nerds.lookout.kube.PodUses
 import casa.nerds.lookout.kube.StoredVolumes
 import casa.nerds.lookout.navigation.VeleroFileKey
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -76,6 +78,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -390,6 +393,14 @@ class ClusterData(
       write = ::write,
       confirm = ::confirmed,
     )
+
+  /** What the kubelet of the machine [node] says of it and of its pods, one read for all the screens that show some of it. */
+  fun machineUse(node: String): Resource<MachineUse> =
+    read("machine|use|$node", SLOW_POLL) {
+      val use = PodUses.read(kube(), node)
+      val disks = use.disks ?: return@read use
+      use.copy(disks = disksRead.updateAndGet { it + NodeDisks.since(mapOf(node to disks), it, Instant.now()) }[node])
+    }
 
   /** What the pods bound to [node] ask for: their whole specs, read seldom. */
   fun nodeAsks(node: String): Resource<NodeAsks> =
@@ -821,8 +832,8 @@ class ClusterData(
   val pendingClaims: Resource<List<AttentionItem>> =
     Resource(scope, queue) { withContext(Dispatchers.Default) { ClaimReads.trouble(kube()) } }
 
-  /** The disks of the machines as [volumeUse] read them last. */
-  @Volatile private var disksRead: Map<String, NodeDisks> = emptyMap()
+  /** The disks of the machines as [volumeUse] or [machineUse] read them last, each with since when it is nearly full. */
+  private val disksRead = MutableStateFlow<Map<String, NodeDisks>>(emptyMap())
 
   /**
    * How full the volumes of the bound claims are, from each kubelet's `stats/summary` through
@@ -852,9 +863,8 @@ class ClusterData(
         }
       val ready = nodes.filter { it.isReady }.map { it.metadata.name }.sorted()
       val read = if (nodes.isNotEmpty() && ready.isEmpty()) VolumeUse(unread = nodes.map { it.metadata.name }.sorted()) else VolumeStats.read(kube, ready, bound)
-      val pressed = nodes.filter { "DiskPressure" in it.pressures }.mapTo(HashSet()) { it.metadata.name }
-      disksRead = NodeDisks.since(read.disks, disksRead, Instant.now())
-      val disks = disksRead.mapValues { (node, those) -> those.copy(pressed = node in pressed) }
+      val pressed = nodes.filter { NodeDisks.PRESSURE in it.pressures }.mapTo(HashSet()) { it.metadata.name }
+      val disks = disksRead.updateAndGet { NodeDisks.since(read.disks, it, Instant.now()) }.mapValues { (node, those) -> those.copy(pressed = node in pressed) }
       if (claims == null) return@Resource VolumeUse(refused = true, disks = disks, waits = read.waits, starts = read.starts)
       if (bound.isEmpty()) return@Resource VolumeUse(disks = disks, waits = read.waits, starts = read.starts)
       val told = read.copy(disks = disks)

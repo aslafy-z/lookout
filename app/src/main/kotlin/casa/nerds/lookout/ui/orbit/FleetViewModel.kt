@@ -19,7 +19,6 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.Loaded
-import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.data.refused
@@ -39,6 +38,8 @@ import casa.nerds.lookout.kube.FleetSummary
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.kube.NodeUsages
 import casa.nerds.lookout.kube.PodSummary
+import casa.nerds.lookout.kube.MachineUse
+import casa.nerds.lookout.kube.NodeDisks
 import casa.nerds.lookout.kube.VolumeUse
 import casa.nerds.lookout.talos.CosiType
 import casa.nerds.lookout.talos.KubeSpanPeerSpec
@@ -72,7 +73,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -263,32 +263,32 @@ private fun FleetMachine.alerted(alerts: Collection<Map<String, List<String>>>) 
 private fun FleetMachine.told(t: FleetTalos) =
   copy(talosVersion = t.version, unhealthyServices = t.unhealthyServices, talosError = t.error, load1 = t.load1, cpus = t.cpus, health = t.health, link = t.link, linkHandshake = t.linkHandshake)
 
-/** How long a disk is told on its row before its kubelet is asked again: two polls of the read. */
+/** How long the answer of a kubelet tells a disk on a row: two polls of the read. */
 private const val DISK_HOLD_MS = 2 * ClusterData.SLOW_POLL
 
 /**
- * What the kubelets told in the last of [reads]. No poll runs here, and a disk may have room again:
- * once an answer that tells one is [DISK_HOLD_MS] old, they are asked [again], and its disks are
- * left out when that read fails.
+ * What the kubelets told in the last of [reads], which no poll here renews: it costs a call per
+ * machine. A disk told there may have room again, so the kubelet of its machine alone is
+ * followed ([follow]), and the disk left out while it fails or its last answer is [DISK_HOLD_MS] old.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun kubeletsTold(reads: StateFlow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis, again: suspend () -> Unit): Flow<VolumeUse> =
-  reads.mapNotNull { read -> read.value?.let { read.fetchedAt to it } }.distinctUntilChangedBy { it.first }.transformLatest { (at, use) ->
-    val left = at + DISK_HOLD_MS - clock()
-    if (left > 0) {
-      emit(use)
-      delay(left)
-    }
-    if (use.disks.values.any { it.toldAt(Instant.ofEpochMilli(clock())) != null }) again()
-    if (reads.value.fetchedAt == at) emit(use.copy(disks = emptyMap()))
+internal fun kubeletsTold(reads: StateFlow<Loaded<VolumeUse>>, clock: () -> Long = System::currentTimeMillis, follow: (String) -> Flow<Loaded<MachineUse>>): Flow<VolumeUse> =
+  reads.mapNotNull { read -> read.value?.let { read.fetchedAt to it } }.distinctUntilChangedBy { it.first }.flatMapLatest { (at, use) ->
+    val told = use.disks.filterValues { it.toldAt(Instant.ofEpochMilli(clock())) != null }
+    if (told.isEmpty()) return@flatMapLatest flowOf(use)
+    val now = told.map { (node, disks) -> follow(node).map { node to disksOf(it, disks, at, clock()) }.distinctUntilChanged() }
+    combine(now) { of -> use.copy(disks = use.disks - told.keys + of.mapNotNull { (node, disks) -> disks?.let { node to it } }) }
   }
 
-/**
- * With its start and its disk as [s] has them: the start from its Talos API, which reads it live,
- * else from its kubelet; a disk with room again only while the pressure it ended is still reported.
- */
-private fun FleetMachine.measured(s: FleetUiState.Ready) =
-  copy(started = s.talosByMachine[name]?.started ?: s.starts[name], disk = s.disks[name]?.takeIf { it.nearlyFull || pressures.isNotEmpty() })
+/** The disks of a machine from the later of [read] and [told], which was read [at]; null once that is too old at [now], or while [read] fails. */
+private fun disksOf(read: Loaded<MachineUse>, told: NodeDisks, at: Long, now: Long): NodeDisks? {
+  val own = read.value?.takeIf { read.fetchedAt >= at }
+  val fresh = read.error == null && now - (if (own == null) at else read.fetchedAt) < DISK_HOLD_MS
+  return (if (own == null) told else own.disks)?.takeIf { fresh }?.copy(pressed = told.pressed)
+}
+
+/** With its start and its disk as [s] has them: the start from its Talos API, which reads it live, else from its kubelet. */
+private fun FleetMachine.measured(s: FleetUiState.Ready) = copy(started = s.talosByMachine[name]?.started ?: s.starts[name]).withDisk(s.disks[name])
 
 /**
  * The machines of the selected cluster: nodes paint the rows at once, the pod list fills the
@@ -363,8 +363,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             followUsage(data, ::update)
             launch { data.version.state.mapNotNull { it.value }.distinctUntilChanged().collect { v -> update { it.copy(apiServer = v) } } }
             launch { data.rebooting.collect { reboots -> update { it.withReboots(reboots) } } }
-            // Now asks every kubelet: the list takes what the last answers told, and asks them only for a disk that a row tells, when it is pulled or grows old.
-            launch { kubeletsTold(data.volumeUse.last, again = { data.refresh(data.volumeUse, priority = Priority.VISIBLE) }).collect { use -> update { it.withKubelets(use, Instant.now()) } } }
+            // Now asks every kubelet: the list takes what the last answers told, and asks only those whose disk a row tells.
+            launch { kubeletsTold(data.volumeUse.last) { data.machineUse(it).state }.collect { use -> update { it.withKubelets(use, Instant.now()) } } }
             val followed = mutableListOf<Resource<*>>(data.nodes, data.pods, data.nodeUsage)
             followAlerts(data, followed, ::update)
             val talos = data.hasTalos()
@@ -384,8 +384,8 @@ class FleetViewModel(private val app: LookoutApplication, page: PageReads?) : Vi
             }
             while (true) {
               refreshRequests.receive()
-              val disks = data.volumeUse.takeIf { current.machines.orEmpty().any { it.disk != null } }
-              data.refresh(*(followed + listOfNotNull(disks)).toTypedArray())
+              val disks = current.machines.orEmpty().filter { it.disk != null }.map { data.machineUse(it.name) }
+              data.refresh(*(followed + disks).toTypedArray())
             }
           }
       }
