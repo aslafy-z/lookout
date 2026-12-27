@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.orbit
 
 import casa.nerds.lookout.data.Fix
 import casa.nerds.lookout.data.Loaded
+import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.en
 import casa.nerds.lookout.integrations.AlertmanagerModule
 import casa.nerds.lookout.integrations.AmAlert
@@ -24,6 +25,7 @@ import casa.nerds.lookout.navigation.MachineKey
 import casa.nerds.lookout.talos.MachineHealth
 import casa.nerds.lookout.talos.RosterMachine
 import casa.nerds.lookout.text.raw
+import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -98,7 +100,7 @@ class FleetUiStateTest {
     kubelet.value = kubelet.value.copy(refreshing = true)
     delay(60_000)
     assertEquals("a read on its way changes nothing", listOf<Double?>(92.0, 95.0), told)
-    kubelet.value = kubelet.value.copy(refreshing = false, error = Failures.of(IOException("reset")))
+    kubelet.value = kubelet.value.copy(refreshing = false, error = ReadFailure.of(IOException("reset")))
     delay(60_000)
     assertNull("not told while it does not answer", told.last())
     kubelet.value = use(40)

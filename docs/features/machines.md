@@ -221,7 +221,8 @@ shown only when it has something:
   card or the headline: its unhealthy services by name with what the first to
   look at waits for or how it failed, a stage that is not
   running, what keeps it from being ready, a clock out of sync, a disk that
-  fails, a volume that Talos cannot bring up and why, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
+  fails, a volume that Talos cannot bring up and why, an upgrade staged. A disk
+  nearly full is told there in the words of the list. When the API server reads but neither the kubelet nor the Talos API
   answers, the endpoint is asked too: when it answers, the card says that the
   machine is off, or cut from the network, else that the way from this device
   may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
