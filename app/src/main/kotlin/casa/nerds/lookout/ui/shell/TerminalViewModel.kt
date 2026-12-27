@@ -13,6 +13,7 @@ import casa.nerds.lookout.data.Unlocked
 import casa.nerds.lookout.data.TerminalEvent
 import casa.nerds.lookout.data.TerminalSession
 import casa.nerds.lookout.navigation.ShellKey
+import casa.nerds.lookout.store.StoredCluster
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,46 +134,48 @@ class TerminalViewModel(private val app: LookoutApplication, private val key: Sh
     app.shell.active()
     typed = false
     _state.update { it.copy(live = true, noShell = false) }
-    running =
-      sessions.launch {
-        val started = SystemClock.elapsedRealtime()
-        var open: TerminalSession? = null
-        val end =
-          try {
-            val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.run, it.machine, it.image) } ?: app.data(cluster).terminal(at.target, argv)
-            open = opened
-            session = opened
-            size?.let { (columns, rows) -> opened.resize(columns, rows) }
-            var last = TerminalEvent.End(null)
-            opened.events.collect { event ->
-              // A session stopped from this side is being hung up: what it still prints is not shown.
-              if (session !== opened) return@collect
-              when (event) {
-                is TerminalEvent.Output -> {
-                  app.shell.active()
-                  withContext(Dispatchers.Default) {
-                    val fullScreen = altScreen.active
-                    altScreen.feed(event.bytes)
-                    terminal.feed(event.bytes)
-                    if (fullScreen && !altScreen.active) terminal.recolor()
-                  }
-                }
-                is TerminalEvent.End -> last = event
+    running = sessions.launch { app.openShells.during(cluster.key, key.talos?.machine ?: at.target.pod) { hold(cluster, at, argv) } }
+  }
+
+  /** Runs [argv] in a session of its own until it ends, and says under it how it did. */
+  private suspend fun hold(cluster: StoredCluster, at: ShellPlace, argv: List<String>) {
+    val started = SystemClock.elapsedRealtime()
+    var open: TerminalSession? = null
+    val end =
+      try {
+        val opened = key.talos?.let { app.data(cluster).talosDebug.terminal(it.run, it.machine, it.image) } ?: app.data(cluster).terminal(at.target, argv)
+        open = opened
+        session = opened
+        size?.let { (columns, rows) -> opened.resize(columns, rows) }
+        var last = TerminalEvent.End(null)
+        opened.events.collect { event ->
+          // A session stopped from this side is being hung up: what it still prints is not shown.
+          if (session !== opened) return@collect
+          when (event) {
+            is TerminalEvent.Output -> {
+              app.shell.active()
+              withContext(Dispatchers.Default) {
+                val fullScreen = altScreen.active
+                altScreen.feed(event.bytes)
+                terminal.feed(event.bytes)
+                if (fullScreen && !altScreen.active) terminal.recolor()
               }
             }
-            last
-          } catch (e: CancellationException) {
-            throw e
-          } catch (e: Exception) {
-            TerminalEvent.End(null, e.message ?: e::class.simpleName)
+            is TerminalEvent.End -> last = event
           }
-        if (session !== open) return@launch
-        session = null
-        val took = ShellBlocks.duration(SystemClock.elapsedRealtime() - started)
-        separate(if (end.exit != null) app.getString(R.string.shell_term_exit, end.exit, took) else app.getString(R.string.shell_term_dropped, end.problem.orEmpty(), took))
-        // A debug container next to it is an answer for a pod only.
-        _state.update { it.copy(live = false, noShell = key.talos == null && NoShell.terminal(end.exit, end.problem, typed)) }
+        }
+        last
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        TerminalEvent.End(null, e.message ?: e::class.simpleName)
       }
+    if (session !== open) return
+    session = null
+    val took = ShellBlocks.duration(SystemClock.elapsedRealtime() - started)
+    separate(if (end.exit != null) app.getString(R.string.shell_term_exit, end.exit, took) else app.getString(R.string.shell_term_dropped, end.problem.orEmpty(), took))
+    // A debug container next to it is an answer for a pod only.
+    _state.update { it.copy(live = false, noShell = key.talos == null && NoShell.terminal(end.exit, end.problem, typed)) }
   }
 
   /** What a key of the keys row stands for, sent as if typed. */

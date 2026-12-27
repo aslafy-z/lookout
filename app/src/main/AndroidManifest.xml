@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.DETECT_SCREEN_CAPTURE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- A port-forward or a drain goes on while the app is left: a foreground service holds it, with a notification for as long as it runs. -->
+    <!-- A port-forward, a drain or a shell goes on while the app is left: a foreground service holds it, with a notification for as long as it runs. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- A drain goes on with the screen off: it asks again for what a budget holds. -->
@@ -142,6 +142,15 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Goes on with the drain of a Kubernetes node the person started and confirmed: its pods are evicted one by one, shown in a notification with a Stop button until the last one is gone. Follows a reboot the person asked for until the machine is back, 10 minutes at most." />
+        </service>
+        <!-- Holds the shell a person opened while they look at another app: Android cuts the connections of an app it froze. No other type fits: it moves no file and reaches no device. -->
+        <service
+            android:name=".shell.ShellService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the connection of a shell the person opened in a Kubernetes container while they look at another app, to copy a command for one, shown in a notification. The shell ends by itself after a minute away." />
         </service>
         <receiver
             android:name=".update.InstallReceiver"

@@ -30,6 +30,7 @@ import casa.nerds.lookout.data.Drains
 import casa.nerds.lookout.data.EndedDrain
 import casa.nerds.lookout.data.FetchQueues
 import casa.nerds.lookout.data.FileTransfers
+import casa.nerds.lookout.data.OpenShells
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.answering
@@ -54,6 +55,7 @@ import casa.nerds.lookout.demo.DemoSchemas
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
 import casa.nerds.lookout.drain.DrainService
+import casa.nerds.lookout.shell.ShellService
 import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
@@ -276,6 +278,9 @@ class LookoutApplication : Application() {
 
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)
+
+  /** The shell sessions that are open: a service keeps their connection while the app is left. */
+  val openShells = OpenShells { ShellService.start(this) }
 
   /** The port-forwards that run, of every cluster. */
   val forwards = PortForwards()

@@ -1102,7 +1102,12 @@ has the long press of a key as an action named after what it sends. A long press
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
-it ended, and Reconnect opens a new shell under it. Leaving the screen ends
+it ended, and Reconnect opens a new shell under it. An open session, or a
+line that runs, stays connected while you look at another app, to copy a
+command for instance: a foreground service holds it, with a notification
+that names the pod or the machine (not with the app lock on) and comes back
+to it on a tap, until the 60 s below are over. Lookout does not ask for the
+right to show it; without that right the shell is held the same. Leaving the screen ends
 the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
 connection closes. A program that takes neither key, an editor for one, stays
 in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
