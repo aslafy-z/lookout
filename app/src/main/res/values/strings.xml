@@ -2562,7 +2562,7 @@
     <string name="find_close">Close the search</string>
     <string name="yaml_close">Close the editor</string>
     <string name="yaml_review">Review</string>
-    <string name="yaml_changed">This object changed on the cluster since you opened it.</string>
+    <string name="yaml_changed">A value you edited changed on the cluster since you opened it.</string>
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
@@ -2580,7 +2580,7 @@
     <string name="yaml_leave_title">Discard your edits?</string>
     <string name="yaml_leave_discard">Discard</string>
     <string name="yaml_leave_stay">Keep editing</string>
-    <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
+    <string name="yaml_conflict">A value you edited changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
     <string name="write_yaml_title">Change %1$s</string>
     <string name="write_yaml_done">Changed</string>

@@ -295,6 +295,8 @@ private fun EditFormWindow(
   val data = rememberClusterData()
   val catalog = data?.catalog?.state?.collectAsStateWithLifecycle()?.value?.value
   val edited = { EditForm.edited(from, from.fields + state.added, state.typed) }
+  // What the cluster changed elsewhere in the object goes along with the edit.
+  val clash = from.obj != live.obj && remember(from, live, state.added, state.typed) { !YamlEdit.fits(live.obj, from.obj, edited()) }
   CreateFormWindow(
     type,
     name,
@@ -310,7 +312,7 @@ private fun EditFormWindow(
       if (data == null) emptyList() else if (port != null) portsOf(data, port, namespace) else namesOf(data, catalog, FormNames.of(type, f), namespace) + wordsOf(catalog, type, f)
     },
     notice =
-      if (from.obj == live.obj) null
+      if (!clash) null
       else {
         {
           Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {

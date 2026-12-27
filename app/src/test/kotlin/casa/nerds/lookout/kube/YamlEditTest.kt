@@ -310,6 +310,82 @@ class YamlEditTest {
     assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(later, base, base) }
   }
 
+  /** An Argo CD Application with [annotations] and the revision it follows. */
+  private fun application(annotations: String?, revision: String = "main", more: String = "") =
+    obj(
+      """{"apiVersion":"argoproj.io/v1alpha1","kind":"Application","metadata":{"name":"site","namespace":"argocd","resourceVersion":"41"${annotations?.let { ""","annotations":$it""" }.orEmpty()}},
+      "spec":{"source":{"targetRevision":"$revision","path":"site"},"project":"default"}$more}"""
+    )
+
+  @Test
+  fun whatAControllerChangedElsewhereGoesAlongWithTheEdit() {
+    val refresh = """{"argocd.argoproj.io/refresh":"hard"}"""
+    // Opened during a hard refresh, sent once Argo CD took its annotation away, and the other way round.
+    for ((then, later) in listOf(refresh to null, null to refresh)) {
+      val opened = YamlEdit.clean(application(then))
+      val edited = YamlEdit.clean(application(then, "v2"))
+      val now = application(later)
+      assertTrue(YamlEdit.fits(YamlEdit.clean(now), opened, edited))
+      assertEquals(
+        """
+        [
+          {"op":"test","path":"/metadata/resourceVersion","value":"41"},
+          {"op":"replace","path":"/spec/source/targetRevision","value":"v2"}
+        ]
+        """.trimIndent(),
+        YamlEdit.patch(now, opened, edited).body,
+      )
+    }
+  }
+
+  @Test
+  fun anAnnotationAddedBesideOneThatWentAwayIsAddedAlone() {
+    val opened = YamlEdit.clean(application("""{"argocd.argoproj.io/refresh":"hard"}"""))
+    val edited = YamlEdit.clean(application("""{"argocd.argoproj.io/refresh":"hard","owner":"me"}"""))
+    assertEquals("""  {"op":"add","path":"/metadata/annotations","value":{"owner":"me"}}""", YamlEdit.patch(application(null), opened, edited).body.lines()[2])
+  }
+
+  @Test
+  fun aSyncThatEndedMeanwhileIsNotAskedAgain() {
+    val opened = YamlEdit.clean(application(null, more = ""","operation":{"sync":{}}"""))
+    val edited = YamlEdit.clean(application(null, "v2", ""","operation":{"sync":{}}"""))
+    assertFalse(YamlEdit.patch(application(null), opened, edited).body.contains("operation"))
+  }
+
+  @Test
+  fun aValueChangedOnBothSidesIsRefusedAndTheTextMayWinOverItAlone() {
+    val opened = YamlEdit.clean(application(null))
+    val edited = YamlEdit.clean(application(null, "v2"))
+    val later = application("""{"note":"theirs"}""", "v1")
+    val live = YamlEdit.clean(later)
+    assertFalse(YamlEdit.fits(live, opened, edited))
+    assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(later, opened, edited) }
+    val held = YamlEdit.won(live, opened, edited)
+    assertTrue(YamlEdit.fits(live, held, edited))
+    assertEquals(
+      """
+      [
+        {"op":"test","path":"/metadata/resourceVersion","value":"41"},
+        {"op":"replace","path":"/spec/source/targetRevision","value":"v2"}
+      ]
+      """.trimIndent(),
+      YamlEdit.patch(later, held, edited).body,
+    )
+  }
+
+  @Test
+  fun aListChangedOnBothSidesIsRefused() {
+    fun list(vararg items: String) = JsonObject(configMap + ("items" to obj("""{"l":[${items.joinToString { "\"$it\"" }}]}""")["l"]!!))
+    val opened = YamlEdit.clean(list("a"))
+    assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(list("a", "b"), opened, YamlEdit.clean(list("a", "c"))) }
+  }
+
+  @Test
+  fun anEditTheClusterHoldsAlreadyIsNotSentAgain() {
+    val later = application(null, "v2")
+    assertThrows(ObjectChangedException::class.java) { YamlEdit.patch(later, YamlEdit.clean(application(null)), YamlEdit.clean(later)) }
+  }
+
   @Test
   fun theDiffShowsOnlyChangedLinesUnderWhereTheyAre() {
     val after = JsonObject(configMap + ("data" to obj("""{"greeting":"bonjour","nginx.conf":"server {\n  listen 8080;\n}\n"}""")) + ("status" to obj("""{"observed":9}""")))

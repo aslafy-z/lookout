@@ -592,15 +592,18 @@ own tool does:
   manager owned when a field is taken out of the text. The diff is the dry
   run's answer against the object now, in the YAML of the editor.
 
-  An object whose status alone moved since the editor opened is not a
-  conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent. When the API server refuses
+  An object that changed elsewhere since the editor opened is not a
+  conflict (its status, the annotation Argo CD puts on an application for a
+  refresh, a label somebody else set): the request takes the newer version
+  and holds only what the text changes. Labels, annotations and fields are
+  told apart one by one, a list counts as one value. When the text and the
+  cluster changed the same value, nothing is sent. When the API server refuses
   the patch as the object moved between the read and the patch, it is read
   and sent again, three times at most (a `test` that fails is answered
   422 without a reason, so Lookout reads the object again to tell a changed
   object from an edit the API server finds invalid). The confirmation says so and
-  goes back to the editor, which keeps the text and offers Keep my text (the
-  next diff then shows what the text would undo of the other change) or
+  goes back to the editor, which keeps the text and offers Keep my text (it
+  wins on the values both changed, and the next diff shows them) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
   text typed and not sent outlives the app: it is kept encrypted on the
