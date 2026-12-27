@@ -1,9 +1,9 @@
 [versions]
 profileinstaller = "1.4.1"
 androidGradlePlugin = "9.5.3"
-androidxCore = "1.19.1"
+androidxCore = "1.20.0"
 androidxLifecycle = "2.11.1"
-androidxActivity = "1.13.0"
+androidxActivity = "1.13.1"
 androidxComposeBom = "2026.12.00"
 androidxWindow = "1.5.1"
 androidxTest = "1.7.0"
@@ -20,13 +20,13 @@ snakeyamlEngine = "5.0.0"
 re2j = "1.9"
 bouncycastle = "1.87"
 serializationJson = "1.13.0"
-protobuf = "4.37.0"
+protobuf = "4.37.1"
 protobufPlugin = "0.10.1"
 biometric = "1.4.0"
 aboutLibraries = "15.3.0"
 termlib = "0.4.0"
 camerax = "1.7.0"
-zxing = "3.5.4"
+zxing = "3.6.0"
 
 [libraries]
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
