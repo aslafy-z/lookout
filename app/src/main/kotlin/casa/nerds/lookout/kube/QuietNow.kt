@@ -23,10 +23,11 @@ sealed interface ComingUp {
 }
 
 /**
- * Something an integration changed in the cluster at [at]: the object [kind] [name] of [group],
- * and what happened to it ([said]). A line of "Changed lately" on a quiet Now.
+ * Something an integration changed in the cluster at [at], or a machine that restarted then: the
+ * object [kind] [name] of [group], and what happened to it ([said]), to the ones [alike] too when
+ * the line stands for several. A line of "Changed lately" on a quiet Now.
  */
-data class Change(val kind: String, val group: String, val namespace: String, val name: String, val said: Txt, val at: Instant) {
+data class Change(val kind: String, val group: String, val namespace: String, val name: String, val said: Txt, val at: Instant, val alike: List<String> = emptyList()) {
   /** The object it was made to. */
   val ref: Ref
     get() = Ref(kind, namespace, name, group)
@@ -108,7 +109,7 @@ object QuietNow {
   }
 
   /** The last change of each object, the newest first: what [PAGE] leaves once "Coming up" has listed [comingUp] lines, from [LATELY_LEAST] to [SHOWN] of them. */
-  fun lately(comingUp: Int, vararg changes: List<Change>): Shown<Change> = capped(changes.flatMap { it }.sortedByDescending { it.at }.distinctBy { it.ref }, (PAGE - comingUp).coerceIn(LATELY_LEAST, SHOWN))
+  fun lately(comingUp: Int, vararg changes: List<Change>): Shown<Change> = capped(MachineStart.together(changes.flatMap { it }.sortedByDescending { it.at }.distinctBy { it.ref }), (PAGE - comingUp).coerceIn(LATELY_LEAST, SHOWN))
 
   private fun <T> capped(lines: List<T>, shown: Int = SHOWN): Shown<T> = Shown(lines.take(shown), (lines.size - shown).coerceAtLeast(0))
 

@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.talos.FleetFinding
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.raw
 import java.time.Duration
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -43,6 +44,32 @@ class MachineStartTest {
     assertEquals("Restarted 3 h ago", found("2026-12-25T07:00:00Z").single().line(now).en())
     assertEquals(emptyList<FleetFinding>(), found("2026-12-20T07:00:00Z"))
     assertEquals(emptyList<FleetFinding>(), found(null))
+  }
+
+  private fun machine(name: String, made: Instant = this.made) = KubeNode(NodeMeta(name, creationTimestamp = made.toString()))
+
+  @Test
+  fun machinesThatRestartedTogetherAreOneLine() {
+    val starts = mapOf("cp1" to "2026-12-25T03:00:00Z", "w1" to "2026-12-25T03:02:00Z", "w2" to "2026-12-25T03:01:00Z", "w3" to "2026-12-25T09:30:00Z", "w4" to "2026-12-20T03:00:00Z").mapValues { Instant.parse(it.value) }
+    val changes = MachineStart.changes(starts, listOf("cp1", "w1", "w2", "w3", "w4", "w5").map { machine(it) }, now)
+    assertEquals("lately, and known", listOf("cp1", "w1", "w2", "w3"), changes.map { it.name })
+    val synced = Change("Application", "argoproj.io", "argocd", "web", raw("synced"), Instant.parse("2026-12-25T04:00:00Z"))
+    val lately = QuietNow.lately(0, changes, listOf(synced)).shown
+    assertEquals(listOf("w3", "web", "w1"), lately.map { it.name })
+    assertEquals(listOf("Machine restarted", "synced", "3 machines restarted"), lately.map { it.said.en() })
+    assertEquals(listOf("cp1", "w2"), lately.last().alike)
+  }
+
+  @Test
+  fun aPowerCutIsToldWithWhatFailsSinceAndHidesNoDeploy() {
+    val starts = (1..4).associate { "w$it" to Instant.parse("2026-12-25T09:0$it:00Z") }
+    val changes = MachineStart.changes(starts, starts.keys.map { machine(it) }, now)
+    val synced = Change("Application", "argoproj.io", "argocd", "web", raw("synced"), Instant.parse("2026-12-25T08:40:00Z"))
+    val failing = AttentionItem.NotReadyWorkload(WorkloadRef("Deployment", "shop", "web"), listOf("web-1"), "2026-12-25T09:03:30Z")
+    val told = JustBefore.of(listOf(failing), changes + synced, now)
+    assertEquals(listOf("4 machines restarted", "synced"), told.shown.map { it.said.en() })
+    assertEquals("the closest before it failed first", "w3", told.shown.first().name)
+    assertEquals(0, told.more)
   }
 
   private fun last(reason: String?, code: Int, finishedAt: String?) = PodTrouble.lastRun(StateTerminated(reason, code, finishedAt = finishedAt), now).en()
