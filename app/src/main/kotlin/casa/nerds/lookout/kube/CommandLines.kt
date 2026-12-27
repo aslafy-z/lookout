@@ -44,11 +44,15 @@ internal object CommandLines {
     return all
   }
 
-  /** What [last] and [one], which starts within it, are together: the same value without the quotes of a script around it, or a word in place of a credential after another, is told by [one] alone. */
+  /**
+   * What [last] and [one], which starts within it, are together. The same value without the quotes
+   * of a script around it, or a word in place of a credential, is told by [one] alone, but a word
+   * with something of the value before it: that is still to hide.
+   */
   private fun joined(text: String, last: ChartSpot, one: ChartSpot): ChartSpot {
     val names = last.names + one.names
     return when {
-      one.isWord -> if (last.isWord || bare(one.value) == bare(last.value)) one.copy(names = names) else last
+      one.isWord && (last.isWord || bare(text.substring(last.start, one.start)).isEmpty()) -> one.copy(names = names)
       one.end > last.end -> spot(text, names, last.start, one.end)
       one.start == last.start && one.end == last.end -> last.copy(names = names)
       bare(one.value) == bare(last.value) -> one.copy(names = names)

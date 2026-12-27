@@ -111,6 +111,12 @@ class CommandLinesTest {
   }
 
   @Test
+  fun twoCredentialsOfALineComeBackEachInItsPlace() {
+    // The word of the second, `<hidden, value 2>`, has the comma a value within braces ends at.
+    assertEquals("run; -H \"X-Api-Key: <hidden>\" -d \"{\\\"password\\\": \\\"<hidden>\\\", \\\"level\\\": \\\"info\\\"}\"", shown("run; -H \"X-Api-Key: made-up-1\" -d \"{\\\"password\\\": \\\"made-up-2\\\", \\\"level\\\": \\\"info\\\"}\"").first)
+  }
+
+  @Test
   fun aFlagAndItsValueAreTwoItems() {
     val live = pod(""""command":${words("web", "--api-token")},"args":${words("made-up-1", "--password", "made-up-2", "--level", "info", "--token", "$(API_TOKEN)", "--secret", "--fast")}""")
     assertEquals(listOf("spec.containers[0].args[0]", "spec.containers[0].args[2]"), InlineCredentials.paths(live).map { InlineCredentials.text(it) })
