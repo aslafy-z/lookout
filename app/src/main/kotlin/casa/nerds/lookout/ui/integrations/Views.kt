@@ -53,6 +53,14 @@ object Views {
     return (asked.firstOrNull { it.isReady } ?: asked.firstOrNull())?.let { EtcdKey(it.address) }
   }
 
+  /**
+   * The machine a page of etcd [opened] through one asks now: the same while one of [nodes] has that
+   * address, else the one [etcdKey] picks. A network may give a control plane another address while
+   * the page stays open, and any member tells of all of them.
+   */
+  fun etcdNow(opened: String?, nodes: List<KubeNode>?): String? =
+    if (opened == null || nodes == null || nodes.any { it.address == opened }) opened else etcdKey(true, nodes)?.node ?: opened
+
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */
   fun list(found: List<Integration>, disabled: Set<String>, etcd: EtcdKey?): List<View> {
     fun active(kind: IntegrationKind) = found.any { it.kind == kind && it.id !in disabled && !it.unread }
