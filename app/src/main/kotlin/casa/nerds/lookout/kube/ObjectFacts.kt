@@ -86,29 +86,49 @@ object ObjectFacts {
     }
   }
 
+  /** The conditions of [obj]; a command in a message is read as that of a container, and an address may stop at its host ([SaidAddresses.of]). */
   fun conditions(obj: JsonObject): List<Condition> {
-    val succeeded = obj.at("kind")?.text() == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
-    val node = obj.at("kind")?.text() == "Node" && obj.at("apiVersion")?.text() == "v1"
+    val kind = obj.at("kind")?.text()
+    val succeeded = kind == "Pod" && obj.at("status", "phase")?.text() == "Succeeded"
+    val node = kind == "Node" && obj.at("apiVersion")?.text() == "v1"
     return (obj.at("status", "conditions") as? JsonArray).orEmpty().mapNotNull { c ->
       val o = c as? JsonObject ?: return@mapNotNull null
       val type = o.at("type")?.text() ?: return@mapNotNull null
-      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
+      val condition = Condition(type, o.at("status")?.text().orEmpty(), o.at("reason")?.text()?.ifEmpty { null }, o.at("message")?.text()?.ifEmpty { null }?.let { SaidAddresses.of(kind, it) }, since = o.at("lastTransitionTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }, problem = node && !nodeWorks(type))
       if (succeeded && !condition.healthy) condition.copy(neutral = true) else condition
     }
   }
+
+  /** The status that says something is wrong of a Node whose condition is of this [type]. */
+  fun wrongOfNode(type: String): String = if (nodeWorks(type)) "False" else "True"
+
+  /** [c], a condition of a Node, as [conditions] reads those of any object. */
+  fun ofNode(c: NodeCondition): Condition =
+    Condition(c.type, c.status, c.reason?.ifEmpty { null }, c.message?.ifEmpty { null }?.let { SaidAddresses.of("Node", it) }, since = instant(c.lastTransitionTime), problem = !nodeWorks(c.type))
 
   /**
    * Whether a condition of a Node says that something of it works. The kubelet and the node problem
    * detector name all the others after a problem (FrequentKubeletRestart, VMEventScheduled), with no word
    * in common; the monitoring agent of EKS ends its own with Ready, and k3s tells the voters of etcd.
+   * Anyone may write one more, "GPUHealthy" say, and its name tells which way it goes.
    */
-  private fun nodeWorks(type: String): Boolean = type.endsWith("Ready") || type == "EtcdIsVoter"
+  private fun nodeWorks(type: String): Boolean = type == "EtcdIsVoter" || WORKS.any { type.endsWith(it) }
+
+  /** With their capital: "Unhealthy" and "Unavailable" say the reverse. */
+  private val WORKS = listOf("Ready", "Healthy", "Available", "Succeeded", "Configured")
 
   fun labels(obj: JsonObject): Map<String, String> = strings(obj.at("metadata", "labels"))
 
-  /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML. */
+  /** Those of [labels] a page shows: what a Job writes on its pods under two names is shown under the current one. */
+  fun shownLabels(labels: Map<String, String>): Map<String, String> = labels.filterNot { (key, value) -> key in OF_JOB && labels["batch.kubernetes.io/$key"] == value }
+
+  private val OF_JOB = setOf("controller-uid", "job-name")
+
+  /** Annotations a person reads; the last-applied copy of the object and other blobs stay in the YAML, and the page has a row for its revision. */
   fun annotations(obj: JsonObject): Map<String, String> =
-    strings(obj.at("metadata", "annotations")).filterKeys { it != "kubectl.kubernetes.io/last-applied-configuration" }.filterValues { it.length <= READABLE }
+    strings(obj.at("metadata", "annotations")).filterKeys { it !in NOT_SHOWN }.filterValues { it.length <= READABLE }
+
+  private val NOT_SHOWN = setOf("kubectl.kubernetes.io/last-applied-configuration", "deployment.kubernetes.io/revision")
 
   /** The longest annotation a page shows. */
   const val READABLE = 300
@@ -116,16 +136,24 @@ object ObjectFacts {
   /** The traffic policy of a Service that keeps requests to the machine they come to: one without a pod of it drops them. */
   private const val LOCAL = "Local"
 
+  /** The one that sends them to any pod of the Service. */
+  private const val CLUSTER = "Cluster"
+
   /** A Service: type, cluster IP, outside addresses, those on its [machines] ([NodePorts]), ports, by what the [pods] it picks declare, selector, and what of its pods its traffic is kept to. */
   fun service(obj: JsonObject, pods: List<KubePod> = emptyList(), machines: Set<Txt> = emptySet()): List<Pair<Txt, Txt>> = buildList {
     val spec = obj.at("spec") as? JsonObject ?: return@buildList
     add(row(R.string.label_type, spec.at("type")?.text() ?: "ClusterIP"))
-    spec.at("clusterIP")?.text()?.let { add(row(R.string.label_cluster_ip, if (it == "None") txt(R.string.fact_headless) else raw(it))) }
+    // One of each IP version when it has both; the first is the one its name answers with first.
+    val inside = spec.list("clusterIPs").mapNotNull { it.text() }.ifEmpty { listOfNotNull(spec.text("clusterIP")) }
+    if (inside.isNotEmpty()) add(row(R.string.label_cluster_ip, if ("None" in inside) txt(R.string.fact_headless) else raw(inside.joinToString())))
     val outside =
       (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.let { i -> i.at("ip")?.text() ?: i.at("hostname")?.text() } } +
         (spec.at("externalIPs") as? JsonArray).orEmpty().mapNotNull { it.text() }
     outside.forEach { add(row(R.string.label_external, it)) }
     if (outside.isEmpty() && LoadBalancers.lacks(obj)) add(row(R.string.label_external, txt(R.string.fact_no_address_yet)))
+    // Who may reach it from outside, unless the ranges let in every address of each family they name.
+    if (spec.at("type")?.text() == "LoadBalancer")
+      spec.list("loadBalancerSourceRanges").mapNotNull { it.text() }.takeIf { it.groupBy { r -> ':' in r }.values.any { family -> family.none { r -> r.endsWith("/0") } } }?.let { add(row(R.string.label_only_from, it.joinToString())) }
     machines.forEach { add(row(R.string.label_through_machine, it)) }
     spec.at("externalName")?.text()?.let { add(row(R.string.label_external_name, it)) }
     (spec.at("ports") as? JsonArray).orEmpty().forEach { p ->
@@ -142,19 +170,35 @@ object ObjectFacts {
     spec.at("sessionAffinity")?.text()?.takeIf { it != "None" }?.let { add(row(R.string.label_session_affinity, it)) }
     if (spec.at("externalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_outside, txt(R.string.fact_traffic_outside_local)))
     if (spec.at("internalTrafficPolicy")?.text() == LOCAL) add(row(R.string.label_traffic_inside, txt(R.string.fact_traffic_inside_local)))
+    trafficFirst(spec)?.let { add(row(R.string.label_traffic, it)) }
+    // Its endpoints then all count as ready, whatever their pods say.
+    if (spec.at("publishNotReadyAddresses")?.text() == "true") add(row(R.string.label_not_ready_pods, txt(R.string.fact_not_ready_reached)))
+  }
+
+  /** The pods the traffic of a Service goes to first (`trafficDistribution`); null where it is kept to a machine, which goes before, or where Lookout does not know the word. */
+  private fun trafficFirst(spec: JsonObject): Txt? {
+    // Only a Service reached from outside has a policy for that traffic.
+    val policies = listOf(spec.at("internalTrafficPolicy")?.text() ?: CLUSTER, spec.at("externalTrafficPolicy")?.text())
+    if (CLUSTER !in policies) return null
+    return when (spec.at("trafficDistribution")?.text()) {
+      "PreferClose", "PreferSameZone" -> txt(R.string.fact_traffic_zone_first)
+      "PreferSameNode" -> txt(R.string.fact_traffic_machine_first)
+      else -> null
+    }
   }
 
   /**
    * For each address a LoadBalancer Service was given, as its row shows it, what a browser opens:
-   * the address on the Service's first port, when that port is TCP.
+   * the address on the Service's first port, when that port is TCP and may be a page ([ForwardPorts.opened]).
    */
   fun serviceUrls(obj: JsonObject): Map<Txt, String> {
     if (obj.at("spec", "type")?.text() != "LoadBalancer") return emptyMap()
     val first = (obj.at("spec", "ports") as? JsonArray)?.firstOrNull()
     if (first != null && (first.jsonAt("protocol") ?: "TCP") != "TCP") return emptyMap()
+    val scheme = ForwardPorts.opened(first) ?: return emptyMap()
     val port = first?.jsonAt("port")?.toIntOrNull()
     return (obj.at("status", "loadBalancer", "ingress") as? JsonArray).orEmpty()
-      .mapNotNull { i -> (i.jsonAt("ip") ?: i.jsonAt("hostname"))?.let { address -> HostUrl.loadBalancer(address, port)?.let { raw(address) to it } } }
+      .mapNotNull { i -> (i.jsonAt("ip") ?: i.jsonAt("hostname"))?.let { address -> HostUrl.of(address, https = scheme == "https", port = port)?.let { raw(address) to it } } }
       .toMap()
   }
 

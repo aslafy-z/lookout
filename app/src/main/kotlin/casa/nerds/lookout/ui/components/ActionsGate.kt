@@ -8,7 +8,9 @@ import casa.nerds.lookout.navigation.machineScreen
 import casa.nerds.lookout.navigation.rightToOpen
 import casa.nerds.lookout.store.StoredCluster
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -18,6 +20,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionsOff
 import casa.nerds.lookout.data.ReachState
 import casa.nerds.lookout.data.actionsOff
+import casa.nerds.lookout.data.heldTo
 import casa.nerds.lookout.data.logsOff
 import casa.nerds.lookout.navigation.LogsKey
 import casa.nerds.lookout.navigation.OwnedLog
@@ -69,6 +72,23 @@ fun rememberChanges(namespace: String?): Changes {
 }
 
 /**
+ * Why nothing can be created on the selected cluster now, asked from the page of an object whose changes are [here]: a copy may go to
+ * another namespace, where the credentials may do more. Off for those held to a few namespaces that write in none of them.
+ */
+@Composable
+fun rememberCreateOff(here: Changes): ActionsOff? {
+  val off = rememberActionsOff()
+  if (off != null || here.off == null) return off
+  val data = rememberClusterData() ?: return null
+  val read = loaded(data.access).value?.let(::heldTo) ?: return null
+  val writes = read.map { namespace -> key(namespace) { loaded(remember(data, namespace) { data.rules(namespace) }).value?.mayWrite } }
+  return ActionsOff.CREDENTIALS.takeIf { writes.all { it == false } }
+}
+
+/** Whether a row or a chip of the page opens what it names ([rememberOpens]); one that does not is a name to copy. */
+val LocalOpens = compositionLocalOf<(NavKey) -> Boolean> { { true } }
+
+/**
  * Whether the page of an object has something to show to the credentials of [changes]: false for
  * one outside every namespace that they may not read ([rightToOpen]). A machine paired with
  * Talos opens on what its API tells.
@@ -77,7 +97,8 @@ fun rememberChanges(namespace: String?): Changes {
 fun rememberOpens(changes: Changes): (NavKey) -> Boolean {
   val data = rememberClusterData()
   val talos by produceState(false, data) { (data?.talosPaired ?: flowOf(false)).collect { value = it } }
-  return remember(changes, talos) { { key -> key !is ObjectKey || changes.may(rightToOpen(key)) || (talos && machineScreen(key) != null) } }
+  val catalog = loaded(data?.catalog).value
+  return remember(changes, talos, catalog) { { key -> key !is ObjectKey || changes.may(rightToOpen(key, catalog)) || (talos && machineScreen(key) != null) } }
 }
 
 /** Whether [of] can be reached now ([casa.nerds.lookout.data.Reach]); reachable when there is no cluster. */

@@ -48,6 +48,20 @@ fun NowUiState.Ready.assessed(items: List<AttentionItem>, at: Long, failedMeanwh
   return if (failedMeanwhile) live.without(saved) else live
 }
 
+/** When what a background read leaves out was read, while an item of it still shows as the snapshot saved it; null once all of it is of this run. */
+val NowUiState.Ready.heldSince: Long?
+  get() =
+    appReadAt.takeIf {
+      listOf<Pair<NowPart, List<AttentionItem>>>(
+          NowPart.OfCluster.VOLUMES to volumes,
+          NowPart.OfCluster.ALERT_RULES to alertRules,
+          NowPart.OfTalos(TalosRead.SERVICES) to talos,
+          NowPart.OfTalos(TalosRead.FLEET) to fleet,
+          NowPart.OfTalos(TalosRead.ETCD) to etcdTrouble,
+        )
+        .any { (part, items) -> part in saved && items.isNotEmpty() }
+    }
+
 /** This state without what the snapshot saved of [parts]. */
 private fun NowUiState.Ready.without(parts: Set<NowPart>): NowUiState.Ready =
   parts.fold(copy(saved = saved - parts)) { s, part ->
@@ -74,16 +88,16 @@ private fun NowUiState.Ready.without(kind: IntegrationKind): NowUiState.Ready {
 }
 
 /**
- * These items with the scheduler's message the same pod had in [shown] (the snapshot, or the read
+ * These items with the scheduler's message, or the scheduler that wrote none, the same pod had in [shown] (the snapshot, or the read
  * before) where they carry none yet: the pods' table lines have no message, which comes once the
  * pods are read whole. Its row keeps its words and its height in between. A replacement pod starts
  * with none; a pod that is not read whole again (past the pods read whole per poll, or its read
  * failed) keeps its own last message.
  */
 internal fun List<AttentionItem>.withMessagesOf(shown: List<AttentionItem>?): List<AttentionItem> {
-  val messages = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().mapNotNull { u -> u.message?.let { u.said to it } }.toMap()
-  if (messages.isEmpty()) return this
-  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null) messages[item.said]?.let { item.copy(message = it) } ?: item else item }
+  val told = shown.orEmpty().filterIsInstance<AttentionItem.Unschedulable>().filter { it.message != null || it.unseen != null }.associateBy { it.said }
+  if (told.isEmpty()) return this
+  return map { item -> if (item is AttentionItem.Unschedulable && item.message == null && item.unseen == null) told[item.said]?.let { item.copy(message = it.message, unseen = it.unseen, asked = it.asked) } ?: item else item }
 }
 
 /** The workload and the pod the scheduler's message is read from. */

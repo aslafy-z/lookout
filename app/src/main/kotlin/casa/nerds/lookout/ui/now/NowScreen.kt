@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.now
 
+import casa.nerds.lookout.ui.components.saidOf
 import casa.nerds.lookout.integrations.ArgoProgress
 import casa.nerds.lookout.integrations.IntegrationModule
 import casa.nerds.lookout.kube.ClusterDns
@@ -11,9 +12,11 @@ import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.ModuleTile
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.TalosRead
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.LocalPageReads
 import casa.nerds.lookout.ui.components.PullToRead
@@ -86,7 +89,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
 import casa.nerds.lookout.navigation.target
 import casa.nerds.lookout.navigation.isSelected
 import casa.nerds.lookout.navigation.OfferRest
@@ -128,10 +130,11 @@ import casa.nerds.lookout.ui.settings.SettingsGear
 import casa.nerds.lookout.kube.Attention
 import casa.nerds.lookout.kube.AttentionEntry
 import casa.nerds.lookout.kube.AttentionItem
+import casa.nerds.lookout.kube.AutoscalerWords
 import casa.nerds.lookout.kube.ScaleUpEvents
-import casa.nerds.lookout.kube.Scheduling
 import casa.nerds.lookout.kube.NodeRemoval
 import casa.nerds.lookout.kube.PodFailure
+import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.RepeatedFailures
 import casa.nerds.lookout.kube.Reason
 import casa.nerds.lookout.kube.ReasonClass
@@ -163,6 +166,7 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.shownBeside
 import casa.nerds.lookout.ui.components.timeLeft
 import casa.nerds.lookout.ui.components.timeOfDay
 import casa.nerds.lookout.kube.Change
@@ -192,6 +196,7 @@ import casa.nerds.lookout.ui.oidc.SignInCard
 import casa.nerds.lookout.ui.oidc.needsSignIn
 import casa.nerds.lookout.ui.cloud.rememberSignInStatus
 import casa.nerds.lookout.ui.components.SheetTitle
+import casa.nerds.lookout.ui.components.lasted
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.ui.theme.number
 import java.time.Duration
@@ -318,13 +323,14 @@ private fun SnoozedSheet(snoozed: List<Pair<AttentionItem, Snooze>>, onUnsnooze:
       snoozed.forEach { (item, snooze) ->
         val id = item.id
         val until = snooze.until?.let { stringResource(R.string.now_snoozed_until, clockTime(it)) } ?: stringResource(R.string.now_snoozed_until_change)
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.heightIn(min = 56.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           HealthGlyph(if (item.severity == Severity.FAIL) Health.FAIL else Health.WARN, size = 12.dp)
           Column(Modifier.weight(1f)) {
             Text(itemName(item), fontFamily = Mono, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(id.kind, id.namespace, until).filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
           }
-          TextButton(onClick = { onUnsnooze(item) }) { Text(stringResource(R.string.now_unsnooze)) }
+          val word = stringResource(R.string.now_unsnooze)
+          TextButton(onClick = { onUnsnooze(item) }, modifier = Modifier.saidOf(word, itemName(item))) { Text(word) }
         }
       }
     }
@@ -393,10 +399,10 @@ private fun NowContent(
   val owned = s.withSavedOwners()
   // While something fails, what was deployed about when it began.
   val before =
-    remember(entries, owned.owners, s.changes) {
+    remember(entries, owned.owners, s.changes, s.restarts) {
       val listed = entries.flatMap { if (it is AttentionEntry.Group) it.items else listOf((it as AttentionEntry.One).item) }
       val managers = listed.mapNotNull { owned.ownerOf(it)?.target }.toSet()
-      JustBefore.of(listed, s.changes.values.flatten(), now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
+      JustBefore.of(listed, s.changes.values.flatten() + s.restarts, now) { ObjectKey(it.kind, it.namespace, it.name, it.group) in managers }
     }
   // Beside the list, before the person opens anything: the first item that needs them; with none, or a cluster that does not answer, the cluster's own page.
   // A snapshot of an earlier run is not a read: an empty one does not stand for a quiet cluster yet.
@@ -609,9 +615,9 @@ private fun NowContent(
       val comingUp = s.comingUp
       val lately = s.lately
       if (!comingUp.isEmpty) item(key = "coming-up") { ComingUpSection(comingUp, s.key, now, navigate) }
-      if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) }
+      if (!lately.isEmpty) item(key = "lately") { LatelySection(stringResource(R.string.now_lately), lately, now, navigate) { openTab(TopLevel.ORBIT) } }
     } else if (!pane.compact) {
-      if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) }
+      if (!before.isEmpty) item(key = "just-before") { LatelySection(stringResource(R.string.now_just_before), before, now, navigate) { openTab(TopLevel.ORBIT) } }
     }
   }
 }
@@ -647,14 +653,16 @@ private fun ComingUpSection(lines: Shown<ComingUp>, cluster: String, now: Instan
   }
 }
 
-/** What the integrations changed, the newest first, under [title]: each line opens its object. */
+/** What the integrations changed and the machines that restarted, under [title]: each line opens its object, one of several machines [onMachines]. */
 @Composable
-private fun LatelySection(title: String, lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit) {
+private fun LatelySection(title: String, lines: Shown<Change>, now: Instant, navigate: (NavKey) -> Unit, onMachines: () -> Unit) {
   QuietSection(title, lines.more) {
     lines.shown.forEachIndexed { i, line ->
       if (i > 0) Hairline(Modifier.padding(horizontal = 8.dp))
       val ago = agoPhrase(line.at, now)
-      QuietRow(line.name, "${line.said.text()} · $ago") { navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) }
+      QuietRow(few(listOf(line.name) + line.alike, MACHINES_NAMED), "${line.said.text()} · $ago") {
+        if (line.alike.isEmpty()) navigate(ObjectKey(line.kind, line.namespace, line.name, line.group)) else onMachines()
+      }
     }
   }
 }
@@ -679,6 +687,9 @@ private fun QuietRow(title: String, detail: String, onClick: () -> Unit) {
     Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
   }
 }
+
+/** A line of machines names this many, then counts the rest. */
+private const val MACHINES_NAMED = 3
 
 /** Shown in a tile until its call answers. */
 private const val PENDING = "–"
@@ -724,10 +735,7 @@ private fun Modifier.flatRow(nested: Boolean, end: Dp, onClick: () -> Unit): Mod
 
 /** The box of a flat row without the insets of its content: the whole line, marked while its page shows beside the list. */
 @Composable
-private fun Modifier.rowTap(onClick: () -> Unit): Modifier {
-  val mark = if (LocalRowSelected.current) Modifier.background(MaterialTheme.colorScheme.primaryContainer) else Modifier
-  return fillMaxWidth().then(mark).clickable(onClick = onClick)
-}
+private fun Modifier.rowTap(onClick: () -> Unit): Modifier = fillMaxWidth().shownBeside(LocalRowSelected.current).clickable(onClick = onClick)
 
 /**
  * Lays a flat row that follows another over the list's [gap] above it, when [join]: its hairline
@@ -802,13 +810,14 @@ private fun RankHeader(severity: Severity, count: Int) {
 
 /**
  * An item in a compact list: its glyph, its name cut in the middle, and the one [line] that
- * tells its state. A tap opens it beside the list, which marks the row.
+ * tells its state. A tap opens it beside the list, which marks the row; that of a group unfolds
+ * it, and [state] says whether it is.
  */
 @Composable
-private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, onClick: () -> Unit) {
+private fun CompactRow(health: Health, nested: Boolean, title: String, line: String, state: String? = null, onClick: () -> Unit) {
   val selected = LocalRowSelected.current
   Row(
-    Modifier.fillMaxWidth().background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 24.dp else 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+    Modifier.fillMaxWidth().shownBeside(selected).then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier).clickable(onClick = onClick).heightIn(min = 48.dp).padding(start = if (nested) 24.dp else 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -830,11 +839,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
   when (item) {
     is AttentionItem.FailingWorkload -> FailingRow(item, log, note, owner, nested, logsOff, navigate, onSnooze)
     is AttentionItem.Alert -> {
-      val n = item.instances.size
-      val first = item.instances.first()
-      val firing = pluralStringResource(R.plurals.now_alert_detail, n, n)
       // One alert opens on its page; several of one name on the list, which groups them by name.
-      SimpleRow(health, nested, where, item.name, listOfNotNull(firing, first.summary).joinToString(" · "), onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, AlertWords.firing(item, now).text(), onSnooze = onSnooze) { open() }
     }
     is AttentionItem.FailedJob -> {
       val started = instant(item.started)
@@ -866,7 +872,8 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NotReadyWorkload -> {
       val n = item.pods.size
       val detail = pluralStringResource(R.plurals.now_not_ready_detail, n, n, ago(instant(item.since), now))
-      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, item.warning?.let { Causes.of(it) }, removalLine(item.removal)).joinToString("\n"), note = note, onSnooze = onSnooze) {
+      val cause = item.gate?.let { PodTrouble.gate(it).text() } ?: item.warning?.let { Causes.of(it) }
+      SimpleRow(health, nested, where, if (n == 1) item.pods.first() else item.workload.name, listOfNotNull(detail, cause, removalLine(item.removal), lostLine(item.lost)).joinToString("\n"), note = note, onSnooze = onSnooze) {
         open()
       }
     }
@@ -913,11 +920,11 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
       }
     }
     is TalosItem -> if (item.severity == Severity.UNDER_WAY) UnderWayRow(item, note, nested, open) { lasted -> item.message(lasted?.let(::raw)).text() } else {
-      val lasted = instant(item.since)?.let { raw(ago(it, now)) }
-      SimpleRow(health, nested, where, itemName(item), item.message(lasted).text(), note = note, onSnooze = onSnooze) { open() }
+      val since = instant(item.since)?.let { raw(lasted(it, now)) }
+      SimpleRow(health, nested, where, itemName(item), item.message(since).text(), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.OfModule -> if (item.underWay) UnderWayRow(item, note, nested, open) { lasted -> listOfNotNull(item.message.text(), lasted).joinToString(" · ") } else {
-      val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), ago(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
+      val happened = item.event?.let { if (it.lasting) stringResource(R.string.now_lasting, it.said.text(), lasted(instant(it.at), now)) else "${it.said.text()} ${agoPhrase(instant(it.at), now)}" }
       val message = listOfNotNull(Causes.of(item.message).text().ifEmpty { null }, item.waits?.let { pluralStringResource(R.plurals.now_pods_wait, it, it) }).joinToString(" · ")
       // Before the message, which may be long and is cut last.
       val holds = item.holds.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.now_objects_wait, it, it) }
@@ -939,15 +946,19 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
     is AttentionItem.NoAddress -> {
       SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.service_no_address), item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
+    is AttentionItem.NotReadyObject -> {
+      val lasts = item.since?.let { stringResource(R.string.object_not_ready_for, ago(instant(it), now)) } ?: stringResource(R.string.state_not_ready)
+      SimpleRow(health, nested, where, item.name, listOfNotNull(lasts, item.said).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+    }
     is AttentionItem.StuckAutoscaler -> {
       val lasts = ago(instant(item.since), now)
       val said =
         if (item.most != null) stringResource(R.string.now_autoscaler_held, item.most, lasts)
         else stringResource(if (item.unread) R.string.now_autoscaler_unread else R.string.now_autoscaler_cannot, lasts)
-      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(said, item.message?.let { AutoscalerWords.say(it).text() }).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.StuckNamespace -> {
-      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.holding).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
+      SimpleRow(health, nested, where, item.name, listOfNotNull(stringResource(R.string.now_stuck_namespace, ago(instant(item.since), now)), item.hold.why?.text(), item.hold.remains?.text()).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     }
     is AttentionItem.ApiDown -> {
       val others = item.others.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.now_api_others, it.joinToString()) }
@@ -983,22 +994,14 @@ private fun ItemContent(item: AttentionItem, health: Health, log: String?, note:
         }
       SimpleRow(health, nested, where, stringResource(R.string.now_server_certificate_title), detail, note = note, onSnooze = onSnooze) { open() }
     }
-    is AttentionItem.AlertRules -> {
-      val lost = item.lost
-      val detail =
-        when {
-          item.down -> stringResource(R.string.now_alerts_unsent, item.engine)
-          lost != null -> pluralStringResource(R.plurals.now_alerts_lost, lost, lost, item.engine)
-          item.total == 0 -> stringResource(R.string.now_rules_down, item.engine)
-          else -> pluralStringResource(R.plurals.now_rules_failing, item.total, item.failing, item.total, item.engine)
-        }
-      SimpleRow(health, nested, where, stringResource(if (lost != null) R.string.now_alerts_lost_title else R.string.now_rules_title), listOfNotNull(detail, item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
-    }
+    is AttentionItem.ClocksApart -> SimpleRow(health, nested, where, stringResource(R.string.now_clock_title), item.said.text(), note = note, onSnooze = onSnooze) { open() }
+    is AttentionItem.AlertRules ->
+      SimpleRow(health, nested, where, item.title.text(), listOfNotNull(item.said.text(), item.error).joinToString("\n"), note = note, onSnooze = onSnooze) { open() }
     is AttentionItem.Unschedulable -> {
       // What a node autoscaler said of it: a node on its way, or why none comes.
       val scaleUp = item.scaleUp?.let { ScaleUpEvents.said(it) }?.said?.text()
       // The autoscaler's words come first: they say whether to wait.
-      val said = listOfNotNull(scaleUp, item.message?.let(Scheduling::said)?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
+      val said = listOfNotNull(scaleUp, item.why?.text() ?: stringResource(R.string.now_unschedulable)).joinToString("\n")
       SimpleRow(health, nested, where, item.workload.name, said, note = note, onSnooze = onSnooze) {
         open()
       }
@@ -1026,7 +1029,7 @@ private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, ope
   val line = what(instant(since)?.let { ArgoProgress.elapsed(Duration.between(it, now)) })
   // A compact list draws it as its other rows, and marks it when its app shows beside the list.
   if (LocalPane.current.compact) {
-    CompactRow(Health.PENDING, nested, itemName(item), line, open)
+    CompactRow(Health.PENDING, nested, itemName(item), line, onClick = open)
     return
   }
   Row(
@@ -1041,9 +1044,6 @@ private fun UnderWayRow(item: AttentionItem, note: String?, nested: Boolean, ope
     }
   }
 }
-
-/** A time an item carries as text, null when it does not read. */
-private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /** What the items of [group] have in common, as the title of its card. */
 @Composable
@@ -1068,8 +1068,13 @@ private fun groupTitle(group: AttentionEntry.Group): String {
         else -> stringResource(R.string.now_group_cronjobs, n)
       }
     ReasonClass.UNSCHEDULABLE -> stringResource(R.string.now_group_unschedulable, n)
-    ReasonClass.NOT_READY -> stringResource(R.string.now_group_nodes, n)
-    ReasonClass.PRESSURE -> if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n) else stringResource(R.string.now_group_pressure, n, group.trouble.replace("+", ", "))
+    ReasonClass.NOT_READY -> (group.items.first() as? AttentionItem.NodeNotReady)?.zone?.let { stringResource(R.string.now_group_zone, it, n) } ?: stringResource(R.string.now_group_nodes, n)
+    ReasonClass.PRESSURE ->
+      if (group.trouble == Reason.DISK) stringResource(R.string.now_group_disk, n)
+      else {
+        val under = (group.items.first() as? AttentionItem.NodePressure)?.problems.isNullOrEmpty()
+        stringResource(if (under) R.string.now_group_pressure else R.string.now_group_node_reports, n, group.trouble.replace("+", ", "))
+      }
     ReasonClass.CORDONED -> stringResource(R.string.now_group_cordoned, n)
     ReasonClass.CLOSED -> stringResource(R.string.now_group_node_closed, n)
     ReasonClass.STUCK_DELETION -> stringResource(R.string.now_group_stuck_deletion, n)
@@ -1103,6 +1108,7 @@ private fun groupTitle(group: AttentionEntry.Group): String {
     ReasonClass.STUCK_NAMESPACE -> stringResource(R.string.now_group_stuck_namespaces, n)
     ReasonClass.SIGNING_REQUEST -> stringResource(R.string.now_group_requests, n)
     ReasonClass.ADDRESS -> stringResource(R.string.now_group_no_address, n)
+    ReasonClass.OBJECT -> stringResource(R.string.now_group_objects_not_ready, group.trouble.substringBefore('.'), n)
     ReasonClass.AUTOSCALER ->
       stringResource(
         when (group.trouble) {
@@ -1124,8 +1130,8 @@ private fun groupTitle(group: AttentionEntry.Group): String {
 private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, divider: Boolean, onSnooze: (() -> Unit)?, onToggle: () -> Unit) {
   val namespaces = group.namespaces
   val where =
-    if (namespaces.isEmpty()) group.items.joinToString(limit = SHOWN_IN_GROUP) { it.id.name }
-    else listOfNotNull(group.machine?.let { stringResource(R.string.now_group_on, it) }, stringResource(R.string.now_group_in, namespaces.joinToString(limit = SHOWN_IN_GROUP))).joinToString(" · ")
+    if (namespaces.isEmpty()) few(group.items.map { it.id.name }, SHOWN_IN_GROUP)
+    else listOfNotNull(group.machine?.let { stringResource(R.string.now_group_on, it) }, stringResource(R.string.now_group_in, few(namespaces, SHOWN_IN_GROUP))).joinToString(" · ")
   val state = stringResource(if (open) R.string.now_group_open else R.string.now_group_closed)
   val checking = LocalNowChecking.current
   CompositionLocalProvider(LocalChecked provides checkedShare(group.items.any(checking::of))) { GroupLines(group, title, where, state, divider, onSnooze, open, onToggle) }
@@ -1134,7 +1140,7 @@ private fun GroupRow(group: AttentionEntry.Group, title: String, open: Boolean, 
 @Composable
 private fun GroupLines(group: AttentionEntry.Group, title: String, where: String, state: String, divider: Boolean, onSnooze: (() -> Unit)?, open: Boolean, onToggle: () -> Unit) {
   if (LocalPane.current.compact) {
-    Box(Modifier.semantics { stateDescription = state }) { CompactRow(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, nested = false, title, where, onToggle) }
+    CompactRow(if (group.severity == Severity.FAIL) Health.FAIL else Health.WARN, nested = false, title, where, state, onToggle)
     return
   }
   Column(Modifier.joinAbove(divider, listGap(LocalPane.current.compact))) {
@@ -1148,15 +1154,15 @@ private fun GroupLines(group: AttentionEntry.Group, title: String, where: String
       }
       // Snooze keeps the right edge, where every row has it.
       Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = icons, modifier = Modifier.align(Alignment.CenterVertically).size(20.dp).rotate(if (open) 270f else 90f))
-      onSnooze?.let { SnoozeButton(icons, it, Modifier.align(Alignment.CenterVertically)) }
+      onSnooze?.let { SnoozeButton(title, icons, it, Modifier.align(Alignment.CenterVertically)) }
     }
   }
 }
 
-/** Opens the choice of how long to set an item aside: on its right edge, under the thumb. */
+/** Opens the choice of how long to set an item aside ([of], its name): on its right edge, under the thumb. */
 @Composable
-private fun SnoozeButton(tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
-  IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(R.drawable.ic_snooze), contentDescription = stringResource(R.string.now_snooze), tint = tint) }
+private fun SnoozeButton(of: String, tint: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
+  IconButton(onClick = onClick, modifier = modifier) { Icon(painterResource(R.drawable.ic_snooze), contentDescription = stringResource(R.string.now_snooze) + " " + of, tint = tint) }
 }
 
 /** A group names this many namespaces or objects, then counts the rest. */
@@ -1302,7 +1308,7 @@ private fun OpenFailingRow(item: AttentionItem.FailingWorkload, log: String?, no
         val state = if (LocalRowSelected.current) LocalContentColor.current else checkedColor(MaterialTheme.colorScheme.error)
         CheckedText(FailingWords.headline(item, failure, rememberNow(RETRY_TICK)).text(), style = MaterialTheme.typography.labelLarge, color = state)
       }
-      SnoozeButton(soft, onSnooze)
+      SnoozeButton(item.workload.name, soft, onSnooze)
     }
     if (cause != null) {
       val tap = if (cause.from == Cause.From.LOG && off == null) Modifier.clickable(onClickLabel = stringResource(R.string.now_logs)) { navigate(logs) }.heightIn(min = 48.dp) else Modifier
@@ -1369,7 +1375,7 @@ private fun FailingRow(item: AttentionItem.FailingWorkload, log: String?, note: 
       owner?.let { OwnerLine(it, MaterialTheme.colorScheme.onSurfaceVariant, navigate) }
     }
     if (failure.hasLog) TextButton(onClick = { navigate(logs) }, enabled = off == null, modifier = Modifier.align(Alignment.CenterVertically).semantics { why?.let { stateDescription = it } }) { Text(stringResource(R.string.now_logs)) }
-    SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
+    SnoozeButton(item.workload.name, MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }
 
@@ -1399,7 +1405,7 @@ private fun OwnerLine(owner: Owner, color: Color, navigate: (NavKey) -> Unit) {
 @Composable
 private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: String, detail: String, note: String? = null, onSnooze: () -> Unit, onClick: () -> Unit) {
   if (LocalPane.current.compact) {
-    CompactRow(health, nested, title, compactLine(detail), onClick)
+    CompactRow(health, nested, title, compactLine(detail), onClick = onClick)
     return
   }
   Row(Modifier.flatRow(nested, end = 0.dp, onClick = onClick), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1409,7 +1415,7 @@ private fun SimpleRow(health: Health, nested: Boolean, where: String?, title: St
       CheckedText(detail, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
       if (note != null) CheckedText(note, style = MaterialTheme.typography.bodySmall, color = checkedColor(MaterialTheme.colorScheme.error), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-    SnoozeButton(MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
+    SnoozeButton(title, MaterialTheme.colorScheme.onSurfaceVariant, onSnooze, Modifier.align(Alignment.CenterVertically))
   }
 }
 

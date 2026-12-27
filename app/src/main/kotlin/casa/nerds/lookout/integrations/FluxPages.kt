@@ -1,14 +1,14 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.int
-import casa.nerds.lookout.integrations.Conditions.isTrue
-import casa.nerds.lookout.integrations.Conditions.namespace
-import casa.nerds.lookout.integrations.Conditions.settingUp
-import casa.nerds.lookout.integrations.Conditions.time
-import casa.nerds.lookout.integrations.Conditions.why
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.int
+import casa.nerds.lookout.kube.Conditions.isTrue
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.settingUp
+import casa.nerds.lookout.kube.Conditions.time
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -19,6 +19,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.WriteEnd
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.durationSaid
+import casa.nerds.lookout.kube.goDuration
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.stat
@@ -64,19 +65,21 @@ object FluxPages {
     val (headline, problem) = fluxState(obj)
     val applied = status?.at("lastAppliedRevision")?.text()
     val attempted = status?.at("lastAttemptedRevision")?.text()
+    // The revisions the list of the last changes has below: no row repeats one.
+    val listed = status.list("history").mapNotNull { it.text("metadata", "revision") }
     val source = fluxSource(spec?.at("sourceRef"), ns)
     val needs = spec.list("dependsOn").mapNotNull { d -> d.at("name")?.text()?.let { Ref("Kustomization", d.at("namespace")?.text() ?: ns, it, KUSTOMIZE) } }
     val stats =
       listOfNotNull(
-        // The commit alone fits a tile; the branch is in the row below.
+        // The commit alone fits a tile; the branch is in the list of changes, or in the row below.
         applied?.let { stat(shortRevision(it).substringAfter('@'), R.string.stat_applied_revision, attempted != null && attempted != it) },
       )
     val rows =
       listOfNotNull(
         source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
         spec?.at("path")?.text()?.let { row(R.string.label_path, it) },
-        applied?.let { row(R.string.label_applied_revision, it) },
-        attempted?.takeIf { it != applied }?.let { row(R.string.label_attempted_revision, it) },
+        applied?.takeIf { it !in listed }?.let { row(R.string.label_applied_revision, it) },
+        attempted?.takeIf { it != applied && it !in listed }?.let { row(R.string.label_attempted_revision, it) },
         spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         spec?.at("prune")?.text()?.let { row(R.string.label_prune, txt(if (it == "true") R.string.word_on else R.string.word_off)) },
         spec?.at("targetNamespace")?.text()?.let { row(R.string.label_target_namespace, it) },
@@ -107,11 +110,9 @@ object FluxPages {
    */
   private fun applied(status: JsonElement?, url: String?, now: Instant): List<Entry> {
     val kept = status.list("history")
-    fun time(entry: JsonElement, field: String) = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
     return kept.mapIndexedNotNull { i, entry ->
       val revision = entry.text("metadata", "revision") ?: return@mapIndexedNotNull null
-      // Manifests that came back keep the date of their first time: they came after the ones before them were last applied.
-      val came = listOfNotNull(time(entry, "firstReconciled"), kept.getOrNull(i + 1)?.let { time(it, "lastReconciled") }).maxOrNull()
+      val came = came(kept, i)
       val before = kept.drop(i + 1).firstOrNull { it.text("digest") != entry.text("digest") }?.text("metadata", "revision")
       val commit = revision.substringAfterLast(':')
       Entry(
@@ -122,8 +123,45 @@ object FluxPages {
     }
   }
 
+  /** When the manifests of the entry [i] of the history [kept] came. Those that came back keep the date of their first time: they came after the ones before them were last applied. */
+  private fun came(kept: List<JsonElement>, i: Int): Instant? {
+    val before = kept.drop(i + 1).firstOrNull { it.text("digest") != kept[i].text("digest") && it.text("lastReconciledStatus") in APPLIED }
+    return listOfNotNull(dated(kept[i], "firstReconciled"), before?.let { dated(it, "lastReconciled") }).maxOrNull()
+  }
+
+  /**
+   * When each set of manifests of the Kustomization [obj] was applied, the newest first, as Flux
+   * 2.7 and later keep it. A set has an entry for each way it ended: it is told once, at the first
+   * of them, and one that was refused was not applied. The revision of an entry is that of its last
+   * reconciliation, so it does not tell which commit brought the manifests.
+   */
+  internal fun changes(obj: JsonObject): List<Instant> {
+    val sets = mutableListOf<MutableList<JsonElement>>()
+    for (entry in obj.at("status").list("history").filter { it.text("lastReconciledStatus") in APPLIED }) {
+      if (sets.isNotEmpty() && sets.last().last().text("digest") == entry.text("digest")) {
+        sets.last() += entry
+      } else {
+        sets += mutableListOf(entry)
+      }
+    }
+    return sets.mapIndexedNotNull { i, set -> listOfNotNull(set.mapNotNull(::began).minOrNull(), sets.getOrNull(i + 1)?.let { dated(it.first(), "lastReconciled") }).maxOrNull() }
+  }
+
+  /** When the first reconciliation of [entry] began, as far as it is known: Flux dates it by its end, after the health checks, and keeps how long the last one took. One that failed its checks took their whole timeout each time. */
+  private fun began(entry: JsonElement): Instant? {
+    val took = goDuration(entry.text("lastReconciledDuration")).takeIf { entry.text("totalReconciliations") == "1" || entry.text("lastReconciledStatus") == UNHEALTHY }
+    return dated(entry, "firstReconciled")?.minus(took ?: Duration.ZERO)
+  }
+
+  private fun dated(entry: JsonElement, field: String): Instant? = entry.text(field)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
   /** The way a reconciliation that went well ended, in the history Flux keeps. */
   private const val SUCCEEDED = "ReconciliationSucceeded"
+
+  private const val UNHEALTHY = "HealthCheckFailed"
+
+  /** How a reconciliation that applied the manifests ends. */
+  private val APPLIED = setOf(SUCCEEDED, UNHEALTHY, "PruneFailed")
 
   /**
    * The objects the failure of a Kustomization names, each `Kind/namespace/name` with the state a
@@ -184,17 +222,18 @@ object FluxPages {
         (version ?: attempted)?.let { stat(it, R.string.stat_chart_version, attempted != null && version != null && attempted != version) },
         current?.at("version")?.text()?.let { stat(it, R.string.stat_release_revision) },
       )
+    val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
     val rows =
       listOfNotNull(
         (chart?.at("chart")?.text() ?: current?.at("chartName")?.text())?.let { c -> row(R.string.label_chart, c + chart?.at("version")?.text()?.let { " · $it" }.orEmpty()) },
         source?.let { row(R.string.label_source, "${it.kind}/${it.name}") },
-        current?.at("name")?.text()?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
+        // The chip names the release: the row is for one that is not simply deployed.
+        current?.at("name")?.text()?.takeIf { release == null || current.text("status") != Helm.DEPLOYED }?.let { n -> row(R.string.label_release, "${current.at("namespace")?.text()?.let { "$it/" }.orEmpty()}$n" + current.at("status")?.text()?.let { " · $it" }.orEmpty()) },
         current?.at("appVersion")?.text()?.let { row(R.string.label_app_version, it) },
         attempted?.takeIf { it != version }?.let { row(R.string.label_attempted_version, it) },
         spec?.at("interval")?.text()?.let { row(R.string.label_interval, durationSaid(it)) },
         failures.takeIf { it.isNotEmpty() }?.let { row(R.string.label_failures, it.joined(", ")) },
       )
-    val release = Helm.releaseOf(obj)?.let { (namespace, name) -> txt(R.string.link_helm_release) to Ref(Helm.KIND, namespace, name, Helm.GROUP) }
     return KindPage(stats, rows, headline = txt(headline), problem = problem, links = listOfNotNull(source?.let { txt(R.string.link_source) to it }, release), health = health(obj, headline, Instant.now()), stopped = stopped(obj))
   }
 

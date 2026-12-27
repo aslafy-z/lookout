@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions.time
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
@@ -342,7 +344,7 @@ object Karpenter {
       conditions[type]?.takeIf { it.at("status")?.text() == "True" }?.let { c ->
         // A reason that repeats the type (Consolidatable) says nothing more.
         val said = why(c)?.takeIf { it != type }?.let(::raw)
-        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }, said).joined(" · "))
+        row(label, listOfNotNull(txt(words), time(c.at("lastTransitionTime"))?.let { txt(R.string.intg_lasts, ObjectFacts.age(Duration.between(it, now))) }, said).joined(" · "))
       }
     val rows =
       listOfNotNull(
@@ -443,9 +445,4 @@ object Karpenter {
   // Reading JSON
 
   private fun condition(obj: JsonObject, type: String): String? = obj.list("status", "conditions").firstOrNull { it.at("type")?.text() == type }?.at("status")?.text()
-
-  private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
-  /** A condition's reason and message, as one line. */
-  private fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
 }

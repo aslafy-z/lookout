@@ -18,6 +18,10 @@ own tool does:
   the live one; a count that moves between the check and the send is refused
   ("nothing was sent") and the sheet starts again from the new count. A
   conflict from the status alone (a pod got ready) is sent again on a new read.
+- Scale to 0: the check says in amber that no pod is left, with the Services
+  that then answer nothing: those that lead to these pods and to no other one
+  that runs. When that cannot be told (a list that is refused, a selector with
+  expressions) it says that the app stops, and names no Service.
 - Scale, on a workload Lookout took to 0: "Back to 3, as before" sets the
   count it had, which nothing on the cluster tells. It is kept on the device
   (`store/ScaledDown.kt`) until the workload is scaled up from the app or its
@@ -80,7 +84,9 @@ own tool does:
   drain stays possible. When only some of them have nowhere else to run, the
   sentence counts them and each row says why: a volume that no other node
   reaches (a disk of the machine), a node selector or a required affinity that
-  picks no other, or others that are closed for now. A line counts the
+  picks no other, others that are closed for now, or others that each have a pod
+  it stays away from by a required anti-affinity, as when it takes a node per
+  copy. A line counts the
   workloads that are down while their pods move, as no other node runs a
   ready copy of them, and the row of each says so; the pod of a Job is not
   one. The row of a pod of a Job says what its eviction costs, as the Job
@@ -156,7 +162,8 @@ own tool does:
   off: a foreground service holds it, with a notification that says how
   many pods are gone and held, comes back to the sheet on a tap, and has
   Stop. Notifications are asked for before the unlock; refused, the drain
-  runs without one. When it ends out of the app, a notification says how,
+  runs without one. When it ends out of the app, a notification with a sound
+  (a channel of its own, as the one of a drain that runs is silent) says how,
   in the words of the page (with the app lock on, neither names the node or a
   pod, as the widget). A tap on it comes back to the sheet, or opens
   the page of the node, in its own cluster, once Android ended the app
@@ -173,8 +180,9 @@ own tool does:
   of a Resume says in amber when a run came due meanwhile, as the controller
   starts one at once, unless `startingDeadlineSeconds` is over.
 - Deployments, StatefulSets, DaemonSets: Roll back to an earlier revision, as
-  `kubectl rollout undo --to-revision`. The sheet names the revision the
-  workload is at with its images, and lists the earlier ones, newest first,
+  `kubectl rollout undo --to-revision`. The sheet says in one line from which
+  revision to which, with the images that change ("Revision 14 → 13 · image
+  1.5 → 1.4"), and lists the earlier ones, newest first,
   each with its age, its images, what differs from now as short tags
   (`image`, `env LOG_LEVEL`, `limits`: the names of `kube/Revisions.kt`, never
   a value) and its `kubernetes.io/change-cause` when set: the previous one is
@@ -200,19 +208,30 @@ own tool does:
 - Deployments: Pause rollout or Resume rollout, whichever applies
   (`spec.paused`), as `kubectl rollout pause` and `resume`, in the menu too.
   A paused Deployment keeps its running pods and holds a change to its pod
-  template until it is resumed; its page says Paused in the rollout block, and
-  the sheet of such a change says that no pod moves until then. Under the
-  `OnDelete` update strategy the sheets of a change to the template, a restart
-  and a roll back say that each pod takes it once deleted, and with a
-  `partition` that only the pods from that ordinal up do. Under `Recreate`
-  they say that all the pods stop before new ones start (`TemplateReach`).
+  template until it is resumed; its page says Paused in the rollout block.
+- What a restart, a roll back or an edit of the pod template does to the pods
+  is on the sheet in one line (`kube/PodTurns.kt`), counted as the controller
+  does: "Replaces 10 pods, 5 at a time" for a Deployment, `maxUnavailable`
+  rounded down and `maxSurge` rounded up; both rounded up for a DaemonSet; one
+  at a time for a StatefulSet, or its `maxUnavailable`. A pod alone says
+  whether the new one comes first. The line says it too when all go at once
+  (`Recreate`), when a `partition` leaves some ("Replaces 3 of 5 pods, from
+  db-2 up, 1 at a time"), and when none is replaced: paused, `OnDelete`, no
+  replica. The count of a DaemonSet comes from its status; without it the
+  sheet says that its update strategy decides.
+- A restart that may not bring what was pushed last says so under that line
+  (`kube/ImageKept.kt`): "imagePullPolicy IfNotPresent: a machine that has
+  web:latest keeps its build". Only for an image named by a tag without a
+  digit (`latest`, `stable`) or without a tag, which its `imagePullPolicy`
+  does not pull again; a version, a commit or a digest names one build.
 - ConfigMaps and Secrets: Restart readers (`kube/ReaderRestart.kt`), while a
   Deployment, a StatefulSet or a DaemonSet runs with what it read before the
-  last change. The sheet lists them, all picked, and any can be left out. Each
-  gets what `kubectl rollout restart` sends, one after the other, once the dry
-  run took every one. It says which stops all its pods at once (`Recreate`),
-  replaces none by itself (`OnDelete`) or a part (`partition`); a paused
-  Deployment is refused. When one is refused as they are sent, the sheet says
+  last change: from its environment or a file mounted by `subPath`. One that
+  reads it from a volume gets the change by itself and is not offered. The
+  sheet lists them, all picked, and any can be left out. Each gets what
+  `kubectl rollout restart` sends, one after the other, once the dry run took
+  every one. A line for each says what becomes of its pods (`PodTurns`); a
+  paused Deployment is refused. When one is refused as they are sent, the sheet says
   which were restarted, and "Check again" goes on with the others.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
@@ -258,8 +277,9 @@ own tool does:
   `reclaimPolicy`, under what the policy does with it (with Delete, a red
   line says that the data is lost), and "Holds it until gone", the pods
   that still mount it; credentials that may not list the pods of its
-  namespace get the volume all the same, and a gray notice saying so. A
-  claim no pod mounts says under "Still named by" which workloads would (one
+  namespace get the volume all the same, and a gray notice saying so. When
+  the claim cannot be read, the sheet says in red that what becomes of its
+  data is not known, and why. A claim no pod mounts says under "Still named by" which workloads would (one
   scaled to 0, a CronJob between two runs), and its owner (a database that is
   hibernated): they start no pod without it, but for a StatefulSet, which
   makes a new and empty claim in the place of one it made. A ConfigMap or a
@@ -304,6 +324,12 @@ own tool does:
   put it back. For one that picks its Secrets by label, the sheet says that
   the push of the others may erase it, or that it stays in the store for good
   when no other is left, from the labels of the Secrets of the namespace.
+  A ClusterPushSecret says the same of the PushSecrets that go with it, with
+  how many namespaces have one.
+  A Secret that holds a key of Sealed Secrets says in red that what was sealed
+  with it opens with no other key, and its name is typed, as it is when its label
+  could not be read; a SealedSecret made not to own its Secret says that the
+  Secret stays. The sheet of a Secret says what every integration says of it.
   A VolumeSnapshot says in red that its data goes with it, or that it stays,
   by the `deletionPolicy` of the VolumeSnapshotContent it is bound to; one of a
   group snapshot says that it goes once the group is deleted. A content deleted
@@ -316,11 +342,19 @@ own tool does:
   at when it cannot get its access to it, a pool with the annotation
   `rook.io/force-deletion`, whose images go with it, and a cluster whose
   `cleanupPolicy` confirms that its disks are wiped, or leaves its volumes out.
+  A Volume of Longhorn says in red that its data goes with every copy, and a
+  Backup or a BackupVolume that the store loses it too, or that it stays there
+  when the label `longhorn.io/delete-custom-resource-only` says so. A RecurringJob
+  says that what it made stays, with no job left to delete the old ones.
+  A ScaledObject of KEDA says how many replicas its workload stays at, in red
+  when it has none, or how many KEDA sets it back to with
+  `restoreToOriginalReplicaCount`, in red when that is none; a ScaledJob says in red how many of its Jobs
+  run and stop with it.
   A Namespace says in red which of its objects take something outside of it
   with them, counted by kind: the Applications, Kustomizations and
   HelmReleases that deployed elsewhere, the VolumeSnapshots, the Snapshots of
   Kopiur and the ObjectBucketClaims whose data goes, the PushSecrets that erase
-  what they pushed, and the objects of Rook
+  what they pushed, and the objects of Rook and of Longhorn
   above; a kind that could not be read is under "Not counted". A CRD says how
   many of its objects do, as its delete is that of each one: the machines of a
   NodePool and the databases of a Database count there too, and when it has
@@ -331,8 +365,11 @@ own tool does:
   A Namespace or a CRD asks for its name to be typed too
   before the button wakes, and so does an Argo CD app, a Kustomization, a
   HelmRelease, a NodePool, a Database, an ObjectBucketClaim, a PushSecret, a
-  Secret whose copies are erased, an object of
-  Crossplane or one of these of Ceph until its read says that nothing it made goes. The request is `DELETE` on the object with
+  Secret whose copies are erased, one of these of Longhorn, an object of
+  Crossplane or one of these of Ceph until its read says that nothing it made goes.
+  The button also waits until what goes with the object is read, or could
+  not be, for every kind but a pod. Past 20 seconds it wakes, and the
+  sheet says in red that this is not known yet. The request is `DELETE` on the object with
   `DeleteOptions` `propagationPolicy: Background`, as kubectl sends, and
   the UID the page read as a precondition, so an object that took the name
   since stays; the dry run is asked for in the query and in the options,
@@ -369,7 +406,16 @@ own tool does:
     one container, set or removed. The card of a workload whose container is
     killed for memory, or not ready with its memory at the limit, opens it on
     that limit ("Raise memory limit"), when the
-    container sets one and no operator owns the workload.
+    container sets one, or got that of its namespace, and no operator owns the
+    workload. Under a request or a limit that is not set, or about to be
+    removed, the form says what takes its place: the container's limit for a
+    request ("Same as the limit: 2Gi"), else what a LimitRange gives
+    ("Namespace default: 512Mi"). With a metrics store
+    known to answer for this cluster alone (`SharedStore.own`), the form says
+    what a pod's container used of it in the last 7 days, on average and at
+    most (a CPU over 5 minutes), the pods of earlier rollouts included; a
+    memory limit under that peak is told before it is sent
+    (`integrations/WeekUse.kt`).
   - Requests and limits of a running pod, where the cluster takes them
     (Kubernetes 1.33 or later, seen from `pods/resize` in its discovery):
     this one pod changes in place, so a process short of memory gets more
@@ -416,7 +462,9 @@ own tool does:
     field of dots offers no copy or cut, the keyboard is asked for a
     password (so it keeps and suggests nothing), and the value is kept out
     of the state Android saves of the screen. The request on the
-    confirmation shows `••••••••` in place of each value, and the diff
+    confirmation shows `••••••••` in place of each value, as any request does for
+    a credential told by its name (the way back to a revision, which sends a
+    whole pod template, included), and the diff
     says `<hidden>` for a value that stays and `<hidden, new value>` for
     one that changes. The copy of the manifest that `kubectl apply` keeps in
     the `kubectl.kubernetes.io/last-applied-configuration` annotation, which
@@ -553,15 +601,18 @@ own tool does:
   manager owned when a field is taken out of the text. The diff is the dry
   run's answer against the object now, in the YAML of the editor.
 
-  An object whose status alone moved since the editor opened is not a
-  conflict: the request takes the newer version. One whose editable part
-  changed is refused before anything is sent. When the API server refuses
+  An object that changed elsewhere since the editor opened is not a
+  conflict (its status, the annotation Argo CD puts on an application for a
+  refresh, a label somebody else set): the request takes the newer version
+  and holds only what the text changes. Labels, annotations and fields are
+  told apart one by one, a list counts as one value. When the text and the
+  cluster changed the same value, nothing is sent. When the API server refuses
   the patch as the object moved between the read and the patch, it is read
   and sent again, three times at most (a `test` that fails is answered
   422 without a reason, so Lookout reads the object again to tell a changed
   object from an edit the API server finds invalid). The confirmation says so and
-  goes back to the editor, which keeps the text and offers Keep my text (the
-  next diff then shows what the text would undo of the other change) or
+  goes back to the editor, which keeps the text and offers Keep my text (it
+  wins on the values both changed, and the next diff shows them) or
   Start over from the object as it is now. An editor nobody typed in follows
   the cluster by itself. Closing an editor with unsent text asks first. A
   text typed and not sent outlives the app: it is kept encrypted on the
@@ -570,7 +621,23 @@ own tool does:
   meanwhile offers to copy it. A creation that stopped on the way keeps its
   text too, for the next Create from the same place. Sending it, discarding
   it or removing the cluster deletes it. One that names a kind that may hold a
-  credential in clear (a Secret, a VMUser) is kept in memory only. A
+  credential in clear (a Secret, a VMUser), or whose text or object holds one by
+  its name (the variable `DB_PASSWORD`, a parameter, a header, an option of a
+  command or a field of chart values named so) or the login of an address, is kept in memory only. In the text
+  such a credential is the word `<hidden>`, which keeps its value; in a list it
+  names its item (`<hidden, item 2>`, or `<hidden, item 1.2>` for the second of a
+  list in the first item of another), so an item moved or copied takes its own
+  along, also in a text kept over a newer object. A word is refused where it
+  stands for nothing: under another key, under a name that shows its value, in a
+  list without its item, in a new
+  object, or for a value that was changed meanwhile. The login of an address,
+  in an object of any kind, is a word too: `https://<hidden>@git.example.com/web`,
+  with its number (`<hidden, login 2>`) in an object that holds several. The rest
+  of the address can be changed, and the login goes along; with another host or
+  scheme it is refused, and typed again. So are the credentials within a text of
+  chart values or a line of a command: `password: <hidden, value 2>`, with the quotes and the comments
+  around it as they were, in a file among the values too. The rest of the text is edited in place, and such a word
+  goes with its field, under the name it had. A
   Secret is not opened as YAML: the text would show its values. Its keys are
   edited one at a time, with Data key.
 - New objects: Create from YAML, one object or several in one text
@@ -582,7 +649,9 @@ own tool does:
   Duplicate on any other object but a Secret. On the page of an object that
   left the cluster while it was shown, Create again takes the place of
   Duplicate: the same text under the object's own name, which the page then
-  reads in place. It is not offered for an object a controller made, which
+  reads in place. The credentials it held in clear are words in that text,
+  which take their values back as it is sent; a Duplicate leaves them to be
+  set. It is not offered for an object a controller made, which
   only that controller makes again. Two pages offer what their object is
   kept for, as a text already filled, under what is left to set in it, and
   what to know folded under that; with nothing left to set, the first thing
@@ -714,9 +783,10 @@ own tool does:
   /apis/apps/v1/namespaces/shop/deployments`), with the object as JSON and
   `fieldValidation=Strict`, as kubectl creates. Every document is checked
   with a server-side dry run first, one after the other, each with its line
-  (accepted, or refused in the API server's words) and its request (the
-  body under Details when there are several); Confirm stays off until all of
-  them pass. For a Pod or a workload whose labels a Service of its namespace
+  (accepted, or refused in the API server's words) and its request, a long
+  body folded under it; the button stays off until all of them pass. An only
+  document is named by the title of the sheet and has no line of its own
+  before the API server's answer. For a Pod or a workload whose labels a Service of its namespace
   selects while other pods run behind that Service, as a duplicate has those of
   its original, the check names the Service in amber: the new pods get a share
   of its traffic. One screen lock, then the requests go in the order of the
@@ -797,6 +867,25 @@ own tool does:
   (the `crossplane.io/paused` annotation). A pause holds back a delete too:
   Resume of an object being deleted is red, and its check says what goes
   outside the cluster as soon as it is resumed.
+- ScaledObjects and ScaledJobs of KEDA: Pause and Resume (the
+  `autoscaling.keda.sh/paused` annotation; Resume removes `paused-replicas` too,
+  as either is a pause). The sheet of a pause says that the workload keeps its
+  replicas, and that it may have none when no trigger is active. That of the
+  Resume of a ScaledJob says in red that a change made while it was paused
+  deletes the Jobs started before it, unless its rollout is `gradual`.
+- Rollouts of Argo Rollouts, as `kubectl argo rollouts` writes them: Promote
+  one that waits, which ends its pause (`status.pauseConditions`) and names the
+  step that comes next, or skips all the steps left (`status.promoteFull`), as it
+  does for a blue-green switch that comes by itself after a delay, which the end
+  of its pause would only start again; Abort an update and Retry one that was
+  aborted (`status.abort`); Pause and Resume (`spec.paused`). A promotion is refused when the version, the step or
+  the pause is not the one its page showed, an abort or a retry when the version
+  is not. One paused in its spec offers Resume only: the update of a canary
+  stands still until then. The sheet of a pause says what it does not hold for
+  each strategy. Restart (`spec.restartAt`, the time of the API server) has the
+  controller evict the pods made before, as many at once as `maxUnavailable` allows and one at least: the
+  sheet gives that number, and says so when it may be all of them, or none
+  because too few are ready. It is not offered again before it is over.
 - cert-manager Certificates: Renew, as `cmctl renew` (an `Issuing` condition
   on the status). When the last try failed, the sheet says to mend its cause
   first. The page then says "Issuing…" until `status.revision` changes or a
@@ -1010,7 +1099,7 @@ WebSocket. The button starts on the container the pod names in
 names the target, shows the exact argv, and
 checks what it can without running anything: the right to `create pods/exec`
 and the container's state. There is no dry run, and no manifest knows what a
-command changes. The sheet says so, and that more than a minute away from
+command changes. The sheet says so, and that more than 10 minutes away from
 Lookout ends a terminal with what runs in it.
 
 The shell opens as a terminal (`sh`, `bash`, or a command of your choosing,
@@ -1018,18 +1107,26 @@ with a TTY): the shell keeps its state, and full-screen programs such as `vi`,
 `top` and `less` work. A row of keys sits on top of the keyboard: Esc, Tab, a
 sticky Ctrl, the arrows (they repeat while held), `|`, `/`, `-`, `~` (a long
 press gives Shift+Tab, `&`, `\`, `_` and a backtick) and Paste, which reads
-the clipboard at that tap only. A screen reader hears whether Ctrl is armed, and
+the clipboard at that tap only and leaves out what a screen does not show
+(control characters but for tabs and line breaks, marks that turn the
+direction of a text). A screen reader hears whether Ctrl is armed, and
 has the long press of a key as an action named after what it sends. A long press on the text selects it, Copy all
 takes the scrollback (the last 1000 lines) and the screen, and A- and A+ set
 the text size, which is kept. The terminal's size follows the keyboard and the
 rotation. When a session ends or drops, the scrollback stays, a line says how
-it ended, and Reconnect opens a new shell under it. Leaving the screen ends
+it ended, and Reconnect opens a new shell under it. An open session, or a
+line that runs, stays connected while you look at another app, to copy a
+command for instance: a foreground service holds it, with a notification
+that names the pod or the machine (not with the app lock on) and comes back
+to it on a tap, until the 10 min below are over. Lookout does not ask for the
+right to show it; without that right the shell is held the same. Leaving the screen ends
 the shell as closing a terminal window would: Ctrl-C, then Ctrl-D, then the
 connection closes. A program that takes neither key, an editor for one, stays
 in the container. The terminal emulator is ConnectBot's termlib, on libvterm.
 
 Line by line is the other mode: every line typed runs as a command of its own
-(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over,
+(`sh -c <line>`) with no terminal, so `cd` and variables do not carry over
+(several lines pasted in show as such, and run as one command),
 and Stop closes the connection without signalling the command, which may run
 on in the container.
 
@@ -1045,7 +1142,8 @@ escalation, no capabilities and the runtime's seccomp profile, which passes
 the `restricted` Pod Security Standard. The sheet shows the exact request,
 checks it with a server-side dry run, so a refusal by RBAC or admission shows
 in the API server's words before anything is added, then asks for the screen
-lock. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
+lock. One that does not run is told why and can be waited for again: a second
+one is added for another image only. Kubernetes cannot remove an ephemeral container: it stops after 1 hour
 and stays listed until the pod is replaced. One that still runs is used again
 instead of adding another, and the connect sheet offers it next to the pod's
 containers ("debug wf2b1"), so its shell opens with one unlock. As it does not run as root, it sees the other
@@ -1106,7 +1204,9 @@ sheet that names the machine, says what the call does and shows it field by
 field as it is sent. The Talos API has no dry run, and the sheet says so;
 the screen lock comes before every call, a read-only cluster refuses them
 and dims their buttons, and a refusal for the talosconfig's role names the
-roles that may ask (`os:admin`, `os:operator`).
+roles that may ask (`os:admin`, `os:operator`). The sheet closes on the
+machine's answer, which the page then tells; it stays for a refusal, a drain
+that left pods, or a call without an answer.
 
 - **Restart** on a service row of the machine's page
   (`machine.MachineService/ServiceRestart`, `talosctl service <id> restart`).
@@ -1214,8 +1314,10 @@ everywhere but `kube-system`.
 The pod is checked with a server-side dry run, so a refusal by RBAC, Pod
 Security or admission shows in the API server's words and the button stays
 disabled; then comes the screen lock, the pod is created, and the sheet waits
-for it to run, telling why when it does not (the node cannot pull the image,
-say) and offering to delete it. The shell then opens in it like in any
+for it to run, a minute and a half at most and through a network that drops,
+telling why when it does not (the node cannot pull the image, say). It then
+offers to delete the pod, or to wait for the same one again; another image or
+namespace makes a new one. Cancel during the wait ends it and offers the same. The shell then opens in it like in any
 container, as a terminal or line by line. A node shell pod that already runs
 on the node is used again instead of creating another. Leaving the shell (its
 Back, or in two panes a row, a tab, Settings or another cluster) asks
@@ -1231,7 +1333,7 @@ either of two keys.
 
 The screen lock or a fingerprint unlocks one container's shell at a time,
 until 10 min pass without a key or output, the app lock engages, or the app
-spends more than 60 s in the background. Output stays on the screen and in
+spends more than 10 min in the background. Output stays on the screen and in
 memory only, and nothing of a session or of a call to a Talos machine is
 stored on the device. A
 cluster can be set read-only: the data layer then refuses every write,
@@ -1258,7 +1360,10 @@ A forward through a Service or on a Deployment, a StatefulSet, a DaemonSet
 or a ReplicaSet follows it: when its pod is gone, as after a rollout, the
 connection goes to the pod that is ready there now, with nothing to do and
 nothing lost of what the browser sent. For a workload, that is a pod it owns:
-the labels of another can match its selector. With no ready pod, or for a
+the labels of another can match its selector. The members of a StatefulSet are
+not one another (a replica may refuse writes), nor are the pods of a DaemonSet:
+the forward waits for the pod of the same name, or of the same node. A pod that
+runs for a minute without being ready is taken when no other is. With no such pod, or for a
 forward to a pod by its name once that pod is gone, the list, the notification
 and the row on Now say that it leads nowhere. The first one looks for a ready
 pod every 30 s and says so no more once one is there, or once a connection opens.
@@ -1279,7 +1384,7 @@ run, of every cluster, is one sheet, Port forwards: it opens when a forward
 starts, from that notification, and from a row on Now that says how many
 forwards run and where they listen, shown only while one runs. It gives each forward's address with a copy button,
 the connections open and served, why the last one failed (nothing listens
-on the port, the right to `pods/portforward` is missing), Open in browser
+on the port, the right to `pods/portforward` is missing) until the pod answers another, Open in browser
 and Stop. Stopping closes the listener and every connection. Setting the
 cluster read-only or removing its kubeconfig stops its forwards at once;
 the service ends with the last one. Nothing of what passes through a

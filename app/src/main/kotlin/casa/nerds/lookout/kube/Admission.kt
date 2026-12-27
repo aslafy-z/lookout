@@ -6,8 +6,6 @@ import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** What runs an admission check: a webhook of a configuration, or a policy the API server evaluates itself. */
 enum class AdmissionKind(val configKind: String, val mutating: Boolean, val webhook: Boolean) {
@@ -201,8 +199,8 @@ object Admission {
 
   /** The webhooks of a MutatingWebhookConfiguration or ValidatingWebhookConfiguration, as they stand at [now]. */
   fun webhooks(config: JsonObject, now: Instant = Instant.now()): List<AdmissionCheck> {
-    val kind = if (config.str("kind") == "MutatingWebhookConfiguration") AdmissionKind.MUTATING_WEBHOOK else AdmissionKind.VALIDATING_WEBHOOK
-    val configName = config.at("metadata", "name").str().orEmpty()
+    val kind = if (config.text("kind") == "MutatingWebhookConfiguration") AdmissionKind.MUTATING_WEBHOOK else AdmissionKind.VALIDATING_WEBHOOK
+    val configName = config.at("metadata", "name").text().orEmpty()
     // The webhooks of a configuration mostly share one bundle.
     val ends = mutableMapOf<String, Instant?>()
     return config.arr("webhooks").mapNotNull { w ->
@@ -212,15 +210,15 @@ object Admission {
       AdmissionCheck(
         kind = kind,
         config = configName,
-        name = o.str("name").orEmpty(),
-        scopes = listOf(AdmissionScope(rules(o.arr("rules")), namespaceSelector = o["namespaceSelector"], objectSelector = o["objectSelector"], equivalent = o.str("matchPolicy") != "Exact")),
-        conditions = o.arr("matchConditions").mapNotNull { (it as? JsonObject)?.str("name") },
-        failClosed = o.str("failurePolicy") != "Ignore",
-        service = svc?.let { AdmissionService(it.str("namespace").orEmpty(), it.str("name").orEmpty(), it.str("port")?.toIntOrNull(), it.str("path")) },
-        url = client?.str("url"),
-        sideEffects = o.str("sideEffects"),
-        timeout = o.str("timeoutSeconds")?.toIntOrNull(),
-        caEnded = client?.str("caBundle")?.let { ends.getOrPut(it) { caEnd(it) } }?.takeIf { it <= now },
+        name = o.text("name").orEmpty(),
+        scopes = listOf(AdmissionScope(rules(o.arr("rules")), namespaceSelector = o["namespaceSelector"], objectSelector = o["objectSelector"], equivalent = o.text("matchPolicy") != "Exact")),
+        conditions = o.arr("matchConditions").mapNotNull { (it as? JsonObject)?.text("name") },
+        failClosed = o.text("failurePolicy") != "Ignore",
+        service = svc?.let { AdmissionService(it.text("namespace").orEmpty(), it.text("name").orEmpty(), it.text("port")?.toIntOrNull(), it.text("path")) },
+        url = client?.text("url"),
+        sideEffects = o.text("sideEffects"),
+        timeout = o.text("timeoutSeconds")?.toIntOrNull(),
+        caEnded = client?.text("caBundle")?.let { ends.getOrPut(it) { caEnd(it) } }?.takeIf { it <= now },
       )
     }
   }
@@ -235,27 +233,27 @@ object Admission {
    * `matchResources` when it has them. A policy no binding names checks nothing.
    */
   fun policies(kind: AdmissionKind, policies: List<JsonObject>, bindings: List<JsonObject>): List<AdmissionCheck> {
-    val byName = policies.associateBy { it.at("metadata", "name").str().orEmpty() }
+    val byName = policies.associateBy { it.at("metadata", "name").text().orEmpty() }
     return bindings.mapNotNull { b ->
-      val policy = byName[b.at("spec", "policyName").str() ?: return@mapNotNull null] ?: return@mapNotNull null
+      val policy = byName[b.at("spec", "policyName").text() ?: return@mapNotNull null] ?: return@mapNotNull null
       val alone = policy(kind, policy)
       val narrowed = (b.at("spec", "matchResources") as? JsonObject)?.let { scope(it, narrowing = true) }
-      alone.copy(scopes = alone.scopes + listOfNotNull(narrowed), binding = b.at("metadata", "name").str(), actions = (b.at("spec", "validationActions") as? JsonArray).orEmpty().mapNotNull { it.str() })
+      alone.copy(scopes = alone.scopes + listOfNotNull(narrowed), binding = b.at("metadata", "name").text(), actions = (b.at("spec", "validationActions") as? JsonArray).orEmpty().mapNotNull { it.text() })
     }
   }
 
   /** A policy on its own, matched on its `matchConstraints`: what it catches through a binding that does not narrow it. */
   fun policy(kind: AdmissionKind, policy: JsonObject): AdmissionCheck {
-    val name = policy.at("metadata", "name").str().orEmpty()
+    val name = policy.at("metadata", "name").text().orEmpty()
     val spec = policy["spec"] as? JsonObject
     return AdmissionCheck(
       kind = kind,
       config = name,
       name = name,
       scopes = listOf(scope(spec?.at("matchConstraints") as? JsonObject ?: JsonObject(emptyMap()))),
-      conditions = spec?.arr("matchConditions").orEmpty().mapNotNull { (it as? JsonObject)?.str("name") },
-      failClosed = spec?.str("failurePolicy") != "Ignore",
-      params = (spec?.at("paramKind") as? JsonObject)?.str("kind"),
+      conditions = spec?.arr("matchConditions").orEmpty().mapNotNull { (it as? JsonObject)?.text("name") },
+      failClosed = spec?.text("failurePolicy") != "Ignore",
+      params = (spec?.at("paramKind") as? JsonObject)?.text("kind"),
     )
   }
 
@@ -483,7 +481,7 @@ object Admission {
       rules(o.arr("excludeResourceRules")),
       namespaceSelector = o["namespaceSelector"],
       objectSelector = o["objectSelector"],
-      equivalent = o.str("matchPolicy") != "Exact",
+      equivalent = o.text("matchPolicy") != "Exact",
       anyResource = narrowing && o.arr("resourceRules").isEmpty(),
     )
 
@@ -491,18 +489,14 @@ object Admission {
     list.mapNotNull { r ->
       val o = r as? JsonObject ?: return@mapNotNull null
       AdmissionRule(
-        operations = o.arr("operations").mapNotNull { it.str() },
-        groups = o.arr("apiGroups").mapNotNull { it.str() },
-        versions = o.arr("apiVersions").mapNotNull { it.str() },
-        resources = o.arr("resources").mapNotNull { it.str() },
-        scope = o.str("scope") ?: "*",
-        names = o.arr("resourceNames").mapNotNull { it.str() },
+        operations = o.arr("operations").mapNotNull { it.text() },
+        groups = o.arr("apiGroups").mapNotNull { it.text() },
+        versions = o.arr("apiVersions").mapNotNull { it.text() },
+        resources = o.arr("resources").mapNotNull { it.text() },
+        scope = o.text("scope") ?: "*",
+        names = o.arr("resourceNames").mapNotNull { it.text() },
       )
     }
-
-  private fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.contentOrNull
-
-  private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
   private fun JsonObject.arr(key: String): JsonArray = this[key] as? JsonArray ?: JsonArray(emptyList())
 }

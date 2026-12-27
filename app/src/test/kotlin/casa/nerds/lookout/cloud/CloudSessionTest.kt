@@ -1,9 +1,13 @@
 package casa.nerds.lookout.cloud
 
+import casa.nerds.lookout.oidc.OidcSession
 import casa.nerds.lookout.oidc.OidcStatus
 import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.text.TxtIOException
+import casa.nerds.lookout.text.en
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -24,7 +28,15 @@ class CloudSessionTest {
   /** What the next mint does; counts the mints. */
   private var next: (CloudCredentials) -> Mint = { Mint(MintedToken("t${mints}", clock + 900)) }
   private var mints = 0
-  private val minter = Minter { credentials, _ -> next(credentials).also { mints++ } }
+  private var forgotten = 0
+  private val minter =
+    object : Minter {
+      override fun mint(credentials: CloudCredentials, now: Long) = next(credentials).also { mints++ }
+
+      override fun forget() {
+        forgotten++
+      }
+    }
 
   private fun session(plugin: CloudPlugin = CloudPlugin.DigitalOcean("c1")) = CloudSession(plugin, minter, store) { clock }
 
@@ -39,6 +51,25 @@ class CloudSessionTest {
     assertEquals("t1", session.token(null))
     assertEquals(2, mints)
     assertEquals(OidcStatus.SignedIn("sammy@example.com", clock + 900, renews = true), session.status.value)
+  }
+
+  @Test
+  fun credentialsAlreadyReadAreToldWhileTheCloudIsAsked() {
+    val asked = CompletableFuture<Unit>()
+    val answer = CompletableFuture<Unit>()
+    val session = session()
+    session.load()
+    next = {
+      asked.complete(Unit)
+      answer.get(10, TimeUnit.SECONDS)
+      Mint(MintedToken("t0", null))
+    }
+    val token = CompletableFuture.supplyAsync { session.token(null) }
+    asked.get(10, TimeUnit.SECONDS)
+    CompletableFuture.runAsync { session.load() }.get(5, TimeUnit.SECONDS)
+    assertEquals(stored, session.method)
+    answer.complete(Unit)
+    assertEquals("t0", token.get(10, TimeUnit.SECONDS))
   }
 
   @Test
@@ -75,6 +106,14 @@ class CloudSessionTest {
   }
 
   @Test
+  fun aSignInThatEndedIsNotSaidToBeRefused() {
+    next = { throw CredentialsRefused(casa.nerds.lookout.text.raw("over"), ended = true) }
+    val session = session()
+    repeat(2) { assertEquals(OidcSession.LAPSED.en(), assertThrows(SignInRequired::class.java) { session.token(null) }.en()) }
+    assertEquals(OidcStatus.Lapsed("sammy@example.com", ended = true), session.status.value)
+  }
+
+  @Test
   fun refusedCredentialsLapseAndStayStoredUntilSignedOut() {
     next = { throw CredentialsRefused(casa.nerds.lookout.text.raw("invalid_grant")) }
     val session = session()
@@ -83,6 +122,7 @@ class CloudSessionTest {
     assertEquals(CloudCredentials.DigitalOcean("api", "sammy@example.com"), stored)
     session.signOut()
     assertNull(stored)
+    assertEquals(1, forgotten)
     assertEquals(OidcStatus.SignedOut, session.status.value)
     assertThrows(SignInRequired::class.java) { session.token(null) }
   }
@@ -106,6 +146,31 @@ class CloudSessionTest {
     next = { (it as CloudCredentials.AzureUser).let { old -> Mint(MintedToken("at", clock + 3600), old.copy(refreshToken = "rt2")) } }
     session(CloudPlugin.Aks("srv", null, null, AzureCloud.PUBLIC, "devicecode")).token(null)
     assertEquals(CloudCredentials.AzureUser("t", "c", "rt2", "ada@example.com"), stored)
+  }
+
+  @Test
+  fun aRenewalOnItsWayStoresNothingOfAClusterThatWasRemoved() {
+    stored = CloudCredentials.AzureUser("t", "c", "rt1", "ada@example.com")
+    val session = session(CloudPlugin.Aks("srv", null, null, AzureCloud.PUBLIC, "devicecode"))
+    next = {
+      session.remove()
+      stored = null
+      Mint(MintedToken("at", clock + 3600), (it as CloudCredentials.AzureUser).copy(refreshToken = "rt2"))
+    }
+    session.token(null)
+    assertNull(stored)
+  }
+
+  @Test
+  fun thePageReadsWhatIsSignedInWhileATokenIsMade() {
+    val session = session()
+    var seen: CloudCredentials? = null
+    next = {
+      seen = CompletableFuture.supplyAsync { session.method }.get(5, TimeUnit.SECONDS)
+      Mint(MintedToken("t", clock + 900))
+    }
+    session.token(null)
+    assertEquals(CloudCredentials.DigitalOcean("api", "sammy@example.com"), seen)
   }
 
   @Test

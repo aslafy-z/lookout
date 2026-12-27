@@ -6,6 +6,7 @@ import casa.nerds.lookout.text.en
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -95,6 +96,8 @@ class KubeconfigTest {
     val ctx = config.resolve("admin@lab")
     assertEquals("https://10.0.0.1:6443", ctx.server)
     assertEquals("media", ctx.namespace)
+    // An empty one names none, as kubectl takes it.
+    assertNull(Kubeconfig.parse(text.replace("namespace: media", "namespace: ''")).resolve("admin@lab").namespace)
     assertEquals(certPem, ctx.caPem)
     val auth = ctx.auth as Auth.ClientCertificate
     assertEquals(keyPem, auth.keyPem)
@@ -114,6 +117,39 @@ class KubeconfigTest {
     val plain = Kubeconfig.parse(text).resolve("robot")
     assertEquals(null, plain.tlsServerName)
     assertEquals(null, plain.proxy)
+  }
+
+  @Test
+  fun usesACredentialInTheFileBeforeThePluginBesideIt() {
+    fun auth(user: String) =
+      Kubeconfig.parse("""
+        clusters: [{name: c, cluster: {server: "https://10.0.0.1:6443"}}]
+        users: [{name: u, user: {$user}}]
+        contexts: [{name: x, context: {cluster: c, user: u}}]
+        """.trimIndent()).resolve("x").auth
+    assertEquals(Auth.Token("abc123"), auth("token: abc123, exec: {command: tsh}"))
+    assertTrue(auth("client-certificate-data: ${b64(certPem)}, client-key-data: ${b64(keyPem)}, exec: {command: tsh}") is Auth.ClientCertificate)
+    assertTrue(runCatching { auth("token: '', exec: {command: tsh}") }.exceptionOrNull() is ExecPluginException)
+    assertTrue(runCatching { auth("client-certificate-data: '', client-key-data: '', exec: {command: tsh}") }.exceptionOrNull() is ExecPluginException)
+  }
+
+  @Test
+  fun readsTheAddressAsItIsWritten() {
+    fun context(server: String) =
+      Kubeconfig.parse("""
+        clusters: [{name: c, cluster: {server: "$server"}}]
+        users: [{name: u, user: {token: abc123}}]
+        contexts: [{name: x, context: {cluster: c, user: u}}]
+        """.trimIndent())
+    fun server(written: String) = context(written).resolve("x").server
+    assertEquals("https://10.0.0.1:6443", server("10.0.0.1:6443"))
+    assertEquals("https://api.lab.example/k8s/clusters/c-1", server(" https://api.lab.example/k8s/clusters/c-1/ "))
+    assertEquals("http://127.0.0.1:8001", server("http://127.0.0.1:8001"))
+    assertEquals("https://10.0.0.1:6443", context("10.0.0.1:6443").servers["x"])
+    assertEquals("the lab", context("the lab").servers["x"])
+    fun refusal(written: String) = runCatching { server(written) }.exceptionOrNull()!!.en()
+    assertEquals("Line 1: The server of cluster \"c\" is not an address: the lab. Add the address of its API server as server, such as https://10.0.0.1:6443.", refusal("the lab"))
+    assertEquals("Line 1: Cluster \"c\" is reached over plain http://, where anyone on the way reads its credentials. Write the https:// address of its API server.", refusal("http://10.0.0.1:8080"))
   }
 
   @Test

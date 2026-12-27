@@ -29,6 +29,7 @@ import casa.nerds.lookout.ui.settings.UpdateToast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -73,6 +74,7 @@ import casa.nerds.lookout.navigation.LocalDock
 import casa.nerds.lookout.navigation.LocalPane
 import casa.nerds.lookout.navigation.LocalRestOffers
 import casa.nerds.lookout.navigation.LocalClusterSwitch
+import casa.nerds.lookout.navigation.LocalShortcuts
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.navigation.NavPlace
 import casa.nerds.lookout.navigation.Navigation
@@ -81,6 +83,7 @@ import casa.nerds.lookout.navigation.PaneState
 import casa.nerds.lookout.navigation.WidePlace
 import casa.nerds.lookout.navigation.docks
 import casa.nerds.lookout.navigation.openInPanes
+import casa.nerds.lookout.navigation.leavesPages
 import casa.nerds.lookout.navigation.logOwner
 import casa.nerds.lookout.navigation.opened
 import casa.nerds.lookout.navigation.ownerUnder
@@ -100,6 +103,8 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.navigation.SearchKey
 import casa.nerds.lookout.ui.search.LocalOpenSearch
 import casa.nerds.lookout.navigation.SettingsKey
+import casa.nerds.lookout.navigation.Shortcut
+import casa.nerds.lookout.navigation.Shortcuts
 import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.navigation.Tabs
 import casa.nerds.lookout.navigation.TalosFilesKey
@@ -118,6 +123,7 @@ import casa.nerds.lookout.navigation.TopLevel
 import casa.nerds.lookout.navigation.closeClusterPages
 import casa.nerds.lookout.navigation.asksBeforeClosing
 import casa.nerds.lookout.navigation.shellClosedBy
+import casa.nerds.lookout.navigation.shellToLeave
 import casa.nerds.lookout.navigation.foldSpan
 import casa.nerds.lookout.navigation.closeFrom
 import casa.nerds.lookout.navigation.integrationScreen
@@ -155,7 +161,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 @Composable
-fun LookoutApp() {
+fun LookoutApp(shortcuts: Shortcuts = remember { Shortcuts() }) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   // The first screen after an update opens on the view the person left; saved state, when the activity has some, wins.
   val restored = remember { app.lastView.take() }
@@ -194,6 +200,8 @@ fun LookoutApp() {
 
   // The cluster of a view reopened after an update, until it is checked against the stored ones.
   var reopenedOf by rememberSaveable { mutableStateOf(restored?.cluster) }
+  // Browse, ready to type: asked by the magnifier of any tab, or by a link.
+  var searchAsked by remember { mutableStateOf(false) }
   // A link opens its page over the tab it belongs to, so Back from it stays in the app.
   val follow: (LinkRoute) -> Unit = { route ->
     // The link's pages are of the cluster in use: the check of a reopened view leaves them.
@@ -202,6 +210,7 @@ fun LookoutApp() {
     panes.dockExpanded = false
     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
     backStack.addAll(route.stack)
+    searchAsked = route.typing
     tabs.requestScrollToPage(route.tab.ordinal)
     // A log opens over its pod's page; the page of the pod's workload takes that place once the pod is read.
     (route.stack.lastOrNull() as? LogsKey)?.let { log ->
@@ -222,18 +231,19 @@ fun LookoutApp() {
   var linkAsk by remember { mutableStateOf<LinkPlan.Ask?>(null) }
   // The cluster a link switched to: the pages it opened are of that cluster already.
   var linkSwitch by remember { mutableStateOf<String?>(null) }
-  // Another cluster: in two panes the pages still open, a docked log above all, read the one left.
-  // They close; Settings and the clusters' pages stay, a phone never has others open here. What
-  // the lists offered at rest is kept by cluster: back on a cluster, its page shows at once.
+  // Another cluster: the pages still open read the one left, a docked log beside the list as well as
+  // the page an import opened over. They close; Settings and the clusters' pages stay. What the
+  // lists offered at rest is kept by cluster: back on a cluster, its page shows at once.
   val inUse = app.clusters.selected.collectAsStateWithLifecycle().value?.key
   panes.cluster = inUse
   var lastCluster by rememberSaveable { mutableStateOf(inUse) }
   LaunchedEffect(inUse) {
-    if (lastCluster != null && inUse != lastCluster && screen.twoPanes && inUse != linkSwitch) {
-      backStack.closeClusterPages()
-    }
+    // None is in use until the stored clusters are read: an app started again keeps its pages.
+    app.clusters.awaitLoaded()
+    val now = app.clusters.selected.value?.key
+    if (leavesPages(lastCluster, now, linkSwitch)) backStack.closeClusterPages()
     linkSwitch = null
-    lastCluster = inUse
+    lastCluster = now
   }
   // A view reopened after an update is of the cluster it was left on: when that one is gone, the tabs.
   LaunchedEffect(reopenedOf) {
@@ -253,18 +263,19 @@ fun LookoutApp() {
   // A config from another app asked from no pane: the middle of the window, or the right half of a fold.
   val fold = screen.foldSpan
   val sheetPane = PaneInfo(span = if (screen.twoPanes) importSpan.value ?: ((fold?.second ?: 0.dp) to windowWidth) else null, fold = fold, book = screen.foldHalfOpened)
-  // In two panes a switch would close a shell open beside the list: the person says so first.
+  // A switch or a link would close a shell that is open: the person says so first.
   var shellExit by remember { mutableStateOf<ShellExit?>(null) }
   // Read when asked, not when composed: a lambda kept by a page (navigateFrom) outlives a cluster switch.
   val clusterNow by rememberUpdatedState(inUse)
   val twoPanesNow by rememberUpdatedState(screen.twoPanes)
-  val switchCluster: (StoredCluster) -> Unit = remember(backStack) {
-    { c ->
-      val shell = (backStack.firstOrNull { it is ShellKey } as ShellKey?)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) }
-      if (twoPanesNow && c.key != clusterNow && shell != null) shellExit = ShellExit(shell, c) { app.clusters.select(c) } else app.clusters.select(c)
+  val leavingShell: (StoredCluster?, () -> Unit) -> Unit = remember(backStack) {
+    { switchTo, act ->
+      val shell = backStack.shellToLeave(app.shell.open.value, clusterNow)
+      if (shell != null) shellExit = ShellExit(shell, switchTo, act) else act()
     }
   }
-  // So would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
+  val switchCluster: (StoredCluster) -> Unit = remember(leavingShell) { { c -> if (c.key != clusterNow) leavingShell(c) { app.clusters.select(c) } else app.clusters.select(c) } }
+  // In two panes so would a row of the list beside it, a tab or Settings: [act] waits for the answer when [change] closes it.
   val askingShell: (MutableList<NavKey>.() -> Unit, () -> Unit) -> Unit = remember(backStack) {
     { change, act ->
       val shell = if (twoPanesNow) backStack.shellClosedBy(change)?.takeIf { it.asksBeforeClosing(app.shell.open.value, clusterNow) } else null
@@ -293,50 +304,73 @@ fun LookoutApp() {
     linkAsk = null
     linkNote = null
     when (val plan = Links.plan(link, app.clusters.clusters.value, app.clusters.selected.value)) {
-      is LinkPlan.Open -> follow(canonical(plan.route, link))
+      is LinkPlan.Open -> {
+        val route = canonical(plan.route, link)
+        leavingShell(null) { follow(route) }
+      }
       is LinkPlan.Ask -> linkAsk = plan
-      is LinkPlan.Unknown -> {
-        follow(Links.route(LinkTarget.Now))
-        linkNote = app.getString(R.string.link_unknown, plan.link)
-      }
-      is LinkPlan.NoCluster -> {
-        follow(Links.route(LinkTarget.Now))
-        linkNote = app.getString(R.string.link_no_cluster, plan.name)
-      }
+      is LinkPlan.Unknown ->
+        leavingShell(null) {
+          follow(Links.route(LinkTarget.Now))
+          linkNote = app.getString(R.string.link_unknown, plan.link)
+        }
+      is LinkPlan.NoCluster ->
+        leavingShell(null) {
+          follow(Links.route(LinkTarget.Now))
+          linkNote = app.getString(R.string.link_no_cluster, plan.name)
+        }
     }
     app.links.done(incoming)
   }
   Box(Modifier.fillMaxSize().dropsSelectionOnTapOutside()) {
     // Around the rail too: its cluster menu asks about a shell as the list's switchers do.
-    val onTab: (TopLevel) -> Unit = { tab ->
+    val folded = { tab: TopLevel -> screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED }
+    val showTab: (TopLevel) -> Unit = { tab ->
       // A dock that took the window gives it back: what the tab changes shows.
       panes.dockExpanded = false
-      when {
-        // A folded list comes back on a tap of its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
-        screen.twoPanes && tab == current && panes.anchor == ListAnchor.FOLDED -> panes.held = null
-        tab == TopLevel.NOW && tab == current && backStack.size == 1 -> clusterSheet = true
-        else -> openTab(tab)
-      }
+      // A folded list comes back with its tab, with the cluster and Settings it holds in a bar window; the page beside it stays.
+      if (folded(tab)) panes.held = null else openTab(tab)
     }
-    // The magnifier of any tab: Browse, ready to type.
-    var searchAsked by remember { mutableStateOf(false) }
+    // A tap of Now on Now itself opens the clusters.
+    val onTab: (TopLevel) -> Unit = { tab ->
+      if (tab == TopLevel.NOW && tab == current && backStack.size == 1 && !folded(tab)) {
+        panes.dockExpanded = false
+        clusterSheet = true
+      } else showTab(tab)
+    }
+    // The magnifier of any tab.
     val openSearch = {
       searchAsked = true
       onTab(TopLevel.SEARCH)
     }
-    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch) {
+    // A page of the app itself, over the tabs.
+    val openOver: (NavKey) -> Unit = { key ->
+      askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
+        panes.dockExpanded = false
+        backStack.underDock(docked) { openFrom(Tabs, key) }
+      }
+    }
+    // What the keys of a hardware keyboard ask that no page answers, once the pages show.
+    val onKey by rememberUpdatedState<(Shortcut) -> Unit>({ asked ->
+      when {
+        asked.tab != null -> showTab(asked.tab)
+        asked == Shortcut.SETTINGS -> openOver(SettingsKey)
+        else -> openSearch()
+      }
+    })
+    val hearsKeys = !locked && onboarding == false
+    DisposableEffect(shortcuts, hearsKeys) {
+      if (hearsKeys) shortcuts.rest = { onKey(it) }
+      onDispose { shortcuts.rest = null }
+    }
+    CompositionLocalProvider(LocalClusterSwitch provides switchCluster, LocalOpenSearch provides openSearch, LocalShortcuts provides shortcuts) {
     Navigation(
       screen,
       current,
       onTab = onTab,
       switching = clusterSheet && screen.nav == NavPlace.RAIL,
       onSwitching = { clusterSheet = it },
-      navigate = { key ->
-        askingShell({ underDock(docked) { openFrom(Tabs, key) } }) {
-          panes.dockExpanded = false
-          backStack.underDock(docked) { openFrom(Tabs, key) }
-        }
-      },
+      navigate = openOver,
       label = { TabLabel(it) },
     ) {
       // Two panes wait for the window's fold, under the launch screen: no list starts at 400 dp, then jumps to the fold.
@@ -405,7 +439,7 @@ fun LookoutApp() {
                 PageFrame(TopLevel.entries[page].name) {
                 // Each tab names what the pane beside it shows at rest; the pane takes the word of the tab in view.
                 val offers = remember(page, twoPanes) { if (twoPanes) panes.offers(PaneState.restSlot(Tabs, TopLevel.entries[page])) else null }
-                CompositionLocalProvider(LocalRestOffers provides offers) {
+                CompositionLocalProvider(LocalRestOffers provides offers, LocalShortcuts provides shortcuts.takeIf { tabs.currentPage == page }) {
                   when (TopLevel.entries[page]) {
                     TopLevel.NOW -> NowScreen(openTab = openTab, navigate = navigate, sheet = clusterSheet && screen.nav != NavPlace.RAIL, onSheet = { clusterSheet = it }, note = linkNote, onDismissNote = { linkNote = null })
                     TopLevel.ORBIT -> OrbitScreen(navigate = navigate)
@@ -496,7 +530,7 @@ fun LookoutApp() {
   }
   PortForwardsHost()
   // Over the pane that asked for the import, or the middle of the window for a config from another app.
-  CompositionLocalProvider(LocalPane provides sheetPane) {
+  CompositionLocalProvider(LocalPane provides sheetPane, LocalClusterSwitch provides switchCluster) {
     // A config from another app or a scan waits behind the lock; the first-run steps take one too.
     IncomingConfig(open = !locked && onboarding != null, firstRun = onboarding == true)
     // A kubeconfig just imported asks for the credentials of a cluster of a cloud, in its sheet.
@@ -539,9 +573,11 @@ fun LookoutApp() {
       confirmButton = {
         TextButton(onClick = {
           linkAsk = null
-          linkSwitch = ask.cluster.key
-          app.clusters.select(ask.cluster)
-          follow(ask.route)
+          leavingShell(ask.cluster) {
+            linkSwitch = ask.cluster.key
+            app.clusters.select(ask.cluster)
+            follow(ask.route)
+          }
         }) { Text(stringResource(R.string.link_switch)) }
       },
       dismissButton = { TextButton(onClick = { linkAsk = null }) { Text(stringResource(R.string.write_cancel)) } },
@@ -562,7 +598,7 @@ fun LookoutApp() {
   }
 }
 
-/** A way out of two panes that closes [shell]: a switch to [switchTo], or a row, a tab or Settings; [act] once the person agrees. */
+/** What closes [shell]: a switch to [switchTo], a link, or in two panes a row, a tab or Settings; [act] once the person agrees. */
 private class ShellExit(val shell: ShellKey, val switchTo: StoredCluster?, val act: () -> Unit)
 
 /**

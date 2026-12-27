@@ -2,6 +2,9 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Conditions.int
+import casa.nerds.lookout.kube.Conditions.long
+import casa.nerds.lookout.kube.Conditions.namespace
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.KindPage
@@ -928,12 +931,6 @@ object KopiurPages {
   /** A time as Kopiur writes it: RFC 3339 with an offset and nanoseconds, or with a Z. */
   fun time(e: JsonElement?): Instant? =
     (e as? JsonPrimitive)?.contentOrNull?.let { s -> runCatching { Instant.parse(s) }.getOrNull() ?: runCatching { OffsetDateTime.parse(s).toInstant() }.getOrNull() }
-
-  private fun JsonObject.namespace(): String? = text("metadata", "namespace")
-
-  private fun JsonElement?.int(key: String): Int? = this.text(key)?.toIntOrNull()
-
-  private fun JsonElement?.long(key: String): Long? = this.text(key)?.toLongOrNull()
 }
 
 /** What of Kopiur needs a person, as Now groups its items: the trouble of its items. */

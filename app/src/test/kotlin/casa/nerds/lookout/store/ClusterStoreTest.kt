@@ -4,7 +4,9 @@ import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import java.io.File
+import java.util.Base64
 import kotlinx.coroutines.test.runTest
+import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -93,6 +95,27 @@ class ClusterStoreTest {
     s.import(kubeconfig("lab", "lab" to "https://10.9.9.9:6443"))
     assertEquals(2, files().size)
     assertEquals(2, s.clusters.value.map { it.fileId }.distinct().size)
+  }
+
+  @Test
+  fun aNamespaceRemovedByHandStaysOffWhenItsFileIsImportedAgain() = runTest {
+    val s = store()
+    s.import(kubeconfig("lab", lab))
+    val key = s.clusters.value.single().key
+    s.setNamespaces(key, listOf("typed"))
+    assertTrue(s.takeNamespaces(key, listOf("billing", "ops")))
+    assertEquals(listOf("typed", "billing", "ops"), s.namespaces.value[key])
+    s.setNamespaces(key, listOf("typed", "billing"))
+    // As the next start reads them.
+    val again = store()
+    assertFalse("nothing new in the file", again.takeNamespaces(key, listOf("billing", "ops")))
+    assertEquals(listOf("typed", "billing"), again.namespaces.value[key])
+    assertEquals("still offered", listOf("billing", "ops"), again.namedNamespaces.value[key])
+    assertTrue(again.takeNamespaces(key, listOf("billing", "ops", "search")))
+    assertEquals(listOf("typed", "billing", "search"), again.namespaces.value[key])
+    val _ = again.remove(again.clusters.value.single().fileId)
+    assertEquals(emptyMap<String, List<String>>(), again.namedNamespaces.value)
+    assertEquals(emptyMap<String, List<String>>(), store().namedNamespaces.value)
   }
 
   @Test
@@ -417,6 +440,61 @@ class ClusterStoreTest {
     s.remove(labFile)
     assertEquals(mapOf(work.key to "Office"), s.names.value)
     assertEquals(mapOf(work.key to "Office"), store().names.value)
+  }
+
+  @Test
+  fun anAddressGivenStandsInForTheKubeconfigsUntilItGoes() = runTest {
+    val s = store()
+    val key = s.import(kubeconfig("lab", "lab" to "https://127.0.0.1:6443", home)).first { it.context == "lab" }.key
+    fun ClusterStore.lab() = clusters.value.single { it.context == "lab" }
+    assertTrue(s.lab().here)
+    s.setServer(key, "192.168.1.20:6443")
+    assertEquals("https://192.168.1.20:6443", s.lab().server)
+    assertEquals("https://127.0.0.1:6443", s.lab().address)
+    assertTrue(s.lab().moved)
+    assertFalse(s.lab().here)
+    assertEquals("https://192.168.1.20:6443", s.selected.value?.server)
+
+    val again = store()
+    val context = again.resolve(again.lab())
+    assertEquals("https://192.168.1.20:6443", context.server)
+    assertEquals("127.0.0.1", context.writtenHost)
+    assertEquals("https://10.0.0.2:6443", again.clusters.value.single { it.context == "home" }.server)
+    // The same file again is the same cluster, and leaves the address alone.
+    assertEquals(key, again.import(kubeconfig("lab", "lab" to "https://127.0.0.1:6443", token = "other")).single().key)
+    assertEquals("https://192.168.1.20:6443", again.lab().server)
+
+    again.setServer(key, "https://127.0.0.1:6443/")
+    assertFalse(again.lab().moved)
+    assertNull(again.resolve(again.lab()).writtenHost)
+    again.setServer(key, "https://192.168.1.20:6443")
+    val _ = again.remove(again.lab().fileId)
+    assertTrue(prefs.all.keys.none { it.startsWith("server|") })
+  }
+
+  @Test
+  fun atTheAddressOfTheDeviceItselfTheCaTellsTwoClustersApart() = runTest {
+    fun k3s(ca: HeldCertificate, token: String, server: String = "https://127.0.0.1:6443") =
+      """
+      clusters: [{name: default, cluster: {server: "$server", certificate-authority-data: ${Base64.getEncoder().encodeToString(ca.certificatePem().toByteArray())}}}]
+      users: [{name: default, user: {token: $token}}]
+      contexts: [{name: default, context: {cluster: default, user: default}}]
+      """
+        .trimIndent()
+    val (one, two) = List(2) { HeldCertificate.Builder().certificateAuthority(0).build() }
+    val s = store()
+    val first = s.import(k3s(one, "one")).single().key
+    s.setServer(first, "https://192.168.1.20:6443")
+    val second = s.import(k3s(two, "two")).single().key
+    assertNotEquals(first, second)
+    assertEquals(Auth.Token("one"), s.resolve(s.clusters.value.single { it.key == first }).auth)
+    assertEquals("https://127.0.0.1:6443", s.clusters.value.single { it.key == second }.server)
+    // The file of each again brings its own credentials.
+    assertEquals(first, s.import(k3s(one, "one again")).single().key)
+    assertEquals(Auth.Token("one again"), s.resolve(s.clusters.value.single { it.key == first }).auth)
+    // At an address of its own, a cluster made anew is the same one.
+    val lab = s.import(k3s(one, "lab", "https://10.0.0.1:6443")).single().key
+    assertEquals(lab, s.import(k3s(two, "lab", "https://10.0.0.1:6443")).single().key)
   }
 
   @Test

@@ -36,11 +36,27 @@ object JsonPatch {
   fun body(ops: List<PatchOp>): String = ops.joinToString(",\n", prefix = "[\n", postfix = "\n]") { "  " + it.json() }
 
   /**
-   * [ops] with every value written at, under or above one of the paths [under] (JSON Pointers
-   * without their first slash) replaced by [MASK], to show a patch without what it holds.
+   * [ops] with every value written at or under one of the paths [under] (JSON Pointers without
+   * their first slash) replaced by [MASK], in a value written above it too, to show a patch
+   * without what it holds.
    */
   fun masked(ops: List<PatchOp>, under: Set<String>): List<PatchOp> =
-    ops.map { op -> if (op.value != null && under.any { op.path == "/$it" || op.path.startsWith("/$it/") || "/$it".startsWith(op.path + "/") }) op.copy(value = mask(op.value)) else op }
+    ops.map { op ->
+      val value = op.value ?: return@map op
+      if (under.any { op.path == "/$it" || op.path.startsWith("/$it/") }) op.copy(value = mask(value))
+      else op.copy(value = under.filter { "/$it".startsWith(op.path + "/") }.fold(value) { held, path -> mask(held, "/$path".removePrefix(op.path + "/").split('/')) })
+    }
+
+  /** [value] with what it holds at [keys], written as in a JSON Pointer, replaced by [MASK]; unchanged where they do not lead. */
+  private fun mask(value: JsonElement, keys: List<String>): JsonElement {
+    if (keys.isEmpty()) return mask(value)
+    val key = keys.first().replace("~1", "/").replace("~0", "~")
+    return when (value) {
+      is JsonObject -> value[key]?.let { JsonObject(value + (key to mask(it, keys.drop(1)))) } ?: value
+      is JsonArray -> JsonArray(value.mapIndexed { i, item -> if ("$i" == key) mask(item, keys.drop(1)) else item })
+      else -> value
+    }
+  }
 
   private fun mask(value: JsonElement): JsonElement =
     when (value) {

@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.integrations.AlertmanagerModule
@@ -62,6 +63,7 @@ import casa.nerds.lookout.navigation.AlertLinkKey
 import casa.nerds.lookout.navigation.SilencesKey
 import casa.nerds.lookout.ui.objects.LinkChip
 import casa.nerds.lookout.ui.objects.Link
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.ui.components.ActionBar
 import casa.nerds.lookout.ui.components.ActionRole
@@ -128,7 +130,11 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
           read.error == null && read.value != null -> gone = true
         }
       }
+      val list by data.alertsRead.collectOnPage()
+      val rules by data.alertRules.collectOnPage()
+      val blind = rules.value
       Column(Modifier.fillMaxSize()) {
+        if (blind != null && list.value == null) AlertRulesCard(blind, navigate, Modifier.padding(16.dp))
         Box(Modifier.weight(1f)) {
           LoadContent(data.alertsRead, navigate) { read ->
             val (am, alerts) = read.of(AlertmanagerModule)
@@ -174,13 +180,13 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
                 }
               }
               LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (blind != null) item(key = "blind") { AlertRulesCard(blind, navigate) }
                 if (gone && wanted != null) item(key = "gone") { GoneAlert(wanted, navigate) }
-                notice?.let { item(key = "notice") { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) } }
                 if (state == AlertState.ENDED) item(key = "ended") { Text(stringResource(R.string.alerts_ended_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.INHIBITED) item(key = "inhibited") { Text(stringResource(R.string.alerts_inhibited_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.BY_DESIGN) item(key = "by-design") { Text(stringResource(R.string.alerts_by_design_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 if (state == AlertState.ELSEWHERE) item(key = "elsewhere") { Text(stringResource(R.string.alerts_elsewhere_what), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (groups.isEmpty()) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
+                if (groups.isEmpty() && (blind == null || state != AlertState.FIRING)) item(key = "none") { EmptyNote(stringResource(R.string.alerts_none)) }
                 items(groups, key = { it.name }) { group ->
                   GroupCard(
                     group,
@@ -208,7 +214,7 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
             }
           }
         }
-        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }), reason = off?.reason())
+        ActionBar(listOf(PageAction(stringResource(R.string.silences_title), ActionRole.READ) { navigate(SilencesKey) }), reason = off?.reason(), notice = notice?.let { ActionNotices.done(raw(it)) })
       }
     }
   }
@@ -219,9 +225,8 @@ fun AlertsScreen(onBack: () -> Unit, navigate: (NavKey) -> Unit, wanted: AlertLi
 private fun inhibitedBy(alert: AmAlert, alerts: List<AmAlert>): String? {
   if (!alert.inhibited) return null
   val by = remember(alert, alerts) { AlertGroups.inhibitors(alert, alerts) }
-  val first = by.firstOrNull() ?: return null
-  val name = listOfNotNull(first.name, first.target).joinToString(" · ")
-  return if (by.size == 1) stringResource(R.string.alerts_inhibited_by, name) else stringResource(R.string.alerts_inhibited_by_more, name, by.size - 1)
+  if (by.isEmpty()) return null
+  return stringResource(R.string.alerts_inhibited_by, few(by.map { listOfNotNull(it.name, it.target).joinToString(" · ") }, 1))
 }
 
 /** The glyph of a severity: critical, page and error fail, a warning warns; the others only inform and have none. */

@@ -302,19 +302,19 @@ def composite_schema():
     return schema
 
 
-def discovery(data):
-    """The groups of [KINDS] in both discovery documents, the preferred version first."""
+def discovery(data, kinds):
+    """The groups of [kinds] in both discovery documents, the preferred version first."""
     aggregated = data["aggregated"]["/apis"]["items"]
     groups = data["documents"]["/apis"]["groups"]
-    names = list(dict.fromkeys(k[0] for k in KINDS))
+    names = list(dict.fromkeys(k[0] for k in kinds))
     aggregated[:] = [g for g in aggregated if g["metadata"]["name"] not in names]
     groups[:] = [g for g in groups if g["name"] not in names]
     for name in names:
-        versions = list(dict.fromkeys(k[1] for k in KINDS if k[0] == name))
+        versions = list(dict.fromkeys(k[1] for k in kinds if k[0] == name))
         shown = []
         for version in versions:
             resources = []
-            for group, v, kind, plural, namespaced in KINDS:
+            for group, v, kind, plural, namespaced in kinds:
                 if (group, v) != (name, version):
                     continue
                 kind_of = {"group": group, "kind": kind, "version": version}
@@ -362,5 +362,5 @@ def add(data):
     made = [crd(*k) for k in KINDS]
     names = {c["metadata"]["name"] for c in made}
     lists[CRDS] = sorted([c for c in lists[CRDS] if c["metadata"]["name"] not in names] + made, key=lambda c: c["metadata"]["name"])
-    discovery(data)
+    discovery(data, KINDS)
     return data

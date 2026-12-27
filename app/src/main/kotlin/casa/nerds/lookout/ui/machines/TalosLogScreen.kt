@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -132,6 +133,9 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   val arrival: StateFlow<Arrival?> = arrivals.current
   private var foreground = true
 
+  /** Where the machine is now. */
+  @Volatile private var node = key.node
+
   /** Whether the log's first lines are shown: the reads after them (a reconnect's) say nothing of the start of the log. */
   @Volatile private var opened = false
 
@@ -147,7 +151,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
     OlderSource(SOURCE, mine = { it.marker == null }, drifting = key.service == null, whole = key.service == null, marks = { it.marker!!.hole }) { count ->
       val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
       withContext(Dispatchers.Default) {
-        if (key.service == null) SourceRead(c.dmesg(key.node).map(parse)) else c.serviceTail(key.node, key.service, count).let { SourceRead(it.lines.map(parse), it.sent) }
+        if (key.service == null) SourceRead(c.dmesg(node).map(parse)) else c.serviceTail(node, key.service, count).let { SourceRead(it.lines.map(parse), it.sent) }
       }
     }
 
@@ -212,6 +216,13 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
       }
   }
 
+  /** The machine is at [address]: a log read at another one opens again there. */
+  fun at(address: String?) {
+    if (address == node) return
+    node = address
+    if (foreground) tail.reopen(all = true, force = true)
+  }
+
   fun reconnect() = tail.reopen(all = false)
 
   fun background() {
@@ -232,7 +243,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private fun fresh(): Flow<LogLine> =
     flow {
         val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
-        emitAll(if (key.service == null) c.followDmesg(key.node, replay = false) else c.followServiceLogs(key.node, key.service, tail = LogOpening.OVERLAP))
+        emitAll(if (key.service == null) c.followDmesg(node, replay = false) else c.followServiceLogs(node, key.service, tail = LogOpening.OVERLAP))
       }
       .map(parse)
       .flowOn(Dispatchers.Default)
@@ -241,7 +252,7 @@ class TalosLogViewModel(private val app: LookoutApplication, private val key: Ta
   private suspend fun recent(): List<LogLine> {
     val c = (app.currentData() ?: refuse(txt(R.string.error_no_cluster))).talos()
     return withContext(Dispatchers.Default) {
-      val raw = if (key.service == null) c.dmesg(key.node) else c.serviceTail(key.node, key.service, LogOpening.TAIL).also { readWhole = it.sent < LogOpening.TAIL }.lines
+      val raw = if (key.service == null) c.dmesg(node) else c.serviceTail(node, key.service, LogOpening.TAIL).also { readWhole = it.sent < LogOpening.TAIL }.lines
       if (key.service == null) readWhole = true
       raw.map(parse)
     }
@@ -272,6 +283,8 @@ fun TalosLogScreen(key: TalosLogKey, onBack: () -> Unit, navigate: ((NavKey) -> 
   val tailStates by vm.tailStates.collectAsStateWithLifecycle()
   val reconnected by vm.reconnected.collectAsStateWithLifecycle()
   val lastLineAt by vm.lastLineAt.collectAsStateWithLifecycle()
+  val address = rememberMachineAddress(key.machine, key.node)
+  LaunchedEffect(vm, address) { vm.at(address) }
   LifecycleStartEffect(vm) {
     vm.foreground()
     onStopOrDispose { vm.background() }

@@ -19,16 +19,18 @@ data class KubeEvent(
   val eventTime: String? = null,
   val series: EventSeries? = null,
 ) {
+  /** Whether it tells of a trouble. A run of a CronJob started by hand is none: the controller warns of it each time it looks, until the run ends. */
   val isWarning: Boolean
-    get() = type == "Warning"
+    get() = type == "Warning" && !(reason == "UnexpectedJob" && involvedObject.kind == "CronJob")
 
   /**
    * The message, without the name the kubelet gives there to the pod the event is about ("in pod
    * web-1_shop(<uid>)", "pod=web-1_shop(<uid>)"): the event names its object already, and the UID fills a line.
+   * A command in it is read as that of a container, and an address may stop at its host ([SaidAddresses.of]).
    */
   val said: String
     get() {
-      val text = message?.trim().orEmpty()
+      val text = SaidAddresses.of(involvedObject.kind, message?.trim().orEmpty())
       if (involvedObject.kind != "Pod") return text
       val at = text.indexOf("${involvedObject.name}_${involvedObject.namespace}(")
       val end = if (at < 0) -1 else text.indexOf(')', at)
@@ -71,6 +73,8 @@ data class ObjectReference(
   val namespace: String? = null,
   val uid: String? = null,
   val apiVersion: String? = null,
+  /** The part of the object it is about: `spec.containers{web}` for a container of a pod. */
+  val fieldPath: String? = null,
 ) {
   /**
    * The API group of the object where its kind alone does not tell it: null for a built-in kind and for a reference that
@@ -126,6 +130,15 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
     get() = status.conditions.filter { it.status == "True" && it.type in PRESSURES }.map { it.type }
 
   /**
+   * What the node has reported against itself for [REPORTED] at [now], beside [pressures] and Ready, the newest first: the
+   * network, the node problem detector (KernelDeadlock, ReadonlyFilesystem) and the agent of a cloud (StorageReady=False)
+   * write there. Judged as on the page of the machine ([ConditionReadings]); a condition that is Unknown is none.
+   */
+  fun problems(now: Instant): List<ConditionReading> =
+    ConditionReadings.of(status.conditions.filter { it.type != "Ready" && it.type !in PRESSURES && it.status == ObjectFacts.wrongOfNode(it.type) }.map(ObjectFacts::ofNode))
+      .filter { it.verdict <= Verdict.LOOK && it.since?.isAfter(now - REPORTED) != true }
+
+  /**
    * Since when it is cordoned: the time of the taint the node controller adds, else the time
    * `spec.unschedulable` was written. Null when it is not cordoned, or when the cluster tells
    * neither.
@@ -141,24 +154,26 @@ data class KubeNode(val metadata: NodeMeta = NodeMeta(), val spec: NodeSpec = No
    * The taint that keeps new pods off this node until something of its own has started: the cloud that sets it up, the
    * network, a storage driver, whatever a cluster autoscaler is told of. That one takes it away itself. Null without one.
    */
-  val startupTaint: String?
-    get() = closing?.key
-
-  private val closing: NodeTaint?
+  private val startupTaint: NodeTaint?
     get() = spec.taints.firstOrNull { it.effect in CLOSING && (it.key in STARTUP_TAINTS || it.key.endsWith(AGENT_TAINT) || STARTUP_PREFIXES.any(it.key::startsWith)) }
 
-  /** Since when, at the least, [startupTaint] closes this node though it is ready. Null when none does, or when the cluster does not date it. */
-  val closedSince: Instant?
-    get() {
-      val taint = closing ?: return null
-      val put = instant(taint.timeAdded ?: metadata.writes.taints) ?: return null
-      val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
-      return maxOf(put, instant(ready.lastTransitionTime) ?: put)
-    }
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  /**
+   * What still closes this ready node to new pods past [Attention.TAINT_GRACE]: a startup taint that nothing took away.
+   * Null when none does, when the cluster does not date it, and for a cordoned node, which is closed anyway.
+   */
+  fun leftClosed(now: Instant): LeftClosed? {
+    val taint = startupTaint?.takeIf { !spec.unschedulable } ?: return null
+    val put = instant(taint.timeAdded ?: metadata.writes.taints) ?: return null
+    val ready = status.conditions.firstOrNull { it.type == "Ready" && it.status == "True" } ?: return null
+    // At the least: it may have closed the node before it was ready.
+    val since = maxOf(put, instant(ready.lastTransitionTime) ?: put)
+    return LeftClosed(taint.key, since).takeIf { Duration.between(since, now) > Attention.TAINT_GRACE }
+  }
 
   companion object {
+    /** How long a node may report a problem before it is told: one that comes and goes, or that its cluster repairs, is over by then. */
+    private val REPORTED = Duration.ofMinutes(5)
+
     /** How long the network and the drivers of a new node take to start, their images to pull included. */
     private val JOINING = Duration.ofMinutes(5)
 
@@ -190,6 +205,9 @@ data class NodeMeta(
 
 @Serializable data class NodeSpec(val unschedulable: Boolean = false, val taints: List<NodeTaint> = emptyList(), val providerID: String = "")
 
+/** The startup [taint] that closes a ready node to new pods [since] then, at the least. */
+data class LeftClosed(val taint: String, val since: Instant)
+
 @Serializable
 data class NodeTaint(val key: String = "", val effect: String = "", val timeAdded: String? = null, val value: String = "") {
   /** Whether it keeps a new pod off its node, unless the pod tolerates it. */
@@ -216,6 +234,6 @@ data class NodeStatus(
 
 @Serializable data class NodeAddress(val type: String = "", val address: String = "")
 
-@Serializable data class NodeCondition(val type: String = "", val status: String = "", val lastTransitionTime: String? = null)
+@Serializable data class NodeCondition(val type: String = "", val status: String = "", val lastTransitionTime: String? = null, val reason: String? = null, val message: String? = null)
 
 @Serializable data class NodeList(val items: List<KubeNode> = emptyList())

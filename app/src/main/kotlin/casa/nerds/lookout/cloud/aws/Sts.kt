@@ -18,9 +18,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 data class Expiring(val credentials: AwsCredentials, val expiresAt: Long)
 
 /**
- * The two STS calls Lookout makes: AssumeRole, signed in a header, and GetCallerIdentity
- * through the very URL an EKS token wraps, which says who the token is for. [endpoint] gives
- * the STS address of a region for AssumeRole.
+ * The STS calls Lookout makes: AssumeRole and GetSessionToken, signed in a header, and
+ * GetCallerIdentity through the very URL an EKS token wraps, which says who the token is for.
+ * [endpoint] gives the STS address of a region for the first two.
  */
 class Sts(private val http: OkHttpClient, private val endpoint: (String) -> String = EksToken::stsEndpoint) {
 
@@ -35,9 +35,25 @@ class Sts(private val http: OkHttpClient, private val endpoint: (String) -> Stri
     return Xml.tag(answer.body, "Arn") ?: throw failure(answer, txt(R.string.cloud_what_aws_identity), null)
   }
 
-  /** Assumes [roleArn] with [credentials] for an hour. */
-  fun assumeRole(credentials: AwsCredentials, roleArn: String, region: String, at: Instant): Expiring {
-    val form = listOf("Action" to "AssumeRole", "Version" to "2011-06-15", "RoleArn" to roleArn, "RoleSessionName" to "lookout-${at.epochSecond}", "DurationSeconds" to "3600")
+  /** Assumes [roleArn] with [credentials] for an hour, with the [externalId] its trust policy asks for. */
+  fun assumeRole(credentials: AwsCredentials, roleArn: String, region: String, at: Instant, externalId: String? = null): Expiring =
+    temporary(
+      credentials,
+      region,
+      at,
+      R.string.cloud_what_aws_assume_role,
+      listOf("Action" to "AssumeRole", "Version" to "2011-06-15", "RoleArn" to roleArn, "RoleSessionName" to "lookout-${at.epochSecond}", "DurationSeconds" to "3600") + listOfNotNull(externalId?.let { "ExternalId" to it }),
+    )
+
+  /**
+   * The credentials of the user of an access key once the MFA device [serial] of that user gave
+   * [code], for 12 hours: the roles assumed with them count as asked with MFA.
+   */
+  fun sessionToken(credentials: AwsCredentials, serial: String, code: String, region: String, at: Instant): Expiring =
+    temporary(credentials, region, at, R.string.cloud_what_aws_mfa, listOf("Action" to "GetSessionToken", "Version" to "2011-06-15", "DurationSeconds" to "43200", "SerialNumber" to serial, "TokenCode" to code))
+
+  /** The temporary credentials STS answers to [form], signed with [credentials]; [what] names the call when it fails. */
+  private fun temporary(credentials: AwsCredentials, region: String, at: Instant, what: Int, form: List<Pair<String, String>>): Expiring {
     val body = form.joinToString("&") { (k, v) -> SigV4.encode(k) + "=" + SigV4.encode(v) }.toByteArray()
     val base = URI(endpoint(region))
     val host = base.host + (if (base.port == -1) "" else ":${base.port}")
@@ -46,12 +62,12 @@ class Sts(private val http: OkHttpClient, private val endpoint: (String) -> Stri
     val request = Request.Builder().url("${base.scheme}://$host/").post(body.toRequestBody(contentType.toMediaType()))
     signed.forEach { (k, v) -> request.header(k, v) }
     val answer = http.answer(request.build())
-    if (answer.code != 200) throw stsFailure(answer, R.string.cloud_what_aws_assume_role)
+    if (answer.code != 200) throw stsFailure(answer, what)
     val id = Xml.tag(answer.body, "AccessKeyId")
     val secret = Xml.tag(answer.body, "SecretAccessKey")
     val token = Xml.tag(answer.body, "SessionToken")
     val expiration = Xml.tag(answer.body, "Expiration")?.let { runCatching { Instant.parse(it).epochSecond }.getOrNull() }
-    if (id == null || secret == null || token == null || expiration == null) throw failure(answer, txt(R.string.cloud_what_aws_assume_role), null)
+    if (id == null || secret == null || token == null || expiration == null) throw failure(answer, txt(what), null)
     return Expiring(AwsCredentials(id, secret, token), expiration)
   }
 

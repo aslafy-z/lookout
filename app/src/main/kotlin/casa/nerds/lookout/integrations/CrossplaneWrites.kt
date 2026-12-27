@@ -25,7 +25,10 @@ object CrossplaneWrites {
       get() = if (pause) R.string.write_crossplane_pause else R.string.write_crossplane_resume
 
     override val title
-      get() = if (pause) R.string.write_crossplane_pause_title else R.string.write_crossplane_resume_title
+      get() = if (pause) R.string.write_pause_title else R.string.write_resume_title
+
+    override val done
+      get() = if (pause) R.string.write_pause_done else R.string.write_resume_done
 
     override val effect
       get() =

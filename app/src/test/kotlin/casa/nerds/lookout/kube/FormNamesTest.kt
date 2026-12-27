@@ -16,6 +16,16 @@ class FormNamesTest {
   private val parent = field("spec.parentRefs.[0].name")
 
   @Test
+  fun theNamespacesOfTheAccessAreOfferedWhereTheirListIsRefused() {
+    val found = listOf(IndexedObject("Pod", "web", "web-0"), IndexedObject("ConfigMap", "web", "conf"))
+    val held = AccessView(everyNamespace = false, namespaces = listOf("shop", "web"), nodes = false, refused = setOf(Listed.PODS, Listed.NAMESPACES))
+    assertEquals("shop holds nothing yet", listOf("shop", "web"), FormNames.namespaces(found, held).map { it.text })
+    assertEquals(listOf("web"), FormNames.namespaces(found, null).map { it.text })
+    val whole = AccessView(everyNamespace = true, namespaces = listOf("typo"), nodes = true)
+    assertEquals("their list is read", listOf("media", "web"), FormNames.namespaces(found + IndexedObject("Namespace", null, "media"), whole).map { it.text })
+  }
+
+  @Test
   fun aFieldOfAPodNamesWhatItReads() {
     val deployment = ResourceTypes.forKind("Deployment")!!
     val pod = "spec.template.spec"

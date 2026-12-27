@@ -102,6 +102,14 @@ class AttentionGroupsTest {
   }
 
   @Test
+  fun theNodesOfAZoneThatIsDownAreOneGroupFromTwoOn() {
+    fun down(name: String, zone: String? = null) = AttentionItem.NodeNotReady(KubeNode(metadata = NodeMeta(name = name)), zone = zone)
+    val (first, second, other) = listOf(down("b1", "b"), down("b2", "b"), down("c1"))
+    assertEquals(listOf(AttentionEntry.Group(ReasonClass.NOT_READY, "zone:b", listOf(first, second)), AttentionEntry.One(other)), AttentionGroups.entries(listOf(first, second, other)))
+    assertEquals(listOf(AttentionEntry.One(first), AttentionEntry.One(other)), AttentionGroups.entries(listOf(first, other)))
+  }
+
+  @Test
   fun aGroupIsAsBadAsItsWorstItemAndSortsWithIt() {
     val warn = AttentionItem.NodeNotReady(KubeNode(metadata = NodeMeta(name = "n1")))
     val certs = listOf(cert("a", failing = false), cert("b", failing = false), cert("c", failing = false))

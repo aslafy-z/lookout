@@ -13,7 +13,7 @@ object StuckNamespaces {
         val since = ns.text("metadata", "deletionTimestamp") ?: return@mapNotNull null
         val asked = runCatching { Instant.parse(since) }.getOrNull() ?: return@mapNotNull null
         if (Duration.between(asked, now) < Attention.DELETION_GRACE) null
-        else asked to AttentionItem.StuckNamespace(ns.text("metadata", "name").orEmpty(), since, Namespaces.holding(ns))
+        else asked to AttentionItem.StuckNamespace(ns.text("metadata", "name").orEmpty(), since, NamespaceHold.of(ns))
       }
       .sortedBy { (asked, _) -> asked }
       .map { (_, item) -> item }

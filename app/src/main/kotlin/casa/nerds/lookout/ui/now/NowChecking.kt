@@ -78,11 +78,12 @@ data class NowChecking(
         is AttentionItem.RestartsAgain,
         is AttentionItem.KubeconfigCertificate -> null
         is AttentionItem.ServerCertificate -> NowPart.OfWatch(ClusterWatch.CERTIFICATE)
+        is AttentionItem.ClocksApart -> NowPart.OfWatch(ClusterWatch.CLOCK)
         is AttentionItem.PendingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LostClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.LeavingClaim -> NowPart.OfCluster.CLAIMS
         is AttentionItem.VolumeFilling -> NowPart.OfCluster.VOLUMES
-        is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.conditions.isEmpty() }
+        is AttentionItem.NodePressure -> NowPart.OfCluster.VOLUMES.takeIf { item.onlyDisk }
         is AttentionItem.Alert -> NowPart.ALERTS
         is AttentionItem.AlertRules -> NowPart.OfCluster.ALERT_RULES
         is TalosItem -> NowPart.OfTalos(item.read)
@@ -98,6 +99,7 @@ data class NowChecking(
         is AttentionItem.VolumeLeft -> NowPart.OfWatch(ClusterWatch.VOLUMES)
         is AttentionItem.StuckAutoscaler -> NowPart.OfWatch(ClusterWatch.AUTOSCALERS)
         is AttentionItem.NoAddress -> NowPart.OfWatch(ClusterWatch.ADDRESSES)
+        is AttentionItem.NotReadyObject -> NowPart.OfWatch(ClusterWatch.OTHER_KINDS)
       }
   }
 }
@@ -143,7 +145,7 @@ internal class NowChecks(private val data: ClusterData, private val integrations
         val (machines, etcd) = known ?: return@told flowOf(TALOS)
         waiting(
           machines.flatMap { listOf(NowPart.OfTalos(TalosRead.SERVICES) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosNode(it), NowPart.OfTalos(TalosRead.FLEET) to data.talosHealth(it)) } +
-            etcd?.let { listOf(NowPart.OfTalos(TalosRead.ETCD) to data.etcdMembers(it.node), NowPart.OfTalos(TalosRead.ETCD) to data.etcdAlarms(it.node)) }.orEmpty()
+            listOfNotNull(etcd?.let { NowPart.OfTalos(TalosRead.ETCD) to data.etcdMembers(it.node) })
         )
       }
   }

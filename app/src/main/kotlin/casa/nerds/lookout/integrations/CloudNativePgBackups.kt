@@ -1,10 +1,10 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.namespace
-import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.kube.ComingUp
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.time
 import casa.nerds.lookout.kube.CronSchedule
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList

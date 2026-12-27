@@ -32,8 +32,8 @@ class InlineCredentialsTest {
     assertEquals(listOf(listOf("spec", "license", "key")), InlineCredentials.paths(licensed))
     assertTrue(InlineCredentials.isSpecField(user, "bearerToken"))
     assertFalse(InlineCredentials.isSpecField(user, "username"))
-    // A field of the same name in another group says nothing of a credential.
-    assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "example.com/v1", "kind": "VMUser", "spec": {"password": "x"}}""")))
+    // The same field of a kind of that name in another group says nothing of a credential.
+    assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "example.com/v1", "kind": "VMSingle", "spec": {"license": {"key": "x"}}}""")))
     assertFalse(InlineCredentials.holds(obj("""{"apiVersion": "v1", "kind": "ConfigMap", "data": {"password": "x"}}""")))
   }
 
@@ -85,6 +85,17 @@ class InlineCredentialsTest {
   }
 
   @Test
+  fun anObjectMadeAgainKeepsThem() {
+    val gone = YamlCreate.duplicate(licensed, again = true)
+    val text = YamlEdit.write(gone)
+    assertFalse(text.contains("fake-license-key"))
+    val single = ResourceType("VMSingle", "operator.victoriametrics.com", "v1beta1", "vmsingles", true)
+    val made = (YamlCreate.read(text, ApiCatalog(listOf(ApiKind(single, "vmsingle", emptyList()))), "mon", gone) as CreateRead.Ok).objects.single().obj
+    assertEquals(gone, made)
+    assertFalse(YamlCreate.shown(made).contains("fake-license-key"))
+  }
+
+  @Test
   fun aSecretAnObjectOfCrossplaneWritesIsMaskedToo() {
     fun wrapper(kind: String) =
       Json.parseToJsonElement("""{"apiVersion":"kubernetes.m.crossplane.io/v1alpha1","kind":"Object","spec":{"forProvider":{"manifest":{"kind":"$kind","metadata":{"name":"a"},"stringData":{"password":"not-a-real-one"}}}},"status":{"atProvider":{"manifest":{"kind":"$kind","data":{"password":"bm90LWEtcmVhbA=="}}}}}""").jsonObject
@@ -101,6 +112,14 @@ class InlineCredentialsTest {
     assertTrue("nested, in JSON", InlineCredentials.named("""{"manifest": {"kind": "Secret""""))
     assertFalse(InlineCredentials.named("kind: ConfigMap"))
     assertFalse(InlineCredentials.named("kind: SecretStore"))
+  }
+
+  @Test
+  fun aYamlBeingTypedShowsACredentialByItsKindOrInAnAddress() {
+    assertTrue(InlineCredentials.mayShow("kind: Secret"))
+    assertTrue(InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://web:not-a-real-one@git.example.com'}"))
+    assertFalse("its word", InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://<hidden>@git.example.com'}"))
+    assertFalse("its numbered word", InlineCredentials.mayShow("kind: ConfigMap\ndata: {a: 'https://<hidden, login 2>@git.example.com'}"))
   }
 
   @Test

@@ -128,7 +128,7 @@ class ArgoProgressTest {
     val p = ArgoProgress.sync(app(operation = "{}", state = waits))!!
     assertEquals(ArgoOpStage.APPROVAL, p.stage)
     assertTrue(p.stage.running)
-    assertEquals("deploy/old and 1 more", p.approval?.asks?.en())
+    assertEquals("deploy/old +1", p.approval?.asks?.en())
     assertNull("the approval says it", p.message)
     val approved = ArgoProgress.sync(app(annotations = """"argocd.argoproj.io/deletion-approved":"2026-12-08T15:00:00Z"""", operation = "{}", state = waits))!!
     assertEquals(ArgoOpStage.RUNNING, approved.stage)

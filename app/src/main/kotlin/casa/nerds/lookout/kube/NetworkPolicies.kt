@@ -115,7 +115,9 @@ object NetworkPolicies {
   private fun cilium(obj: JsonObject, kind: String): Policy {
     val ns = obj.namespace().takeIf { kind == "CiliumNetworkPolicy" }
     val specs = (listOfNotNull(obj.at("spec")) + obj.list("specs")).map { ciliumSpec(it, ns) }
-    return Policy(PolicyFamily.CILIUM, kind, CILIUM, ns, obj.name(), specs)
+    val valid = obj.list("status", "conditions").firstOrNull { it.at("type")?.text() == "Valid" }
+    val refused = if (valid.at("status")?.text() == "False") valid.at("message")?.text().orEmpty() else null
+    return Policy(PolicyFamily.CILIUM, kind, CILIUM, ns, obj.name(), specs, refused = refused)
   }
 
   private fun ciliumSpec(s: JsonElement, ns: String?): PolicySpec {
@@ -482,6 +484,8 @@ data class Policy(
   /** Calico: the order of the policy within its tier, as written. */
   val order: String? = null,
   val tier: String? = null,
+  /** Why Cilium refused the policy as it is written, empty when it does not say; null when it did not. Each agent keeps the version it took before, when it had one. */
+  val refused: String? = null,
 ) {
   val governs: Set<TrafficDirection>
     get() = specs.flatMapTo(HashSet()) { it.governs }

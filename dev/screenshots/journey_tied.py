@@ -89,7 +89,7 @@ def record(theme):
         link(target, "Deployment", "Restart")
         shots[f"before_{name}"] = still()
         shots[f"on_{name}"] = exact("Restart")
-        wait("Restart this workload?", said)
+        wait(f"Restart {target.split('/')[-1]}", said)
         shots[name] = still()
         back()
     safety()

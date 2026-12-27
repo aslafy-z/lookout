@@ -92,6 +92,27 @@ class AttentionTest {
   }
 
   @Test
+  fun aPodItsSchedulerWroteNothingOnIsToldPastTheGrace() {
+    fun unseen(name: String, created: String = "2026-12-04T13:00:00Z", spec: PodSpec = PodSpec(schedulerName = "volcano")) =
+      pod(name, rs = null, hash = null, created = created).let { it.copy(spec = spec, status = PodStatus(phase = "Pending")) }
+    val gated = PodCondition("PodScheduled", "False", "SchedulingGated")
+    val pods =
+      listOf(
+        unseen("a"),
+        unseen("fresh", created = "2026-12-04T14:05:30Z"),
+        unseen("placed", spec = PodSpec(nodeName = "wasabi", schedulerName = "volcano")),
+        unseen("planned").let { it.copy(status = it.status.copy(nominatedNodeName = "wasabi")) },
+        unseen("held", spec = PodSpec(schedulingGates = listOf(NamedRef("queue")), schedulerName = "volcano")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+        unseen("let-in", spec = PodSpec(schedulerName = "default-scheduler")).let { it.copy(status = it.status.copy(conditions = listOf(gated))) },
+      )
+    val items = Attention.items(pods, emptyList(), now).filterIsInstance<AttentionItem.Unschedulable>()
+    assertEquals(listOf("a" to "volcano", "let-in" to "default-scheduler"), items.map { it.workload.name to it.unseen })
+    val failed = unseen("a").let { it.copy(status = it.status.copy(conditions = listOf(PodCondition("PodScheduled", "False", "SchedulerError", "running Bind plugin: refused")))) }
+    val item = Attention.items(listOf(failed), emptyList(), now).single() as AttentionItem.Unschedulable
+    assertEquals("a scheduler that failed on it did look", "running Bind plugin: refused" to null, item.message to item.unseen)
+  }
+
+  @Test
   fun failuresComeBeforeNodesAndScheduling() {
     val node = KubeNode(NodeMeta("wasabi"), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "Unknown"))))
     val items =
@@ -222,12 +243,51 @@ class AttentionTest {
   }
 
   @Test
+  fun whatANodeReportsAgainstItselfIsTold() {
+    fun reports(name: String, vararg conditions: Pair<String, String>, ago: Duration = Duration.ofMinutes(20), ready: Boolean = true, pressures: List<String> = emptyList()) =
+      node(name, ready = ready, pressures = pressures).let { n ->
+        n.copy(status = n.status.copy(conditions = n.status.conditions + conditions.map { (type, status) -> NodeCondition(type, status, (now - ago).toString(), message = "$type of $name") }))
+      }
+    fun told(vararg nodes: KubeNode) = Attention.items(emptyList(), nodes.toList(), now)
+    // The node problem detector names a problem, the agent of a cloud and k3s name what works.
+    assertEquals(
+      listOf(AttentionItem.NodePressure("a", emptyList(), problems = listOf("KernelDeadlock", "ReadonlyFilesystem"), said = "KernelDeadlock of a")),
+      told(reports("a", "KernelDeadlock" to "True", "ReadonlyFilesystem" to "True", "NTPProblem" to "False")),
+    )
+    assertEquals(listOf("EtcdIsVoter=False", "StorageReady=False"), (told(reports("b", "StorageReady" to "False", "EtcdIsVoter" to "False", "KernelReady" to "True")).single() as AttentionItem.NodePressure).problems)
+    // A detector that stopped says nothing, nor does what the cloud or a person has under way.
+    assertEquals(emptyList<AttentionItem>(), told(reports("c", "KernelDeadlock" to "Unknown", "StorageReady" to "Unknown", "VMEventScheduled" to "True", "MaintenanceInProgress" to "True", "Drained" to "True")))
+    assertEquals("one named after what works", emptyList<AttentionItem>(), told(reports("i", "GPUHealthy" to "True", "NetworkAvailable" to "True")))
+    assertEquals(listOf("ContainerRuntimeUnhealthy", "GPUHealthy=False"), (told(reports("j", "GPUHealthy" to "False", "ContainerRuntimeUnhealthy" to "True")).single() as AttentionItem.NodePressure).problems.sorted())
+    assertEquals("one that may be over soon", emptyList<AttentionItem>(), told(reports("d", "KernelDeadlock" to "True", ago = Duration.ofMinutes(2))))
+    assertEquals("one item with its pressures", listOf(AttentionItem.NodePressure("e", listOf("DiskPressure"), problems = listOf("KernelDeadlock"), said = "KernelDeadlock of e")), told(reports("e", "KernelDeadlock" to "True", pressures = listOf("DiskPressure"))))
+    assertEquals("one that is down has an item already", listOf(AttentionItem.NodeNotReady::class), told(reports("f", "KernelDeadlock" to "True", ready = false)).map { it::class })
+    val leaving = reports("g", "KernelDeadlock" to "True").let { it.copy(spec = NodeSpec(taints = listOf(NodeTaint("karpenter.sh/disrupted", "NoSchedule")))) }
+    assertEquals("one its autoscaler takes away", emptyList<AttentionItem>(), told(leaving))
+  }
+
+  @Test
   fun aNodeThatJustJoinedIsNoItemWhileItsNetworkStarts() {
     fun joined(ago: Duration) =
       (now - ago).toString().let { made -> KubeNode(NodeMeta("new", creationTimestamp = made), status = NodeStatus(conditions = listOf(NodeCondition("Ready", "False", made)))) }
     assertEquals(emptyList<AttentionItem>(), Attention.items(emptyList(), listOf(joined(Duration.ofMinutes(2))), now))
     val late = joined(Duration.ofMinutes(6))
     assertEquals(listOf(AttentionItem.NodeNotReady(late)), Attention.items(emptyList(), listOf(late), now))
+  }
+
+  @Test
+  fun theNodesOfAZoneThatIsDownNameIt() {
+    fun placed(name: String, zone: String?, ready: Boolean) =
+      KubeNode(NodeMeta(name, labels = listOfNotNull(zone?.let { Fleet.ZONE to it }).toMap()), status = NodeStatus(conditions = listOf(NodeCondition("Ready", if (ready) "True" else "Unknown"))))
+    fun zones(vararg nodes: KubeNode) = Attention.items(emptyList(), nodes.toList(), now).associate { (it as AttentionItem.NodeNotReady).node.metadata.name to it.zone }
+    val (b1, b2) = placed("b1", "b", false) to placed("b2", "b", false)
+    assertEquals(mapOf("b1" to "b", "b2" to "b"), zones(placed("a1", "a", true), b1, b2))
+    assertEquals("one of them is ready", mapOf("b1" to null), zones(placed("a1", "a", true), b1, placed("b2", "b", true)))
+    val answers = placed("b2", "b", false).copy(status = NodeStatus(conditions = listOf(NodeCondition("Ready", "False"))))
+    assertEquals("the kubelet of one of them answers", mapOf("b1" to null, "b2" to null), zones(placed("a1", "a", true), b1, answers))
+    assertEquals("a zone of one node", mapOf("b1" to null), zones(placed("a1", "a", true), b1))
+    assertEquals("no zone is up", mapOf("b1" to null, "b2" to null), zones(b1, b2))
+    assertEquals("nodes without a zone", mapOf("x" to null, "y" to null), zones(placed("a1", "a", true), placed("x", null, false), placed("y", null, false)))
   }
 
   @Test
@@ -353,7 +413,7 @@ class AttentionTest {
     """{"cells":["$name","${if (deleted == null) "0/1" else "1/1"}","$status",0,"<none>","$node"],"object":{"metadata":{"name":"$name","namespace":"media","creationTimestamp":"2026-12-04T10:00:00Z",${deleted?.let { """"deletionTimestamp":"$it",""" }.orEmpty()}"ownerReferences":[{"kind":"StatefulSet","name":"$set","controller":true}]}}}"""
 
   @Test
-  fun podsHeldByMachinesThatAreNotReadySayWhichOnes() {
+  fun whatMachinesDownHoldIsToldOnThem() {
     val deleted = "2026-12-04T13:00:00Z"
     val lines =
       listOf(
@@ -367,8 +427,39 @@ class AttentionTest {
       )
     val table = """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${lines.joinToString(",")}]}"""
     val items = Attention.items(PodTable.parse(table).map { it.asPod() }, listOf(node("fine"), node("dead", ready = false), node("gone", ready = false)), now)
-    assertEquals(mapOf("db" to listOf("dead", "gone"), "queue" to emptyList()), items.filterIsInstance<AttentionItem.StuckDeletion>().associate { it.workload.name to it.lost })
-    assertEquals(mapOf("agent" to listOf("dead"), "cache" to emptyList()), items.filterIsInstance<AttentionItem.StuckStarting>().associate { it.workload.name to it.lost })
+    val db = HeldPods(WorkloadRef("StatefulSet", "media", "db"), listOf("db-0", "db-1"), blocked = true)
+    val agent = HeldPods(WorkloadRef("StatefulSet", "media", "agent"), listOf("agent-0"))
+    val machines = items.filterIsInstance<AttentionItem.NodeNotReady>()
+    assertEquals(mapOf("dead" to listOf(agent, db), "gone" to listOf(db)), machines.associate { it.node.metadata.name to it.held })
+    assertEquals(listOf("cache", "queue"), items.filterIsInstance<AttentionItem.OfPods>().map { it.workload.name })
+    // An alert about one of these pods goes with the machine too.
+    val alert = AttentionItem.Alert("KubePodNotReady", listOf(AlertInstance("f1", target = Subject("Pod", "media", "db-0"))))
+    val folded = Attention.foldAlerts(items + alert)
+    assertEquals(items, folded.items)
+    assertEquals(mapOf(machines.first().id.key to listOf("KubePodNotReady")), folded.alerts)
+  }
+
+  @Test
+  fun aPodNotReadyOnAMachineDownIsToldOnIt() {
+    fun web(name: String, node: String) = unready(name, "2026-12-04T12:00:00Z").copy(spec = PodSpec(nodeName = node))
+    val nodes = listOf(node("fine"), node("dead", ready = false))
+    val items = Attention.items(listOf(web("web-a", "dead")), nodes, now)
+    assertEquals(listOf(listOf("web-a")), (items.single() as AttentionItem.NodeNotReady).held.map { it.pods })
+    // One elsewhere is not ready either: the machine is not the whole reason.
+    val both = Attention.items(listOf(web("web-a", "dead"), web("web-b", "fine")), nodes, now)
+    assertEquals(listOf("web-a", "web-b"), both.filterIsInstance<AttentionItem.NotReadyWorkload>().single().pods.sorted())
+    assertEquals(emptyList<HeldPods>(), both.filterIsInstance<AttentionItem.NodeNotReady>().single().held)
+  }
+
+  @Test
+  fun aKubeletThatStillAnswersKeepsOnlyPodsFromStarting() {
+    val table =
+      """{"columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[${line("db-0", "db", "Terminating", "sick", "2026-12-04T13:00:00Z")},${line("cache-0", "cache", "ContainerCreating", "sick")}]}"""
+    val sick = node("sick").let { it.copy(status = it.status.copy(conditions = listOf(NodeCondition("Ready", "False")))) }
+    val web = unready("web-a", "2026-12-04T12:00:00Z").copy(spec = PodSpec(nodeName = "sick"))
+    val items = Attention.items(PodTable.parse(table).map { it.asPod() } + web, listOf(node("fine"), sick), now)
+    assertEquals(listOf("cache"), items.filterIsInstance<AttentionItem.NodeNotReady>().single().held.map { it.workload.name })
+    assertEquals(mapOf("web" to listOf("sick"), "db" to listOf("sick")), items.filterIsInstance<AttentionItem.OfPods>().associate { it.workload.name to it.lost })
   }
 
   @Test
@@ -446,6 +537,30 @@ class AttentionTest {
   }
 
   @Test
+  fun podsAReadinessGateKeepsOutAreListedWithWhatItSays() {
+    val target = "target-health.example.com/web"
+    val whole =
+      unready("web-a", "2026-12-04T13:00:00Z").let { pod ->
+        val conditions = pod.status.conditions + PodCondition(target, "False", "Target.ResponseCodeMismatch", "Health checks failed with these codes: [503]")
+        pod.copy(
+          metadata = pod.metadata.copy(uid = "a"),
+          spec = PodSpec(readinessGates = listOf(ReadinessGate(target))),
+          status = pod.status.copy(conditions = conditions, containerStatuses = listOf(ContainerStatus(name = "app", ready = true, state = ContainerState(running = StateRunning())))),
+        )
+      }
+    fun gate(pod: KubePod) = (Attention.items(listOf(pod), emptyList(), now).singleOrNull() as? AttentionItem.NotReadyWorkload)?.gate
+    assertEquals(ClosedGate(target, "Health checks failed with these codes: [503]"), gate(whole))
+    val probed = unready("web-b", "2026-12-04T12:00:00Z")
+    val both = Attention.items(listOf(whole, probed), emptyList(), now, warnings = mapOf(("media" to "web-b") to "Unhealthy: Readiness probe failed")).single() as AttentionItem.NotReadyWorkload
+    assertEquals("the pod out for the longest is told", "Unhealthy: Readiness probe failed" to null, both.warning to both.gate)
+    assertEquals("nothing said of it yet", ClosedGate(target), gate(whole.copy(status = whole.status.copy(conditions = whole.status.conditions.take(1)))))
+    val line = PodSummary("media", "web-a", "wasabi", "Running", 1, 1, 0, meta = whole.metadata, gateClosed = true)
+    assertEquals("its line alone does not say since when", null, gate(line.asPod()))
+    assertEquals("the next line keeps what was read", gate(whole), gate(Attention.withTimesOf(listOf(line.asPod()), listOf(whole), now).single()))
+    assertEquals("let in since", null, gate(Attention.withTimesOf(listOf(line.copy(gateClosed = false).asPod()), listOf(whole), now).single()))
+  }
+
+  @Test
   fun aPodAskedToGoIsNotFailingThoughItsContainerWasKilled() {
     val killed =
       KubePod(
@@ -463,12 +578,12 @@ class AttentionTest {
       TalosItems.fold(
         listOf(
           AttentionItem.NodeNotReady(node),
-          TalosItem.Services("wasabi", "10.0.0.5", listOf("etcd", "kubelet")),
+          TalosItem.Services("wasabi", "10.0.0.5", listOf("etcd", "kubelet"), "etcd: Failed to run"),
           TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet")),
         )
       )
     assertEquals(
-      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet")), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
+      listOf(AttentionItem.NodeNotReady(node, listOf("etcd", "kubelet"), talosWhy = "etcd: Failed to run"), TalosItem.Services("jupiter", "10.0.0.6", listOf("kubelet"))),
       folded,
     )
   }

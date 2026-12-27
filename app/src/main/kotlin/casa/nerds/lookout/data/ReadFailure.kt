@@ -7,6 +7,9 @@ import casa.nerds.lookout.kube.ImpersonationRefusedException
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeletWay
 import casa.nerds.lookout.kube.ListRefusedException
+import casa.nerds.lookout.kube.RoleRefusal
+import casa.nerds.lookout.kube.ServerAddress
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.TxtException
@@ -66,7 +69,7 @@ enum class FailureKind(@param:StringRes val sentence: Int?, @param:StringRes val
   /** The kubeconfig's client certificate has ended: what makes the API server answer 401, or refuse the handshake. */
   CERTIFICATE_ENDED(R.string.read_certificate_ended),
 
-  /** A 401 from a cluster that signs people in. */
+  /** Nobody is signed in to a cluster that signs people in, or it answered 401. */
   SIGN_IN(R.string.read_sign_in),
 
   /** A 401 for the credentials written in the kubeconfig. */
@@ -139,15 +142,16 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
      * cluster signs people in (OpenID Connect, a cloud) rather than using the credentials of the
      * kubeconfig; [certificateEnded] when the kubeconfig's client certificate has ended. [onVpn]
      * is false when the calls of the app go through no VPN, null when that is not known, and
-     * [server] the address of the cluster in its kubeconfig.
+     * [server] the address of the cluster, [here] true when that is this device itself.
      */
-    fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false, onVpn: Boolean? = null, server: String? = null): ReadFailure {
+    fun of(e: Throwable, online: Boolean = true, signIn: Boolean = false, certificateEnded: Boolean = false, onVpn: Boolean? = null, server: String? = null, here: Boolean = false): ReadFailure {
       val chain = generateSequence(e) { it.cause }.take(MAX_CAUSES).toList()
       chain.firstNotNullOfOrNull { (it as? ReadFailedException)?.failure }?.let { return it }
       // Its words say what to allow; the API server's are kept as said.
       chain.firstNotNullOfOrNull { it as? ImpersonationRefusedException }?.let { return ReadFailure(FailureKind.IMPERSONATION, it.txt, raw(it.refusal.message)) }
       chain.firstNotNullOfOrNull { it as? ImpersonationInvalidException }?.let { return ReadFailure(FailureKind.ACT_AS_INVALID, it.txt, it.txt) }
-      val said = e.txt()
+      val refusedList = chain.firstNotNullOfOrNull { it as? ListRefusedException }
+      val said = refusedList?.cause?.txt() ?: e.txt()
       var kind = kindOf(chain)
       if (!online && kind in WAY) kind = FailureKind.OFFLINE
       if (kind == FailureKind.CREDENTIALS && signIn) kind = FailureKind.SIGN_IN
@@ -155,13 +159,16 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
       val talosRefused = kind == FailureKind.FORBIDDEN && chain.any { it is GrpcException }
       // A machine that apid could not reach was asked by a machine that answered: the phone's VPN has no part in it.
       val relayed = chain.any { it is GrpcException && it.code >= 0 }
-      val withoutVpn = kind.withoutVpn?.takeIf { onVpn == false && !relayed && e !is SaysNextStep && (kind == FailureKind.NO_NAME || PrivateAddress.dialed(words(chain), server)) }
+      val hereItself = server?.let(ServerAddress::host)?.takeIf { here && !relayed && (kind == FailureKind.NO_NAME || kind == FailureKind.REFUSED) && it in words(chain) }
+      val withoutVpn = kind.withoutVpn?.takeIf { hereItself == null && onVpn == false && !relayed && e !is SaysNextStep && (kind == FailureKind.NO_NAME || PrivateAddress.dialed(words(chain), server)) }
       val sentence =
         when {
           // Lookout's own words for this way to the server already say what to do.
           e is SaysNextStep -> said
           talosRefused -> txt(R.string.talos_api_role)
+          kind == FailureKind.FORBIDDEN -> refusedList?.txt ?: chain.firstNotNullOfOrNull { (it as? KubeApiException)?.message?.let(RoleRefusal::told) } ?: txt(R.string.read_forbidden)
           kind == FailureKind.KUBELET -> chain.firstNotNullOfOrNull { (it as? KubeApiException)?.message?.let(KubeletWay::said) } ?: said
+          hereItself != null -> txt(R.string.read_here, hereItself)
           withoutVpn != null -> txt(withoutVpn)
           else -> kind.sentence?.let(::txt) ?: said
         }
@@ -180,6 +187,7 @@ data class ReadFailure(val kind: FailureKind, val sentence: Txt, val said: Txt, 
         when (c) {
           // Refused without a 403 of its own (an access review said so); with one, the 403 tells its kind.
           is ListRefusedException -> if (c.cause == null) return FailureKind.FORBIDDEN
+          is SignInRequired -> return FailureKind.SIGN_IN
           is KubeApiException ->
             return when {
               c.code in 500..599 && KubeletWay.said(c.message.orEmpty()) != null -> FailureKind.KUBELET

@@ -4,7 +4,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ActionNotices
 import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.Tone
@@ -12,7 +11,6 @@ import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.Ref
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
-import casa.nerds.lookout.text.txt
 
 /**
  * What the last action of a page answered, for its action bar. The view model of the page holds
@@ -49,12 +47,12 @@ class LastAction {
   }
 
   /**
-   * A change of the workload [name] was accepted, and its pods may start again: it is sent, in
-   * gray, until [rolls] has read the workload after it. A rollout then has its block to tell the
-   * rest; without one the change is over, as [done] says.
+   * A change of a workload was accepted, as [done] says, and its pods may start again: it is told
+   * in gray until [rolls] has read the workload after it. A rollout then has its block to tell the
+   * rest; without one the change is over, in green.
    */
-  suspend fun sent(name: String, done: String, rolls: suspend () -> Boolean) =
-    until(ActionNotices.info(txt(R.string.write_sent, name))) { if (rolls()) null else ActionNotices.done(raw(done)) }
+  suspend fun sent(done: String, rolls: suspend () -> Boolean) =
+    until(ActionNotices.info(raw(done))) { if (rolls()) null else ActionNotices.done(raw(done)) }
 
   /** Tells [said] of what was accepted and still runs, which created [made], then how far it is, as [end] says on its way, and how it ended, as [end] gives it. A newer answer stays. */
   suspend fun until(said: Notice, made: Made? = null, end: suspend (on: (Txt) -> Unit) -> Notice?) {

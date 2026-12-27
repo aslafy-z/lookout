@@ -27,8 +27,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -109,7 +107,7 @@ private fun RefusedToast(screenshots: Screenshots) {
   Popup(popupPositionProvider = remember(lift) { AboveBars(lift) }) {
     val colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)
     Snackbar(
-      modifier = Modifier.padding(horizontal = 12.dp).semantics { liveRegion = LiveRegionMode.Polite },
+      modifier = Modifier.padding(horizontal = 12.dp).readOut(LiveRegionMode.Polite),
       action = {
         // One under the other at a large font.
         FlowRow(horizontalArrangement = Arrangement.End) {

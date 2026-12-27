@@ -64,9 +64,9 @@ class FluxSourcesTest {
   }
 
   @Test
-  fun anAddressIsShownWithoutItsPassword() {
+  fun anAddressIsShownWithoutItsLogin() {
     val page = page("GitRepository", """{"spec":{"url":"https://robot:s3cret@github.com/acme/homelab"}}""")
-    assertEquals("https://github.com/acme/homelab", page.en().rows.first().second)
+    assertEquals("https://<hidden>@github.com/acme/homelab", page.en().rows.first().second)
     assertEquals(listOf("https://github.com/acme/homelab"), page.urls.values.toList())
   }
 

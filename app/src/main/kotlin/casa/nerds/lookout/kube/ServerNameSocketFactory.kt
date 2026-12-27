@@ -35,6 +35,7 @@ internal class ServerNameSocketFactory(private val delegate: SSLSocketFactory, p
     }
     return socket
   }
-
-  private fun String.isIpAddress() = ':' in this || all { it.isDigit() || it == '.' }
 }
+
+/** Whether a host is an IP address, IPv6 without its brackets. */
+internal fun String.isIpAddress() = ':' in this || all { it.isDigit() || it == '.' }

@@ -11,6 +11,7 @@ import casa.nerds.lookout.kube.Trouble
 import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -100,7 +101,7 @@ object ArgoSets {
     return if (inner.isEmpty()) name else "$name (${inner.joinToString(", ")})"
   }
 
-  private fun names(names: List<String>): Txt = names.take(NAMED).joinToString().let { told -> if (names.size > NAMED) txt(R.string.now_argo_objects, told, names.size - NAMED) else raw(told) }
+  private fun names(names: List<String>): Txt = raw(few(names, NAMED))
 
   /** An app the set made, with its step in [steps]: one that waits for its turn is out of sync as expected. */
   private fun app(app: JsonElement, namespace: String?, steps: ArgoSteps?): Entry? {

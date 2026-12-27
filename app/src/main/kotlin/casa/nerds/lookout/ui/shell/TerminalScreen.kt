@@ -41,6 +41,8 @@ import casa.nerds.lookout.navigation.ShellKey
 import casa.nerds.lookout.store.ShellSettings
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
 
@@ -60,6 +62,8 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
   val terminal = viewModel.terminal
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
+  // The Talos API has credentials of its own.
+  val signIn = rememberSignIn(viewModel.cluster.takeIf { key.talos == null }, onSignedIn = viewModel::connect)
 
   Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).keyboardPadding(navigationBar = LocalPane.current.large)) {
     ShellHeader(key, state.cluster, state.container, state.shell, onBack) {
@@ -92,6 +96,8 @@ internal fun TerminalScreen(key: ShellKey, onBack: () -> Unit) {
         onCursor = terminal::cursor,
         onPaste = { clipboardText(context)?.let(terminal::paste) },
       )
+    } else if (signIn != null) {
+      SignInFirst(signIn, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
     } else if (state.noShell && state.unlocked) {
       NoShellNotice(state.shell, onSh = viewModel::useSh, onAdd = { debugSheet = true })
     } else {

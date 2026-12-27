@@ -143,22 +143,24 @@ class ShellViewModel(private val app: LookoutApplication, private val key: Shell
     app.shell.active()
     running =
       viewModelScope.launch {
-        try {
-          val open = session ?: app.data(cluster).exec(at.target, argv).also { session = it }
-          open.run(line).batched(BATCH_MS).collect { events ->
-            app.shell.active()
-            val lines = events.filterIsInstance<ShellEvent.Line>().map { ShellLine(it.text, it.stderr) }
-            val last = events.filterIsInstance<ShellEvent.End>().lastOrNull()
-            _state.update { it.copy(blocks = ShellBlocks.append(it.blocks, id, lines)) }
-            if (last != null) finish(id, end(last.exit, last.problem, stopped = false))
+        app.openShells.during(cluster.key, at.target.pod) {
+          try {
+            val open = session ?: app.data(cluster).exec(at.target, argv).also { session = it }
+            open.run(line).batched(BATCH_MS).collect { events ->
+              app.shell.active()
+              val lines = events.filterIsInstance<ShellEvent.Line>().map { ShellLine(it.text, it.stderr) }
+              val last = events.filterIsInstance<ShellEvent.End>().lastOrNull()
+              _state.update { it.copy(blocks = ShellBlocks.append(it.blocks, id, lines)) }
+              if (last != null) finish(id, end(last.exit, last.problem, stopped = false))
+            }
+          } catch (e: CancellationException) {
+            finish(id, end(null, null, stopped = true))
+            throw e
+          } catch (e: Exception) {
+            finish(id, end(null, KubeletWay.told(e.message) ?: e::class.simpleName, stopped = false))
+          } finally {
+            _state.update { it.copy(running = false) }
           }
-        } catch (e: CancellationException) {
-          finish(id, end(null, null, stopped = true))
-          throw e
-        } catch (e: Exception) {
-          finish(id, end(null, KubeletWay.told(e.message) ?: e::class.simpleName, stopped = false))
-        } finally {
-          _state.update { it.copy(running = false) }
         }
       }
   }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,16 +48,19 @@ import casa.nerds.lookout.ui.theme.Corners
  */
 @Composable
 fun ScreenHeader(title: String, subtitle: String?, onBack: () -> Unit, titleIsData: Boolean = false, subtitleIsData: Boolean = false, secondary: String? = null, health: PageHealth? = null, trailing: @Composable () -> Unit = {}) {
+  // A large font leaves one line a dozen letters.
+  val lines = if (LocalDensity.current.fontScale >= STACKED_FONT) 2 else 1
+  val cutName = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis
   // The bottom gap keeps a scrolled list from touching the subtitle.
   Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     PageBack(onBack)
     Column(Modifier.weight(1f)) {
-      TitleWithHealth(health) { Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis, modifier = Modifier.semantics { heading() }) } }
+      TitleWithHealth(health) { Selectable(enabled = titleIsData) { Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = lines, softWrap = lines > 1, overflow = cutName, modifier = Modifier.semantics { heading() }) } }
       if (secondary != null) {
-        Selectable { Text(secondary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.MiddleEllipsis) }
+        Selectable { Text(secondary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = lines, softWrap = lines > 1, overflow = cutName) }
       }
       if (subtitle != null) {
-        Selectable(enabled = subtitleIsData) { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+        Selectable(enabled = subtitleIsData) { Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = lines, softWrap = lines > 1, overflow = TextOverflow.Ellipsis) }
       }
     }
     trailing()

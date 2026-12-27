@@ -38,7 +38,8 @@ class QrScan {
 
   fun read(code: String): QrRead {
     if (FAMILY.matches(code)) return part(code)
-    return if (PastedConfig.of(code) == PastedConfig.UNKNOWN) QrRead.Refused(txt(R.string.scan_not_config)) else QrRead.Config(code)
+    val text = PastedConfig.held(code)
+    return if (PastedConfig.of(text) == PastedConfig.UNKNOWN) QrRead.Refused(txt(R.string.scan_not_config)) else QrRead.Config(text)
   }
 
   private fun part(code: String): QrRead {
@@ -51,7 +52,7 @@ class QrScan {
     count = of
     parts[at] = data
     if (parts.size < of) return QrRead.Partial(parts.keys.toList(), of)
-    val text = unpack(parts.values.joinToString(""), fileId)
+    val text = unpack(parts.values.joinToString(""), fileId)?.let { PastedConfig.held(it) }
     reset()
     return when {
       text == null -> QrRead.Refused(txt(R.string.scan_damaged))

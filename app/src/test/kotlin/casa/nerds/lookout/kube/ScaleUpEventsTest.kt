@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.integrations.Karpenter
+import casa.nerds.lookout.testing.FakeServer
 import casa.nerds.lookout.text.en
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -36,6 +39,22 @@ class ScaleUpEventsTest {
     )
     // The scheduler's own FailedScheduling is not a node autoscaler's.
     assertNull(said("FailedScheduling", "0/3 nodes are available: 3 Insufficient cpu."))
+  }
+
+  @Test
+  fun aPodThatWaitsIsAskedForItsOwnEvents() = runBlocking {
+    val server = FakeServer()
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    val pod = KubePod(PodMeta(name = "render-1", namespace = "shop", uid = "u1"))
+    fun event(uid: String, max: Int) =
+      """{"metadata":{"name":"e$max"},"involvedObject":{"kind":"Pod","name":"render-1","namespace":"shop","uid":"$uid"},"reason":"NotTriggerScaleUp","message":"pod didn't trigger scale-up: $max max node group size reached","type":"Normal","lastTimestamp":"2026-12-08T05:0$max:00Z"}"""
+    server.dispatcher = { request ->
+      assertEquals("/api/v1/namespaces/shop/events", request.url.encodedPath)
+      MockResponse(body = """{"items":[${event("u1", 1)},${event("u0", 2)}]}""")
+    }
+    assertEquals("one of the same name had its own", "Cluster Autoscaler adds no node for it: 1 node group at its maximum size", ScaleUpEvents.read(kube, pod)?.said?.en())
+    server.dispatcher = { MockResponse(code = 403, body = "{}") }
+    assertNull(ScaleUpEvents.read(kube, pod))
   }
 
   @Test

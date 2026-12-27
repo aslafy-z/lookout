@@ -79,7 +79,7 @@ internal class TermlibTerminal : Terminal {
     ctrl = false
   }
 
-  override fun paste(text: String) = emulator.pasteText(text)
+  override fun paste(text: String) = emulator.pasteText(Pasted.readable(text))
 
   override fun recolor() {
     val (ansi, foreground, background) = palette ?: return

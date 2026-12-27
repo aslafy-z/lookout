@@ -3,6 +3,7 @@ package casa.nerds.lookout.ui.machines
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.DiskParts
 import casa.nerds.lookout.kube.NodeRoom
+import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.ui.components.EmptyNote
 import casa.nerds.lookout.page.pageColumnCount
 import casa.nerds.lookout.navigation.LocalPane
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import casa.nerds.lookout.ui.components.ProgressBar
 import casa.nerds.lookout.ui.components.SectionTitle
+import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +47,7 @@ import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.R
 import casa.nerds.lookout.ui.objects.OpensChevron
 import casa.nerds.lookout.ui.objects.conditionsSection
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -76,9 +79,11 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.Selectable
+import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.hasMetricsServer
 import casa.nerds.lookout.ui.components.rememberMetricsStore
 import casa.nerds.lookout.ui.components.rememberNodeUsage
+import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.rememberRead
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
@@ -93,6 +98,7 @@ import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import casa.nerds.lookout.data.ReadFailure
+import java.time.Instant
 
 /**
  * What the page says of the machine first ([state]), the machine now, then its Node. CPU and memory come from the metrics store in use where it
@@ -101,10 +107,10 @@ import casa.nerds.lookout.data.ReadFailure
  * cluster serves it. The store and metrics-server are read for all machines at once, the read
  * the Machines list shares. The Node ([detail], null for a machine without one) gives what
  * Kubernetes knows of it, its conditions apart from Ready, which is the headline of the page,
- * its taints and labels.
+ * its taints and labels. [started] is when it last did, unless [state] says that it restarted lately.
  */
 @Composable
-fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null) {
+fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectDetail?, stats: Loaded<MachineStats>?, cpu: Double?, pods: Int?, navigate: (NavKey) -> Unit, pageProblem: ReadFailure? = null, retryStats: (() -> Unit)? = null, started: Instant? = null) {
   val hasStore = rememberMetricsStore() != null
   val top = stats == null && detail != null && (hasStore || hasMetricsServer())
   // Talos counts CPU and memory itself: the shared read is followed for it only where a store may replace them.
@@ -125,9 +131,10 @@ fun MachineOverview(name: String, state: @Composable () -> Unit, detail: ObjectD
       MachineResources(name, detail?.room, stats, cpu, usage, pods, detail?.devices.orEmpty(), disks, measured?.waits, navigate, toldAbove = pageProblem?.kind?.connection == true && usage?.error?.kind?.connection == true, retry = retryStats)
     }
   }
+  val now = rememberNow()
   val facts: LazyListScope.() -> Unit = {
     val page = detail?.page
-    val facts = page?.rows.orEmpty() + detail?.facts.orEmpty()
+    val facts = page?.rows.orEmpty() + listOfNotNull(started?.let { txt(R.string.label_started) to ObjectFacts.moment(it, now) }) + detail?.facts.orEmpty()
     if (facts.isNotEmpty()) {
       item(key = "kubernetes-title") { SectionTitle(stringResource(R.string.machine_kubernetes)) }
       item(key = "kubernetes") { Facts(facts) }
@@ -290,7 +297,7 @@ private fun DiskUse(parts: DiskParts, files: (() -> Unit)?) {
           }
           ProgressBar({ parts.share(bytes) })
           if (label == R.string.disk_rest && parts.claims.isNotEmpty())
-            Text(stringResource(R.string.disk_rest_claims, parts.claims.joinToString(limit = 3, truncated = "…")), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.disk_rest_claims, few(parts.claims, 3)), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (open != null) OpensChevron()
       }
@@ -345,8 +352,10 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
   val retryProcesses = rememberPull(processesRead)
   val retrySockets = rememberPull(socketsRead)
 
+  val now = rememberNow()
+
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    item { Text(stringResource(R.string.machine_services), style = MaterialTheme.typography.titleSmall) }
+    item { SectionTitle(stringResource(R.string.machine_services)) }
     if (info.error != null || info.value == null) item { StateLine(info, stringResource(R.string.machine_reading_services), fixes = talosFixes(retryInfo)) }
     // The ones at fault first.
     val unhealthy = info.value?.unhealthyServices.orEmpty().toSet()
@@ -361,14 +370,17 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
         HealthGlyph(if (ok) Health.OK else Health.WARN)
         Column(Modifier.weight(1f)) {
           Text(s.id, fontFamily = Mono, style = MaterialTheme.typography.bodyMedium)
-          if (s.lastMessage.isNotEmpty()) Text(s.lastMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+          (s.why ?: s.lastMessage.ifEmpty { null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4) }
         }
-        Text(s.state, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Since Talos last wrote about one that is not up: a service that waits writes again each time a part of what it waits for comes.
+        val lasts = s.eventAt?.takeIf { !s.settled }?.let { ago(it, now) }
+        Text(listOfNotNull(s.state, lasts).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // A row control: it acts on this service, not on the page.
-        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.talos_restart)) }
+        val restart = stringResource(R.string.talos_restart)
+        TextButton(onClick = { onOp(TalosOp.ServiceRestart(node, s.id)) }, enabled = !readOnly, modifier = Modifier.heightIn(min = 48.dp).saidOf(restart, s.id)) { Text(restart) }
       }
     }
-    item { Text(stringResource(R.string.machine_disks), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    item { SectionTitle(stringResource(R.string.machine_disks)) }
     if (disks.error != null || disks.value == null) item { StateLine(disks, stringResource(R.string.machine_reading_disks), fixes = talosFixes(retryDisks)) }
     if (disks.value?.isEmpty() == true) item { EmptyNote(stringResource(R.string.machine_no_disks)) }
     itemsIndexed(disks.value.orEmpty(), key = { _, d -> "disk-" + d.devPath }) { i, d ->
@@ -386,7 +398,7 @@ fun MachineSystem(node: String?, name: String, info: Loaded<TalosNodeInfo>, read
     mounts(mounts, claims, memoryOpen, { memoryOpen = !memoryOpen }, retryMounts) { navigate(TalosFilesKey(node, name, it.mountedOn)) }
     processes(processes, processesOpen, { processesOpen = !processesOpen }, processSort, { processSort = it }, allProcesses, { allProcesses = true }, retryProcesses)
     sockets(sockets, socketsOpen, { socketsOpen = !socketsOpen }, allSockets, { allSockets = it }, retrySockets)
-    item { Text(stringResource(R.string.machine_resources), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+    item { SectionTitle(stringResource(R.string.machine_resources)) }
     if (catalog.error != null || catalog.value == null) item { StateLine(catalog, stringResource(R.string.machine_reading_types), fixes = talosFixes(retryCatalog)) }
     catalog.value?.let { c ->
       item { ResourceShortcuts(c, onType = { navigate(TalosResourcesKey(node, name, it.type)) }, onAll = { navigate(TalosTypesKey(node, name)) }) }

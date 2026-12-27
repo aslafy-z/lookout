@@ -1,5 +1,6 @@
 package casa.nerds.lookout.demo
 
+import casa.nerds.lookout.integrations.ArgoRolloutsModule
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CrossplaneModule
 import casa.nerds.lookout.integrations.Crossplane
@@ -12,6 +13,8 @@ import casa.nerds.lookout.integrations.IntegrationKind
 import casa.nerds.lookout.integrations.Integrations
 import casa.nerds.lookout.integrations.LogStore
 import casa.nerds.lookout.integrations.LogSubject
+import casa.nerds.lookout.integrations.PageObject
+import casa.nerds.lookout.integrations.PolicyReportsModule
 import casa.nerds.lookout.integrations.ServiceRef
 import casa.nerds.lookout.kube.ApiCatalog
 import casa.nerds.lookout.kube.Attention
@@ -31,6 +34,7 @@ import casa.nerds.lookout.kube.ServedCertificate
 import casa.nerds.lookout.kube.ServiceSelectors
 import casa.nerds.lookout.kube.Severity
 import casa.nerds.lookout.kube.VolumeStats
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.TalosCatalog
@@ -221,6 +225,7 @@ class DemoDataSetTest {
       val managed = Crossplane.managed(parts, { null }, now)
       assertEquals(setOf("Client", "HTTPRoute"), managed.owned.map { it.kind }.toSet())
       assertEquals(if (app === apps.last()) 1 else 0, managed.look)
+      assertEquals(app === apps.last(), managed.told)
       val held = Crossplane.held(parts.first { it.ref.kind == Crossplane.OBJECT }.obj!!)!!
       val route = kube.raw("/apis/gateway.networking.k8s.io/v1/namespaces/$namespace/httproutes/${held.name}")
       assertEquals(parts.first { it.ref.kind == Crossplane.OBJECT }.ref.name, Crossplane.objectOf(route))
@@ -238,6 +243,37 @@ class DemoDataSetTest {
     val offered = Dra.node(of(node), list("resourceclaims")).single()
     assertEquals(1 to 2, offered.held to offered.of)
     assertTrue(Dra.node(of("worker-3"), list("resourceclaims")).single().look)
+  }
+
+  @Test
+  fun aWorkloadHasItsPolicyReportAndEachLineOpensAPolicy() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    suspend fun checks(namespace: String, name: String) =
+      PageObject("apps", "Deployment", namespace, name, listOf(Integration(IntegrationKind.POLICY_REPORTS, raw("")))) { kube.raw("/apis/apps/v1/namespaces/$namespace/deployments/$name") }
+        .let { PolicyReportsModule.about(it, kube, versionOf)!! }
+    val broken = checks("home", "frigate")
+    assertEquals("Policy checks · 3 pass · checked 1 min ago", broken.title.en())
+    assertEquals(listOf("require-pod-probes" to false, "require-run-as-nonroot" to null), broken.entries.map { it.title to it.ok })
+    for (entry in broken.entries) entry.target!!.let { policy -> kube.raw(catalog.find(policy.kind, policy.group)!!.type.path(null, policy.name)) }
+    val followed = checks("media", "immich-machine-learning")
+    assertEquals(0, followed.entries.size)
+    assertEquals("5 pass · checked 1 min ago", followed.empty?.en())
+  }
+
+  @Test
+  fun aRolloutWaitsForAPersonBetweenItsTwoVersions() = runBlocking {
+    val catalog = ApiCatalog(kube.discoverKinds())
+    val versionOf: VersionOf = { group, kind -> catalog.version(group, kind) }
+    val now = Instant.now()
+    val rollout = ArgoRolloutsModule.read(kube, versionOf).single()
+    assertEquals(listOf("home/notifier: Step 2 of 2 · 50% to the new version"), ArgoRolloutsModule.problems(listOf(rollout), now).map { "${it.namespace}/${it.name}: ${it.message.en()}" })
+    suspend fun of(kind: String, name: String) = catalog.find(kind, "argoproj.io")!!.type.let { type -> PageObject(type.group, kind, "home", name) { kube.raw(type.path("home", name)) } }
+    val page = ArgoRolloutsModule.page(of("Rollout", "notifier"), kube, versionOf)!!
+    assertEquals("a version is a ReplicaSet, with its one pod", 2 to 2, page.entries.size to page.pods.orEmpty().size)
+    val run = page.lists.single { it.key == "analyses" }.entries.single().target!!
+    assertEquals("nothing of the run is hidden", emptyList<List<String>>(), ArgoRolloutsModule.credentials("argoproj.io", run.kind, of(run.kind, run.name).json()))
+    assertTrue(ArgoRolloutsModule.page("argoproj.io", run.kind, of(run.kind, run.name).json(), now)!!.health != PageHealth.FAIL)
   }
 
   @Test
@@ -300,7 +336,7 @@ class DemoDataSetTest {
   @Test
   fun holdsPodsOfSeveralContainersAndTheLinesOfEach() = runBlocking {
     val pods = kube.listPods().items
-    assertEquals(99, pods.size)
+    assertEquals(101, pods.size)
     suspend fun lines(pod: casa.nerds.lookout.kube.KubePod, container: String, previous: Boolean = false) = kube.logs(pod.metadata.namespace.orEmpty(), pod.metadata.name, container, previous, tailLines = 25)
     // A Deployment of two replicas with a native sidecar that ships its logs, each with its own lines.
     val shipped = pods.filter { it.metadata.name.startsWith("cloudflared-") }

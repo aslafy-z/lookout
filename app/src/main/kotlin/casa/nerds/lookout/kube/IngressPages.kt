@@ -61,6 +61,7 @@ object IngressPages {
         (named ?: obj.at("metadata", "annotations", "kubernetes.io/ingress.class")?.text())?.let { row(R.string.label_class, if (noClass) listOf(raw(it), txt(R.string.ingress_class_missing)).joined(" · ") else raw(it)) }
           ?: if (address.isEmpty()) row(R.string.label_class, txt(R.string.ingress_class_unnamed)) else null,
         row(R.string.label_address, if (address.isEmpty()) txt(R.string.ingress_no_address) else raw(address.joinToString())),
+        if (sections.isEmpty()) row(R.string.label_tls, txt(R.string.word_no)) else null,
       )
     val lines = mutableListOf<Pair<String, ObjectState?>>()
     fun line(title: String, backend: JsonElement?, url: String? = null): Entry? {
@@ -86,11 +87,8 @@ object IngressPages {
     val told = listOfNotNull(unclassed, Backends.lead(lines), HostTls.lead(certificates))
     val lead = told.firstOrNull { it.health == PageHealth.FAIL } ?: told.firstOrNull()
     return KindPage(
-      listOf(
-        countStat(entries.size, R.plurals.stat_routes),
-        if (served < certificates.size) Stat(raw("$served/${certificates.size}"), txt(R.string.label_tls), warn = served > 0, failed = served == 0)
-        else stat(txt(if (sections.isEmpty()) R.string.word_no else R.string.word_yes), R.string.label_tls),
-      ),
+      // Of the only one, the headline and its line say how it fares.
+      listOfNotNull(Stat(raw("$served/${certificates.size}"), txt(R.string.label_tls), warn = served > 0, failed = served == 0).takeIf { served < certificates.size && certificates.size > 1 }),
       rows,
       txt(R.string.list_routes),
       entries,
@@ -98,6 +96,7 @@ object IngressPages {
       problem = lead?.problem,
       health = lead?.health,
       links = listOfNotNull(named?.takeIf { related.classFound == true }?.let { txt(R.string.link_class) to Ref(CLASS, null, it, GROUP) }),
+      empty = txt(R.string.route_no_service),
       lists = if (certificates.isEmpty()) emptyList() else listOf(EntryList("tls", txt(R.string.list_certificates), certificates.map { it.entry })),
     )
   }

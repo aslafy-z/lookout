@@ -3,7 +3,9 @@ package casa.nerds.lookout.ui.machines
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.kube.MachineRank
+import casa.nerds.lookout.kube.MachineStart
 import casa.nerds.lookout.kube.Right
+import casa.nerds.lookout.kube.TalosItems
 import casa.nerds.lookout.page.PageProblem
 import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.rememberMetricsStore
@@ -80,6 +82,7 @@ import casa.nerds.lookout.data.Resource
 import casa.nerds.lookout.kube.Fleet
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.WriteAction
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.navigation.EtcdKey
 import casa.nerds.lookout.navigation.LinkTarget
 import casa.nerds.lookout.navigation.Links
@@ -91,6 +94,7 @@ import casa.nerds.lookout.talos.FleetHealth
 import casa.nerds.lookout.talos.TalosOp
 import casa.nerds.lookout.talos.TalosRoster
 import casa.nerds.lookout.talos.talosCall
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.ui.components.ActionBar
@@ -190,7 +194,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   val nameless = paired == true && key.node == null && kubeNode == null && detail == null && state !is ObjectUiState.Loading
   val found = loaded(data?.talosRoster.takeIf { nameless }).value?.let { TalosRoster.addressOf(key.name, it) }
   val known = key.node ?: found
-  val address = known ?: kubeNode?.address
+  val address = Fleet.addressNow(key.name, listOfNotNull(kubeNode), known)
   // Without an address its calls would be answered by the endpoint's machine, so the page offers none of them.
   val talos = paired == true && address != null && (known != null || kubeNode?.runsTalos == true)
   val infoRead = if (talos) rememberRead("machine|info|$address") { talosCall { talos().node(address) } } else null
@@ -213,7 +217,11 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
   // The machine as its row in Machines judges it, from the same reads.
   val usage = if (detail != null && rememberMetricsStore() != null) rememberNodeUsage()?.value?.byNode?.get(key.name) else null
   val talosHealth = loaded(if (talos) remember(data, address) { data?.talosHealth(address) } else null).value
-  val findings = remember(key.name, address, talosHealth) { FleetHealth.of(key.name, address, talosHealth) }
+  // Its Talos API reads when it started live; its kubelet, asked for its disks too, has it for a machine without one, or whose own does not answer.
+  val kubelet = if (detail?.room != null) loaded(rememberMachineUse(key.name)).value else null
+  val started = remember(info.value, kubelet) { MachineStart.past(info.value?.started ?: kubelet?.started, Instant.now()) }
+  val restarted = remember(started, kubeNode?.metadata?.creationTimestamp) { MachineStart.restarted(started, instant(kubeNode?.metadata?.creationTimestamp), Instant.now()) }
+  val findings = remember(key.name, address, talosHealth, restarted) { FleetHealth.of(key.name, address, talosHealth, restarted) }
   val machine =
     remember(kubeNode, pods, usage, info.value, info.error, talosHealth) {
       val told = info.value
@@ -308,8 +316,8 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // What the Overview starts with: the state of the machine, what is wrong with it and the alerts about it.
           val told: @Composable () -> Unit = {
             Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-              // Its pressures are among its conditions, right under.
-              val look = machine?.takeIf { it.rank == MachineRank.LOOK && it.pressures.isEmpty() }?.let { why(it) }?.takeIf { it.look }
+              // What its node reports is among its conditions, right under.
+              val look = machine?.takeIf { it.rank == MachineRank.LOOK && it.reports.isEmpty() }?.let { why(it) }?.takeIf { it.look }
               val ofNode = detail?.card()
               // A machine in trouble says its state and why in one card.
               val card =
@@ -320,11 +328,15 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                   }
                   ofNode != null -> {
                     val left = if (cordoned && podAccess != null && allPods.error == null) pods?.let { Fleet.leftToDrain(it, whole = podAccess.everyNamespace) } else null
-                    ofNode.copy(body = ofNode.body ?: left)
+                    // What was to take the taint away is most often a pod that fails here.
+                    val failing = machine?.takeIf { it.closed != null }?.nodePods?.takeIf { it.isNotEmpty() }?.let { txt(R.string.fleet_node_pods_failing, it.joinToString()) }
+                    ofNode.copy(body = joined("\n", ofNode.body ?: left, failing))
                   }
                   cut != null && machine?.ready == true -> PageProblem.card(txt(R.string.fleet_talos_silent), txt(R.string.machine_talos_silent_what), PageHealth.FAIL)
                   // Refused for its credentials or its role, say: the header is red for it.
                   machine?.ready == true && info.error?.kind?.cutsOff == false -> PageProblem.card(info.error.sentence, null, PageHealth.FAIL)
+                  // Whole: the reason a service gives comes last.
+                  look?.services == true -> PageProblem.card(TalosItems.told(info.value?.unhealthyServices.orEmpty(), info.value?.cause), detail?.headline, PageHealth.WARN, said = null)
                   else -> look?.let { PageProblem.card(raw(it.text), detail?.headline, PageHealth.WARN) }
                 }
               val inCard = look.takeIf { ofNode == null }
@@ -343,7 +355,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
                     }
                   headline?.let { Text(it.text(), style = MaterialTheme.typography.headlineSmall) }
                   // What the card does not say of the machine itself, as Now and Machines tell it. What a silent machine told before is over.
-                  if (cut == null) FindingLines(findings.filter { it != inCard?.finding }, services = if (inCard?.services == true) emptyList() else info.value?.unhealthyServices.orEmpty())
+                  if (cut == null) FindingLines(findings.filter { it != inCard?.finding }, services = if (inCard?.services == true) emptyList() else info.value?.unhealthyServices.orEmpty(), why = info.value?.cause)
                   // What a machine under way waits for stays gray.
                   detail?.problem?.takeIf { card == null }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                   // The Talos version is told here and nowhere else on the page: by the machine itself
@@ -398,7 +410,7 @@ fun MachineScreen(key: MachineKey, onBack: () -> Unit, navigate: (NavKey) -> Uni
           // Tabs only when the page has more than one view: before its Node is read, a machine outside Talos has only its Overview.
           TabPager(tabs, items, tab, { tab = it }) { t ->
             when (t) {
-              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats)
+              MachineTab.OVERVIEW -> MachineOverview(key.name, told, detail, if (talos) stats else null, cpu, podCount, navigate, (s as? ObjectUiState.Ready)?.problem, retryStats, started.takeIf { restarted == null })
               MachineTab.PODS -> MachinePods(key.name, pods, allPods, machine?.pressures.orEmpty(), detail?.room, navigate, files = if (talos && talosReads) ({ navigate(TalosFilesKey(address, key.name, "/var")) }) else null, retry = retryPods)
               MachineTab.SYSTEM -> MachineSystem(address, key.name, info, talosOff != null, navigate, retryInfo) { talosOp = it }
               MachineTab.METRICS -> if (metricsSeen) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { NodeMetrics(key.name, navigate) }

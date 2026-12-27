@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.shell
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import casa.nerds.lookout.ui.components.Sheet
 import casa.nerds.lookout.ui.components.OutlinedButton
 import androidx.compose.material3.Surface
@@ -30,6 +32,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -48,7 +51,9 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ExecTarget
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.ShellPlace
+import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KubeNodeShell
+import casa.nerds.lookout.kube.NodeShellException
 import casa.nerds.lookout.kube.NodeShellPod
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
@@ -59,12 +64,19 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.objects.ConfirmWrite
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.components.OnCluster
+
+/** A node shell pod made here that does not run yet, and the [image] it was made with. [over] when it never will: another one takes its place. */
+private class MadePod(val pod: NodeShellPod, val image: String, val over: Boolean)
 
 /**
  * Offers a shell on [node]: names the node, says what a privileged pod there can reach, shows
@@ -93,19 +105,30 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
   var busy by remember { mutableStateOf(false) }
   // The pod just created, while it starts.
   var starting by remember { mutableStateOf<String?>(null) }
-  // The pod just created that does not start.
-  var stuck by remember { mutableStateOf<NodeShellPod?>(null) }
+  // The pod just created that does not run.
+  var made by remember { mutableStateOf<MadePod?>(null) }
+  // The wait for the pod, for Cancel to end.
+  var opening by remember { mutableStateOf<Job?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
+  // Counts the looks at the cluster: one that a sign-in stopped is made again after it.
+  var looks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    looks++
+  }
   // Looked up once: the node shell pod that already runs on this node, or that none does. A cluster that refuses the list has none to show.
-  val running by produceState<Result<NodeShellPod?>?>(null, node) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running && it.built } } }
+  val running by produceState<Result<NodeShellPod?>?>(null, node, looks) { value = runCatching { data.call(Priority.USER) { kube -> kube.nodeShell.list() }.lastOrNull { it.node == node && it.running && it.built } } }
   val reuse = running?.getOrNull()
   val unlocked by app.shell.open.collectAsStateWithLifecycle()
   val filled = namespace.isNotBlank() && image.isNotBlank()
+  // Asked for again as it was, a pod that is there is waited for: a second one would give nothing more.
+  val again = made?.takeIf { !it.over && it.pod.namespace == namespace.trim() && it.image == image.trim() }
+  val waits = again != null
 
-  LaunchedEffect(namespace, image, name, running) {
+  LaunchedEffect(namespace, image, name, running, waits, looks) {
     check = null
     request = null
-    if (running == null || reuse != null || !filled) return@LaunchedEffect
+    if (running == null || reuse != null || waits || !filled) return@LaunchedEffect
     // The fields are being typed: the API server is asked once they stand still.
     delay(CHECK_AFTER_MS)
     runCatching { data.nodeShells.create(namespace.trim(), name, node, image.trim(), dryRun = true, proof = null) }
@@ -120,10 +143,12 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
       }
   }
 
-  val sheet = rememberSheetState()
+  // While the creation is out the sheet stays, or a pod could be left that nobody knows of. Once it is made, leaving ends the wait first and the sheet offers to delete it.
+  val leave: () -> Unit = { if (starting != null) opening?.cancel() else if (!busy) onCancel() }
+  val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !busy })
   // The sheet opens before the request and the check are known, and does not grow by itself when they come in.
-  LaunchedEffect(request, check, error, reuse) { sheet.expand() }
-  Sheet(onDismissRequest = onCancel, sheetState = sheet, marked = cluster) {
+  LaunchedEffect(request, check, error, reuse, made) { sheet.expand() }
+  Sheet(onDismissRequest = leave, sheetState = sheet, marked = cluster) {
     // The buttons stay in view under the part that scrolls: a long request never hides them.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       val title = stringResource(if (reuse != null) R.string.node_shell_title_running else R.string.node_shell_title)
@@ -154,38 +179,22 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
         }
         if (reuse == null) Text(stringResource(R.string.node_shell_lasts), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Details(listOfNotNull(if (reuse == null) stringResource(R.string.node_shell_lasts_detail) else null, stringResource(R.string.node_shell_talos)))
-        if (reuse == null) {
-          request?.let { sent ->
-            Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-              Row(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                  Selectable {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                      Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                      sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                    }
-                  }
-                }
-                CopyButton(stringResource(R.string.copy_request)) { listOfNotNull("${sent.method} ${sent.path}", sent.body).joinToString("\n") }
-              }
-            }
-          }
-        }
+        if (reuse == null) request?.let { RequestBlock(listOf(it)) }
       }
       val status =
         when {
           starting != null -> stringResource(R.string.node_shell_starting, starting.orEmpty())
           running == null -> stringResource(R.string.write_checking)
           reuse != null -> null
+          waits -> null
           namespace.isBlank() -> stringResource(R.string.node_shell_namespace_missing)
           image.isBlank() -> stringResource(R.string.node_shell_image_missing)
           else -> check ?: stringResource(R.string.write_checking)
         }
       // What the API server answered to a refused dry run is its message; the other states are the sheet's own words.
-      status?.let { Selectable(enabled = checkFailed && starting == null && filled) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
-      error?.let { AnswerError(it) }
-      stuck?.let { pod ->
+      if (signIn == null || busy) status?.let { Selectable(enabled = checkFailed && starting == null && filled) { Text(it, style = MaterialTheme.typography.bodySmall, color = if (checkFailed && starting == null && filled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) } }
+      if (signIn == null) error?.let { AnswerError(it) }
+      made?.pod?.takeIf { starting == null }?.let { pod ->
         Text(stringResource(R.string.node_shell_stuck, pod.namespace, pod.name), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(
           onClick = { onDelete(pod) },
@@ -198,12 +207,13 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
         }
       }
       val place = reuse?.let { ShellPlace(cluster.key, ExecTarget(it.namespace, it.name, KubeNodeShell.CONTAINER)) }
-      Button(
-        enabled = !busy && (reuse != null || (filled && check != null && !checkFailed)),
+      if (signIn != null && !busy) SignInFirst(signIn)
+      else Button(
+        enabled = !busy && (reuse != null || waits || (filled && check != null && !checkFailed)),
         onClick = {
           busy = true
           error = null
-          scope.launch {
+          opening = scope.launch {
             try {
               val argv = ShellChoice.command(NODE_SHELL, terminal)
               if (reuse != null && place != null) {
@@ -212,22 +222,32 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
               } else {
                 val ns = namespace.trim()
                 val chosen = image.trim()
-                val created = name
-                // The creation opens the new pod's shell window too: its shell opens without a second prompt.
-                data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node, cluster))
-                suffix = KubeNodeShell.newSuffix()
-                stuck = null
+                val created = again?.pod?.name ?: name
+                if (again == null) {
+                  // The creation opens the new pod's shell window too: its shell opens without a second prompt.
+                  data.nodeShells.create(ns, created, node, chosen, dryRun = false, proof = requireUnlock(context, title, node, cluster))
+                  suffix = KubeNodeShell.newSuffix()
+                }
+                val pod = NodeShellPod(ns, created, node, "Pending", null)
+                made = MadePod(pod, chosen, over = false)
                 starting = created
                 try {
                   data.nodeShells.awaitRunning(ns, created)
-                } catch (e: Exception) {
-                  stuck = NodeShellPod(ns, created, node, "Pending", null)
+                } catch (e: NodeShellException) {
+                  made = MadePod(pod, chosen, over = e.over)
+                  throw e
+                } catch (e: KubeApiException) {
+                  if (e.code == GONE) made = null
                   throw e
                 }
+                val target = ExecTarget(ns, created, KubeNodeShell.CONTAINER)
+                if (!app.shell.covers(ShellPlace(cluster.key, target))) data.unlockShell(target, requireUnlock(context, title, node, cluster))
                 // Kept once they gave a pod that runs: a mistyped image is not offered again.
                 app.shellSettings.setNodeShell(cluster.key, ns, chosen)
                 onOpen(ShellKey(ns, created, KubeNodeShell.CONTAINER, argv, terminal, node))
               }
+            } catch (e: CancellationException) {
+              throw e
             } catch (e: Exception) {
               error = e.message
             } finally {
@@ -238,9 +258,9 @@ fun NodeShellSheet(node: String, silent: Boolean, onOpen: (ShellKey) -> Unit, on
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(if (reuse == null) R.string.node_shell_unlock_create else if (unlocked == place) R.string.shell_connect else R.string.shell_unlock_connect))
+        Text(stringResource(if (reuse == null) { if (waits) R.string.shell_wait_again else R.string.node_shell_unlock_create } else if (unlocked == place) R.string.shell_connect else R.string.shell_unlock_connect))
       }
-      TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
+      TextButton(onClick = leave, enabled = !busy || starting != null, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }
@@ -344,3 +364,6 @@ internal fun ClosingShell(shell: ShellKey, switchTo: String?, onLeave: () -> Uni
 private const val NODE_SHELL = "sh"
 
 private const val CHECK_AFTER_MS = 400L
+
+/** What the API server answers for a pod that was deleted meanwhile. */
+private const val GONE = 404

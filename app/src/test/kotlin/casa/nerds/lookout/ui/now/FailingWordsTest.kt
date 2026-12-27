@@ -73,6 +73,15 @@ class FailingWordsTest {
   }
 
   @Test
+  fun aContainerTheKubeletStoppedSaysWhatForAndNotALineOfItsLog() {
+    val stopped = item().copy(stop = raw("Stopped by its liveness probe"))
+    assertEquals(Cause(raw("Stopped by its liveness probe"), Cause.From.LOOKOUT), FailingWords.cause(stopped, failure(said = "bye"), "listening on :8080"))
+    assertEquals("the memory first", "Killed for memory", FailingWords.cause(stopped, failure().copy(memory = raw("Killed for memory")), null)?.text?.en())
+    // An image that cannot be pulled now: the stop is of a run before.
+    assertEquals(Cause(raw("bye"), Cause.From.KUBELET), FailingWords.cause(stopped.copy(reason = "ErrImagePull"), failure(said = "bye"), null))
+  }
+
+  @Test
   fun aContainerKilledForMemorySaysSoAndNotALineOfItsLog() {
     val killed = failure(EndedRun(137, "OOMKilled", Duration.ofMinutes(12)), said = "bye").copy(memory = raw("Killed for memory"))
     assertEquals(Cause(raw("Killed for memory"), Cause.From.LOOKOUT), FailingWords.cause(item(), killed, "listening on :8080"))

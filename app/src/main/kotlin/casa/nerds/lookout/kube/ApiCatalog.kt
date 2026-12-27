@@ -1,5 +1,6 @@
 package casa.nerds.lookout.kube
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -10,10 +11,11 @@ import kotlinx.serialization.json.contentOrNull
  * preferred version of its group, or the first one that serves the kind when the preferred one
  * does not; [versions] are every version that serves it, in the group's order of preference;
  * [creates] says the server takes new objects of it; [resizes] that one takes other requests and
- * limits as it runs, a pod since Kubernetes 1.33. [categories] are the names that list it with
+ * limits as it runs, a pod since Kubernetes 1.33; [status] that its controller writes a status
+ * of its own, apart from what a person writes. [categories] are the names that list it with
  * others, as `kubectl get all` does.
  */
-data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false, val categories: List<String> = emptyList()) {
+data class ApiKind(val type: ResourceType, val singular: String, val shortNames: List<String>, val versions: List<String> = listOf(type.version), val creates: Boolean = true, val resizes: Boolean = false, val status: Boolean = true, val categories: List<String> = emptyList()) {
   val kind: String
     get() = type.kind
 
@@ -40,6 +42,9 @@ data class ApiKind(val type: ResourceType, val singular: String, val shortNames:
  * when someone asks for that kind.
  */
 class ApiCatalog(val kinds: List<ApiKind>) {
+  /** The kinds [OtherKinds] has nothing to read of while this catalog stands, by [ApiKind.fullName]. */
+  internal val quiet: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
   private val byWord: Map<String, List<ApiKind>> =
     kinds
       .flatMap { k -> (listOf(k.kind.lowercase(), k.type.plural, k.singular, k.fullName) + k.shortNames).distinct().map { it to k } }
@@ -89,24 +94,25 @@ class ApiCatalog(val kinds: List<ApiKind>) {
      * can fall back to per-group discovery.
      */
     fun fromAggregated(doc: JsonObject): List<ApiKind>? {
-      if (doc.str("kind") != "APIGroupDiscoveryList") return null
+      if (doc.text("kind") != "APIGroupDiscoveryList") return null
       return doc.arr("items").mapNotNull { it as? JsonObject }.flatMap { group ->
-        val name = (group["metadata"] as? JsonObject)?.str("name").orEmpty()
+        val name = (group["metadata"] as? JsonObject)?.text("name").orEmpty()
         // Versions come in the group's order of preference.
         merged(
           group.arr("versions").mapNotNull { it as? JsonObject }.mapNotNull { version ->
-            val v = version.str("version") ?: return@mapNotNull null
+            val v = version.text("version") ?: return@mapNotNull null
             version.arr("resources").mapNotNull { it as? JsonObject }.mapNotNull { r ->
-              val plural = r.str("resource") ?: return@mapNotNull null
-              val kind = (r["responseKind"] as? JsonObject)?.str("kind") ?: return@mapNotNull null
+              val plural = r.text("resource") ?: return@mapNotNull null
+              val kind = (r["responseKind"] as? JsonObject)?.text("kind") ?: return@mapNotNull null
               val verbs = r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
               if ("list" !in verbs) return@mapNotNull null
               ApiKind(
-                ResourceType(kind, name, v, plural, namespaced = r.str("scope") == "Namespaced"),
-                singular = r.str("singularResource") ?: kind.lowercase(),
+                ResourceType(kind, name, v, plural, namespaced = r.text("scope") == "Namespaced"),
+                singular = r.text("singularResource") ?: kind.lowercase(),
                 shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
                 creates = "create" in verbs,
-                resizes = r.arr("subresources").any { (it as? JsonObject)?.str("subresource") == RESIZE },
+                resizes = r.arr("subresources").any { (it as? JsonObject)?.text("subresource") == RESIZE },
+                status = r.arr("subresources").any { (it as? JsonObject)?.text("subresource") == STATUS },
                 categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
               )
             }
@@ -122,26 +128,26 @@ class ApiCatalog(val kinds: List<ApiKind>) {
     /** Kinds of one APIResourceList (`/apis/<group>/<version>`), skipping subresources. */
     fun fromResourceList(group: String, version: String, doc: JsonObject): List<ApiKind> {
       val resources = doc.arr("resources").mapNotNull { it as? JsonObject }
-      val names = resources.mapNotNull { it.str("name") }.toSet()
+      val names = resources.mapNotNull { it.text("name") }.toSet()
       return resources.mapNotNull { r ->
-        val plural = r.str("name")?.takeIf { '/' !in it } ?: return@mapNotNull null
-        val kind = r.str("kind") ?: return@mapNotNull null
+        val plural = r.text("name")?.takeIf { '/' !in it } ?: return@mapNotNull null
+        val kind = r.text("kind") ?: return@mapNotNull null
         val verbs = r.arr("verbs").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         if ("list" !in verbs) return@mapNotNull null
         ApiKind(
           ResourceType(kind, group, version, plural, namespaced = (r["namespaced"] as? JsonPrimitive)?.contentOrNull == "true"),
-          singular = r.str("singularName")?.ifEmpty { null } ?: kind.lowercase(),
+          singular = r.text("singularName")?.ifEmpty { null } ?: kind.lowercase(),
           shortNames = r.arr("shortNames").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
           creates = "create" in verbs,
           resizes = "$plural/$RESIZE" in names,
+          status = "$plural/$STATUS" in names,
           categories = r.arr("categories").mapNotNull { (it as? JsonPrimitive)?.contentOrNull },
         )
       }
     }
 
     private const val RESIZE = "resize"
-
-    private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+    private const val STATUS = "status"
 
     private fun JsonObject.arr(key: String) = (this[key] as? JsonArray).orEmpty()
   }

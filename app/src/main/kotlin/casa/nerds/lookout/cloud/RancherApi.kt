@@ -15,14 +15,14 @@ class RancherApi(private val http: OkHttpClient) {
   /**
    * The username of the key's owner; [CredentialsRefused] when Rancher does not take the key.
    * [base] is `https://<rancher host>`. A key scoped to a cluster works only under that
-   * cluster's address, so when Rancher refuses it, it is tried on [clusterId]; its owner is
+   * cluster's address, so when Rancher has nothing for it, it is tried on [clusterId]; its owner is
    * then not known.
    */
   fun owner(base: String, apiKey: String, clusterId: String? = null): String? {
     val answer = http.answer(get("$base/v3/users?me=true", apiKey))
     if (answer.code == 200) return decode(Users.serializer(), answer.body)?.data?.firstOrNull()?.let { it.username ?: it.name }
     val refused = failure(answer, txt(R.string.cloud_what_rancher), decode(Error.serializer(), answer.body)?.message)
-    if (clusterId == null || refused !is CredentialsRefused) throw refused
+    if (clusterId == null || answer.passing || answer.code !in 400..499) throw refused
     if (http.answer(get("$base/k8s/clusters/$clusterId/api", apiKey)).code != 200) throw refused
     return null
   }

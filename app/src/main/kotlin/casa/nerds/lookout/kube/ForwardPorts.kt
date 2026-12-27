@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.txt
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -92,6 +93,19 @@ object ForwardPorts {
     }
   }
 
+  /**
+   * `http` or `https` for the [port] of a Service a browser may open, null for one of another
+   * protocol, by its name, what it declares or its number. A port that says nothing of its protocol may be a page.
+   */
+  fun opened(port: JsonElement?): String? {
+    val name = port.text("name")
+    val says = port.text("appProtocol")
+    val number = port.text("port")?.toIntOrNull() ?: return HTTP
+    val words = "$name $says".lowercase()
+    if (OTHER_NAMES.containsMatchIn(words) && "http" !in words && "web" !in words) return null
+    return scheme(name, number, says) ?: HTTP.takeIf { number !in OTHER_PORTS }
+  }
+
   /** The TCP ports declared by the containers of [pod], sidecars included, with their names. */
   private fun containerPorts(pod: JsonObject): List<Pair<Int, String?>> =
     listOf("containers", "initContainers").flatMap { (pod.at("spec", it) as? JsonArray).orEmpty() }.flatMap { ((it as? JsonObject)?.get("ports") as? JsonArray).orEmpty() }.mapNotNull { it as? JsonObject }.mapNotNull { port ->
@@ -101,4 +115,11 @@ object ForwardPorts {
 
   private val HTTP_PORTS = setOf(80, 3000, 5000, 8000, 8080, 8081, 8888, 9000, 9090, 9093)
   private val HTTPS_PORTS = setOf(443, 8443, 9443)
+  private const val HTTP = "http"
+
+  /** What a port of another protocol is named after, or declares. */
+  private val OTHER_NAMES = Regex("postgres|pgsql|mysql|maria|mongo|redis|memcache|amqp|mqtt|kafka|nats|grpc|h2c|ssh|ftp|dns|smtp|imap|ldap|tcp")
+
+  /** What no browser opens: files, shells, mail, names, directories, databases and queues. */
+  private val OTHER_PORTS = setOf(21, 22, 25, 53, 389, 465, 587, 636, 993, 1433, 1883, 2379, 3306, 4222, 5432, 5672, 6379, 8883, 9042, 9092, 11211, 27017)
 }

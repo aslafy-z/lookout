@@ -38,6 +38,7 @@ object ReasonClass {
   const val ALERT_RULES = "alert-rules"
   const val KUBECONFIG_CERTIFICATE = "kubeconfig-certificate"
   const val SERVER_CERTIFICATE = "server-certificate"
+  const val CLOCK = "clock"
   const val WEBHOOK = "webhook"
   const val API = "api"
   const val DNS = "dns"
@@ -46,6 +47,7 @@ object ReasonClass {
   const val AUTOSCALER = "autoscaler"
   const val ADDRESS = "address"
   const val SIGNING_REQUEST = "signing-request"
+  const val OBJECT = "object"
 }
 
 /** The values of [AttentionItem.trouble] that are not the cluster's own words. */
@@ -139,9 +141,11 @@ val AttentionItem.id: ItemId
       is AttentionItem.AlertRules -> ItemId("AlertRules", "", engine, ReasonClass.ALERT_RULES)
       is AttentionItem.KubeconfigCertificate -> ItemId("Kubeconfig", "", if (token) "token" else "client-certificate", ReasonClass.KUBECONFIG_CERTIFICATE)
       is AttentionItem.ServerCertificate -> ItemId("Server", "", "certificate", ReasonClass.SERVER_CERTIFICATE)
+      is AttentionItem.ClocksApart -> ItemId("Server", "", "clock", ReasonClass.CLOCK)
       is AttentionItem.Webhook -> ItemId(kind, "", name, ReasonClass.WEBHOOK)
-      is AttentionItem.WaitingRequest -> ItemId("CertificateSigningRequest", "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
+      is AttentionItem.WaitingRequest -> ItemId(SigningRequests.KIND, "", "$requester|$signer", ReasonClass.SIGNING_REQUEST)
       is AttentionItem.NoAddress -> ItemId("Service", namespace, name, ReasonClass.ADDRESS)
+      is AttentionItem.NotReadyObject -> ItemId(kind, namespace, name, ReasonClass.OBJECT, group)
       is AttentionItem.StuckAutoscaler -> ItemId("HorizontalPodAutoscaler", namespace, name, ReasonClass.AUTOSCALER)
       is AttentionItem.StuckNamespace -> ItemId("Namespace", "", name, ReasonClass.STUCK_NAMESPACE)
       is AttentionItem.ApiDown -> ItemId(ApiServices.KIND, "", name, ReasonClass.API)
@@ -165,9 +169,10 @@ val AttentionItem.trouble: String
       is AttentionItem.MissedRuns -> Reason.MISSED
       is AttentionItem.EndlessRuns -> Reason.ENDLESS
       is AttentionItem.Unschedulable -> ReasonClass.UNSCHEDULABLE
-      is AttentionItem.NodeNotReady -> ReasonClass.NOT_READY
+      // The nodes of a zone that is down go together.
+      is AttentionItem.NodeNotReady -> zone?.let { "zone:$it" } ?: ReasonClass.NOT_READY
       // Nodes short of the same things go together, and one more pressure is a change.
-      is AttentionItem.NodePressure -> conditions.joinToString("+").ifEmpty { Reason.DISK }
+      is AttentionItem.NodePressure -> (conditions + problems).joinToString("+").ifEmpty { Reason.DISK }
       is AttentionItem.NodeCordoned -> ReasonClass.CORDONED
       is AttentionItem.NodeClosed -> ReasonClass.CLOSED
       is AttentionItem.StuckDeletion -> ReasonClass.STUCK_DELETION
@@ -191,6 +196,7 @@ val AttentionItem.trouble: String
       // An end that comes is snoozed until it has come.
       is AttentionItem.KubeconfigCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
       is AttentionItem.ServerCertificate -> if (ended) Reason.FAILING else Reason.EXPIRING
+      is AttentionItem.ClocksApart -> ReasonClass.CLOCK
       // A pool that cannot launch at all is another trouble than one at its limits.
       // Claims stuck at the same step go together.
       // Groups backing off for the same error go together.
@@ -203,6 +209,8 @@ val AttentionItem.trouble: String
       is AttentionItem.StuckNamespace -> ReasonClass.STUCK_NAMESPACE
       is AttentionItem.WaitingRequest -> Reason.PENDING
       is AttentionItem.NoAddress -> Reason.PENDING
+      // Objects of one kind go together.
+      is AttentionItem.NotReadyObject -> "$kind.$group"
       is AttentionItem.StuckAutoscaler -> if (most != null) Reason.AT_MOST else if (unread) Reason.UNREAD else Reason.CANNOT_SCALE
     }
 
@@ -247,14 +255,17 @@ object AttentionGroups {
   /** Fewer similar items than this stay one card each. */
   const val MIN = 3
 
+  /** A zone of fewer nodes is not told as down: its node is. */
+  const val ZONE_MIN = 2
+
   /**
-   * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble
-   * make one group, where the first of them stood. The items of a module without a title for a group
+   * [items] as cards, worst first: [MIN] or more items of one reason class in the same trouble, or
+   * the nodes of a zone that is down, make one group, where the first of them stood. The items of a module without a title for a group
    * stay one each.
    */
   fun entries(items: List<AttentionItem>): List<AttentionEntry> {
     fun groupOf(item: AttentionItem) = if (item is AttentionItem.OfModule && IntegrationModules.of(item.integration)?.groupTitle(item.trouble) == null) null else item.id.reasonClass to item.trouble
-    val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= MIN }
+    val groups = items.groupBy(::groupOf).filter { (key, members) -> key != null && members.size >= if ((members.first() as? AttentionItem.NodeNotReady)?.zone != null) ZONE_MIN else MIN }
     val placed = mutableSetOf<Pair<String, String>>()
     return items
       .mapNotNull { item ->

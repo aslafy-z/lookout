@@ -2,6 +2,7 @@ package casa.nerds.lookout.kube
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.txt
 import java.util.Base64
 import kotlinx.coroutines.async
@@ -40,7 +41,7 @@ data class PullLogins(val image: String, val secrets: List<String>, val held: Ma
     secrets.forEach { s -> (held[s] as? Held.Unused)?.let { return txt(R.string.pull_login_type, s, it.type) } }
     if (secrets.size > 1) return txt(R.string.pull_login_several, secrets.joinToString(), registry(image))
     val others = registries(secrets.single()).map(::shown).distinct()
-    return if (others.isEmpty()) txt(R.string.pull_login_empty, secrets.single()) else txt(R.string.pull_login_other, secrets.single(), registry(image), others.joinToString(limit = 3, truncated = "…"))
+    return if (others.isEmpty()) txt(R.string.pull_login_empty, secrets.single()) else txt(R.string.pull_login_other, secrets.single(), registry(image), few(others, 3))
   }
 
   private fun registries(secret: String): List<String> = (held[secret] as? Held.Registries)?.registries.orEmpty()

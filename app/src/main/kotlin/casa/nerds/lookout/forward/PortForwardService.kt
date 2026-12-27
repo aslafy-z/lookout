@@ -124,7 +124,7 @@ class PortForwardService : Service() {
     val cluster = app.clusters.names.value[forward.clusterKey] ?: forward.cluster
     return builder()
       .setContentTitle(if (unnamed) forward.address else getString(R.string.forwards_notify_title, forward.address, forward.name))
-      .setContentText(if (unnamed) cluster else forward.problem?.takeIf { forward.lost } ?: getString(R.string.write_target, forward.target.namespace, cluster))
+      .setContentText(if (unnamed) (if (forward.lost) getString(R.string.forwards_lost_unnamed) else cluster) else forward.problem?.takeIf { forward.lost } ?: getString(R.string.write_target, forward.target.namespace, cluster))
       .setContentIntent(PendingIntent.getActivity(this, requestCode(forward.id, LIST), listIntent(this), immutable))
       .apply {
         forward.url?.let { url ->

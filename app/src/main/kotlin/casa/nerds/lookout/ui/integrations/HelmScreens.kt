@@ -331,7 +331,7 @@ private fun ReleaseContent(data: ClusterData, release: HelmRelease, tab: String,
       }
 
       // The objects stand above the history, which may be long.
-      if (payload != null) managed?.let { m -> item(key = "objects") { ResourcesRow(m, stringResource(R.string.helm_objects_none), openResources) } }
+      if (payload != null) managed?.takeIf { it.told }?.let { m -> item(key = "objects") { ResourcesRow(m, stringResource(R.string.helm_objects_none), openResources) } }
 
       item(key = "history-title") { SectionTitle(stringResource(R.string.helm_section_history)) }
       rowList("revision", release.history) { revision ->

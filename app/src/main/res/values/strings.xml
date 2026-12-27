@@ -61,6 +61,12 @@
     </plurals>
     <string name="now_node_not_ready">Node NotReady</string>
     <string name="now_node_not_ready_for">Node NotReady for %1$s</string>
+    <string name="now_node_holds">Holds pods of %1$s</string>
+    <!-- StatefulSets whose pod is still there on a machine that is down: "db waits for its pod to be deleted". -->
+    <plurals name="now_node_blocks">
+        <item quantity="one">%1$s waits for its pod to be deleted</item>
+        <item quantity="other">%1$s wait for their pods to be deleted</item>
+    </plurals>
     <string name="now_cordoned">cordoned</string>
     <string name="now_cordoned_for">cordoned for %1$s</string>
     <plurals name="now_tile_alerts">
@@ -109,7 +115,6 @@
     <string name="now_argo_approval_prune">The sync waits for approval to delete %1$s</string>
     <string name="now_argo_approval_deletion">Its deletion waits for approval</string>
     <string name="now_argo_sync_failed">Sync failed: %1$s</string>
-    <string name="now_argo_objects">%1$s and %2$d more</string>
     <string name="now_argo_count">%1$d of %2$d</string>
     <string name="now_group_apps_sync_off">%1$d Argo CD apps with auto-sync off for over a day</string>
     <string name="now_group_argo_syncing">%1$d Argo CD apps syncing</string>
@@ -142,6 +147,8 @@
     <string name="exit_segfault">segmentation fault</string>
     <string name="exit_terminated">asked to stop</string>
     <string name="now_failing_after">%1$s after %2$s</string>
+    <!-- The end of a container whose machine or runtime went down: "Cut off after 12 d". -->
+    <string name="now_failing_cut">Cut off</string>
     <!-- How long the last run of a container killed for memory had lasted, under the words that say so. -->
     <string name="now_failing_ran">Ran %1$s</string>
     <string name="pull_missing">%1$s is not in its registry</string>
@@ -169,10 +176,17 @@
     <string name="pull_disk">The disk of the machine is full: %1$s does not fit</string>
     <string name="pull_name">%1$s is not a name an image can have</string>
     <string name="pod_killed_memory">Killed for memory · limit %1$s</string>
+    <!-- 1: a ServiceAccount, 2: a verb (list), 3: what of (pods), 4: a namespace. -->
+    <string name="pod_refused">Its account %1$s may not %2$s %3$s</string>
+    <string name="pod_refused_in">Its account %1$s may not %2$s %3$s in %4$s</string>
+    <string name="pod_refused_wide">Its account %1$s may not %2$s %3$s cluster-wide</string>
     <!-- 1: the line of its log: "exec /app: exec format error". -->
     <string name="pod_exec_format">Its image is for another processor, or its script lacks a #! line: %1$s</string>
     <string name="pod_stopped_liveness">Stopped by its liveness probe</string>
     <string name="pod_stopped_startup">Stopped by its startup probe</string>
+    <string name="pod_stopped_hook">Stopped as its postStart hook failed</string>
+    <!-- When either may have come first: the end of the container, or the hook that fails. -->
+    <string name="pod_hook_failed">Its postStart hook failed</string>
     <!-- A pod that is ready again: "Was not ready until 4 min ago". -->
     <string name="pod_was_not_ready">Was not ready until %1$s</string>
     <string name="pod_named_was_not_ready">%1$s was not ready until %2$s</string>
@@ -193,6 +207,8 @@
     <string name="now_cronjob_last">last %1$s</string>
     <string name="now_run_killed_memory">Killed for memory</string>
     <string name="now_node_pressure">Node under %1$s</string>
+    <!-- %1$s: the names of conditions of a Kubernetes node, as it writes them (KernelDeadlock, StorageReady=False). -->
+    <string name="now_node_reports">Reports %1$s</string>
     <string name="now_node_disk">Disk %1$d %% full · %2$s left</string>
     <string name="now_node_image_disk">Disk of the images %1$d %% full · %2$s left</string>
     <string name="now_node_space_back">Space is back: the kubelet lifts the pressure within 5 min</string>
@@ -252,6 +268,8 @@
         <item quantity="one">Talos service not healthy: %1$s</item>
         <item quantity="other">Talos services not healthy: %1$s</item>
     </plurals>
+    <!-- 1: the service and why it is not healthy, in the words of Talos: "etcd: Failed to run". -->
+    <string name="now_talos_service_why">Talos service %1$s</string>
     <string name="now_etcd_alarm">Alarm %1$s: writes are refused until it is resolved and disarmed</string>
     <plurals name="now_etcd_no_margin">
         <item quantity="one">%1$d voting member: one failure stops every write to the cluster</item>
@@ -265,6 +283,7 @@
     <string name="now_talos_drift">%1$s, and no upgrade under way</string>
     <string name="now_group_talos_time">%1$d machines with a clock not in sync</string>
     <string name="now_group_talos_disk">%1$d machines with a disk that fails its check</string>
+    <string name="now_group_talos_volume">%1$d machines with a volume that failed</string>
     <string name="now_group_talos_stage">%1$d machines in Talos stage %2$s</string>
     <string name="now_talos_rebooting">Rebooting for %1$s, asked here</string>
     <string name="now_group_talos_rebooting">%1$d machines rebooting</string>
@@ -272,12 +291,18 @@
         <item quantity="one">Critical alert firing</item>
         <item quantity="other">%1$d critical alerts firing</item>
     </plurals>
+    <!-- %2$s is a time like "3 h": how long it has been firing, the oldest of several. -->
+    <plurals name="now_alert_firing_for">
+        <item quantity="one">Critical alert firing for %2$s</item>
+        <item quantity="other">%1$d critical alerts firing, the first for %2$s</item>
+    </plurals>
     <plurals name="now_alerts_on_item">
         <item quantity="one">Alert %1$s firing</item>
         <item quantity="other">Alerts %1$s firing</item>
     </plurals>
     <string name="now_group_alerts">%1$d critical alerts firing</string>
     <string name="now_group_pressure">%1$d nodes under %2$s</string>
+    <string name="now_group_node_reports">%1$d nodes report %2$s</string>
     <string name="now_group_disk">%1$d nodes with a disk nearly full</string>
     <string name="now_group_node_closed">%1$d nodes closed to new pods by a startup taint</string>
     <string name="now_group_cordoned">%1$d nodes cordoned for over an hour</string>
@@ -328,6 +353,8 @@
     <string name="now_group_cronjobs">%1$d CronJobs have failed runs</string>
     <string name="now_group_unschedulable">%1$d workloads cannot be scheduled</string>
     <string name="now_group_nodes">%1$d nodes NotReady</string>
+    <!-- 1: a zone of the cloud (eu-west-1a), 2: how many nodes it has, all of them NotReady. -->
+    <string name="now_group_zone">Zone %1$s is down · %2$d nodes</string>
     <string name="now_group_apps">%1$d Argo CD apps %2$s</string>
     <string name="now_group_apps_error">%1$d Argo CD apps with a %2$s</string>
     <string name="now_group_app_sets">%1$d ApplicationSets with an error</string>
@@ -335,6 +362,11 @@
     <string name="now_group_apps_progressing">%1$d Argo CD apps Progressing for over 30 min</string>
     <string name="now_group_apps_approval">%1$d Argo CD apps waiting for approval</string>
     <string name="now_group_apps_syncing">%1$d Argo CD apps syncing for over 30 min</string>
+    <string name="now_group_rollouts_refused">%1$d Rollouts with a spec their controller refuses</string>
+    <string name="now_group_rollouts_aborted">%1$d Rollouts with an aborted update</string>
+    <string name="now_group_rollouts_failed">%1$d Rollouts that failed</string>
+    <string name="now_group_rollouts_waits">%1$d Rollouts waiting to be promoted</string>
+    <string name="now_group_rollouts_moving">%1$d Rollouts under way</string>
     <string name="now_group_issuers">%1$d certificate issuers not Ready</string>
     <string name="now_group_certificates_failing">%1$d certificates not Ready or expired</string>
     <string name="now_group_certificates_expiring">%1$d certificates not renewed</string>
@@ -342,11 +374,23 @@
     <string name="now_group_ap_unheard">%1$d policies whose addresses no machine announces</string>
     <string name="now_group_ap_overlap">%1$d address pools overlap another</string>
     <string name="now_group_kq_closed">%1$d queues that let nothing in</string>
+    <string name="now_group_lh_lost">%1$d Longhorn volumes that cannot be read</string>
+    <string name="now_group_lh_short">%1$d Longhorn volumes short of copies</string>
+    <string name="now_group_lh_disks">%1$d machines with a disk Longhorn cannot use</string>
+    <string name="now_group_lh_stores">%1$d Longhorn backup stores that do not answer</string>
+    <string name="now_group_keda_jobs">%1$d ScaledJobs that cannot create their Jobs</string>
+    <string name="now_group_keda_unread">%1$d objects of KEDA with a trigger that cannot be read</string>
+    <string name="now_group_keda_fallback">%1$d ScaledObjects on their fallback</string>
+    <string name="now_group_keda_stuck">%1$d objects of KEDA that cannot scale</string>
     <string name="now_group_es_stores">%1$d secret stores not Ready</string>
     <string name="now_group_es_failing">%1$d ExternalSecrets never synced</string>
     <string name="now_group_es_stale">%1$d ExternalSecrets not refreshed</string>
+    <string name="now_group_ss_failing">%1$d SealedSecrets not unsealed</string>
+    <string name="now_group_ss_stale">%1$d SealedSecrets whose last change is not in their Secret</string>
     <string name="now_group_ps_failing">%1$d PushSecrets never pushed</string>
     <string name="now_group_ps_stale">%1$d PushSecrets not pushed again</string>
+    <!-- What makes the same ExternalSecret or PushSecret in every namespace it picks. -->
+    <string name="now_group_ess">%1$d cluster-wide secrets missing in a namespace</string>
     <string name="now_group_gateways">%1$d Gateways not programmed</string>
     <string name="now_group_gateway_listeners">%1$d Gateways with a listener that is not ready</string>
     <string name="now_group_routes_refused">%1$d routes refused by a Gateway</string>
@@ -395,6 +439,11 @@
     <string name="events_shown">%1$d of %2$d shown</string>
     <string name="clear_filters">Clear filters</string>
     <string name="events_none_match">No events match these filters.</string>
+    <!-- 1: how many events that are no warnings match the search, while only warnings show. -->
+    <plurals name="events_hidden_match">
+        <item quantity="one">No warning matches, %1$d other event does.</item>
+        <item quantity="other">No warning matches, %1$d other events do.</item>
+    </plurals>
     <string name="events_message_more">more</string>
     <string name="events_message_less">less</string>
     <string name="events_no_cluster">Add or pick a cluster in Settings to see its events.</string>
@@ -433,6 +482,7 @@
     <string name="drain_nowhere_volume">No other node that can run it reaches its volume</string>
     <string name="drain_nowhere_rules">No other node fits its node selector or affinity</string>
     <string name="drain_nowhere_closed">The other nodes that can run it are cordoned, not Ready or tainted</string>
+    <string name="drain_nowhere_apart">The other nodes that can run it are taken by pods it stays away from</string>
     <string name="drain_nowhere">No other node is Ready, uncordoned and free of taints these pods do not tolerate: they stay Pending until this node is uncordoned or another node joins.</string>
     <string name="events_state_no_cluster">No cluster selected</string>
     <string name="events_state_loading">%1$s · loading</string>
@@ -490,6 +540,7 @@
     <string name="notice_fix_vpn">VPN settings</string>
     <string name="notice_fix_date">Date settings</string>
     <string name="notice_fix_resources">See resources</string>
+    <string name="notice_fix_crash_log">Log of the crash</string>
     <string name="notice_fix_memory_limit">Raise memory limit</string>
     <string name="notice_for">for %1$s</string>
     <string name="notice_fix_access">See access</string>
@@ -498,8 +549,8 @@
     <string name="notice_fix_security_settings">Security settings</string>
     <string name="notice_fix_release_page">Release page</string>
     <string name="notice_op_denied_body">These credentials may not make this change.</string>
-    <string name="notice_op_denied_what">These credentials may not %1$s %2$s.</string>
-    <string name="notice_op_denied_what_in">These credentials may not %1$s %2$s in %3$s.</string>
+    <string name="role_may_not">These credentials may not %1$s %2$s.</string>
+    <string name="role_may_not_in">These credentials may not %1$s %2$s in %3$s.</string>
     <string name="notice_op_rejected_generic">The API server turned this change down. Nothing was changed.</string>
     <string name="notice_op_not_text">%1$s takes text only: put its values in quotes. Nothing was changed.</string>
     <string name="notice_op_nothing_changed">Nothing was changed.</string>
@@ -555,6 +606,7 @@
     <string name="read_no_name_no_vpn">The server\'s name does not resolve and Lookout is on no VPN: turn yours on, or check the DNS of this network.</string>
     <string name="read_refused">Nothing answers at the server\'s address: check that it runs, its port, and the VPN.</string>
     <string name="read_refused_no_vpn">Nothing answers at the server\'s address and Lookout is on no VPN: check that the server runs and its port, or turn your VPN on.</string>
+    <string name="read_here">%1$s is this device itself, where no cluster answers: change the address of the cluster.</string>
     <string name="read_no_answer">The server does not answer in time: check the VPN, or the network on the way.</string>
     <string name="read_no_answer_no_vpn">The server does not answer in time and Lookout is on no VPN: turn yours on, or check the network on the way.</string>
     <string name="read_untrusted">The server\'s certificate is not signed by the authority of the config: import a current config.</string>
@@ -567,10 +619,10 @@
     <string name="read_tls">The secure connection to the server failed: check the address, the port and any proxy on the way.</string>
     <string name="read_client_refused">The server refused the client certificate of the config: import a new config.</string>
     <string name="read_certificate_ended">The kubeconfig\'s client certificate has ended, so the cluster refuses it: import a new kubeconfig.</string>
-    <string name="read_sign_in">The cluster refused the sign-in: sign in again on the cluster page.</string>
+    <string name="read_sign_in">The cluster refused the sign-in: sign in again.</string>
     <string name="read_credentials">The cluster refused the credentials of the kubeconfig: import a new kubeconfig.</string>
     <string name="read_talos_credentials">Talos refused the certificate of the talosconfig: import a new talosconfig.</string>
-    <string name="read_forbidden">These credentials may connect, not read this.</string>
+    <string name="read_forbidden">These credentials may not read this.</string>
     <string name="act_as">Act as</string>
     <string name="act_as_unset">Not set</string>
     <string name="act_as_from_kubeconfig">from the kubeconfig</string>
@@ -599,7 +651,6 @@
     <string name="read_impersonation_invalid">Act as cannot be sent: %1$s</string>
     <string name="read_impersonation_refused">%1$s may not act as %2$s on this cluster: its role needs the verb impersonate on %3$s.</string>
     <string name="read_impersonation_target_namespace">%1$s in namespace %2$s</string>
-    <string name="read_list_refused">%1$s may not be listed with these credentials</string>
     <string name="read_access_unknown">What these credentials may read is not known yet: no access review or list has told it.</string>
     <string name="read_server">The API server answers with an error: it may be starting, busy or unhealthy. Lookout reads again.</string>
     <string name="now_kubeconfig_certificate_title">Kubeconfig certificate</string>
@@ -610,6 +661,9 @@
         <item quantity="one">Ends in %1$d day: import a new kubeconfig</item>
         <item quantity="other">Ends in %1$d days: import a new kubeconfig</item>
     </plurals>
+    <string name="now_clock_title">Clocks differ</string>
+    <string name="now_clock_ahead">This device is %1$s ahead of the cluster</string>
+    <string name="now_clock_behind">This device is %1$s behind the cluster</string>
     <string name="now_server_certificate_title">Server certificate</string>
     <string name="now_server_certificate_ended">Ended on %1$s: new connections to the cluster fail</string>
     <string name="now_server_certificate_today">Ends today: then Lookout and kubectl no longer connect</string>
@@ -630,7 +684,15 @@
     <string name="now_ahead_run">%1$s · %2$s · runs in %3$s (at %4$s)</string>
     <string name="now_change_argo">Argo CD app · synced</string>
     <string name="now_change_argo_revision">Argo CD app · synced to %1$s</string>
+    <string name="now_change_flux">Flux Kustomization · new manifests</string>
     <string name="now_change_helm">Helm release · %1$s · revision %2$d</string>
+    <!-- A machine that restarted, by itself or not; then several of them, named over this line. -->
+    <string name="now_change_restarted">Machine restarted</string>
+    <plurals name="now_change_restarted_together">
+        <item quantity="one">%1$d machine restarted</item>
+        <item quantity="other">%1$d machines restarted</item>
+    </plurals>
+    <string name="now_change_rollout">Rollout · new version in place</string>
     <plurals name="now_quiet_more">
         <item quantity="one">and %1$d more</item>
         <item quantity="other">and %1$d more</item>
@@ -687,6 +749,18 @@
         <item quantity="one">%1$d cluster found</item>
         <item quantity="other">%1$d clusters found</item>
     </plurals>
+    <plurals name="first_run_namespaces">
+        <item quantity="one">%1$d namespace</item>
+        <item quantity="other">%1$d namespaces</item>
+    </plurals>
+    <plurals name="first_run_more_namespaces">
+        <item quantity="one">%1$d more namespace</item>
+        <item quantity="other">%1$d more namespaces</item>
+    </plurals>
+    <plurals name="first_run_split">
+        <item quantity="one">Keep its %1$d context apart</item>
+        <item quantity="other">Keep its %1$d contexts apart</item>
+    </plurals>
     <string name="first_run_not_added">Not added</string>
     <string name="first_run_read_only">Start read-only</string>
     <string name="first_run_read_only_text">Lookout sends no change and opens no shell. Turn it off per cluster in its settings.</string>
@@ -694,7 +768,7 @@
         <item quantity="one">Add %1$d cluster</item>
         <item quantity="other">Add %1$d clusters</item>
     </plurals>
-    <string name="first_run_edit_title">Name and color</string>
+    <string name="first_run_edit_title">Name, address and color</string>
     <string name="first_run_context">Context %1$s</string>
     <plurals name="first_run_added">
         <item quantity="one">%1$d cluster added</item>
@@ -703,6 +777,9 @@
     <string name="first_run_pick">Pick the one to open first. The others are in the cluster menu.</string>
     <string name="first_run_trying">Connecting…</string>
     <string name="first_run_answers">Answers · Kubernetes %1$s</string>
+    <string name="first_run_reads">reads %1$s only</string>
+    <string name="first_run_reads_none">may not list across the cluster</string>
+    <string name="first_run_reads_closed">may not list pods in %1$s</string>
     <string name="first_run_talos">Talos machines on %1$s</string>
     <string name="first_run_talos_text">Add its talosconfig to see them.</string>
     <string name="first_run_open">Open %1$s</string>
@@ -721,6 +798,7 @@
     <string name="object_show">Show</string>
     <string name="object_hide">Hide</string>
     <string name="object_unpack">Unpack</string>
+    <string name="object_add_config">Add to Lookout</string>
     <string name="object_pack">Fold</string>
     <string name="object_unpack_copy">Copy the unpacked text</string>
     <string name="object_unpack_failed">Its gzip bytes hold no text to show, or are broken.</string>
@@ -834,6 +912,9 @@
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
+    <!-- What the keys of a hardware keyboard do, in the list Android shows of them. -->
+    <string name="key_find">Find on this page</string>
+    <string name="key_refresh">Refresh this page</string>
     <string name="settings_clusters">Clusters</string>
     <string name="now_switch_cluster">Switch cluster</string>
     <string name="cluster_edit">Edit %1$s</string>
@@ -852,22 +933,24 @@
     <string name="config_add_talos">Add a talosconfig</string>
     <string name="cluster_in_use">In use · %1$s</string>
     <string name="access_section">Access</string>
-    <string name="access_limited_namespaces">Limited access: these credentials cannot list across the cluster, so Lookout reads a few namespaces only.</string>
+    <string name="access_limited_namespaces">Limited access: these credentials may not list across the cluster, so Lookout reads a few namespaces only.</string>
     <string name="access_namespaces_read">Namespaces read</string>
     <string name="access_namespace_context">From the kubeconfig</string>
+    <string name="access_namespace_closed">From the kubeconfig, pods refused</string>
+    <string name="access_namespace_default">The kubeconfig names none</string>
     <string name="access_limited_lists">Some lists are refused across the cluster: Lookout shows only what it may read of them.</string>
-    <string name="access_limited_no_namespace">Limited access: these credentials cannot list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
-    <string name="access_limited_no_nodes">Limited access: these credentials cannot list nodes, so Machines shows none.</string>
-    <string name="access_no_nodes">They cannot list nodes either, so Machines shows none.</string>
+    <string name="access_limited_no_namespace">Limited access: these credentials may not list across the cluster, and the kubeconfig context names no namespace. Add one to read it.</string>
+    <string name="access_limited_no_nodes">Limited access: these credentials may not list nodes, so Machines shows none.</string>
+    <string name="access_no_nodes">They may not list nodes either, so Machines shows none.</string>
     <string name="access_refused_lists">Refused across the cluster</string>
     <string name="access_refused_reads">Not read for Now</string>
     <string name="access_refused_admission">They may not list admission webhooks nor policies: pages show no Admission tab.</string>
+    <string name="access_namespace_first">Namespace to read</string>
     <string name="access_namespace_field">Another namespace</string>
     <string name="access_namespace_add">Add</string>
     <string name="access_namespaces_beside">In your other contexts</string>
     <string name="access_namespace_nothing">Nothing may be read in %1$s</string>
     <string name="access_namespace_remove">Remove</string>
-    <string name="fleet_no_node_access">These credentials cannot list nodes, so no machine is shown. The cluster page tells what they can read.</string>
     <string name="cluster_machines">Machines</string>
     <string name="cluster_pool_label">Group nodes by label</string>
     <string name="cluster_pool_label_change">Change</string>
@@ -907,6 +990,8 @@
     <string name="cluster_color_violet">Violet</string>
     <string name="cluster_color_magenta">Magenta</string>
     <string name="write_on">On</string>
+    <!-- After the namespace of an object: "shop on homelab". -->
+    <string name="write_on_after">on</string>
     <string name="unlock_on">On %1$s</string>
     <string name="cluster_read_only_text">Blocks every change Lookout can make here: restart, scale, delete, actions, the shell and port forwards.</string>
     <string name="cluster_use">Use this cluster</string>
@@ -918,6 +1003,14 @@
     <string name="cluster_rename_text">The name shows in Lookout only. The kubeconfig keeps %1$s.</string>
     <string name="cluster_rename_reset">Use the kubeconfig name</string>
     <string name="cluster_rename_name">Name</string>
+    <string name="cluster_address">Address</string>
+    <string name="cluster_address_change">Change address</string>
+    <string name="cluster_address_text">Where this device reaches the API server. The kubeconfig keeps %1$s, and the certificate may name either.</string>
+    <string name="cluster_address_bad">Write an address, such as https://10.0.0.1:6443.</string>
+    <string name="cluster_address_reset">Use the kubeconfig\'s address</string>
+    <string name="cluster_address_save">Change</string>
+    <string name="cluster_address_written">Address in the kubeconfig</string>
+    <string name="cluster_here">%1$s is this device itself: right only with a tunnel on it. Else give the address of the computer the cluster runs on.</string>
     <string name="cluster_context_name">Context %1$s in the kubeconfig</string>
     <string name="cluster_gone">This cluster is no longer on this device.</string>
     <string name="cluster_unreadable_title">Kubeconfig that cannot be opened</string>
@@ -1063,14 +1156,14 @@
     <string name="aws_way_missing_keys">Access key of profile %1$s, in ~/.aws/credentials, not imported</string>
     <string name="aws_way_missing_keys_role">Access key of profile %1$s, in ~/.aws/credentials, not imported, assuming %2$s</string>
     <string name="aws_profile_two_roles">Profile %1$s assumes a role and the kubeconfig asks for another on top of it (%2$s). Lookout assumes one role only.</string>
-    <string name="aws_profile_mfa">Profile %1$s asks for an MFA code to assume its role (mfa_serial), which Lookout does not send.</string>
-    <string name="aws_profile_external_id">Profile %1$s assumes its role with an external ID, which Lookout does not send.</string>
+    <string name="aws_profile_mfa_sso">Profile %1$s asks for an MFA code (mfa_serial) with profile %2$s, which signs in at IAM Identity Center: AWS takes a code with an access key only.</string>
     <string name="aws_profile_credential_source">Profile %1$s assumes its role with the credentials of the machine it runs on (credential_source %2$s), which this device does not have.</string>
     <string name="aws_profile_web_identity">Profile %1$s signs in with a web identity token file, which lives on the machine that runs it.</string>
     <string name="aws_profile_role_no_source">Profile %1$s has a role_arn but no source_profile to assume it with.</string>
     <string name="aws_profile_source_missing">Profile %1$s assumes its role with profile %2$s, which is not in the imported files.</string>
     <string name="aws_profile_role_chain">Profile %1$s assumes its role with profile %2$s, which assumes a role itself. Lookout assumes one role only.</string>
     <string name="aws_profile_process">Profile %1$s gets its credentials from a program (credential_process), which this device cannot run.</string>
+    <string name="aws_profile_login">Profile %1$s signs in with aws login, whose session stays on the machine that ran it.</string>
     <string name="aws_profile_sso_session_missing">Profile %1$s names the sso-session %2$s, which is not in the imported config.</string>
     <string name="aws_profile_sso_incomplete">Profile %1$s lacks the start URL or the region of IAM Identity Center (sso_start_url, sso_region).</string>
     <string name="aws_profile_sso_no_role">Profile %1$s names no account and role of IAM Identity Center (sso_account_id, sso_role_name).</string>
@@ -1214,8 +1307,12 @@
     <string name="field_at_root">Pick a line with a key to see its field.</string>
     <string name="field_no_kind">This YAML names no kind at its root (apiVersion and kind), so no schema describes it.</string>
     <string name="field_not_described">The schema of %2$s does not describe %1$s.</string>
-    <string name="object_last_exit">Last run ended: %1$s, exit code %2$d</string>
-    <string name="object_last_exit_words">Last run ended: %1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_exit">Last run ended: %1$s</string>
+    <string name="object_last_exit_at">Last run ended %1$s: %2$s</string>
+    <string name="object_exit">%1$s, exit code %2$d</string>
+    <string name="object_exit_words">%1$s, exit code %2$d (%3$s)</string>
+    <string name="object_last_cut">Last run cut off: its machine or its container runtime restarted</string>
+    <string name="object_last_cut_at">Last run cut off %1$s: its machine or its container runtime restarted</string>
     <string name="container_running">Running</string>
     <string name="container_waiting">Waiting</string>
     <string name="container_stopped">Stopped</string>
@@ -1636,7 +1733,6 @@
     <string name="alerts_elsewhere_what">Other clusters send these to the same Alertmanager. They count for nothing on this one: not on Now, not on its machines and objects.</string>
     <string name="alerts_of_cluster">Cluster %1$s</string>
     <string name="alerts_inhibited_by">Inhibited by %1$s</string>
-    <string name="alerts_inhibited_by_more">Inhibited by %1$s and %2$d more</string>
     <string name="alerts_none">Nothing here.</string>
     <plurals name="alerts_count">
         <item quantity="one">%1$d alert</item>
@@ -1655,7 +1751,7 @@
     <string name="alert_ended_ago">ended %1$s</string>
     <string name="alert_state_silenced">silenced</string>
     <string name="alert_state_inhibited">inhibited</string>
-    <string name="alert_since">Firing since %1$s (%2$s)</string>
+    <string name="alert_since">Firing for %1$s (since %2$s)</string>
     <string name="alert_runbook">Runbook</string>
     <string name="alert_source">Generator</string>
     <string name="alert_labels">Labels</string>
@@ -1675,7 +1771,8 @@
     <string name="alert_silences_reading">Reading the silences…</string>
     <string name="alert_silences_gone">Alertmanager no longer lists these silences.</string>
     <string name="alert_silence_id">silence id</string>
-    <string name="silence_title">Silence these alerts?</string>
+    <string name="silence_title">Silence these alerts</string>
+    <string name="silence_unlock">Unlock and silence</string>
     <string name="silence_target">Alertmanager</string>
     <string name="silence_effect">Alertmanager stops notifying for every alert that matches all of these, firing now or later, until the silence ends. The alerts keep firing.</string>
     <string name="silence_matchers">Matchers</string>
@@ -1710,11 +1807,13 @@
     <string name="silence_by">by %1$s</string>
     <string name="silence_until_left">until %1$s (%2$s left)</string>
     <string name="silence_longer">Longer</string>
-    <string name="silence_longer_title">Make this silence longer?</string>
+    <string name="silence_longer_title">Make this silence longer</string>
+    <string name="silence_longer_unlock">Unlock and extend</string>
     <string name="silence_more">+%1$s</string>
     <string name="silence_again">Silence again</string>
     <string name="silence_expire">Expire</string>
-    <string name="silence_expire_title">Expire this silence?</string>
+    <string name="silence_expire_title">Expire this silence</string>
+    <string name="silence_expire_unlock">Unlock and expire</string>
     <string name="silence_expire_effect">The silence ends now: Alertmanager notifies again for the alerts it held back.</string>
     <string name="silence_expire_done">Silence expired</string>
     <string name="silences_title">Silences</string>
@@ -1823,10 +1922,6 @@
     <string name="flux_resources_none">Its inventory names no object.</string>
     <string name="managed_title">Resources</string>
     <string name="managed_tab">Resources %1$d</string>
-    <plurals name="managed_count">
-        <item quantity="one">%1$d resource</item>
-        <item quantity="other">%1$d resources</item>
-    </plurals>
     <plurals name="managed_look">
         <item quantity="one">%1$d needs a look</item>
         <item quantity="other">%1$d need a look</item>
@@ -1906,6 +2001,90 @@
     <string name="argo_set_waits">waits</string>
     <string name="argo_set_next">Next step waits for</string>
     <string name="argo_set_up_to_date">Apps up to date</string>
+    <!-- Argo Rollouts: a workload whose new version gets the traffic step by step. The stable version is the one before, kept until the update is done -->
+    <string name="rollouts_refused">Its controller refuses its spec</string>
+    <string name="rollouts_aborted">Update aborted</string>
+    <!-- To promote is the word of Argo Rollouts: let the update go on -->
+    <string name="rollouts_waits">Waits to be promoted</string>
+    <string name="rollouts_inconclusive">An analysis could not say whether the new version is good</string>
+    <!-- %1$d is a share of the traffic -->
+    <string name="rollouts_weight">%1$s%% to the new version</string>
+    <string name="stat_rollouts_step">step</string>
+    <string name="stat_rollouts_weight">to the new version</string>
+    <string name="label_rollouts_until">Goes on</string>
+    <string name="label_rollouts_restart">Restart</string>
+    <string name="label_rollouts_restarted">Last restart</string>
+    <string name="rollouts_restart_on">Asked %1$s, under way</string>
+    <string name="list_rollouts_versions">Versions</string>
+    <string name="list_rollouts_analyses">Analyses</string>
+    <string name="rollouts_no_version">It has no ReplicaSet now.</string>
+    <!-- What a version is, in its row -->
+    <string name="rollouts_new">new</string>
+    <string name="rollouts_stable">stable</string>
+    <string name="rollouts_old">old</string>
+    <string name="rollouts_revision">revision %1$s</string>
+    <string name="rollouts_ready">%1$d of %2$d ready</string>
+    <string name="rollouts_no_pod">no pod</string>
+    <!-- Where a step is, in its row; the text after it says since when -->
+    <string name="rollouts_step_done">done</string>
+    <string name="rollouts_step_now">now</string>
+    <!-- What an analysis is for, in its row, after how it went -->
+    <string name="rollouts_run_step">for this step</string>
+    <string name="rollouts_run_background">all along the update</string>
+    <string name="rollouts_run_before">before the switch</string>
+    <string name="rollouts_run_after">after the switch</string>
+    <plurals name="rollouts_steps">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <!-- When a blue-green Rollout gives the traffic to its new version -->
+    <string name="rollouts_switch_person">switched by a person</string>
+    <string name="rollouts_switch_after">switched after %1$s</string>
+    <string name="rollouts_switch_ready">switched once ready</string>
+    <!-- Service is a kind of Kubernetes -->
+    <string name="link_rollouts_stable">stable Service</string>
+    <string name="link_rollouts_canary">canary Service</string>
+    <string name="link_rollouts_active">active Service</string>
+    <string name="link_rollouts_preview">preview Service</string>
+    <string name="link_rollouts_template">template</string>
+    <string name="label_rollouts_args">Arguments</string>
+    <!-- How many measures of a metric went well, failed, proved nothing or could not be made -->
+    <string name="rollouts_good">%1$d good</string>
+    <string name="rollouts_failed">%1$d failed</string>
+    <string name="rollouts_unproved">%1$d inconclusive</string>
+    <string name="rollouts_errors">%1$d in error</string>
+    <string name="rollouts_dry_run">dry run</string>
+    <string name="label_rollouts_value">Last value</string>
+    <string name="label_rollouts_success">Good when</string>
+    <string name="label_rollouts_failure">Failed when</string>
+    <string name="label_rollouts_interval">Measured every</string>
+    <string name="write_rollouts_promote">Promote</string>
+    <string name="write_rollouts_promote_title">Promote the update of %1$s</string>
+    <string name="write_rollouts_promote_done">Promotion asked</string>
+    <string name="write_rollouts_promote_effect">The update goes on from where it waits.</string>
+    <string name="write_rollouts_promote_last_effect">No step is left: the new version takes all the traffic.</string>
+    <string name="write_rollouts_promote_switch_effect">The traffic switches to the new version.</string>
+    <string name="write_rollouts_promote_full_effect">The new version takes all the traffic as soon as its pods are ready, whatever steps, pauses and analyses are left.</string>
+    <!-- %1$s is a step as the spec names it: setWeight 50% -->
+    <string name="write_rollouts_next">Next step: %1$s</string>
+    <string name="write_rollouts_full">Skip the steps left</string>
+    <string name="write_rollouts_abort">Abort</string>
+    <string name="write_rollouts_abort_title">Abort the update of %1$s</string>
+    <string name="write_rollouts_abort_done">Update aborted</string>
+    <string name="write_rollouts_abort_effect">The stable version serves all the traffic. The spec still asks for the new one: Retry starts its update over.</string>
+    <string name="write_rollouts_retry">Retry</string>
+    <string name="write_rollouts_retry_effect">Its update starts over from the beginning.</string>
+    <string name="write_rollouts_moved_on">The update moved on since this page was read: nothing was sent.</string>
+    <string name="write_rollouts_pause_effect">Holds the rollout where it is until it is resumed. A new version waits, and so does a scale, by hand or by its autoscaler.</string>
+    <string name="write_rollouts_pause_green_effect">The traffic stays on the version it goes to until it is resumed. The pods of a new version still start.</string>
+    <string name="write_rollouts_restart_effect">Stops its pods in turns, the stable version first, and new ones take their place.</string>
+    <string name="write_rollouts_restart_all_effect">May stop all its pods at once: nothing answers until a new one is ready.</string>
+    <string name="write_rollouts_restart_none_effect">Too few of its pods are ready: it replaces none until more are.</string>
+    <string name="write_rollouts_restart_detail">It goes on only while enough of its pods are ready, and a PodDisruptionBudget can hold it.</string>
+    <plurals name="write_rollouts_restart_at_once">
+        <item quantity="one">At most %1$d pod at a time</item>
+        <item quantity="other">At most %1$d pods at a time</item>
+    </plurals>
     <string name="argo_app_project">Project</string>
     <string name="argo_app_window_deny">A deny sync window blocks syncing now.</string>
     <string name="argo_app_window_deny_manual">A deny sync window blocks auto-sync now; manual syncs still run.</string>
@@ -2102,14 +2281,30 @@
     <string name="write_restart">Restart</string>
     <string name="write_scale">Scale</string>
     <string name="write_delete_pod">Delete pod</string>
-    <string name="write_restart_title">Restart this workload?</string>
-    <string name="write_scale_title">Scale this workload?</string>
-    <string name="write_delete_pod_title">Delete this pod?</string>
-    <string name="write_restart_effect">Replaces its pods as its update strategy says, as kubectl rollout restart does.</string>
-    <string name="write_restart_recreate_effect">Its strategy is Recreate: all its pods stop before new ones start. Nothing answers until one is ready.</string>
-    <string name="write_restart_partition_effect">Its update strategy has a partition: only the pods from that ordinal up are replaced, none if it has fewer. The others stay as they are.</string>
-    <string name="write_restart_on_delete_effect">Its update strategy is OnDelete: this replaces no pod. Each is made again once you delete it.</string>
-    <string name="write_scale_effect">Changes how many pods run.</string>
+    <string name="write_restart_title">Restart %1$s</string>
+    <string name="write_restart_done">Restart asked</string>
+    <string name="write_scale_title">Scale %1$s</string>
+    <string name="write_scale_done">Scaled %1$d → %2$d</string>
+    <string name="write_turns">Replaces %1$d pods, %2$d at a time</string>
+    <string name="write_turns_new_first">Replaces its pod, the new one first</string>
+    <plurals name="write_turns_all">
+        <item quantity="one">Replaces its pod: nothing answers until the new one is ready</item>
+        <item quantity="other">Replaces %1$d pods, all at once: nothing answers until one is ready</item>
+    </plurals>
+    <string name="write_turns_partition">Replaces %1$d of %2$d pods, from %3$s up, %4$d at a time</string>
+    <string name="write_turns_partition_one">Replaces 1 of %1$d pods: %2$s</string>
+    <string name="write_turns_partition_none">Replaces no pod: its partition starts at %1$s</string>
+    <string name="write_turns_on_delete">Replaces no pod: each is made again once you delete it</string>
+    <string name="write_turns_paused">Replaces no pod until its rollouts are resumed</string>
+    <string name="write_turns_none">Replaces no pod: none runs</string>
+    <string name="write_turns_unread">Replaces its pods as its update strategy says</string>
+    <!-- 1: IfNotPresent or Never, 2: images, "web:latest, proxy:stable +1" -->
+    <string name="write_restart_kept">imagePullPolicy %1$s: a machine that has %2$s keeps its build</string>
+    <string name="write_scale_none">No pod left: the app stops</string>
+    <plurals name="write_scale_silent">
+        <item quantity="one">No pod left: the Service %1$s answers nothing</item>
+        <item quantity="other">No pod left: the Services %1$s answer nothing</item>
+    </plurals>
     <string name="write_delete_pod_effect">Its controller creates a new pod in its place. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_effect_try">Its Job counts it as a failed try, and makes another pod while it has tries left. Data on emptyDir volumes is lost.</string>
     <string name="write_delete_pod_last_try">Its Job has no try left: without this pod the whole Job fails.</string>
@@ -2130,16 +2325,17 @@
     <string name="write_checking">Checking with a server-side dry run…</string>
     <string name="write_dry_run_ok">The API server accepts this change (dry run).</string>
     <string name="write_unmoved">Pick another count: nothing changes yet.</string>
-    <string name="write_confirm">Confirm with screen lock</string>
+    <!-- %1$s is the word of the button that opened the sheet, in lower case: scale, turn auto-sync off. -->
+    <string name="write_unlock_to">Unlock and %1$s</string>
+    <string name="write_unlock_change">Unlock and change</string>
+    <string name="write_unlock_read">Unlock and read</string>
     <string name="dialog_pane">Dialog</string>
     <string name="write_cancel">Cancel</string>
-    <string name="write_done">Done: %1$s</string>
-    <string name="write_sent">Sent: %1$s</string>
+    <string name="write_accepted">Accepted</string>
     <string name="delete">Delete</string>
     <string name="delete_force">Force delete</string>
-    <string name="delete_title">Delete this %1$s?</string>
-    <string name="delete_force_title">Force delete this pod?</string>
-    <string name="delete_effect">It is deleted, then what it owns, in the background.</string>
+    <string name="delete_title">Delete %1$s %2$s</string>
+    <string name="delete_force_title">Force delete Pod %1$s</string>
     <string name="delete_effect_namespace">The namespace is deleted with everything in it. This cannot be undone.</string>
     <string name="delete_effect_crd">The kind leaves the cluster, and every object of it goes with it. This cannot be undone.</string>
     <!-- The delete of a PushSecret; %2$s is a store. -->
@@ -2157,6 +2353,17 @@
     <string name="delete_ps_forgotten">What the PushSecret %1$s pushed from it stays in %2$s, and is not erased with the PushSecret either: it forgets it with the last Secret it picks.</string>
     <!-- %1$s lists the names of secrets in a store. -->
     <string name="delete_ps_places">Erased there: %1$s</string>
+    <!-- The delete of a ClusterPushSecret; %1$s is a count, or "3+", and %2$s a store. -->
+    <plurals name="delete_ess_erased">
+        <item quantity="one">Its PushSecret in %1$s namespace goes with it, and External Secrets erases from %2$s what it pushed.</item>
+        <item quantity="other">Its PushSecrets in %1$s namespaces go with it, and External Secrets erases from %2$s what they pushed.</item>
+    </plurals>
+    <!-- It failed in every namespace, where one it made before may still be; %1$s is a store. -->
+    <string name="delete_ess_may_erase">The PushSecrets it made before go with it, and External Secrets may erase from %1$s what they pushed.</string>
+    <plurals name="delete_ess_kept">
+        <item quantity="one">Its PushSecret in %1$s namespace goes with it. What it pushed stays in the store.</item>
+        <item quantity="other">Its PushSecrets in %1$s namespaces go with it. What they pushed stays in the store.</item>
+    </plurals>
     <!-- %1$s lists kinds, each with its count: "Application (3), VolumeSnapshot (2)". -->
     <string name="delete_reach_namespace">What these hold outside of the namespace may go with them: %1$s.</string>
     <plurals name="delete_reach_kind">
@@ -2182,6 +2389,7 @@
     <string name="delete_fate_named">Still named by</string>
     <string name="delete_named_owner">its owner</string>
     <string name="delete_fate_not_counted">Not counted</string>
+    <string name="delete_claim_unread">What becomes of its data could not be read: %1$s</string>
     <string name="delete_policy_unread">reclaimPolicy not read</string>
     <string name="delete_argo_keeps">This app has no resources finalizer, so Argo CD leaves what it deployed.</string>
     <string name="delete_argo_asks">Argo CD then waits for approval, given on the page of this app.</string>
@@ -2260,6 +2468,7 @@
         <item quantity="other">The data on %1$d volumes is lost.</item>
     </plurals>
     <string name="delete_counting">Counting what goes with it…</string>
+    <string name="delete_counting_late">What goes with it is not known yet: the cluster answers slowly.</string>
     <string name="delete_count_failed">What goes with it could not be counted: %1$s</string>
     <string name="delete_detail">As kubectl deletes (propagationPolicy Background): the object first, then what it owns. Only the object this page read, by its uid: one that took its name since stays.</string>
     <string name="delete_done">Deleted: %1$s</string>
@@ -2326,7 +2535,14 @@
     <string name="edit_field_quantity">Quantity</string>
     <string name="edit_remove">Remove it</string>
     <string name="edit_existing">On the object now</string>
+    <!-- What the container used, under the form's field: %1$s is a length of time ("7 d"), %2$s and %3$s quantities ("120Mi", "12m"). -->
+    <string name="edit_resource_week">Used in %1$s, per pod: %2$s average, %3$s peak</string>
+    <string name="edit_resource_under_peak">Under that peak: a pod may be killed for memory.</string>
     <string name="edit_resource_unset">Not set now</string>
+    <!-- What a LimitRange gives a container that names no limit, or no request: "512Mi". -->
+    <string name="edit_resource_default">Namespace default: %1$s</string>
+    <!-- The request of a container that names none and has a limit: "2Gi". -->
+    <string name="edit_resource_as_limit">Same as the limit: %1$s</string>
     <string name="edit_cpu_request">CPU request</string>
     <string name="edit_cpu_limit">CPU limit</string>
     <string name="edit_memory_request">Memory request</string>
@@ -2346,7 +2562,7 @@
     <string name="find_close">Close the search</string>
     <string name="yaml_close">Close the editor</string>
     <string name="yaml_review">Review</string>
-    <string name="yaml_changed">This object changed on the cluster since you opened it.</string>
+    <string name="yaml_changed">A value you edited changed on the cluster since you opened it.</string>
     <string name="yaml_keep_text">Keep my text</string>
     <string name="yaml_start_over">Start over</string>
     <string name="yaml_bad_syntax">Line %1$d: %2$s</string>
@@ -2354,6 +2570,7 @@
     <string name="yaml_bad_unreadable">Not readable as YAML: %1$s</string>
     <string name="yaml_bad_too_deep">Not readable as YAML: lists or objects nest too deep.</string>
     <string name="yaml_bad_root">Line %1$d: an object is written as fields, not as a list or a single value.</string>
+    <string name="yaml_bad_hidden">Line %1$d: this word stands for no value here. Type the value.</string>
     <string name="yaml_bad_identity">Line %1$d: %2$s stays %3$s. An edit does not rename or move an object.</string>
     <string name="yaml_go_to_line">Go to the line</string>
     <string name="yaml_key_indent">Indent</string>
@@ -2363,10 +2580,11 @@
     <string name="yaml_leave_title">Discard your edits?</string>
     <string name="yaml_leave_discard">Discard</string>
     <string name="yaml_leave_stay">Keep editing</string>
-    <string name="yaml_conflict">This object changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
+    <string name="yaml_conflict">A value you edited changed on the cluster since you opened it: nothing was sent. Go back, your text is kept.</string>
     <string name="write_back">Back to the edit</string>
-    <string name="write_yaml_title">Change this object?</string>
-    <string name="write_yaml_effect">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
+    <string name="write_yaml_title">Change %1$s</string>
+    <string name="write_yaml_done">Changed</string>
+    <string name="write_yaml_detail">Sends only the fields you changed. It is refused if the object changes before it lands.</string>
     <string name="create_yaml">Create from YAML</string>
     <string name="create_kind_title">Create</string>
     <string name="create_kind_search">Kind, short name or group</string>
@@ -2415,14 +2633,14 @@
     <string name="skeleton_choices">one of: %1$s</string>
     <string name="skeleton_one_of">exactly one of: %1$s</string>
     <string name="skeleton_any_of">at least one of: %1$s</string>
-    <string name="create_title">Create this object?</string>
+    <string name="create_title">Create %1$s %2$s</string>
     <plurals name="create_title_many">
-        <item quantity="one">Create this object?</item>
-        <item quantity="other">Create these %d objects?</item>
+        <item quantity="one">Create %d object</item>
+        <item quantity="other">Create %d objects</item>
     </plurals>
-    <string name="create_effect">It is created once the API server accepts it in a dry run. An object that exists already is refused, never changed.</string>
-    <string name="create_effect_many">Each is checked with a dry run, and all must pass. They are created in this order: the first that fails stops the rest, and what was created stays.</string>
-    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. When a document fails, those before it stay. A Secret\'s values show as dots.</string>
+    <string name="create_effect_many">Created in this order. The first that fails stops the rest.</string>
+    <string name="create_detail">What exists already is refused (AlreadyExists) and left as it is. Create first what it needs: its dry run fails without it. A Secret\'s values show as dots.</string>
+    <string name="create_detail_many">Nothing is sent unless every dry run passes. What exists already is refused (AlreadyExists) and left as it is. What goes in a namespace of the same text is checked once that is created. Create first anything else a document needs: its dry run fails without it. What was created before a failure stays. A Secret\'s values show as dots.</string>
     <string name="create_document">Document %1$d · line %2$d</string>
     <!-- %1$s is the name of a Service, or several. -->
     <plurals name="create_shares_traffic">
@@ -2465,39 +2683,50 @@
     <string name="create_status_sending">Creating, in order…</string>
     <string name="create_back">Back</string>
     <string name="create_open">Open</string>
-    <string name="write_edit_image_title">Change this image?</string>
-    <string name="write_edit_env_title">Set this variable?</string>
-    <string name="write_edit_env_remove_title">Remove this variable?</string>
-    <string name="write_edit_resources_title">Change these resources?</string>
-    <string name="write_edit_resources_remove_title">Remove this request or limit?</string>
-    <string name="write_edit_label_title">Set this label?</string>
-    <string name="write_edit_label_remove_title">Remove this label?</string>
-    <string name="write_edit_annotation_title">Set this annotation?</string>
-    <string name="write_edit_annotation_remove_title">Remove this annotation?</string>
-    <string name="write_edit_data_title">Set this key?</string>
-    <string name="write_edit_data_remove_title">Remove this key?</string>
+    <string name="write_edit_image_title">Change the image of %1$s</string>
+    <string name="write_edit_image_done">Image %1$s</string>
+    <string name="write_edit_env_title">Set variable %1$s on %2$s</string>
+    <string name="write_edit_env_done">Variable %1$s set</string>
+    <string name="write_edit_env_remove_title">Remove variable %1$s from %2$s</string>
+    <string name="write_edit_env_remove_done">Variable %1$s removed</string>
+    <string name="write_edit_resources_title">Change the resources of %1$s</string>
+    <string name="write_edit_limit_done">Limit of %1$s set to %2$s</string>
+    <string name="write_edit_request_done">Request of %1$s set to %2$s</string>
+    <string name="write_edit_resources_remove_title">Remove a request or limit of %1$s</string>
+    <string name="write_edit_limit_remove_done">Limit of %1$s removed</string>
+    <string name="write_edit_request_remove_done">Request of %1$s removed</string>
+    <string name="write_edit_label_title">Set label %1$s on %2$s</string>
+    <string name="write_edit_label_done">Label %1$s set</string>
+    <string name="write_edit_label_remove_title">Remove label %1$s from %2$s</string>
+    <string name="write_edit_label_remove_done">Label %1$s removed</string>
+    <string name="write_edit_annotation_title">Set annotation %1$s on %2$s</string>
+    <string name="write_edit_annotation_done">Annotation %1$s set</string>
+    <string name="write_edit_annotation_remove_title">Remove annotation %1$s from %2$s</string>
+    <string name="write_edit_annotation_remove_done">Annotation %1$s removed</string>
+    <string name="write_edit_data_title">Set key %1$s in %2$s</string>
+    <string name="write_edit_data_done">Key %1$s set</string>
+    <string name="write_edit_data_remove_title">Remove key %1$s from %2$s</string>
+    <string name="write_edit_data_remove_done">Key %1$s removed</string>
     <string name="write_edit_data_effect">Changes one key of the data. Pods that mount it as a volume see it within a minute or so. Those that read it into a variable, or mount one file of it alone (subPath), see it once they restart.</string>
-    <string name="write_edit_field_title">Change this field?</string>
-    <string name="write_edit_field_remove_title">Remove this field?</string>
+    <string name="write_edit_field_title">Change %1$s of %2$s</string>
+    <string name="write_edit_field_done">%1$s set</string>
+    <string name="write_edit_field_remove_title">Remove %1$s from %2$s</string>
+    <string name="write_edit_field_remove_done">%1$s removed</string>
     <string name="write_edit_field_effect">Changes one field of the spec. What reconciles this kind acts on it.</string>
-    <string name="write_edit_size_title">Give this claim more room?</string>
+    <string name="write_edit_size_title">Grow %1$s</string>
+    <string name="write_edit_size_done">%1$s asked for</string>
     <string name="write_edit_size_effect">Asks its StorageClass to grow the volume. It cannot be undone: a claim never shrinks back.</string>
-    <string name="write_edit_template_effect">Changes the pod template: the workload replaces its pods with new ones, as its update strategy says.</string>
-    <string name="write_edit_template_paused_effect">Changes the pod template. Its rollouts are paused: its pods stay as they are until you resume them.</string>
-    <string name="write_edit_template_recreate_effect">Changes the pod template. Its strategy is Recreate: all its pods stop before new ones start, and nothing answers until one is ready.</string>
-    <string name="write_edit_template_partition_effect">Changes the pod template. Its update strategy has a partition: only the pods from that ordinal up take it, the others stay as they are.</string>
-    <string name="write_edit_template_on_delete_effect">Changes the pod template. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
     <string name="write_edit_resize_effect">Changes this one pod as it runs, without replacing it. A pod made after it starts with what its workload says.</string>
     <string name="write_edit_resize_restarts">The container %1$s restarts: its resizePolicy asks for it.</string>
     <string name="write_edit_label_effect">Changes a label of this object itself, not of the pods or objects it creates. A selector that names this label starts or stops matching it.</string>
     <string name="write_edit_annotation_effect">Changes an annotation of the object itself. A controller that reads this annotation acts on it.</string>
     <string name="write_diff">What changes</string>
-    <string name="write_diff_note">The dry run result against the object now, without generation and resourceVersion.</string>
+    <string name="write_diff_note">What changes is the dry run result against the object now, without generation and resourceVersion.</string>
     <string name="write_diff_copy">the diff</string>
     <string name="write_diff_none">The dry run returned the object as it is now: nothing would change.</string>
     <string name="shell">Shell</string>
-    <string name="shell_none_running">No container is running: no shell to open.</string>
-    <string name="shell_none_running_debug">No container is running. A debug container still opens a shell in the pod.</string>
+    <string name="shell_none_running">Shell needs a running container.</string>
+    <string name="shell_none_running_debug">Shell needs a running container. A debug container opens one.</string>
     <string name="shell_card_open">Open a shell</string>
     <string name="shell_connect_title">Open a shell</string>
     <string name="shell_custom">custom</string>
@@ -2527,7 +2756,8 @@
     <string name="forward_to_pod">To pod %1$s, port %2$d</string>
     <string name="forward_browser">Opens in a browser as</string>
     <string name="forward_browser_none">Not a web page</string>
-    <string name="forward_warning">Opens a port on 127.0.0.1 of this device that leads into the cluster: any app on it can connect. It stays open when you leave Lookout, with a notification, until you stop it.</string>
+    <string name="forward_warning">Any app on this device can connect, until you stop it.</string>
+    <string name="forward_detail">The port opens on 127.0.0.1 of this device and leads into the cluster. It stays open when you leave Lookout, with a notification.</string>
     <string name="forward_unlock_start">Unlock and forward</string>
     <string name="forwards_title">Port forwards</string>
     <plurals name="forwards_running">
@@ -2543,6 +2773,8 @@
     <string name="forwards_connections">%1$s · %2$d since the start</string>
     <!-- %1$s names one forward or more, such as svc/web:80. -->
     <string name="forwards_lost">No pod to lead to: %1$s</string>
+    <!-- On the lock screen, where nothing is named. -->
+    <string name="forwards_lost_unnamed">No pod to lead to</string>
     <string name="forwards_problem">Last failure: %1$s</string>
     <string name="forwards_open_browser">Open in browser</string>
     <string name="host_open_browser">Open %1$s in the browser</string>
@@ -2596,9 +2828,10 @@
     <string name="node_shell_lasts">Creates this pod. It ends by itself after 1 hour.</string>
     <string name="node_shell_lasts_detail">Leaving the shell offers to delete it. Kept, it stays listed under Safety on the cluster\'s page until it is deleted.</string>
     <string name="node_shell_unlock_create">Unlock and create</string>
+    <string name="shell_wait_again">Wait for it again</string>
     <string name="node_shell_starting">Created as %1$s. Waiting for it to start…</string>
     <string name="node_shell_running">The node shell pod %1$s/%2$s already runs on this node. Its shell opens again; nothing is created.</string>
-    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not start. It ends by itself within 1 hour, or delete it now.</string>
+    <string name="node_shell_stuck">The pod %1$s/%2$s was created and does not run. It ends by itself within 1 hour, or delete it now.</string>
     <string name="node_shell_header">node shell</string>
     <string name="node_shell_leave_title">Delete the node shell pod?</string>
     <string name="node_shell_leave_text">%1$s is a privileged pod on %2$s. Kept, it ends within 1 hour of its creation and stays listed under Safety on the cluster\'s page.</string>
@@ -2606,20 +2839,20 @@
     <string name="talos_debug">Debug shell</string>
     <string name="talos_debug_title">Open a debug shell on this machine</string>
     <string name="talos_restart">Restart</string>
-    <string name="talos_restart_title">Restart this service?</string>
+    <string name="talos_restart_title">Restart %1$s on %2$s</string>
     <string name="talos_restart_effect">The machine stops the service and starts it again; what depends on it waits. Restarting apid cuts this connection.</string>
     <string name="talos_restart_unlock">Unlock and restart</string>
     <string name="talos_reboot">Reboot</string>
-    <string name="talos_reboot_title">Reboot this machine?</string>
+    <string name="talos_reboot_title">Reboot %1$s</string>
     <string name="talos_reboot_staged">An upgrade is staged: this reboot installs %1$s, and takes longer.</string>
-    <string name="talos_reboot_effect">Reboots the machine as talosctl reboot does: everything on it stops until it is back.</string>
+    <string name="talos_reboot_effect">Everything on the machine stops until it is back.</string>
     <string name="talos_reboot_unlock">Unlock and reboot</string>
     <string name="talos_forfeit">Hand off leadership</string>
-    <string name="talos_forfeit_title">Hand off etcd leadership?</string>
+    <string name="talos_forfeit_title">Hand off the etcd leadership of %1$s</string>
     <string name="talos_forfeit_effect">Moves the etcd leadership to another member. Writes to the Kubernetes API wait during the election.</string>
     <string name="talos_forfeit_unlock">Unlock and hand off</string>
     <string name="talos_defrag">Defragment</string>
-    <string name="talos_defrag_title">Defragment this etcd member?</string>
+    <string name="talos_defrag_title">Defragment etcd on %1$s</string>
     <string name="talos_defrag_effect">Writes its database again without the free pages. The member answers nothing meanwhile, nor does the API server of its machine: seconds, minutes for a large database on a slow disk. One member at a time, the leader last.</string>
     <string name="talos_defrag_unlock">Unlock and defragment</string>
     <string name="talos_defrag_alone">It is the only voting member: the Kubernetes API does not answer until it is done.</string>
@@ -2628,7 +2861,7 @@
     <string name="talos_defrag_one">One other member is left to answer until it is done.</string>
     <string name="talos_defrag_kept">The other members answer meanwhile.</string>
     <string name="talos_disarm">Disarm alarm</string>
-    <string name="talos_disarm_title">Disarm the alarm of etcd?</string>
+    <string name="talos_disarm_title">Disarm the alarm of etcd on %1$s</string>
     <string name="talos_disarm_effect">Clears NOSPACE for every member: etcd takes writes again. A database still over its quota raises it again at the next write.</string>
     <string name="talos_disarm_unlock">Unlock and disarm</string>
     <string name="talos_disarm_first">Defragment first: %1$s.</string>
@@ -2675,14 +2908,14 @@
     <string name="talos_debug_pulling_layers">The machine pulls %1$s: %2$d of %3$d layers ready</string>
     <string name="talos_debug_pulling_bytes">The machine pulls %1$s: %2$d of %3$d layers ready, %4$s of %5$s</string>
     <string name="talos_debug_header">Talos debug</string>
-    <string name="node_shell_delete_title">Delete this node shell pod?</string>
+    <string name="node_shell_delete_title">Delete node shell %1$s</string>
     <string name="node_shell_delete_effect">Ends every shell open in it. Nothing else on the node changes.</string>
     <string name="cluster_node_shells">Node shell pods · %1$d</string>
     <string name="cluster_node_shells_text">Privileged pods Lookout created for a shell on a node. Each ends by itself 1 hour after its creation and stays listed until it is deleted.</string>
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
-    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than a minute away from Lookout ends it, with what runs in it.</string>
+    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than 10 minutes away from Lookout ends it, with what runs in it.</string>
     <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
@@ -2690,6 +2923,10 @@
     <string name="shell_term_exit">session ended · exit %1$d · %2$s</string>
     <string name="shell_term_dropped">session ended · %1$s · %2$s</string>
     <string name="shell_term_locked">session ended · locked</string>
+    <string name="shells_channel">Open shells</string>
+    <string name="shell_notify_title">Shell in %1$s</string>
+    <string name="shell_notify_unnamed">Shell open</string>
+    <string name="shell_notify_text">Ends after 10 min away from Lookout</string>
     <string name="shell_font_smaller">Smaller text</string>
     <string name="shell_font_larger">Larger text</string>
     <string name="shell_key_esc">Esc</string>
@@ -2709,6 +2946,11 @@
     <string name="actions_unreachable_talos_reason">Kubernetes not answering: no Kubernetes changes, no node shell until it answers again. Talos actions stay on.</string>
     <string name="actions_unreachable_reason">Cluster not answering: no changes, no shell, no port forward, no new logs until it answers again.</string>
     <string name="write_request">The request</string>
+    <plurals name="request_body">
+        <item quantity="one">Body, %1$d line</item>
+        <item quantity="other">Body, %1$d lines</item>
+    </plurals>
+    <string name="request_body_long">Body, %1$d characters</string>
     <string name="write_option_prune">Prune</string>
     <string name="write_option_preview">Dry run</string>
     <string name="write_option_out_of_sync">Only out-of-sync</string>
@@ -2717,18 +2959,24 @@
     <string name="write_argo_refresh">Refresh</string>
     <string name="write_argo_hard_refresh">Hard refresh</string>
     <string name="write_argo_terminate">Terminate</string>
-    <string name="write_argo_sync_title">Sync this application?</string>
-    <string name="write_argo_refresh_title">Refresh this application?</string>
-    <string name="write_argo_hard_refresh_title">Hard refresh this application?</string>
-    <string name="write_argo_terminate_title">Terminate the running operation?</string>
+    <string name="write_argo_sync_title">Sync %1$s</string>
+    <string name="write_argo_sync_done">Sync asked</string>
+    <string name="write_refresh_title">Refresh %1$s</string>
+    <string name="write_refresh_done">Refresh asked</string>
+    <string name="write_argo_hard_refresh_title">Hard refresh %1$s</string>
+    <string name="write_argo_hard_refresh_done">Hard refresh asked</string>
+    <string name="write_argo_terminate_title">Terminate the operation of %1$s</string>
+    <string name="write_argo_terminate_done">Termination asked</string>
     <string name="write_argo_sync_effect">Argo CD applies what its source holds at the target revision.</string>
     <string name="write_argo_sync_detail">Prune also deletes what the source no longer holds. Dry run works the sync out without applying it. Force deletes and recreates what cannot be patched.</string>
     <string name="write_argo_refresh_effect">Argo CD compares the application with its source again. Nothing is applied.</string>
     <string name="write_argo_hard_refresh_effect">Argo CD drops its cached manifests, renders them again and compares. Nothing is applied.</string>
     <string name="write_argo_auto_sync_off">Turn auto-sync off</string>
     <string name="write_argo_auto_sync_on">Turn auto-sync on</string>
-    <string name="write_argo_auto_sync_off_title">Turn auto-sync off?</string>
-    <string name="write_argo_auto_sync_on_title">Turn auto-sync on?</string>
+    <string name="write_argo_auto_sync_off_title">Turn auto-sync off for %1$s</string>
+    <string name="write_argo_auto_sync_off_done">Auto-sync off</string>
+    <string name="write_argo_auto_sync_on_title">Turn auto-sync on for %1$s</string>
+    <string name="write_argo_auto_sync_on_done">Auto-sync on</string>
     <string name="write_argo_auto_sync_off_effect">The application stays as it is until someone syncs it. Its prune and self-heal settings are kept for when auto-sync is turned on again.</string>
     <string name="write_argo_auto_sync_on_effect">Argo CD syncs the application by itself again, with the settings it had. A rollback made since is undone.</string>
     <!-- %2$s names them: pvc/data, deploy/web. -->
@@ -2739,8 +2987,10 @@
     <!-- %2$s names them: pvc/data, deploy/web. -->
     <string name="write_argo_approve_prune">Approve prune</string>
     <string name="write_argo_approve_deletion">Approve deletion</string>
-    <string name="write_argo_approve_prune_title">Approve what this sync deletes?</string>
-    <string name="write_argo_approve_deletion_title">Approve the deletion of this application?</string>
+    <string name="write_argo_approve_prune_title">Approve what the sync of %1$s deletes</string>
+    <string name="write_argo_approve_prune_done">Prune approved</string>
+    <string name="write_argo_approve_deletion_title">Approve the deletion of %1$s</string>
+    <string name="write_argo_approve_deletion_done">Deletion approved</string>
     <string name="write_argo_approve_prune_effect">Argo CD deletes what the source does not hold at the revision of this sync, which goes on. A later sync asks again.</string>
     <!-- %1$s is one object or more: pvc/data and 1 more. -->
     <string name="write_argo_approve_asks">The sync asks for approval to delete %1$s.</string>
@@ -2761,31 +3011,35 @@
     <string name="write_argo_auto_sync_set">ApplicationSet %1$s made this application, and may undo the change at once.</string>
     <string name="write_argo_auto_sync_of_set">ApplicationSet %1$s made this application and would undo the change: turn auto-sync off in the set.</string>
     <string name="write_argo_auto_sync_not_kept">The auto-sync settings this application had are not kept anywhere: set them in its YAML</string>
-    <string name="write_argo_rollback_title">Roll this application back?</string>
     <string name="write_argo_rollback_effect">Argo CD syncs the application back to this deployment, without hooks. It then stays out of sync with its target revision.</string>
+    <string name="write_argo_rollback_done">Rollback asked</string>
     <string name="write_argo_rollback_detail">As argocd app rollback does, with the revision and source of that deployment. Prune also deletes what it did not hold.</string>
     <string name="write_argo_rollback_to">Deployment %1$d · %2$s</string>
     <string name="write_argo_terminate_effect">Argo CD stops the sync where it is. What it already applied stays applied.</string>
     <string name="write_flux_reconcile">Reconcile</string>
     <string name="write_crossplane_pause">Pause</string>
     <string name="write_crossplane_resume">Resume</string>
-    <string name="write_crossplane_pause_title">Pause this object?</string>
-    <string name="write_crossplane_resume_title">Resume this object?</string>
+    <string name="write_pause_title">Pause %1$s</string>
+    <string name="write_pause_done">Paused</string>
     <string name="write_crossplane_pause_effect">Crossplane leaves it alone until it is resumed. What it made stays as it is, and its parts are still kept as asked.</string>
     <string name="write_crossplane_resume_effect">Crossplane acts on it again, starting now.</string>
     <string name="write_crossplane_resume_leaving_effect">It is being deleted, which its pause holds back: Crossplane goes on with it at once.</string>
     <string name="write_flux_suspend">Suspend</string>
     <string name="write_flux_resume">Resume</string>
-    <string name="write_flux_reconcile_title">Reconcile now?</string>
-    <string name="write_flux_suspend_title">Suspend this object?</string>
-    <string name="write_flux_resume_title">Resume this object?</string>
+    <string name="write_flux_reconcile_title">Reconcile %1$s</string>
+    <string name="write_flux_reconcile_done">Reconcile asked</string>
+    <string name="write_suspend_title">Suspend %1$s</string>
+    <string name="write_suspend_done">Suspended</string>
+    <string name="write_resume_title">Resume %1$s</string>
+    <string name="write_resume_done">Resumed</string>
     <string name="write_flux_reconcile_effect">Flux applies what its source holds now, without waiting for its interval.</string>
     <string name="write_flux_reconcile_effect_release">Flux upgrades the release if anything changed, without waiting for its interval. Force upgrades it even when nothing did.</string>
     <string name="write_flux_reconcile_effect_source">Flux fetches it now, without waiting for its interval.</string>
     <string name="write_flux_reconcile_effect_tags">Flux lists its tags now, without waiting for its interval. A newer one may then be deployed.</string>
     <string name="write_flux_reconcile_effect_images">Flux commits now the images its policies picked, without waiting for its interval.</string>
     <string name="write_flux_retry">Retry</string>
-    <string name="write_flux_retry_title">Try this release again?</string>
+    <string name="write_flux_retry_title">Retry %1$s</string>
+    <string name="write_flux_retry_done">Retry asked</string>
     <string name="write_flux_retry_effect">Flux gave up after its last retry. This clears the failures it counted, then it tries again.</string>
     <string name="write_flux_going">Reconciling…</string>
     <string name="write_flux_late">Asked, but Flux has not taken it yet. Its controller may be busy or stopped.</string>
@@ -2806,8 +3060,9 @@
     <string name="write_flux_resume_effect_tags">Flux looks for new tags again, starting now. A newer one may then be deployed.</string>
     <string name="write_flux_resume_effect_images">Flux commits the images its policies picked again, starting now.</string>
     <string name="write_renew">Renew</string>
-    <string name="write_renew_title">Renew this certificate?</string>
-    <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret, as cmctl renew does.</string>
+    <string name="write_renew_title">Renew %1$s</string>
+    <string name="write_renew_done">Renewal asked</string>
+    <string name="write_renew_effect">cert-manager issues it again now and replaces the certificate in its Secret.</string>
     <string name="write_renew_failed">The last try failed. Mend its cause first: a public authority refuses for a while after a few failures.</string>
     <string name="write_renew_going">Issuing…</string>
     <string name="write_renew_late">Asked, but cert-manager has not taken it yet. Its controller may be busy or stopped.</string>
@@ -2815,14 +3070,12 @@
     <string name="write_renew_not_issued">Not issued</string>
     <!-- Has External Secrets read the values of a Secret again. -->
     <string name="write_es_refresh">Refresh</string>
-    <string name="write_es_refresh_title">Refresh this secret now?</string>
     <string name="write_es_refresh_effect">External Secrets reads its values from the store again, without waiting for its interval, and changes the Secret if they did.</string>
     <string name="write_es_refresh_detail">A pod that mounts the Secret as files sees new values in a minute or two. One that takes them as environment variables keeps the old ones until it restarts.</string>
     <string name="write_es_refresh_going">Reading its values…</string>
     <string name="write_es_refresh_late">Asked, but External Secrets has not taken it yet. Its controller may be busy or stopped.</string>
     <string name="write_es_refresh_still">Asked, and still not synced. Its last event says why.</string>
     <string name="write_es_refreshed">Refreshed</string>
-    <string name="write_database_restart_title">Restart this PostgreSQL cluster?</string>
     <string name="write_database_restart_effect">The operator restarts the instances one at a time, the primary last: connections to each are cut as it restarts.</string>
     <string name="write_database_restart_supervised_effect">The operator restarts the replicas one at a time, then waits: the primary restarts once you switch it, as its primaryUpdateStrategy is supervised.</string>
     <string name="write_promote">Switch primary</string>
@@ -2845,12 +3098,14 @@
     <string name="snapshot_claim_back">%1$s is gone: this one takes its name, so the pods that wait for it find it.</string>
     <string name="snapshot_claim_class">The storage class is left to the default one: it must be of the driver that took the snapshot.</string>
     <string name="snapshot_claim_size">Set its size: the snapshot does not tell it.</string>
-    <string name="write_lift_fence_title">Lift the fence?</string>
-    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances, as kubectl cnpg fencing off does.</string>
+    <string name="write_lift_fence_title">Lift the fence of %1$s</string>
+    <string name="write_lift_fence_done">Fence lifted</string>
+    <string name="write_lift_fence_effect">PostgreSQL starts again on the fenced instances.</string>
     <string name="write_lift_fence_names">Fenced now: %1$s</string>
     <string name="write_lift_fence_changed">The fenced instances changed; open the page again</string>
-    <string name="write_promote_title">Switch the primary?</string>
-    <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica, as kubectl cnpg promote does.</string>
+    <string name="write_promote_title">Switch the primary of %1$s</string>
+    <string name="write_promote_done">Switch asked</string>
+    <string name="write_promote_effect">The operator demotes the primary and promotes the chosen replica.</string>
     <string name="write_promote_risk">Risky: writes stop during the switch, open connections are cut, and a replica that lags loses the transactions it has not received.</string>
     <string name="write_promote_lag">%1$s is %2$s: what it has not received is lost if the primary cannot hand it over.</string>
     <string name="write_promote_not_streaming">%1$s does not stream from the primary: what it has not received is lost.</string>
@@ -2858,14 +3113,17 @@
     <string name="write_promote_pick">Primary now: %1$s. New primary:</string>
     <string name="write_cordon">Cordon</string>
     <string name="write_uncordon">Uncordon</string>
-    <string name="write_cordon_title">Cordon this node?</string>
-    <string name="write_uncordon_title">Uncordon this node?</string>
+    <string name="write_cordon_title">Cordon %1$s</string>
+    <string name="write_cordon_done">Cordoned</string>
+    <string name="write_uncordon_title">Uncordon %1$s</string>
+    <string name="write_uncordon_done">Uncordoned</string>
     <string name="write_cordon_effect">No new pods are scheduled on it. The pods already there keep running.</string>
     <string name="write_evict">Evict</string>
-    <string name="write_evict_title">Evict this pod?</string>
+    <string name="write_evict_title">Evict %1$s</string>
+    <string name="write_evict_done">Evicted</string>
     <string name="write_evict_effect">The pod is asked to stop and leaves its node, unless a PodDisruptionBudget holds it. Its controller, if it has one, starts another.</string>
     <string name="drain">Drain</string>
-    <string name="drain_title">Drain this node?</string>
+    <string name="drain_title">Drain %1$s</string>
     <string name="drain_effect">Cordons the node, then evicts its pods one by one. The node stays cordoned afterwards.</string>
     <string name="drain_effect_detail">As kubectl drain does. Each pod stops within its own grace period, and its controller starts it again on another node. Uncordon lets pods back.</string>
     <string name="drain_reading">Reading the node, its pods and the PodDisruptionBudgets…</string>
@@ -2918,6 +3176,7 @@
     <string name="drain_requests_each">Then the same POST for each of the %1$d other pods, with its own name and UID.</string>
     <string name="drain_unlock">Unlock and drain</string>
     <string name="drains_channel">Node drains and reboots</string>
+    <string name="drains_channel_ended">How a drain or a reboot ended</string>
     <string name="reboot_notify_title">Rebooting %1$s</string>
     <string name="reboot_notify_text">Followed until it is back, 10 min at most</string>
     <string name="drain_notify_title">Draining %1$s</string>
@@ -2989,29 +3248,23 @@
     <string name="drain_reboot_stopped">Stopped, reboot not sent</string>
     <string name="drain_reboot_stopped_next">The machine was not rebooted: reboot again, with or without the drain.</string>
     <string name="drain_reboot_next">The machine was not rebooted: reboot again with the drain to finish it, or without the drain.</string>
-    <string name="write_uncordon_effect">Pods can be scheduled on it again, as kubectl uncordon does.</string>
+    <string name="write_uncordon_effect">Pods can be scheduled on it again.</string>
     <string name="write_run_now">Run now</string>
-    <string name="write_run_now_title">Run this CronJob now?</string>
+    <string name="write_run_now_title">Run %1$s now</string>
     <string name="write_run_now_effect">Creates a Job from its template now, outside its schedule. The CronJob owns it.</string>
     <string name="write_run_now_job">Job %1$s</string>
     <!-- %1$s is the name of a Job. -->
     <string name="write_run_now_beside">Job %1$s still runs. This one starts beside it, though the CronJob lets one run at a time.</string>
     <string name="write_job_created">Created Job %1$s</string>
     <string name="write_open_job">Open Job</string>
-    <string name="write_cron_suspend_title">Suspend this CronJob?</string>
-    <string name="write_cron_resume_title">Resume this CronJob?</string>
     <string name="write_cron_suspend_effect">It starts no Job at its schedule until it is resumed. Jobs already running go on.</string>
     <string name="write_cron_resume_effect">It starts Jobs at its schedule again.</string>
     <string name="write_cron_resume_due">A run came due while it was suspended: it starts a Job as soon as it is resumed.</string>
     <string name="write_rollback">Roll back</string>
-    <string name="write_rollback_title">Roll back this workload?</string>
-    <string name="write_rollback_effect">Puts back the pod template of the revision picked below and rolls its pods out again.</string>
-    <string name="write_rollback_recreate_effect">Puts back the pod template of the revision picked below. Its strategy is Recreate: all its pods stop before new ones start, and nothing answers until one is ready.</string>
-    <string name="write_rollback_partition_effect">Puts back the pod template of the revision picked below. Its update strategy has a partition: only the pods from that ordinal up take it, the others stay as they are.</string>
-    <string name="write_rollback_on_delete_effect">Puts back the pod template of the revision picked below. Its update strategy is OnDelete: each pod takes it once you delete it.</string>
+    <string name="write_rollback_title">Roll back %1$s</string>
+    <string name="write_rollback_done">Rollback to revision %1$d asked</string>
     <string name="write_rollback_detail">As kubectl rollout undo does. Replicas and strategy stay the same.</string>
-    <string name="write_rollback_revisions">Revision %1$d → revision %2$d</string>
-    <string name="write_rollback_now">Now, revision %1$d</string>
+    <string name="write_rollback_revisions">Revision %1$d → %2$d</string>
     <string name="write_rollback_no_image">no image</string>
     <string name="write_rollback_same">Same as now</string>
     <plurals name="write_rollback_lacks">
@@ -3140,8 +3393,8 @@
     <string name="machine_reading_live">Reading load, CPU and memory…</string>
     <string name="machine_load">Load</string>
     <string name="machine_load_note">1, 5, 15 min · %1$d CPUs</string>
-    <string name="machine_load_high">Above the %1$d CPUs: tasks wait for a CPU or a disk</string>
-    <string name="machine_load_over">Over twice the %1$d CPUs: tasks pile up waiting for a CPU or a disk</string>
+    <string name="machine_load_high">Load above its CPUs</string>
+    <string name="machine_load_over">Load over twice its CPUs</string>
     <string name="machine_used_of">%1$s used of %2$s</string>
     <string name="machine_swap">Swap</string>
     <string name="machine_image_disk">Image disk</string>
@@ -3168,6 +3421,7 @@
     <string name="machine_files">Files</string>
     <string name="files_title">Files</string>
     <string name="files_path">Path, such as /etc/os-release</string>
+    <string name="files_folder_above">The folder above</string>
     <string name="files_empty">Empty directory.</string>
     <string name="files_empty_file">Empty file.</string>
     <string name="files_refused">Not read: %1$s</string>
@@ -3254,10 +3508,10 @@
     <string name="link_switch_text">The link opens a page of that cluster. Lookout uses %1$s now.</string>
     <string name="link_switch_text_none">The link opens a page of that cluster. Lookout uses no cluster now.</string>
     <string name="link_switch">Switch</string>
-    <string name="shell_switch_text">The shell open beside the list closes: it runs in the cluster in use.</string>
+    <string name="shell_switch_text">The open shell closes: it runs in the cluster in use.</string>
     <string name="shell_close_title">Close the shell?</string>
-    <string name="shell_close_text">The shell open beside the list closes, and what runs in it ends.</string>
-    <string name="shell_close_node_text">The node shell open beside the list closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
+    <string name="shell_close_text">The open shell closes, and what runs in it ends.</string>
+    <string name="shell_close_node_text">The open node shell closes, and what runs in it ends. Its pod stays unless it is deleted.</string>
     <string name="shell_close">Close shell</string>
     <string name="alerts_link_over">%1$s is not listed any more: it resolved, or its labels changed.</string>
     <string name="alerts_link_gone">The alert of the link is not listed any more: it resolved, or its labels changed. Its fingerprint was %1$s.</string>
@@ -3407,6 +3661,10 @@
     <string name="fleet_health_unmet">Not ready: %1$s</string>
     <string name="fleet_health_time">Clock not in sync</string>
     <string name="fleet_health_time_for">Clock not in sync for %1$s</string>
+    <!-- 1: the name of a volume of Talos, "EPHEMERAL"; 2: why, in the words of Talos. -->
+    <string name="fleet_health_volume">Volume %1$s failed</string>
+    <string name="fleet_health_volume_why">Volume %1$s failed: %2$s</string>
+    <string name="fleet_health_restarted">Restarted %1$s ago</string>
     <string name="fleet_health_staged">Upgrade staged for the next reboot: %1$s</string>
     <string name="fleet_load_over">Load %1$s, over twice its %2$d CPUs</string>
     <string name="fleet_usage_source">CPU and memory in use from %1$s</string>
@@ -3563,6 +3821,172 @@
     <string name="list_kq_local">Fed by</string>
     <string name="list_kq_asks">Asks for</string>
 
+    <!-- Longhorn: volumes with a copy on the disks of several machines. A copy is one of its replicas -->
+    <string name="lh_lost">Its data cannot be read</string>
+    <string name="lh_lost_why">No copy of it works, or its engine stopped</string>
+    <string name="lh_restore_failed">Its restore from a backup failed</string>
+    <!-- %1$d is how many copies the volume is to have -->
+    <string name="lh_short">Fewer copies than asked for (%1$d)</string>
+    <string name="lh_unplaced">Its copies have no place yet</string>
+    <string name="lh_no_place">No disk can take it</string>
+    <!-- %1$s is what Longhorn says: insufficient storage -->
+    <string name="lh_no_place_why">No disk takes a new copy: %1$s</string>
+    <!-- A standby volume: it is kept up to date from the backups another cluster makes -->
+    <string name="lh_standby">Standby: follows the backups of another volume</string>
+    <string name="lh_restoring">Being restored from a backup</string>
+    <string name="lh_detached">Not in use</string>
+    <plurals name="lh_copies">
+        <item quantity="one">%1$d copy</item>
+        <item quantity="other">%1$d copies</item>
+    </plurals>
+    <!-- How many copies are up to date, and how many there should be: 2 of 3 -->
+    <string name="lh_of">%1$d of %2$d</string>
+    <string name="stat_lh_copies">copies up to date</string>
+    <string name="label_lh_taken">Each copy takes</string>
+    <string name="lh_no_backup">None</string>
+    <string name="list_lh_copies">Copies</string>
+    <string name="list_lh_volume">Longhorn volume</string>
+    <string name="lh_no_copy">It has no copy.</string>
+    <!-- %1$s is an age: 12 min ago -->
+    <string name="lh_copy_failed">Failed %1$s</string>
+    <string name="lh_copy_rebuilt">Being rebuilt</string>
+    <string name="lh_copy_rebuilt_at">Being rebuilt, %1$d%%</string>
+    <string name="lh_node_down">Longhorn does not run here</string>
+    <string name="lh_node_disk">A disk that cannot be used</string>
+    <string name="lh_node_closed">Closed to new copies</string>
+    <string name="lh_leaves">Its copies move elsewhere</string>
+    <string name="lh_no_disk">Longhorn uses no disk of this machine.</string>
+    <!-- What is left of the size of a disk: 312.0 GiB free of 465.8 GiB -->
+    <string name="lh_disk_free">%1$s free of %2$s</string>
+    <string name="lh_disk_closed">closed to new copies</string>
+    <string name="lh_disk_full">too full for new copies</string>
+    <string name="lh_store_none">No address: nothing can be backed up</string>
+    <string name="label_lh_read">Last read</string>
+    <string name="lh_backup_done">Complete</string>
+    <string name="lh_backup_failed">Failed</string>
+    <string name="lh_backup_runs">Runs, %1$d%%</string>
+    <string name="lh_backup_waits">Waits to start</string>
+    <string name="lh_backup_unknown">Longhorn lost track of it</string>
+    <string name="stat_lh_sent">sent</string>
+    <string name="label_lh_volume">Volume</string>
+    <string name="label_lh_taken_at">Data of</string>
+    <!-- What happened to a volume; its age follows: Degraded 2 h ago -->
+    <string name="now_lh_degraded">Degraded</string>
+    <!-- %1$s is the path of a disk, %2$s why it cannot be used -->
+    <string name="now_lh_disk">Longhorn cannot use the disk at %1$s</string>
+    <string name="now_lh_disk_why">Longhorn cannot use the disk at %1$s: %2$s</string>
+    <!-- %1$s is the name of a backup target of Longhorn: default -->
+    <string name="now_lh_store">Longhorn backup store %1$s</string>
+    <string name="delete_lh_volume">Its data goes with every copy of it, whatever the reclaim policy of its PersistentVolume.</string>
+    <string name="delete_lh_backup">The backup is also deleted from its store, while that answers. No restore can use it after.</string>
+    <string name="delete_lh_kept">It stays in its store: a label asks Longhorn to delete this object only.</string>
+    <!-- A recurring job: what it does, then when -->
+    <string name="lh_job_backup">Backup</string>
+    <string name="lh_job_snapshot">Snapshot</string>
+    <string name="lh_job_cleanup">Clears removed snapshots</string>
+    <string name="lh_job_delete">Deletes old snapshots</string>
+    <string name="lh_job_trim">Gives unused space back</string>
+    <string name="lh_job_system">Backup of Longhorn itself</string>
+    <string name="label_lh_task">Task</string>
+    <string name="label_lh_groups">Groups</string>
+    <plurals name="lh_keeps">
+        <item quantity="one">The last one</item>
+        <item quantity="other">The last %1$d</item>
+    </plurals>
+    <!-- %1$s is an age: 30 d -->
+    <string name="lh_keeps_age">Those under %1$s old</string>
+    <string name="lh_no_volume">No volume has it, nor one of its groups.</string>
+    <!-- %1$s is how long ago: 3 h ago -->
+    <string name="lh_last_backup">Last backup %1$s</string>
+    <string name="lh_never_backed_up">No backup yet</string>
+    <string name="list_lh_jobs">Recurring jobs</string>
+    <string name="lh_no_job">No recurring job takes it.</string>
+    <string name="delete_lh_job">Longhorn takes it off its volumes. The snapshots and backups it made stay, and no job deletes the old ones any more.</string>
+    <string name="delete_lh_backups">Every backup of this volume is also deleted from its store, while that answers. No restore can use them after.</string>
+
+    <!-- KEDA: workloads that follow what waits for them. A trigger is what it looks at: a queue, a query, the hour -->
+    <string name="keda_active">Active</string>
+    <!-- Its triggers ask for nothing any more, and it waits before it takes the last replicas away -->
+    <string name="keda_cooling">Cooling down</string>
+    <string name="keda_rest">No trigger is active</string>
+    <!-- Stopped by a person, and held at this many replicas -->
+    <plurals name="keda_paused_at">
+        <item quantity="one">Paused at %1$d replica</item>
+        <item quantity="other">Paused at %1$d replicas</item>
+    </plurals>
+    <string name="keda_unread">A trigger cannot be read</string>
+    <string name="keda_some_unread">Some triggers cannot be read</string>
+    <!-- KEDAScalerFailed is the reason of an event -->
+    <string name="keda_unread_why">Its KEDAScalerFailed events say which one and why</string>
+    <string name="keda_metrics_unread">Its autoscaler cannot read its metrics</string>
+    <string name="keda_no_job">Cannot create its Jobs</string>
+    <string name="keda_fallback">On its fallback</string>
+    <!-- %1$s names one or several triggers -->
+    <string name="keda_fallback_why">Cannot be read: %1$s</string>
+    <string name="list_keda_triggers">Triggers</string>
+    <string name="list_keda_jobs">Jobs</string>
+    <string name="keda_no_jobs">It has no Job now.</string>
+    <!-- What a workload goes down to once nothing waits for it: 0 replicas after 5 min -->
+    <string name="label_keda_rest">With no work</string>
+    <string name="keda_after">%1$s after %2$s</string>
+    <string name="label_keda_polled">Triggers read</string>
+    <string name="label_keda_last">Last active</string>
+    <string name="label_keda_fallback">Fallback</string>
+    <plurals name="keda_fallback_after">
+        <item quantity="one">after more than %1$d failed read in a row</item>
+        <item quantity="other">after more than %1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_fallback_stays">stays at the replicas it has</string>
+    <string name="keda_fallback_least">the replicas it has, at least %1$d</string>
+    <string name="keda_fallback_most">the replicas it has, at most %1$d</string>
+    <string name="keda_fallback_formula">what its formula says</string>
+    <string name="label_keda_held">Held</string>
+    <string name="keda_not_down">not scaled down, by an annotation</string>
+    <string name="keda_not_up">not scaled up, by an annotation</string>
+    <string name="label_keda_activation">Activation</string>
+    <string name="keda_forced">forced by an annotation</string>
+    <!-- What a trigger says in its row, beside what it looks at -->
+    <string name="keda_trigger_active">active</string>
+    <string name="keda_trigger_rest">not active</string>
+    <plurals name="keda_failures">
+        <item quantity="one">%1$d failed read</item>
+        <item quantity="other">%1$d failed reads in a row</item>
+    </plurals>
+    <string name="keda_target">target %1$s</string>
+    <string name="label_keda_from">From</string>
+    <string name="label_keda_until">Until</string>
+    <string name="label_keda_query">Query</string>
+    <!-- The first replica starts once the figure of the trigger is over this one -->
+    <string name="label_keda_wakes">Starts above</string>
+    <string name="link_keda_auth">authentication</string>
+    <string name="label_keda_identity">Pod identity</string>
+    <string name="label_keda_vault">Vault</string>
+    <!-- %1$s is the name of an environment variable of the workload -->
+    <string name="keda_variable">variable %1$s of the workload</string>
+    <!-- %1$s is the name of a ServiceAccount -->
+    <string name="keda_token_of">token of ServiceAccount %1$s</string>
+    <!-- What KEDA does once the spec of a ScaledJob is changed -->
+    <string name="label_keda_change">On a change</string>
+    <string name="keda_change_deletes">the Jobs it started are deleted, those that run too</string>
+    <string name="write_keda_pause">Pause</string>
+    <string name="write_keda_resume">Resume</string>
+    <string name="write_keda_pause_effect">KEDA removes its autoscaler, and the workload keeps the replicas it has until it is resumed.</string>
+    <string name="write_keda_pause_rest_effect">No trigger is active: the workload may have no replica, and none starts until it is resumed.</string>
+    <string name="write_keda_pause_job_effect">No new Job starts until it is resumed. Those that run go on.</string>
+    <string name="write_keda_resume_effect">KEDA follows its triggers again, starting now. With none active, the workload scales down.</string>
+    <string name="write_keda_resume_job_effect">Its triggers start Jobs again.</string>
+    <string name="write_keda_resume_job_risk">If it was changed while paused, KEDA deletes the Jobs started before that, those that run too.</string>
+    <!-- %1$s is a count of replicas -->
+    <string name="delete_keda_stays">Its workload stays at %1$s, and nothing scales it any more.</string>
+    <string name="delete_keda_none">Its workload has no replica now, and none starts by itself any more.</string>
+    <string name="delete_keda_unread">Its workload stays at the replicas it has, even none, and nothing scales it any more.</string>
+    <string name="delete_keda_unknown">Nothing scales its workload any more: it stays at the replicas it has, even none, or goes back to the count it had before.</string>
+    <string name="delete_keda_back">KEDA sets its workload back to %1$s, as it had before.</string>
+    <plurals name="delete_keda_running">
+        <item quantity="one">%1$d of its Jobs runs now and stops with it.</item>
+        <item quantity="other">%1$d of its Jobs run now and stop with it.</item>
+    </plurals>
+
     <!-- The pools LoadBalancer Services get their address from (Cilium, MetalLB), and the machine that answers there -->
     <string name="ap_unreached">No machine announces %1$s</string>
     <!-- An address, a machine, how long ago -->
@@ -3585,9 +4009,7 @@
     <string name="ap_left">%1$s free</string>
     <!-- Under the name of a machine -->
     <string name="ap_answers">Announces it on the network</string>
-    <string name="ap_silent">Announced it, last %1$s</string>
-    <!-- Under an address -->
-    <string name="ap_nobody">No machine announces it</string>
+    <string name="ap_answered">Last to announce it</string>
     <string name="stat_ap_given">given</string>
     <string name="stat_ap_free">free</string>
     <string name="label_ap_ranges">Addresses</string>
@@ -3640,6 +4062,8 @@
     <string name="link_member_of">member of</string>
     <string name="link_pod">pod</string>
     <string name="link_on">on</string>
+    <!-- The machine that evicted the last pod of a workload. -->
+    <string name="link_evicted_from">evicted from</string>
     <string name="link_pvc">pvc</string>
     <string name="link_cm">cm</string>
     <string name="link_secret">secret</string>
@@ -3661,6 +4085,7 @@
     <string name="link_cluster">cluster</string>
     <string name="link_class">class</string>
     <string name="link_volume">volume</string>
+    <string name="link_attributes_class">attributes class</string>
     <string name="link_quota">quota</string>
     <string name="link_gateway">gateway</string>
     <string name="link_older_route">older route</string>
@@ -3696,6 +4121,7 @@
     <string name="object_job_retrying">Waiting to try again</string>
     <string name="object_job_waiting">Waiting for a pod</string>
     <string name="list_jobs">Jobs (%1$d)</string>
+    <string name="list_jobs_unread">Jobs</string>
     <string name="job_took">took %1$s</string>
     <string name="job_past_limit">Stopped at its time limit, %1$s</string>
     <string name="job_failed_indexes">Failed indexes: %1$s</string>
@@ -3761,14 +4187,6 @@
         <item quantity="one">route attached</item>
         <item quantity="other">routes attached</item>
     </plurals>
-    <plurals name="stat_backends">
-        <item quantity="one">backend</item>
-        <item quantity="other">backends</item>
-    </plurals>
-    <plurals name="stat_redirects">
-        <item quantity="one">redirect</item>
-        <item quantity="other">redirects</item>
-    </plurals>
     <string name="stat_gateways_ok">gateways ok</string>
     <string name="stat_retention">retention</string>
     <string name="stat_storage">storage</string>
@@ -3833,6 +4251,11 @@
     <string name="label_pods">Pods</string>
     <string name="label_requested">Requested</string>
     <string name="label_storage_class">Storage class</string>
+    <!-- A VolumeAttributesClass: how fast a volume is, say. Its value is one of the three claim_class texts; %1$s is the class asked for. -->
+    <string name="label_attributes_class">Attributes class</string>
+    <string name="claim_class_waits">%1$s asked, not applied yet</string>
+    <string name="claim_class_changing">changing to %1$s</string>
+    <string name="claim_class_refused">%1$s refused by its driver</string>
     <string name="label_access">Access</string>
     <string name="label_volume_mode">Volume mode</string>
     <string name="label_class">Class</string>
@@ -3847,6 +4270,8 @@
     <string name="label_retries_per_index">Retries per index</string>
     <string name="label_failed_indexes">Failed indexes</string>
     <string name="label_failed_indexes_allowed">Failed indexes allowed</string>
+    <!-- Before the name of a controller, "kueue.x-k8s.io/multikueue". -->
+    <string name="label_job_run_by">Run by</string>
     <string name="label_job_on_failure">When a pod fails</string>
     <string name="label_job_enough">Enough to succeed</string>
     <string name="label_time_limit">Time limit</string>
@@ -3865,6 +4290,8 @@
     <string name="label_runs_as">Runs as</string>
     <string name="runs_as_user">user %1$s</string>
     <string name="runs_as_group">group %1$s</string>
+    <!-- A pod with a user namespace of its own (hostUsers: false), after the user: "root · own user namespace". -->
+    <string name="runs_as_own_users">own user namespace</string>
     <string name="runs_as_not_root">not root</string>
     <string name="label_privileges">Privileges</string>
     <string name="privileges_added">adds %1$s</string>
@@ -3884,6 +4311,17 @@
         <item quantity="one">%1$d try</item>
         <item quantity="other">%1$d tries</item>
     </plurals>
+    <string name="label_restart_policy">Restart policy</string>
+    <string name="restart_on">restarts on exit %1$s</string>
+    <string name="restart_but_on">restarts on any exit but %1$s</string>
+    <string name="restart_all_on">all containers restart on exit %1$s</string>
+    <string name="restart_all_but_on">all containers restart on any exit but %1$s</string>
+    <string name="label_post_start">postStart hook</string>
+    <string name="label_pre_stop">preStop hook</string>
+    <string name="hook_sleep">sleep %1$d s</string>
+    <string name="hook_whole_grace">all of the %1$s given to stop</string>
+    <string name="label_stop_signal">Stop signal</string>
+    <string name="label_time_to_stop">Time to stop</string>
     <string name="label_ports">Ports</string>
     <string name="label_builds">Builds</string>
     <string name="builds_of_tag">%1$d for one tag</string>
@@ -3901,6 +4339,8 @@
     <string name="label_session_affinity">Session affinity</string>
     <string name="label_traffic_inside">From inside</string>
     <string name="label_traffic_outside">From outside</string>
+    <string name="label_traffic">Traffic</string>
+    <string name="label_not_ready_pods">Pods not ready</string>
     <string name="label_not_after">Not after</string>
     <string name="label_renewal_time">Renewal time</string>
     <string name="label_not_before">Not before</string>
@@ -3920,6 +4360,11 @@
     <string name="label_path">Path</string>
     <string name="label_acme_account">ACME account</string>
     <string name="label_requested_by">Requested by</string>
+    <string name="list_also_requested">Its other requests that wait</string>
+    <string name="label_answered_by">Answered by</string>
+    <string name="api_of_server">the API server itself</string>
+    <string name="api_down_holds">No namespace can be deleted until it answers</string>
+    <string name="list_api_same_service">Other APIs of this Service</string>
     <string name="label_usages">Usages</string>
     <string name="label_signer">Signer</string>
     <string name="label_certificate_authority">Certificate authority</string>
@@ -4014,6 +4459,8 @@
     <string name="state_setting_up">Setting up</string>
     <string name="state_healthy">Healthy</string>
     <string name="state_no_status">No status</string>
+    <string name="state_answers">Answers</string>
+    <string name="state_no_answer">Does not answer</string>
     <string name="state_attached">Attached</string>
     <string name="volume_attached_to">Attached to %1$s</string>
     <string name="volume_attached_lost">Attached to %1$s, not ready for %2$s</string>
@@ -4038,10 +4485,13 @@
     <!-- Kind pages: values in words -->
     <string name="page_max_surge">max surge %1$s</string>
     <string name="page_max_unavailable">max unavailable %1$s</string>
+    <string name="page_min_ready">counts once ready for %1$s</string>
     <string name="page_partition">partition %1$s</string>
     <string name="page_role_worker">worker</string>
     <string name="page_allocatable">%1$s, %2$s for pods</string>
     <string name="page_cordoned">cordoned</string>
+    <string name="page_closed">closed to new pods</string>
+    <string name="page_closed_by">Startup taint %1$s for %2$s</string>
     <string name="page_joining">joining the cluster</string>
     <string name="page_default_class">default</string>
     <plurals name="page_bytes_lines">
@@ -4066,10 +4516,13 @@
     <string name="res_pods_ask">pods ask for %1$s</string>
     <string name="res_pods_ask_of">pods ask for %1$s of the %2$s they may have</string>
     <string name="res_asked_by">asked for by %1$s</string>
-    <string name="res_asked_by_more">asked for by %1$s and %2$d more</string>
     <string name="res_cannot_give">%1$s of %2$s cannot be given</string>
     <string name="res_measured">measured on %1$d of %2$d pods</string>
     <string name="res_cache">%1$s of cache</string>
+    <!-- Where the limit or the request of a line comes from: a LimitRange, for a container that names none. -->
+    <string name="res_given_limit">limit by namespace default</string>
+    <string name="res_given_request">request by namespace default</string>
+    <string name="res_given_both">both by namespace default</string>
     <string name="dra_not_made">claim not made yet</string>
     <string name="dra_not_read">not read</string>
     <string name="dra_missing">claim %1$s not found</string>
@@ -4077,7 +4530,6 @@
     <string name="dra_none">no device</string>
     <string name="dra_class">class %1$s</string>
     <string name="dra_shared">shared with %1$s</string>
-    <string name="dra_shared_more">shared with %1$s and %2$d more</string>
     <string name="dra_held_by">held by %1$s</string>
     <string name="dra_watched_by">watched by %1$s</string>
     <string name="dra_admin">watches it, does not hold it</string>
@@ -4141,6 +4593,9 @@
     <string name="fact_port_undeclared">no container declares it</string>
     <string name="fact_traffic_inside_local">only to pods of the same machine</string>
     <string name="fact_traffic_outside_local">only to pods of the machine it reaches</string>
+    <string name="fact_traffic_zone_first">to pods of the same zone first</string>
+    <string name="fact_traffic_machine_first">to pods of the same machine first</string>
+    <string name="fact_not_ready_reached">get traffic too</string>
 
     <!-- Pages of integration kinds (integrations/*Pages.kt) -->
     <string name="intg_expired_ago">Expired %1$s</string>
@@ -4151,7 +4606,7 @@
     </plurals>
     <string name="intg_renewed_before_end">renewed %1$s before the end</string>
     <string name="intg_last">last %1$s</string>
-    <string name="intg_since">since %1$s</string>
+    <string name="intg_lasts">for %1$s</string>
     <string name="intg_self_signed">Self-signed</string>
     <string name="intg_no_ready_condition">It reports no Ready condition</string>
     <string name="intg_approved_not_issued">Approved, not issued yet</string>
@@ -4250,6 +4705,20 @@
         <item quantity="other">Used by %1$d objects</item>
     </plurals>
     <string name="gw_grant_no_user">No route or Gateway points here through it.</string>
+    <!-- What the policies of the cluster say of an object, on its page: "Policy checks · 8 pass", then those it does not follow. -->
+    <string name="list_policy_checks">Policy checks</string>
+    <plurals name="policy_checks_pass">
+        <item quantity="one">%1$d passes</item>
+        <item quantity="other">%1$d pass</item>
+    </plurals>
+    <!-- Policies the engine could not run, which it does not name. -->
+    <string name="policy_checks_unnamed">%1$d not evaluated</string>
+    <!-- %1$s is "40 min ago": when the policies were tried on the object. -->
+    <string name="policy_checks_tried">checked %1$s</string>
+    <string name="policy_checks_none">No policy applies</string>
+    <string name="policy_not_evaluated">Not evaluated</string>
+    <!-- %1$s is a word of the policy: critical, high, medium, low, info. -->
+    <string name="policy_severity">Severity %1$s</string>
     <string name="envoy_policies">Policies</string>
     <string name="envoy_on_gateway">from Gateway %1$s</string>
     <string name="envoy_only_for">only %1$s</string>
@@ -4259,7 +4728,6 @@
         <item quantity="other">Not applied to %1$d routes that have their own</item>
     </plurals>
     <string name="envoy_replaced_there">Not applied on %1$s, replaced there</string>
-    <string name="envoy_and_more">%1$s and %2$d more</string>
     <string name="envoy_label_replaced">Not applied to</string>
     <string name="envoy_label_replaced_there">Not applied on listener</string>
     <string name="envoy_label_merged">Merged with that of</string>
@@ -4329,6 +4797,7 @@
         <item quantity="other">%1$d groups</item>
     </plurals>
     <string name="intg_every">every %1$s</string>
+    <string name="route_no_service">No rule sends to a Service</string>
     <string name="intg_no_rule">No rule</string>
     <string name="intg_rules_in_groups">%1$s in %2$s</string>
     <string name="intg_failures_install">%1$d install</string>
@@ -4472,12 +4941,14 @@
     <string name="write_cnpg_backup_now_effect">The operator makes a backup now, the way the schedule of this cluster does. The schedule stays as it is.</string>
     <string name="write_cnpg_backup_no_way">Nothing says how to back this cluster up: it has no schedule, no backup plugin and no volume snapshots set</string>
     <string name="write_grow">Grow volumes</string>
-    <string name="write_grow_title">Give its volumes more room?</string>
+    <string name="write_grow_title">Grow the volumes of %1$s</string>
+    <string name="write_grow_done">More room asked</string>
     <string name="set_claims">Volumes</string>
     <string name="set_claims_next">a new replica starts with %1$s</string>
     <string name="set_claims_unused">no replica uses it</string>
     <string name="write_class_grow">Let its volumes grow</string>
-    <string name="write_class_grow_title">Let the volumes of this class grow?</string>
+    <string name="write_class_grow_title">Let the volumes of %1$s grow</string>
+    <string name="write_class_grow_done">Growth allowed</string>
     <string name="write_class_grow_effect">Its claims, those that exist too, can then ask for more room. The cluster does not tell whether the driver can grow a volume: with one that cannot, a claim asks and waits.</string>
     <string name="write_set_grow_effect">Grows the volume of each replica, which cannot be undone: a volume never shrinks back. A replica added later still starts with the size in the manifest.</string>
     <string name="write_set_grow_detail">Kubernetes refuses a change of volumeClaimTemplates. For new replicas to get this size too: change it in the manifest, run kubectl delete statefulset --cascade=orphan (pods and volumes stay), then apply it again.</string>
@@ -4502,6 +4973,8 @@
     <string name="kubeconfig_context_no_cluster">Context \"%1$s\" names no cluster</string>
     <string name="kubeconfig_context_no_user">Context \"%1$s\" names no user</string>
     <string name="kubeconfig_cluster_no_server">Cluster \"%1$s\" has no server</string>
+    <string name="kubeconfig_cluster_server">The server of cluster \"%1$s\" is not an address: %2$s</string>
+    <string name="kubeconfig_cluster_http">Cluster \"%1$s\" is reached over plain http://, where anyone on the way reads its credentials</string>
     <string name="kubeconfig_current_context">current-context names \"%1$s\", which is not a context of this file; Lookout ignores it</string>
     <string name="kubeconfig_user_unusable">User \"%1$s\" %2$s</string>
     <string name="kubeconfig_user_exec">User \"%1$s\" signs in with the exec plugin \"%2$s\", which this device cannot run</string>
@@ -4521,6 +4994,7 @@
     <string name="kubeconfig_fix_flatten">Embed it with kubectl config view --flatten, or scan the codes of lookout-qr.sh, which does the same.</string>
     <string name="kubeconfig_fix_keep">Export it with kubectl config view --flatten, which keeps it.</string>
     <string name="kubeconfig_fix_server">Add the address of its API server as server, such as https://10.0.0.1:6443.</string>
+    <string name="kubeconfig_fix_https">Write the https:// address of its API server.</string>
     <string name="kubeconfig_fix_identity">A token or a client certificate embedded in the kubeconfig works.</string>
     <string name="kubeconfig_fix_credentials">Embed a token or a client certificate.</string>
     <string name="kubeconfig_fix_token_file">Put the token itself under token; flattening does not copy it.</string>
@@ -4815,8 +5289,22 @@
     <string name="pod_room_left">%1$s: asks %2$s, %3$s left</string>
     <string name="pod_room_in_all">%1$s: asks %2$s, %3$s in all</string>
     <string name="pod_room_no_slot">no pod slot left</string>
+    <string name="pod_asks_port">Takes port %1$s of its machine</string>
+    <string name="host_port_holders">Port held by</string>
+    <!-- %1$s: "80, 443"; %2$s: "n1, n2". -->
+    <string name="host_port_on">%1$s on %2$s</string>
+    <string name="host_port_version">Its pod of another version: maxSurge 0 frees the port first</string>
+    <string name="host_port_leaving">Stopping: the port is free once it has ended</string>
+    <string name="host_port_copy">Another copy of it: one fits per machine</string>
     <string name="pod_room_made">Kubernetes plans to run it on %1$s</string>
+    <!-- %1$s is the name of a scheduler: default-scheduler. -->
+    <string name="pod_unseen">Its scheduler, %1$s, has written nothing on it yet</string>
     <string name="pod_gated">Held before scheduling by %1$s</string>
+    <!-- %1$s is the type of a condition the pod waits for, target-health.elbv2.k8s.aws/web, %2$s what the cluster says of it. -->
+    <string name="pod_gate_says">Readiness gate %1$s: %2$s</string>
+    <!-- Follows "3 are not among those it asks for"; %1$s is disktype=ssd, or the names of nodes. -->
+    <string name="pod_asks_node">It asks for %1$s</string>
+    <string name="pod_gate_closed">Readiness gate %1$s not met</string>
     <string name="pod_ended">Ended, replaced by another</string>
     <string name="logs_unavailable">This run\'s log is no longer kept by the kubelet.</string>
     <string name="logs_no_pods">No pod of this workload is running now.</string>
@@ -4882,8 +5370,8 @@
     <string name="oidc_no_id_token">The issuer sent no ID token for %1$s</string>
     <string name="oidc_issuer_http">The issuer answered HTTP %1$d to %2$s</string>
     <string name="oidc_renewal_failed">Could not renew the sign-in at %1$s: %2$s</string>
-    <string name="oidc_not_signed_in">Not signed in to this cluster yet. Sign in from Now or from its page in Settings.</string>
-    <string name="oidc_lapsed">The sign-in to this cluster ended. Sign in again from Now or from its page in Settings.</string>
+    <string name="oidc_not_signed_in">Not signed in to this cluster yet: sign in first.</string>
+    <string name="oidc_lapsed">The sign-in to this cluster ended: sign in again.</string>
     <string name="oidc_code_expired">The code expired before the sign-in was approved.</string>
     <string name="oidc_sign_in_refused">The sign-in was refused.</string>
     <string name="oidc_sign_in_failed">The sign-in failed.</string>
@@ -4925,6 +5413,7 @@
     <string name="rollout_count_of">%1$d of %2$d</string>
     <string name="rollout_not_observed">The controller has not picked up the new spec yet</string>
     <string name="rollout_partition">Pods below ordinal %1$d keep the current revision</string>
+    <string name="rollout_min_ready">A pod counts once it stayed ready for %1$s</string>
     <string name="rollout_on_delete">OnDelete: a pod takes the new revision when it is deleted</string>
     <string name="rollout_running">Rolling out</string>
     <string name="rollout_paused">Paused</string>
@@ -4937,8 +5426,10 @@
     <string name="write_revert_not_owned">This revision does not belong to the workload</string>
     <string name="write_rollout_pause">Pause rollout</string>
     <string name="write_rollout_resume">Resume rollout</string>
-    <string name="write_rollout_pause_title">Pause this rollout?</string>
-    <string name="write_rollout_resume_title">Resume this rollout?</string>
+    <string name="write_rollout_pause_title">Pause the rollout of %1$s</string>
+    <string name="write_rollout_pause_done">Rollout paused</string>
+    <string name="write_rollout_resume_title">Resume the rollout of %1$s</string>
+    <string name="write_rollout_resume_done">Rollout resumed</string>
     <string name="write_rollout_pause_effect">Holds the rollout where it is. Running pods stay, and a change to the pod template waits until it is resumed.</string>
     <string name="write_rollout_resume_effect">Lets the rollout go on, with the pod template as it is now.</string>
     <!-- The address of a request, such as /api/v1/namespaces/shop/pods/.. -->
@@ -4962,7 +5453,7 @@
     <string name="now_helm_failed">Revision %1$d failed</string>
     <string name="now_group_helm_failed">%1$d Helm releases failed</string>
     <string name="now_group_helm_pending">%1$d Helm releases stopped half way</string>
-    <string name="integration_helm_denied">cannot list Secrets</string>
+    <string name="integration_helm_denied">may not list Secrets</string>
     <string name="link_helm_release">helm release</string>
     <string name="link_helm">helm</string>
     <string name="helm_title">Helm releases</string>
@@ -4976,13 +5467,13 @@
     <string name="helm_summary_filtered">%1$d of %2$d releases</string>
     <string name="helm_none">No Helm release in this cluster.</string>
     <string name="helm_none_match">No releases match.</string>
-    <string name="helm_secrets_denied">These credentials cannot list Secrets, where Helm keeps its releases: the ones kept there do not show.</string>
+    <string name="helm_secrets_denied">These credentials may not list Secrets, where Helm keeps its releases: the ones kept there do not show.</string>
     <string name="helm_row_detail">%1$s · revision %2$d</string>
     <string name="helm_row_detail_age">%1$s · revision %2$d · %3$s</string>
     <string name="helm_gone">No release %1$s is stored in %2$s.</string>
     <string name="helm_reading">Reading the release…</string>
-    <string name="helm_payload_denied_secret">These credentials cannot read Secrets in %1$s, where Helm keeps the chart, the notes, the objects and the values of a release.</string>
-    <string name="helm_payload_denied_config_map">These credentials cannot read ConfigMaps in %1$s, where Helm keeps the chart, the notes, the objects and the values of this release.</string>
+    <string name="helm_payload_denied_secret">These credentials may not read Secrets in %1$s, where Helm keeps the chart, the notes, the objects and the values of a release.</string>
+    <string name="helm_payload_denied_config_map">These credentials may not read ConfigMaps in %1$s, where Helm keeps the chart, the notes, the objects and the values of this release.</string>
     <string name="helm_not_a_release">%1$s is not a release stored by Helm.</string>
     <string name="helm_unreadable">The release stored in %1$s cannot be read.</string>
     <string name="helm_pending_for">No change for %1$s</string>
@@ -4998,6 +5489,7 @@
     <string name="helm_stuck_back">Helm stopped half way and refuses every upgrade until this is undone. To go back to revision %1$d, the last one deployed, on a computer:</string>
     <string name="helm_stuck_install">Helm stopped in the middle of the first install and refuses every upgrade until this is undone. To delete what it made, then install again, on a computer:</string>
     <string name="helm_stuck">Helm stopped half way and refuses every upgrade until this is undone. It keeps no revision that was deployed, to go back to.</string>
+    <string name="helm_stuck_uninstall">Helm stopped in the middle of the uninstall: some of its objects may still be there, and its name takes no new install. To try again, on a computer:</string>
     <string name="helm_back_title">Go back to this revision</string>
     <string name="helm_back_line">Lookout does not roll a release back: its hooks and its records are Helm\'s. On a computer, this does it.</string>
     <string name="helm_upgrade_fails">The next upgrade fails: this cluster no longer serves %1$s.</string>
@@ -5014,6 +5506,7 @@
     <string name="widget_as_of">As of %1$s</string>
     <string name="widget_as_of_trouble">As of %1$s · %2$s</string>
     <string name="widget_missed">not read since</string>
+    <string name="widget_seen">seen %1$s</string>
     <plurals name="widget_failing">
         <item quantity="one">%1$d failing</item>
         <item quantity="other">%1$d failing</item>
@@ -5024,6 +5517,7 @@
     </plurals>
     <string name="widget_never">%1$s. Open Lookout to see why.</string>
     <string name="widget_never_sign_in">Sign in to it in Lookout.</string>
+    <string name="widget_never_off">Background reads are off. Open Lookout to read.</string>
     <plurals name="widget_clusters">
         <item quantity="one">%1$d cluster</item>
         <item quantity="other">%1$d clusters</item>
@@ -5069,6 +5563,7 @@
     <string name="cloud_http">%1$s failed with HTTP %2$d</string>
     <string name="cloud_what_aws_identity">The AWS identity check</string>
     <string name="cloud_what_aws_assume_role">Assuming the AWS role</string>
+    <string name="cloud_what_aws_mfa">The check of the MFA code</string>
     <string name="cloud_what_sso_register">Registering Lookout at IAM Identity Center</string>
     <string name="cloud_what_sso_start">Starting the IAM Identity Center sign-in</string>
     <string name="cloud_what_sso_sign_in">The IAM Identity Center sign-in</string>
@@ -5084,8 +5579,8 @@
     <string name="cloud_what_rancher">The Rancher API key check</string>
     <string name="cloud_digitalocean_no_token">DigitalOcean sent a client certificate for this cluster, not a token. Lookout reads only a token from DigitalOcean.</string>
     <string name="cloud_renewal_failed">Could not make a new token for this cluster: %1$s</string>
-    <string name="cloud_not_signed_in">No credentials for this cluster yet. Add them from Now or from its page in Settings.</string>
-    <string name="cloud_lapsed">The credentials of this cluster were refused. Sign in again from Now or from its page in Settings.</string>
+    <string name="cloud_not_signed_in">No credentials for this cluster yet: sign in first.</string>
+    <string name="cloud_lapsed">The credentials of this cluster were refused: sign in again.</string>
     <string name="cloud_sso_ended">The IAM Identity Center sign-in ended</string>
     <string name="cloud_google_refused">Google refused the sign-in: %1$s</string>
     <string name="cloud_no_refresh_token">The sign-in gave no refresh token, so it could not be renewed. Try again.</string>
@@ -5121,8 +5616,15 @@
     <string name="cloud_field_aws_secret">Secret access key</string>
     <string name="cloud_field_aws_session">Session token</string>
     <string name="cloud_field_optional">Optional</string>
+    <string name="cloud_field_aws_mfa">MFA code</string>
+    <string name="cloud_field_aws_mfa_hint">6 digits, from the MFA device %1$s. Asked again after 12 hours.</string>
+    <string name="cloud_mfa_given">The MFA code given for %1$s serves here too, for %2$s more.</string>
+    <string name="cloud_mfa_another">Enter a new code</string>
+    <string name="cloud_mfa_over">The session of that MFA code is over, or about to be. Enter a new code.</string>
     <string name="cloud_field_aws_role">Role to assume</string>
     <string name="cloud_field_aws_role_hint">Optional. Lookout assumes it with the key, as --role-arn does.</string>
+    <string name="cloud_not_sendable">A value holds a character it cannot have, such as a line break or a typographic quote. Enter it again.</string>
+    <string name="cloud_aws_not_a_region">%1$s is not an AWS region. Enter one such as eu-west-3.</string>
     <string name="cloud_field_aws_region">Region of the cluster</string>
     <string name="cloud_aws_sso_text">Sign in at IAM Identity Center with a code, as aws sso login does. Lookout then gets the credentials of the role below whenever it needs them.</string>
     <string name="cloud_field_sso_start">Start URL</string>
@@ -5171,6 +5673,7 @@
     <string name="cloud_short_digitalocean">DigitalOcean</string>
     <string name="cloud_short_rancher">Rancher</string>
     <string name="cloud_card_title">Sign in to %1$s to reach this cluster</string>
+    <string name="cloud_card_ended">The sign-in at %1$s ended. Sign in again to reach this cluster</string>
     <string name="cloud_card_refused">%1$s refused the saved credentials. Sign in again to reach this cluster</string>
     <string name="cloud_card_details">Its kubeconfig runs %1$s to get a token, a program this device cannot run. Lookout makes the token itself, from credentials it keeps encrypted on this device.</string>
     <string name="cloud_sheet_title">Sign in to %1$s</string>
@@ -5371,7 +5874,6 @@
     <string name="netpol_every_pod">every pod</string>
     <string name="netpol_every_namespace">every namespace</string>
     <string name="netpol_nodes">nodes %1$s</string>
-    <string name="netpol_and_more">%1$s and %2$d more</string>
     <string name="netpol_in_closed">All incoming denied</string>
     <string name="netpol_in_restricted">Incoming restricted</string>
     <string name="netpol_out_closed">All outgoing denied</string>
@@ -5379,11 +5881,17 @@
     <string name="netpath_action">Can it reach…</string>
     <string name="netpath_title">Can %1$s reach…</string>
     <string name="netpath_between">%1$s and %2$s</string>
-    <string name="netpath_search">App or namespace</string>
+    <string name="netpath_search">App, namespace or address</string>
     <string name="netpath_no_app">No app matches.</string>
     <string name="netpath_reading_apps">Reading the apps</string>
     <string name="netpath_reading">Reading the network policies</string>
-    <string name="netpath_other">Another app</string>
+    <string name="netpath_other">Another app or address</string>
+    <string name="netpath_outside">Outside the cluster · TCP %1$s</string>
+    <string name="netpath_served">This cluster serves that name: look at its gateway or ingress controller.</string>
+    <string name="netpath_service">This Service has that address: look at the app behind it.</string>
+    <!-- %1$s is the name asked for, %2$s the policies. -->
+    <string name="netpath_other_names">Not let out to ask for %1$s: only other names in %2$s</string>
+    <string name="netpath_name_unread">%2$s lets %1$s out by its name, but no DNS rule has Cilium read its address: it works only once another pod of the machine asked for it through one</string>
     <string name="netpath_to">To %1$s</string>
     <string name="netpath_how">Read from the network policies: nothing was sent, and one pod stands for its app.</string>
     <string name="netpath_portless">%1$s declares no port: those its policies name are told.</string>
@@ -5398,6 +5906,9 @@
     <string name="netpath_in_denied">Denied on its way in by %1$s</string>
     <string name="netpath_untold">Cannot be told: rules by address, by Service, by cluster or in an order in %1$s</string>
     <string name="netpath_on_host">%1$s is on the network of its machine: policies might not apply to it</string>
+    <string name="netpath_refused">Cannot be told: Cilium refused %1$s</string>
+    <!-- A Cilium policy: its agents keep what they took of it before, when they had. -->
+    <string name="netpol_refused">Refused by Cilium: not applied as written</string>
     <string name="netpol_isolates_nothing">Isolates no traffic</string>
     <string name="netpol_no_incoming_rule">No rule: all incoming traffic is denied.</string>
     <string name="netpol_no_outgoing_rule">No rule: all outgoing traffic is denied.</string>
@@ -5405,6 +5916,7 @@
     <string name="netpol_pods_not_allowed_cluster">These credentials may not list the pods of the cluster.</string>
     <string name="netpol_pod_closed">All denied</string>
     <string name="netpol_pod_restricted">Denied unless one of these policies allows it</string>
+    <string name="netpol_pod_on_host">Often not applied: the pod is on the network of its machine</string>
     <string name="netpol_pod_open">Not restricted</string>
     <!-- A policy on a pod's page: its kind, then what it makes of the traffic. -->
     <string name="netpol_policy_line">%1$s · %2$s</string>
@@ -5423,6 +5935,21 @@
         <item quantity="one">%1$d replica</item>
         <item quantity="other">%1$d replicas</item>
     </plurals>
+    <!-- Why an autoscaler sets nothing. %1$s is a container, %2$s "CPU" or "memory". -->
+    <string name="hpa_why_request">Container %1$s has no %2$s request, which the target is a percentage of</string>
+    <string name="hpa_why_request_pods">Its pods have no %1$s request, which the target is a percentage of</string>
+    <!-- %1$s is the name of an API: metrics.k8s.io. -->
+    <string name="hpa_why_no_server">No metrics-server in this cluster (%1$s)</string>
+    <string name="hpa_why_no_adapter">No metrics adapter in this cluster (%1$s)</string>
+    <string name="hpa_why_api_down">%1$s does not answer</string>
+    <string name="hpa_why_no_figure">metrics-server has no figures of its pods</string>
+    <string name="hpa_why_not_ready">No figures of its pods, which may not be ready</string>
+    <string name="hpa_why_no_pod">Its workload has no pod</string>
+    <!-- %1$s is the name of a metric. -->
+    <string name="hpa_why_no_value">No value for %1$s</string>
+    <string name="hpa_why_gone">Its workload %1$s does not exist</string>
+    <!-- %1$s are the names of the autoscalers. -->
+    <string name="hpa_why_shared">Several autoscalers target its pods, so none scales them: %1$s</string>
     <string name="hpa_metric_of">%1$s of %2$s</string>
     <string name="hpa_metric_unknown">not read</string>
     <string name="hpa_metric_per_pod">per pod</string>
@@ -5432,6 +5959,11 @@
     <string name="hpa_held_at_max">held at its maximum</string>
     <string name="hpa_behavior_off">never</string>
     <string name="hpa_behavior_window">waits %1$s</string>
+    <string name="hpa_behavior_at_once">at once</string>
+    <plurals name="hpa_moves">
+        <item quantity="one">%1$d time in %2$s, %3$d to %4$d pods</item>
+        <item quantity="other">%1$d times in %2$s, %3$d to %4$d pods</item>
+    </plurals>
     <string name="hpa_policy_percent">%1$d %% per %2$s</string>
     <plurals name="hpa_policy_pods">
         <item quantity="one">%1$d pod per %2$s</item>
@@ -5445,6 +5977,7 @@
     <string name="label_metrics">Metrics</string>
     <string name="label_range">Range</string>
     <string name="label_last_scale">Last scale</string>
+    <string name="label_hpa_moves">Back and forth</string>
     <string name="label_scale_up">Scale up</string>
     <string name="label_scale_down">Scale down</string>
 
@@ -5480,8 +6013,23 @@
     <string name="list_holds">What it holds</string>
     <!-- Followed by delete_gap_unread. -->
     <string name="ns_gap_all">Every kind but pods</string>
+    <!-- A namespace being deleted. 1: "2 widgets.example.com, 1 ConfigMap". -->
+    <string name="ns_left">Still in it: %1$s</string>
+    <plurals name="ns_held_by">
+        <item quantity="one">Held by the finalizer %1$s</item>
+        <item quantity="other">Held by the finalizers %1$s</item>
+    </plurals>
+    <!-- 1: "metrics.k8s.io/v1beta1". -->
+    <plurals name="ns_waits_for_api">
+        <item quantity="one">Goes once the API %1$s answers</item>
+        <item quantity="other">Goes once the APIs %1$s answer</item>
+    </plurals>
     <string name="stat_pods_ready">pods ready</string>
     <string name="label_limits_for">%1$s limits</string>
+    <!-- The check of the API server on the rights of pods. Its value is a level: baseline, restricted, privileged. -->
+    <string name="label_pod_security">Pod Security</string>
+    <!-- Follows the level that is enforced: "baseline · warns of restricted". -->
+    <string name="pod_security_warns">warns of %1$s</string>
     <string name="limit_default">default %1$s</string>
     <string name="limit_default_request">default request %1$s</string>
     <string name="limit_min">min %1$s</string>
@@ -5517,8 +6065,8 @@
     <string name="write_scale_autoscaler_stops">An autoscaler sets the replicas, and stops at 0: the workload stays there until someone scales it up again.</string>
     <string name="write_scale_edit_range">Change the autoscaler\'s range instead</string>
     <string name="write_range">Edit range</string>
-    <string name="write_range_title">Change the autoscaler\'s range?</string>
-    <string name="write_range_effect">Sets the fewest and the most replicas the autoscaler may run.</string>
+    <string name="write_range_title">Change the range of %1$s</string>
+    <string name="write_range_done">Range %1$d – %2$d</string>
     <string name="write_range_min">Min %1$d → %2$d</string>
     <string name="write_range_max">Max %1$d → %2$d</string>
     <!-- After it, what becomes of their data. -->
@@ -5593,6 +6141,30 @@
     <string name="snapshot_delete_unread">Whether its data goes with it is not known: its VolumeSnapshotContent was not read.</string>
     <string name="label_snapshot_handle">Snapshot handle</string>
     <string name="label_only_from">Only from</string>
+    <string name="label_only_on">Only on</string>
+    <string name="label_shares_machine">Shares with its machine</string>
+    <string name="label_containers_share">Its containers share</string>
+    <string name="pod_shares_network">network</string>
+    <string name="pod_shares_processes">processes</string>
+    <string name="label_pod_dns">DNS</string>
+    <string name="pod_dns_machine">the machine\'s, not the cluster\'s</string>
+    <string name="label_hosts_file">Hosts file</string>
+    <!-- Where the pods of a workload may run by the pods that run there already. Its value is one or more of the placed_ texts. -->
+    <string name="label_placement">Placement</string>
+    <!-- %1$s is node, zone, region or the name of a label; %2$s picks pods by their labels: app=web. -->
+    <string name="placed_one_per">One per %1$s (%2$s)</string>
+    <string name="placed_apart">No %1$s shared with %2$s</string>
+    <string name="placed_beside">Same %1$s as %2$s</string>
+    <!-- %2$s is maxSkew: by how many pods two nodes, or two zones, may differ. -->
+    <string name="placed_spread">Spread by %1$s, max skew %2$s</string>
+    <!-- %3$s is minDomains: how many zones, at least, the pods are to spread over. -->
+    <string name="placed_spread_over">Spread by %1$s, max skew %2$s, min domains %3$s</string>
+    <string name="placed_any_pod">any pod</string>
+    <string name="placed_node">node</string>
+    <string name="placed_zone">zone</string>
+    <string name="placed_region">region</string>
+    <!-- Two ways to pick nodes, disktype=ssd or zone in (a, b). -->
+    <string name="one_or_other">%1$s or %2$s</string>
     <string name="class_reclaim_delete">Delete: the files of a volume go with its claim</string>
     <string name="class_reclaim_retain">Retain: the files of a volume stay when its claim is deleted</string>
     <string name="label_volume_binding">Volume binding</string>
@@ -5607,15 +6179,12 @@
     <string name="label_only_named">Only named</string>
     <string name="role_every_verb">every verb</string>
     <string name="role_any_label">any label or none</string>
+    <string name="role_gone">not in this cluster</string>
     <string name="role_no_rule">No rule: it allows nothing</string>
     <string name="list_given_to">Given to</string>
     <string name="binding_nobody">Given to nobody</string>
     <string name="binding_everywhere">in every namespace</string>
     <string name="binding_in">in %1$s</string>
-    <plurals name="binding_in_more">
-        <item quantity="one">in %1$s and %2$d more</item>
-        <item quantity="other">in %1$s and %2$d more</item>
-    </plurals>
     <string name="binding_as_account">as every account</string>
     <string name="binding_as_account_of">as every account of %1$s</string>
     <string name="label_bindings">Bindings</string>
@@ -5639,7 +6208,7 @@
     <!-- On the page of a ConfigMap or a Secret: restarts the workloads whose pods started before its last change. -->
     <string name="write_readers">Restart readers</string>
     <string name="write_readers_title">Restart what reads it?</string>
-    <string name="write_readers_effect">These run with the values from before its last change. Each picked one is restarted, as kubectl rollout restart does.</string>
+    <string name="write_readers_effect">They read it only as they start (environment, subPath) and still hold the values from before its last change. Each picked one is restarted, as kubectl rollout restart does.</string>
     <string name="write_readers_which">Workloads</string>
     <string name="write_readers_none">Pick at least one</string>
     <!-- %1$s is a Deployment. -->
@@ -5654,6 +6223,8 @@
     <string name="account_no_pod">No pod runs as it</string>
     <string name="label_token_mounted">Token mounted</string>
     <string name="link_account">account</string>
+    <string name="link_priority">priority</string>
+    <string name="link_runtime">runtime</string>
 
     <!-- Velero: Now -->
     <string name="now_group_velero_backup_failed">%1$d Velero schedules with failed backups</string>
@@ -5835,18 +6406,20 @@
     <string name="label_velero_snapshot">Snapshot</string>
     <!-- Velero: actions -->
     <string name="write_velero_backup_now">Back up now</string>
-    <string name="write_velero_backup_now_title">Back up now</string>
+    <string name="write_velero_backup_now_title">Back up %1$s now</string>
+    <string name="write_velero_backup_now_done">Backup asked</string>
     <string name="write_velero_backup_now_effect">Velero makes a backup now from this schedule\'s template. The schedule\'s next run stays as planned.</string>
     <string name="write_velero_backup_name">Backup %1$s</string>
     <string name="write_velero_backup_created">Backup %1$s created</string>
     <string name="write_velero_pause">Pause</string>
     <string name="write_velero_unpause">Unpause</string>
-    <string name="write_velero_pause_title">Pause schedule</string>
-    <string name="write_velero_unpause_title">Unpause schedule</string>
+    <string name="write_velero_unpause_title">Unpause %1$s</string>
+    <string name="write_velero_unpause_done">Unpaused</string>
     <string name="write_velero_pause_effect">Velero makes no backup from this schedule until it is unpaused.</string>
     <string name="write_velero_unpause_effect">Velero makes backups from this schedule again. If it missed a run meanwhile, it makes one backup at once.</string>
     <string name="write_velero_restore">Restore</string>
-    <string name="write_velero_restore_title">Restore backup</string>
+    <string name="write_velero_restore_title">Restore %1$s</string>
+    <string name="write_velero_restore_done">Restore asked</string>
     <string name="write_velero_restore_effect">Velero puts back everything this backup holds, in the namespaces it was taken from. What exists there already is kept as it is.</string>
     <string name="write_velero_restore_namespace_effect">Velero puts back what this backup holds of one namespace. What exists there already is kept as it is.</string>
     <string name="write_velero_restore_kind_effect">Velero puts back every object of this kind the backup holds of this namespace: it takes no name. What exists there already is kept as it is.</string>
@@ -5858,7 +6431,8 @@
     <string name="velero_contents_restore">Restore %1$s</string>
     <string name="velero_contents_with_files">Comes back with the whole namespace only: it carries files.</string>
     <string name="write_velero_restore_created">Restore %1$s created</string>
-    <string name="write_velero_delete_title">Delete backup</string>
+    <string name="write_velero_delete_title">Delete backup %1$s</string>
+    <string name="write_velero_delete_done">Deletion asked</string>
     <string name="write_velero_delete_effect">Velero deletes the backup, its files in the storage location and its volume snapshots.</string>
     <string name="write_velero_delete_risk">No restore can use it after. This cannot be undone.</string>
     <string name="write_velero_no_name">The new object has no name</string>
@@ -6085,9 +6659,9 @@
     <!-- Velero: files of a backup or a restore -->
     <string name="write_velero_contents">Contents</string>
     <string name="write_velero_results">Errors and warnings</string>
-    <string name="write_velero_logs_title">Read the log</string>
-    <string name="write_velero_contents_title">Read what it holds</string>
-    <string name="write_velero_results_title">Read errors and warnings</string>
+    <string name="write_velero_logs_title">Read the log of %1$s</string>
+    <string name="write_velero_contents_title">Read what %1$s holds</string>
+    <string name="write_velero_results_title">Read errors and warnings of %1$s</string>
     <string name="write_velero_download_effect">Velero signs a link to this file in its storage location, and Lookout reads it. The request is deleted once read.</string>
     <string name="write_velero_download_detail">The storage location gives a link. When its host is a Service of the cluster, Lookout goes through the API server, then through a port-forward to a pod of that Service.</string>
     <string name="write_velero_download_name">DownloadRequest %1$s</string>
@@ -6316,12 +6890,8 @@
     <string name="write_kopiur_snapshot_created">Snapshot %1$s created</string>
     <string name="write_open_snapshot">Open snapshot</string>
     <string name="write_kopiur_backup_now_effect">Kopiur takes a snapshot now with this policy, as a snapshot made by hand. Its schedule runs as planned.</string>
-    <string name="write_cnpg_suspend_title">Suspend this schedule?</string>
-    <string name="write_cnpg_resume_title">Resume this schedule?</string>
     <string name="write_cnpg_suspend_effect">It makes no backup until it is resumed. Those it made stay.</string>
     <string name="write_cnpg_resume_effect">It makes backups again. If it missed a run meanwhile, it makes one backup at once.</string>
-    <string name="write_kopiur_suspend_title">Suspend</string>
-    <string name="write_kopiur_resume_title">Resume</string>
     <string name="write_kopiur_suspend_schedule_effect">The schedule takes no snapshot until it is resumed.</string>
     <string name="write_kopiur_resume_schedule_effect">The schedule takes snapshots again. If it missed a run meanwhile, it takes one snapshot at once.</string>
     <string name="write_kopiur_suspend_policy_effect">Schedules skip this policy until it is resumed. A snapshot made by hand still runs.</string>
@@ -6330,17 +6900,19 @@
     <string name="write_kopiur_resume_repository_effect">Kopiur runs snapshots, restores and maintenance against this repository again.</string>
     <string name="write_kopiur_suspend_replication_effect">No copy runs until it is resumed.</string>
     <string name="write_kopiur_resume_replication_effect">Copies run on its schedule again. If one was missed meanwhile, it runs at once.</string>
-    <string name="write_kopiur_maintenance_title">Run maintenance now</string>
-    <string name="write_kopiur_replication_title">Copy now</string>
+    <string name="write_kopiur_maintenance_title">Run maintenance %1$s now</string>
+    <string name="write_kopiur_maintenance_done">Maintenance asked</string>
+    <string name="write_kopiur_replication_title">Copy %1$s now</string>
+    <string name="write_kopiur_replication_done">Copy asked</string>
     <string name="write_kopiur_full">Full pass</string>
     <string name="write_kopiur_quick_effect">Kopiur runs a quick maintenance pass now, through the same lease as its scheduled ones.</string>
     <string name="write_kopiur_full_effect">Kopiur runs a full maintenance pass now: it compacts the repository and reclaims space. It can take long on a big repository.</string>
     <string name="write_kopiur_replication_effect">Kopiur copies now, as at a scheduled run. The next run is counted from this one.</string>
-    <string name="write_kopiur_restore_title">Restore to a new claim</string>
+    <string name="write_kopiur_restore_title">Restore %1$s to a new claim</string>
     <string name="write_kopiur_restore_names">Restore %1$s into claim %2$s</string>
     <string name="write_kopiur_restore_effect">Kopiur makes a new claim the size of the one this snapshot was taken from, and writes the snapshot into it. Nothing that exists is written over.</string>
     <string name="write_kopiur_restore_detail">The new claim stays when the Restore is deleted. To restore into the claim in use, or only some paths, use kubectl kopiur restore.</string>
-    <string name="write_kopiur_restore_lost_title">Restore the lost claim</string>
+    <string name="write_kopiur_restore_lost_title">Restore the lost claim of %1$s</string>
     <string name="write_kopiur_restore_lost_effect">The claim this snapshot was taken from is gone. Kopiur makes it again under its name, and writes the snapshot into it: the pods that ask for it find its data.</string>
     <string name="write_kopiur_size">Its size:</string>
     <string name="write_kopiur_size_held">The snapshot holds %1$s. Size of the claim:</string>
@@ -6398,6 +6970,7 @@
     <string name="now_autoscaler_unread">Metrics not read for %1$s</string>
     <string name="now_autoscaler_cannot">Cannot scale for %1$s</string>
     <string name="now_autoscaler_held">At its maximum of %1$d for %2$s, and asks for more</string>
+    <string name="now_group_objects_not_ready">%1$s: %2$d not ready</string>
     <string name="now_group_no_address">%1$d load balancers without an address</string>
     <string name="now_group_autoscalers_held">%1$d autoscalers ask for more than their maximum</string>
     <string name="now_group_autoscalers_unread">%1$d autoscalers cannot read their metrics</string>
@@ -6445,6 +7018,8 @@
     <string name="adm_policy_bindings_unread">Bindings not read</string>
     <string name="adm_policy_bindings_unread_list">Its bindings could not be read: whether any binding names this policy is not known.</string>
     <string name="adm_list_bindings">Bindings</string>
+    <!-- The expressions of a policy the API server found a fault in. -->
+    <string name="adm_list_type_check">Expressions with a fault</string>
     <string name="adm_label_failure">If it cannot run</string>
     <string name="adm_label_params">Settings from</string>
     <string name="adm_label_conditions">Conditions</string>
@@ -6533,6 +7108,30 @@
     </plurals>
     <string name="es_no_readers">No ExternalSecret reads from it</string>
 
+    <!-- External Secrets: a ClusterExternalSecret or a ClusterPushSecret makes the same object in every namespace it picks. -->
+    <string name="ess_everywhere">In every namespace it picks</string>
+    <string name="ess_not_everywhere">Not in every namespace</string>
+    <string name="ess_spreading">In progress</string>
+    <!-- %1$s is a kind, ExternalSecret; %3$s are the namespaces, before why. -->
+    <plurals name="ess_failed">
+        <item quantity="one">No %1$s made or updated in %3$s</item>
+        <item quantity="other">No %1$s made or updated in %2$d namespaces: %3$s</item>
+    </plurals>
+    <string name="ess_no_namespaces">The namespaces could not be read: %1$s</string>
+    <string name="ess_none_picked">No namespace matches</string>
+    <string name="ess_every_namespace">every namespace</string>
+    <plurals name="stat_ess_namespaces">
+        <item quantity="one">namespace</item>
+        <item quantity="other">namespaces</item>
+    </plurals>
+    <!-- What it makes in each namespace, "ExternalSecret/registry". -->
+    <string name="label_ess_makes">Makes</string>
+    <!-- The labels and the names of the namespaces. -->
+    <string name="label_ess_picks">Picks</string>
+    <string name="label_ess_looks">Looks again</string>
+    <!-- Where a store would be named, "erases from its stores". -->
+    <string name="ess_its_stores">its stores</string>
+
     <!-- External Secrets: a PushSecret copies a Secret of the cluster into a store, again at each interval. -->
     <string name="ps_pushed">Pushed</string>
     <string name="ps_pushing">Pushing</string>
@@ -6566,4 +7165,29 @@
     <string name="label_es_auth">Signs in with</string>
     <!-- Of a store of secrets; followed by a colon and the error when it is known. -->
     <string name="es_unanswered">The last check gave no answer</string>
+    <string name="ss_unsealed">Unsealed</string>
+    <string name="ss_not_unsealed">Not unsealed</string>
+    <string name="ss_changed">Its last change is not read yet</string>
+    <string name="ss_unread">Not read yet</string>
+    <string name="ss_silent">Its controller says nothing of it: it may be stopped, or not look at this namespace</string>
+    <string name="ss_no_key_strict">No key of this cluster opens %1$s: the seal may be for another cluster, name or namespace</string>
+    <string name="ss_no_key_namespace">No key of this cluster opens %1$s: the seal may be for another cluster or namespace</string>
+    <string name="ss_no_key_cluster">No key of this cluster opens %1$s: the seal may be for another cluster</string>
+    <string name="ss_values">its values</string>
+    <string name="ss_some_values">%1$d of its %2$d values</string>
+    <string name="ss_not_its_own">The Secret was there before and is not its own: it is left as it is</string>
+    <string name="ss_kept">The Secret keeps what it had</string>
+    <string name="ss_not_made">not made</string>
+    <string name="ss_made_since">made since, which its controller does not say</string>
+    <string name="label_ss_next">Next try</string>
+    <string name="ss_next">when its spec changes, or when its controller starts again</string>
+    <string name="label_ss_scope">Opens for</string>
+    <string name="ss_scope_strict">this name in this namespace</string>
+    <string name="ss_scope_namespace">any name in this namespace</string>
+    <string name="ss_scope_cluster">any name in any namespace</string>
+    <string name="ss_stays">the Secret stays when this is deleted</string>
+    <string name="ss_key_template">from a template, in clear in this object</string>
+    <string name="ss_key_left_out">left out of the Secret</string>
+    <string name="delete_ss_unread">Whether this is a key of Sealed Secrets could not be read. What was sealed with such a key opens with no other.</string>
+    <string name="delete_ss_key">This is a key of Sealed Secrets. What was sealed with it opens with no other key: without a copy, its SealedSecrets make no Secret again.</string>
 </resources>

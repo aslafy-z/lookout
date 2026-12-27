@@ -73,6 +73,13 @@ data class NodeDisks(val main: NodeDisk, val images: NodeDisk? = null, val press
   val spaceIsBack: Boolean
     get() = pressed && listOfNotNull(main, images).none { it.nearlyFull }
 
+  /** What Now and the row of the machine tell at [now]: the disk closest to its end once it is to be told, and under pressure whatever it holds. */
+  fun toldAt(now: Instant): DiskFill? {
+    if (!pressed && listOfNotNull(main, images).none { it.tellsAt(now) }) return null
+    val disk = fullest
+    return DiskFill(disk.percent.toInt(), disk.availableBytes, disk.inodePercent?.toInt(), ofImages = disk === images, back = spaceIsBack, nearlyFull = disk.nearlyFull)
+  }
+
   companion object {
     /** What the kubelet says in [summary] of its disks; null when it does not measure them. */
     fun of(summary: StatsSummary): NodeDisks? {

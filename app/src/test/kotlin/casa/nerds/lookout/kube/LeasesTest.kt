@@ -45,6 +45,46 @@ class LeasesTest {
   }
 
   @Test
+  fun aLeaseThatIsLateSaysOnceForHowLong() {
+    assertEquals(listOf("Held by", "Held since", "Lasts", "Changed hands"), Leases.page(lease(leader, renewed = "2026-12-24T11:48:00Z"), now).en().rows.map { it.first })
+  }
+
+  /** The page of the lease [part] of the control plane, 12 min late, on a cluster whose newest pod was made at [created]. */
+  private suspend fun late(part: String, created: String = "2026-12-24T09:00:00Z", namespace: String = "kube-system"): Pair<KindPage, List<String>> {
+    val late = lease("cp-1_0b7d5a52-3f7e-4d0a-9a55-6f2b1c0e4d11", renewed = "2026-12-24T11:48:00Z", name = part, namespace = namespace)
+    val clock = """{"metadata":{"name":"apiserver-abc","labels":{"apiserver.kubernetes.io/identity":"kube-apiserver"}},"spec":{"renewTime":"2026-12-24T11:59:52Z"}}"""
+    val asked = mutableListOf<String>()
+    val server = FakeServer()
+    server.dispatcher = { request ->
+      val path = request.url.encodedPath
+      asked += path
+      when {
+        path.endsWith("/leases") -> MockResponse(body = """{"items":[$late,$clock]}""")
+        path == "/api/v1/pods" ->
+          MockResponse(
+            body =
+              """{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Ready"},{"name":"Status"},{"name":"Restarts"},{"name":"IP"},{"name":"Node"}],"rows":[{"cells":["web-1","1/1","Running",0,"10.0.0.1","n1"],"object":{"metadata":{"name":"web-1","namespace":"shop","creationTimestamp":"$created","ownerReferences":[{"kind":"ReplicaSet","name":"web","uid":"u","controller":true}]}}}]}"""
+          )
+        else -> MockResponse(code = 404, body = """{"kind":"Status","code":404}""")
+      }
+    }
+    return Leases.read(KubeClient(server.url("").toString().trimEnd('/'), server.client), late, now) to asked
+  }
+
+  @Test
+  fun theLateLeaseOfTheControlPlaneSaysWhatItMeans() = runTest {
+    val (scheduler) = late(ControlPlane.SCHEDULER)
+    assertEquals("Not renewed", scheduler.en().headline)
+    assertEquals("New pods get no machine: it has not run for 12 min", scheduler.en().problem)
+    assertEquals(PageHealth.FAIL, scheduler.health)
+    assertEquals("Nothing is created, replaced or cleaned up: it has not run for 12 min", late(ControlPlane.CONTROLLERS).first.en().problem)
+    assertEquals("it worked since: it asks for no lease any more", PageHealth.WARN, late(ControlPlane.SCHEDULER, created = "2026-12-24T11:55:00Z").first.health)
+    val (other, asked) = late(ControlPlane.SCHEDULER, namespace = "shop")
+    assertEquals(PageHealth.WARN, other.health)
+    assertEquals("only its pod is looked for", emptyList<String>(), asked.filter { it.endsWith("/leases") || it == "/api/v1/pods" })
+  }
+
+  @Test
   fun aLeaseGivenUpIsHeldByNobody() {
     for (holder in listOf("", null)) {
       assertEquals("Held by nobody", Leases.page(lease(holder), now).en().headline)

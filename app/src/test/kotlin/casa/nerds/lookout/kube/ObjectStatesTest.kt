@@ -7,7 +7,9 @@ import casa.nerds.lookout.text.raw
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObjectStatesTest {
@@ -141,6 +143,29 @@ class ObjectStatesTest {
     assertEquals(PageHealth.WARN, long.health)
     assertEquals(PageHealth.PENDING, ObjectStates.unscheduled(listOf(waiting("2026-12-22T07:59:30Z")), now)!!.health)
     assertNull(ObjectStates.unscheduled(listOf(KubePod(status = PodStatus(phase = "Running"))), now))
+    assertTrue(long.waits)
+  }
+
+  @Test
+  fun aPodItsSchedulerWroteNothingOnSaysWhichOneItWaitsFor() {
+    val pod = waiting("2026-12-22T07:00:00Z").copy(spec = PodSpec(schedulerName = "volcano"), status = PodStatus(phase = "Pending"))
+    val state = ObjectStates.pod(pod, emptyList(), now)
+    assertEquals(listOf("Pending", "Its scheduler, volcano, has written nothing on it yet"), listOf(state.headline?.en(), state.problem?.en()))
+    assertEquals(PageHealth.WARN, state.health)
+    val fresh = ObjectStates.pod(pod.copy(metadata = pod.metadata.copy(creationTimestamp = "2026-12-22T07:59:30Z")), emptyList(), now)
+    assertEquals(null to PageHealth.PENDING, fresh.problem to fresh.health)
+  }
+
+  @Test
+  fun aPodAReadinessGateKeepsOutSaysWhichAndAsksForALookOnceNowListsIt() {
+    fun pod(since: String) =
+      unready(since).let { it.copy(spec = it.spec.copy(readinessGates = listOf(ReadinessGate("example.com/target"))), status = it.status.copy(containerStatuses = listOf(ContainerStatus("app", ready = true)))) }
+    val said = "Readiness gate example.com/target not met"
+    assertEquals(said, PodTrouble.of(pod("2026-12-22T07:59:30Z"), emptyList())?.en())
+    val fresh = ObjectStates.pod(pod("2026-12-22T07:59:30Z"), emptyList(), now)
+    assertEquals(said to PageHealth.PENDING, fresh.headline?.en() to fresh.health)
+    val long = ObjectStates.pod(pod("2026-12-22T07:00:00Z"), emptyList(), now)
+    assertEquals("Not ready for 1 h\n$said" to PageHealth.WARN, long.problem?.en() to long.health)
   }
 
   @Test
@@ -167,6 +192,39 @@ class ObjectStatesTest {
     assertNull("let in, it may look for a node", PodTrouble.of(gated.copy(spec = PodSpec()), emptyList()))
   }
 
+  @Test
+  fun aPodThatNoNodeTakesSaysWhichItAsksFor() {
+    fun pod(message: String) =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"ai-0","namespace":"ml","creationTimestamp":"2026-12-22T07:00:00Z"},
+        "spec":{"nodeSelector":{"gpu":"a100"},"affinity":{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"zone","operator":"In","values":["a","b"]}]}]}}}},
+        "status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"$message"}]}}""",
+      )
+    val asked = pod("0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector.")
+    val said = "0 of 3 nodes fit: 3 are not among those it asks for\nIt asks for gpu=a100 · zone in (a, b)"
+    assertEquals(said, PodTrouble.of(asked, emptyList())?.en())
+    assertEquals("as Now says it", said to PageHealth.WARN, lasting(asked))
+    assertEquals("not what keeps it", "0 of 3 nodes fit: 3 lack cpu", PodTrouble.of(pod("0/3 nodes are available: 3 Insufficient cpu."), emptyList())?.en())
+  }
+
+  @Test
+  fun aPodKeptOffByOtherPodsSaysTheRule() {
+    fun said(reason: String) =
+      KubeClient.json.decodeFromString(
+        KubePod.serializer(),
+        """{"metadata":{"name":"web-4","namespace":"shop","labels":{"app":"web"},"creationTimestamp":"2026-12-22T07:00:00Z"},
+        "spec":{"affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"app":"web"}}}]},
+        "podAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"topology.kubernetes.io/zone","labelSelector":{"matchLabels":{"app":"cache"}}}]}},
+        "topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule","labelSelector":{"matchLabels":{"app":"web"}}}]},
+        "status":{"phase":"Pending","conditions":[{"type":"PodScheduled","status":"False","reason":"Unschedulable","message":"0/3 nodes are available: 3 $reason."}]}}""",
+      ).let { PodTrouble.of(it, emptyList())?.en() }
+    assertEquals("0 of 3 nodes fit: 3 run a pod it stays away from\nOne per node (app=web)", said("node(s) didn't match pod anti-affinity rules"))
+    assertEquals("0 of 3 nodes fit: 3 lack the pod it stays by\nSame zone as app=cache", said("node(s) didn't match pod affinity rules"))
+    assertEquals("0 of 3 nodes fit: 3 would break its spread\nSpread by zone, max skew 1", said("node(s) didn't match pod topology spread constraints"))
+    assertEquals("not what keeps it", "0 of 3 nodes fit: 3 lack cpu", said("Insufficient cpu"))
+  }
+
   private fun web(phase: String, vararg conditions: PodCondition) =
     KubePod(PodMeta(name = "web-1", namespace = "shop", creationTimestamp = "2026-12-22T06:00:00Z"), PodSpec(nodeName = "worker-1"), PodStatus(phase = phase, startTime = "2026-12-22T06:00:00Z", conditions = conditions.toList()))
 
@@ -180,6 +238,11 @@ class ObjectStatesTest {
     assertNull("within its grace", lasting(unready("2026-12-22T07:55:00Z")))
     assertEquals("Starting for 2 h" to PageHealth.WARN, lasting(web("Pending")))
     assertEquals("0 of 3 nodes fit: 3 lack cpu" to PageHealth.WARN, lasting(waiting("2026-12-22T07:00:00Z")))
+    val told = listOf(waiting("2026-12-22T07:00:00Z"), unready("2026-12-22T07:00:00Z")).map { ObjectStates.lasting(listOf(it), null, emptyList(), now)?.waits }
+    assertEquals("an autoscaler speaks of the first alone", listOf(true, false), told)
+    fun onlyWaits(vararg pods: KubePod) = ObjectStates.onlyWaits(pods.toList(), emptyList(), now)
+    assertTrue(onlyWaits(waiting("2026-12-22T07:00:00Z")))
+    assertFalse("a node on its way does not end the second", onlyWaits(waiting("2026-12-22T07:00:00Z"), unready("2026-12-22T07:00:00Z")))
   }
 
   @Test

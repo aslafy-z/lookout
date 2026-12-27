@@ -14,10 +14,13 @@ the new ones come; warned from 85 %; a line under the list names the source,
 and how many machines the other one read), and with Talos its
 version, unhealthy services, KubeSpan link and, when its 1 minute load is
 above its CPU count, that load: a warning above the count, a failure over
-twice the count, each with its shape. Where the store has node-exporter,
+twice the count, each with its shape. A line says that its disk is nearly full
+when Now does, in the same words, from the last answer of its kubelet to Now
+(`NodeDisks.toldAt`); while a line tells one, the kubelets are asked again on
+a pull and every 10 minutes. Where the store has node-exporter,
 a line says when tasks wait on memory 10 % of the time or more, and when
-a filesystem is 85 % full or more (two more queries in the usage read,
-for every machine at once), and the machine takes the amber "!" circle and
+another filesystem is 85 % full or more (two more queries in the usage read,
+for every machine at once). With one of them the machine takes the amber "!" circle and
 sorts as one under kubelet pressure does, ahead of a load or failing
 pods; the machine's Metrics tab has both over time.
 A machine flagged for its load
@@ -29,9 +32,13 @@ machine is being upgraded or has an upgrade staged. On a machine's row: a
 stage other than `running` and for how long, the conditions that keep it
 from being ready (the unmet conditions of its MachineStatus), a clock that
 is not in sync, a disk that fails its own check and why, an upgrade staged
-for its next reboot with its installer image, and a kubelet whose minor version is not the API server's: a note
+for its next reboot with its installer image, a restart of the last day
+("Restarted 3 h ago", `kube/MachineStart.kt`: whoever asked for it, since a machine that restarts by itself leaves no other trace once it
+is back; not for a machine that just joined), and a kubelet whose minor version is not the API server's: a note
 within the supported skew (three minor versions behind, two for a kubelet
-before 1.25), a warning beyond it or when the kubelet is the newer one. A
+before 1.25), a warning beyond it or when the kubelet is the newer one. The start
+is told by the machine's Talos API, or by its kubelet (`node.startTime` of its
+`stats/summary`) in the answers Now read last: the list asks no kubelet itself. A
 machine that is not running, not ready, out of sync or with a failing disk
 sorts with the ones that are down. The Talos part is three resources per
 machine (MachineStatus, TimeStatus, and the one META key, `0x07`, that holds
@@ -45,8 +52,9 @@ page too. A Talos resource type on every machine opens from a machine:
 the screen of a type on one machine (a shortcut of its System tab, or the
 type picker behind "all types") has **On every machine** in its bar,
 where the cluster has more than one Talos machine; Search (`is:talos`) and
-the Talos page lead there as well. A tap on a machine opens its page. A machine whose kubelet reports a pressure (MemoryPressure,
-DiskPressure, PIDPressure) needs a look and says which. A machine rebooted
+the Talos page lead there as well. A tap on a machine opens its page. A machine whose node reports a pressure (MemoryPressure,
+DiskPressure, PIDPressure) or, for 5 min, another problem (KernelDeadlock,
+StorageReady=False) needs a look and says which. A machine rebooted
 from the app takes the blue ring and says "Rebooting for 1 min, asked here"
 in place of NotReady, a silent Talos API and its services, for as long as it
 is followed (10 min at most). A machine whose Node was made less than 5 min
@@ -70,10 +78,10 @@ pool" group, and the summary line counts the label values in place of
 the sites). Beyond 12 (`FleetLayout`,
 `kube/Fleet.kt`) a machine is one row: its glyph, its name and the one
 thing to know of it when there is one, the worst first (NotReady and for
-how long, a silent Talos API, a critical alert about the machine by its name, a pressure, cordoned, unhealthy Talos
-services, a KubeSpan link down, a finding of the fleet's health, a load
-above its CPUs, memory pressure from 10 %, a filesystem from 85 % full,
-pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
+how long, a silent Talos API, a critical alert about the machine by its name, a pressure or another problem its node reports, cordoned, unhealthy Talos
+services, a KubeSpan link down, a disk nearly full, a finding of the fleet's health, a load
+above its CPUs, memory pressure from 10 %, another filesystem from 85 % full,
+a startup taint that still closes it to new pods, pods failing, degraded or pending, CPU or memory from 85 %); a machine as expected is its name alone, and its page has the
 rest. Pods failing, degraded or pending are told in the second text
 color and leave the machine's glyph as expected: only what is about the
 machine itself makes it need a look (asked by the owner, 2026-12-19),
@@ -86,7 +94,9 @@ line (three dots, in place of a row of chips, which took a line of the
 page) has, while the machines are rows, **Group by** with Pool, Zone, Role
 and None, the one in use checked; then **Show machines as** with
 Automatic (cards up to 12 machines, rows beyond), Cards, Rows and Grid
-(beside the page of a machine the list is rows whatever is chosen);
+(beside the page of a machine there are no cards: the menu offers Rows and
+Grid alone, the one shown checked; a window of one pane has all four, and
+draws what was chosen);
 and **Group nodes by label…**, which asks for the label that names the
 pools, as the cluster's page does (see Node pools). Every choice is kept
 per cluster, and the cluster's page offers the same Show machines as
@@ -105,7 +115,7 @@ expected"), which lists them; a tap on a header folds its group, and
 a second tap shows again what it showed by itself, until the grouping
 changes or the app is closed. **Grid**, in that menu, draws each machine as a cell of 32 dp in place of a
 row, its glyph alone, every group open, and a tap on a cell opens its
-machine.
+machine; the cell of the machine whose page is open is marked, as its row is.
 
 ## Node pools
 
@@ -178,8 +188,9 @@ Search (kind `node`), an item of Now, an event, a member of etcd, a
 machine of the Talos resources of every machine, a pin or a link. The
 header has its name and its address, the headline says Ready or NotReady
 as `kubectl` does (with "joining the cluster" while it is not ready yet in its
-first 5 min, with "cordoned" when it is, and under it the reason and
-message of the kubelet when it is not ready, or how many pods are left to
+first 5 min, with "cordoned" when it is, with "closed to new pods" once a
+startup taint outstays its 10 min on a ready machine, and under it the reason and
+message of the kubelet when it is not ready, that taint and what fails of the machine's own pods, or how many pods are left to
 drain on a cordoned one: static pods and those of DaemonSets stay, and with
 credentials held to some namespaces the count is a least), and a machine that runs
 Talos has its Talos version under the headline, from the machine when a
@@ -206,9 +217,10 @@ shown only when it has something:
 - **Overview**: the state of the machine, worst first (a critical alert about
   it comes before a load that only asks for a look). What Talos tells of the
   machine itself is there as on Now and the Machines tab, a line each under the
-  card or the headline: its unhealthy services by name, a stage that is not
+  card or the headline: its unhealthy services by name with what the first to
+  look at waits for or how it failed, a stage that is not
   running, what keeps it from being ready, a clock out of sync, a disk that
-  fails, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
+  fails, a volume that Talos cannot bring up and why, an upgrade staged. When the API server reads but neither the kubelet nor the Talos API
   answers, the endpoint is asked too: when it answers, the card says that the
   machine is off, or cut from the network, else that the way from this device
   may be. When the Talos API alone is silent, or refuses the read, it says that. Then **Resources**, a line each: CPU, memory, pods and what is
@@ -230,7 +242,8 @@ shown only when it has something:
   first until the store answers; the open section names the source. Then what Kubernetes knows: roles, zone, the
   addresses the header does not carry, kubelet (only for Talos: any other
   node tells it above), runtime, kernel, architecture, and ephemeral
-  storage as what the machine has and what is left for pods;
+  storage as what the machine has and what is left for pods, and when it
+  last started, unless the top of the page says that it restarted lately;
   the conditions other than Ready; taints; labels and annotations.
 - **Pods**, with their count: the pods on the machine, those not running
   cleanly first (failing, pending, degraded), each opening its page, from
@@ -257,7 +270,8 @@ shown only when it has something:
   "Search these pods" opens Search on
   `on:<machine>` to narrow them.
 - **System**, with Talos only: services (a row opens its log and has
-  Restart), disks, mounts, processes, network connections and the Talos
+  Restart; one that is not up says what it waits for or how it failed, in the
+  words of its last event, and how long ago Talos wrote it), disks, mounts, processes, network connections and the Talos
   resources. Its reads start when the tab comes near. From Talos 1.15, a disk
   says what its SMART check does (`talos/DiskHealth.kt`): in amber why it
   fails (the critical warnings of an NVMe disk, the attributes of a SATA one
@@ -300,7 +314,10 @@ membership (a control plane etcd does not list is flagged), its Talos
 version and address, its load, unhealthy services and the fleet's health
 findings, and opens the machine's page on its Talos address, which stands
 on Talos alone. A page opened by the machine's name alone (a link, a pin, a
-line of Now) finds that address in the same list, by hostname. Now says "Talos answers. Machines and etcd are still
+line of Now) finds that address in the same list, by hostname. While the
+nodes are read, the page of a machine, its Talos logs, files and resources
+use the address its Node has now, so a page left open follows a machine the
+network gave another address. Now says "Talos answers. Machines and etcd are still
 available." in a gray note under the failure while the Talos API answers,
 which opens Machines, and its etcd tile opens through the talosconfig's endpoint.
 etcd's member list answers only with a leader: without one (quorum lost)
@@ -309,8 +326,10 @@ each control plane the cluster discovered is then asked for its own
 member's status (`TalosClient.etcdViews`). The etcd screen says so above
 the cards; a member that does not answer keeps its card. Now's etcd tile
 reads the members the same way: without a leader it counts those that
-answer, amber, as "etcd members, no leader". A control plane's page links
-to etcd by name.
+answer, amber, as "etcd members, no leader". The list is asked of a control
+plane whose Node is ready when there is one, and of another once that one no
+longer is. A page of etcd left open asks another one too once no Node has the
+address it was opened with (`Views.etcdNow`). A control plane's page links to etcd by name.
 etcd keeps one list of alarms, which every member tells whole: each alarm is
 shown on the member that raised it, and one of a member that is not listed
 in a line of its own. Each member repeats them among its errors, which are
@@ -403,8 +422,8 @@ the second one), memory in use and, once open, the load averages, the
 memory's cache ("6.2Gi of cache": the page cache, buffers and reclaimable kernel memory,
 mostly given back when asked; left out beside a store's memory, read at
 another time) and swap where the machine has some, read again every 10 s while the page
-shows. A 1 minute load above the CPU count is flagged, folded too, with one
-line saying that tasks wait for a CPU or a disk. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
+shows. A 1 minute load above the CPU count is flagged, folded too: "Load above
+its CPUs", or over twice. The rest is on the System tab. Mounts list what holds data, the fullest first, with size, used and
 percent; one above 85 % is flagged, and a tap opens its files. Those in
 memory (tmpfs) are folded under "In memory" while they have room. Each
 filesystem has one line, at its shortest path: the layers of containers
@@ -418,7 +437,8 @@ path itself, with its pod UID, stays in the copied rows and is what a tap
 opens. Processes
 and Network connections open on a tap and are read only while open, every
 10 s: processes by resident memory or CPU time, the first 30 then "Show
-all", with PID, state, threads and command line; sockets of the host
+all", with PID, state, threads and command line, whose credentials read
+`<hidden>` as on the page of a pod; sockets of the host
 network with their process, the listening ones or all of them. Each list
 has a copy button that copies its rows as tab-separated lines. A call the
 talosconfig's role may not make says so ("the role of this talosconfig may

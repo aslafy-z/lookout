@@ -1,8 +1,10 @@
 package casa.nerds.lookout.ui.objects
 
+import casa.nerds.lookout.ui.components.RequestBlock
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.Alignment
 import casa.nerds.lookout.text.raw
+import casa.nerds.lookout.text.resolve
 import casa.nerds.lookout.kube.InUse
 import casa.nerds.lookout.kube.FateRow
 import casa.nerds.lookout.kube.Fate
@@ -61,13 +63,18 @@ import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.ui.components.Button
 import casa.nerds.lookout.ui.components.Details
+import casa.nerds.lookout.ui.components.Reading
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Corners
 import casa.nerds.lookout.ui.theme.Mono
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import casa.nerds.lookout.ui.components.NoticeView
 import casa.nerds.lookout.ui.components.STACKED_FONT
@@ -75,6 +82,7 @@ import casa.nerds.lookout.data.Notice
 import androidx.compose.runtime.mutableIntStateOf
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.ui.components.nextIsRecheck
+import casa.nerds.lookout.ui.components.nextIsSignIn
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.ui.components.rememberSheetCluster
@@ -87,7 +95,9 @@ import casa.nerds.lookout.ui.components.SheetTitle
  * server-side dry run and the exact request, then the screen lock, whose proof the data layer
  * demands. A Namespace or a CRD asks for its name to be typed, and so does an object an
  * integration says takes more with it, which the sheet says first, in red. A force delete of a pod warns that
- * its containers may still run, and names the [finalizers] it leaves in place. While the request
+ * its containers may still run, and names the [finalizers] it leaves in place. The delete cannot
+ * be confirmed before what goes with it is read, or could not be ([Deletes.awaited]), unless that takes
+ * more than [GOES_WAIT]: the sheet then says in red that it is not known yet. While the request
  * is out the sheet cannot be swiped away. [onDone] gets what the API server answered, in words,
  * or null when cancelled.
  */
@@ -112,6 +122,8 @@ fun ConfirmDelete(
   val context = LocalContext.current
   val app = context.applicationContext as LookoutApplication
   val coroutines = rememberCoroutineScope()
+  // Counts the reads of what goes with the object: a new one follows a sign-in.
+  var reads by remember { mutableIntStateOf(0) }
   // Counts the checks asked again ("Check again"), each a new dry run.
   var checks by remember { mutableIntStateOf(0) }
   var passed by remember(checks) { mutableStateOf<Boolean?>(null) }
@@ -119,6 +131,8 @@ fun ConfirmDelete(
   var request by remember { mutableStateOf<Sent?>(null) }
   var goes by remember { mutableStateOf<DeleteScope?>(null) }
   var goesFailed by remember { mutableStateOf<ReadFailure?>(null) }
+  // The read of what goes with the object takes too long to be waited for.
+  var late by remember { mutableStateOf(false) }
   var typed by remember { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
   // The cluster and the write the sheet opened with: what it names is where its change goes.
@@ -134,6 +148,7 @@ fun ConfirmDelete(
     runCatching { send(action, true, null) }
       .onSuccess { request = it; passed = true }
       .onFailure {
+        if (it is CancellationException) throw it
         // Gone after a delete that got no answer: that delete went through.
         if (unconfirmed && (it as? KubeApiException)?.code == NOT_FOUND) onDone(context.getString(R.string.delete_done, action.name))
         else {
@@ -142,11 +157,29 @@ fun ConfirmDelete(
         }
       }
   }
+  // What goes with the object is still being read, and may have to be said before the delete is confirmed.
+  val counting = !action.force && goes == null && goesFailed == null && !late && Deletes.awaited(action.kind, action.group)
   // What the sheet's button does next: read the live state again when that is the way on, else delete.
   val recheck = nextIsRecheck(error, checkNotice)
+  // Signed in again over this sheet: what goes with the object is read, and waited for, again, and the delete stays a tap.
+  val signIn = rememberSignIn(target, needed = nextIsSignIn(error ?: checkNotice)) {
+    error = null
+    goes = null
+    goesFailed = null
+    late = false
+    checks++
+    reads++
+  }
   val failureScrolls = LocalDensity.current.fontScale >= STACKED_FONT
   // A force delete is of a pod already being deleted: what goes with it went with the first delete.
-  LaunchedEffect(action) { if (!action.force) runCatching { scope() }.onSuccess { goes = it }.onFailure { goesFailed = ReadFailure.of(it) } }
+  LaunchedEffect(action, reads) {
+    if (action.force) return@LaunchedEffect
+    runCatching { scope() }.onSuccess { goes = it }.onFailure { if (it is CancellationException) throw it else goesFailed = ReadFailure.of(it) }
+  }
+  LaunchedEffect(action, reads) {
+    delay(GOES_WAIT)
+    late = true
+  }
 
   val pinned by rememberUpdatedState(busy)
   val sheet = rememberSheetState(confirmValueChange = { it != SheetValue.Hidden || !pinned })
@@ -154,43 +187,28 @@ fun ConfirmDelete(
     // The buttons stay in view under the part that scrolls, and the name field over the keyboard.
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SheetTitle(if (action.force) stringResource(R.string.delete_force_title) else stringResource(R.string.delete_title, action.kind))
-        OnCluster(target)
-        Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(16.dp)) {
-            Selectable { Text(action.name, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-            if (action.namespace.isNotEmpty()) Selectable { Text(action.namespace, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-          }
-        }
-        Text(next ?: stringResource(deleteEffect(action)), style = MaterialTheme.typography.bodyMedium)
+        Selectable { SheetTitle(titleOf(action).text()) }
+        OnCluster(target, namespace = action.namespace)
+        val effect = next ?: deleteEffect(action, unread = (goes == null && !counting) || goes?.claimUnread != null)?.let { stringResource(it) }
+        effect?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         goes?.module?.warning?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (goes?.let { it.volume != null && it.reclaimPolicy == "Delete" } == true) Text(stringResource(R.string.delete_volume_lost), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         goes?.volumes?.lost?.takeIf { it > 0 }?.let { Text(pluralStringResource(R.plurals.delete_volumes_lost, it, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
         if (action.force) {
           Text(stringResource(R.string.delete_force_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
           if (finalizers.isNotEmpty()) FateCard { FateRows(stringResource(R.string.delete_force_finalizers), finalizers.map { FateRow(raw(it)) }) }
-        } else {
-          Goes(action, goes, goesFailed)
+        } else if (!counting) {
+          Goes(action, goes, goesFailed, late)
         }
         managed?.let { NoticeView(it) }
         Details(listOf(stringResource(R.string.delete_detail)))
         AdmissionThroughBlock(admission, action, request)
-        request?.let { sent ->
-          Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-              Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              Selectable {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                  sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-                }
-              }
-            }
-          }
-        }
+        request?.let { RequestBlock(listOf(it)) }
         if (failureScrolls) (error ?: checkNotice)?.let { ScrolledFailure(it) }
       }
-      if (error == null && (checkNotice == null || !failureScrolls)) CheckLine(passed, checkNotice)
+      if (error == null && (checkNotice == null || !failureScrolls)) {
+        if (counting && passed == true) Reading(stringResource(R.string.delete_counting)) else CheckLine(passed, checkNotice)
+      }
       if (typing) {
         OutlinedTextField(
           value = typed,
@@ -205,9 +223,13 @@ fun ConfirmDelete(
       }
       error?.takeUnless { failureScrolls }?.let { NoticeView(it) }
       Button(
-        enabled = !busy && (recheck || (passed == true && (!typing || typed == action.name))),
-        colors = if (recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
+        enabled = !busy && (signIn != null || recheck || (passed == true && !counting && (!typing || typed == action.name))),
+        colors = if (signIn != null || recheck) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError),
         onClick = {
+          if (signIn != null) {
+            signIn()
+            return@Button
+          }
           if (recheck) {
             // Reads the object again with a new dry run: a delete goes only from a check that passed.
             error = null
@@ -218,7 +240,7 @@ fun ConfirmDelete(
           error = null
           coroutines.launch {
             try {
-              val unlocked = requireUnlock(context, context.getString(R.string.delete_title, action.kind), "${listOf(action.namespace, action.name).filter { it.isNotEmpty() }.joinToString("/")}", target)
+              val unlocked = requireUnlock(context, titleOf(action).resolve(context.resources), action.namespace, target)
               onDone(deleted(context, action, send(action, false, unlocked)))
             } catch (e: Exception) {
               error = changeNotice(app, e, dryRun = false, action = action).also { unconfirmed = it.cause == Cause.FAILED }
@@ -229,24 +251,26 @@ fun ConfirmDelete(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(if (recheck) R.string.notice_fix_recheck else R.string.write_confirm))
+        Text(if (signIn != null) stringResource(R.string.notice_fix_sign_in) else if (recheck) stringResource(R.string.notice_fix_recheck) else unlockTo(action))
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }
   }
 }
 
-/** What becomes of the things around the object, a group of rows for each [Fate], or that they are being counted. */
+/** What becomes of the things around the object, a group of rows for each [Fate], or that they are being counted, for [late] too long already. */
 @Composable
-private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?) {
+private fun Goes(action: WriteAction.Delete, scope: DeleteScope?, failed: ReadFailure?, late: Boolean) {
   FateCard {
     (scope?.uncounted ?: failed)?.let { Selectable { Text(stringResource(R.string.delete_count_failed, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
+    scope?.claimUnread?.let { Selectable { Text(stringResource(R.string.delete_claim_unread, it.sentence.text()), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) } }
     if (scope != null) {
       Deletes.fates(action.kind, action.group, scope).forEach { (fate, rows) -> FateRows(stringResource(fate.title), rows) }
       scope.module?.note?.let { Text(it.text(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       // Credentials that may not list the pods of the claim's namespace: which pods mount it is not known.
       scope.mountedByRefused?.let { NoticeView(it.toNotice(Scope.SECTION).copy(body = txt(R.string.object_pods_not_allowed, action.namespace))) }
-    } else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (failed == null && late) Text(stringResource(R.string.delete_counting_late), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    else if (failed == null) Text(stringResource(R.string.delete_counting), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
   }
 }
 
@@ -293,22 +317,21 @@ private fun deleted(context: Context, action: WriteAction.Delete, sent: Sent): S
   }
 }
 
-/** The title of a delete's sheet, for the screen lock prompt and the sheets that name it. */
-@StringRes
-internal fun deleteTitle(a: WriteAction.Delete): Int = if (a.force) R.string.delete_force_title else if (a.kind == "Pod" && a.group.isNullOrEmpty()) R.string.write_delete_pod_title else R.string.delete
-
 /** The one line that says what a delete of [a] does. */
 @StringRes
-internal fun deleteEffect(a: WriteAction.Delete): Int {
+internal fun deleteEffect(a: WriteAction.Delete, unread: Boolean = false): Int? {
   val builtIn = a.group.isNullOrEmpty()
   return when {
     a.force -> R.string.delete_force_effect
     a.kind == "Pod" && builtIn -> a.after.effect
     a.kind == "Namespace" && builtIn -> R.string.delete_effect_namespace
-    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim
+    a.kind == "PersistentVolumeClaim" && builtIn -> R.string.delete_effect_claim.takeIf { unread }
     Deletes.typed(a.kind, a.group) -> R.string.delete_effect_crd
-    else -> IntegrationModules.deletes(a.kind, a.group)?.effect ?: R.string.delete_effect
+    else -> IntegrationModules.deletes(a.kind, a.group)?.effect
   }
 }
 
 private const val NOT_FOUND = 404
+
+/** How long a delete waits for what goes with the object: a kind that hangs must not hold it for minutes. */
+private val GOES_WAIT = 20.seconds

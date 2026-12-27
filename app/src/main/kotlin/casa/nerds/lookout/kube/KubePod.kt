@@ -52,8 +52,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
   /** When its last container ended, else when it stopped being ready; null while it says neither. */
   val endedAt: Instant?
     get() =
-      (status.containerStatuses.mapNotNull { it.state.terminated?.finishedAt }.maxOrNull() ?: status.conditions.firstOrNull { it.type == "Ready" && it.status == "False" }?.lastTransitionTime)
-        ?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      instant(status.containerStatuses.mapNotNull { it.state.terminated?.finishedAt }.maxOrNull() ?: status.conditions.firstOrNull { it.type == "Ready" && it.status == "False" }?.lastTransitionTime)
 
   /**
    * On a node and not asked to go, but with containers not started yet and nothing failing:
@@ -74,11 +73,25 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     get() {
       if (status.phase != "Running" || problem != null || metadata.deletionTimestamp != null) return null
       val ready = status.conditions.firstOrNull { it.type == "Ready" }?.takeIf { it.status == "False" } ?: return null
-      return ready.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
+      return instant(ready.lastTransitionTime)
     }
 
+  /** Whether its scheduler found no node for it, or failed as it looked for one. */
   val isUnschedulable: Boolean
-    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason == "Unschedulable" }
+    get() = status.phase == "Pending" && status.conditions.any { it.type == "PodScheduled" && it.status == "False" && it.reason != GATED }
+
+  /**
+   * The scheduler this pod waits for, which wrote nothing on it: none of that name runs, or it has
+   * not come to it yet, or it chose a node and waits for a volume to be made there. Null once the
+   * pod has a node, planned or not, or a word on why it has none, while [gates] hold it, and for a
+   * pod that is not read whole, which names no scheduler.
+   */
+  val unseenBy: String?
+    get() =
+      spec.schedulerName.takeIf {
+        status.phase == "Pending" && spec.nodeName == null && status.nominatedNodeName.isNullOrEmpty() && metadata.deletionTimestamp == null && spec.schedulingGates.isEmpty() &&
+          status.conditions.none { it.type == "PodScheduled" && it.reason != GATED }
+      }
 
   /** The scheduling gates that keep the scheduler from this pod until who set them takes them off (a queue lets it in); empty once it may look for a node. */
   val gates: List<String>
@@ -86,6 +99,28 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
 
   val unschedulableMessage: String?
     get() = status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.message
+
+  /**
+   * Running with its containers ready, yet not ready itself: a readiness gate keeps it out of its
+   * Services, as a cloud load balancer that does not find it healthy ([closedGate] says which one),
+   * or its machine stopped answering, which leaves its containers as they were last told.
+   */
+  val heldOut: Boolean
+    get() = status.phase == "Running" && metadata.deletionTimestamp == null && status.conditions.any { it.type == "Ready" && it.status == "False" } && readyContainers.let { (ready, of) -> of > 0 && ready == of }
+
+  /** The first readiness gate not met of a pod that is [heldOut]; null when none is, and for a pod made of its line of the pod table, which does not name it. */
+  val closedGate: ClosedGate?
+    get() =
+      if (!heldOut) null
+      else
+        spec.readinessGates.firstNotNullOfOrNull { gate ->
+          val condition = status.conditions.firstOrNull { it.type == gate.conditionType }
+          if (condition?.status == "True") null else ClosedGate(gate.conditionType, condition?.message?.trim()?.ifEmpty { null } ?: condition?.reason?.ifEmpty { null })
+        }
+
+  /** Whether a container of it is not ready, or a readiness gate not met. */
+  val unready: Boolean
+    get() = status.containerStatuses.any { !it.ready } || heldOut
 
   /** The workload that owns this pod: a Deployment through its ReplicaSet, or the direct owner. */
   val workload: WorkloadRef
@@ -122,7 +157,7 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     get() = readinessStatuses.filter { it.state.running != null }.map { it.name }
 
   val startedAt: Instant?
-    get() = (status.startTime ?: metadata.creationTimestamp)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+    get() = instant(status.startTime ?: metadata.creationTimestamp)
 
   /**
    * About when its containers started to fail, to compare pods in trouble by; it is told nowhere. The API says when a
@@ -131,7 +166,6 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
    */
   val failingSince: Instant?
     get() {
-      fun instant(text: String?) = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
       val made = instant(metadata.creationTimestamp)
       val last = (status.containerStatuses + status.initContainerStatuses).mapNotNull { instant((it.state.terminated ?: it.lastState.terminated)?.finishedAt) }.maxOrNull() ?: return made
       val first = last - pauses(restarts)
@@ -145,8 +179,14 @@ data class KubePod(val metadata: PodMeta = PodMeta(), val spec: PodSpec = PodSpe
     /** Why a pod its node stopped as it shut down ended, as its status says it: its line of the pod table says how its containers did. */
     const val SHUTDOWN = "Terminated"
 
+    /** Why a pod has no node while its scheduling gates keep it from the scheduler, until a queue lets it go: it waits as planned. */
+    const val GATED = "SchedulingGated"
+
+    /** Why a container waits once its `postStart` hook failed, which stopped it, until the kubelet holds its next start back. */
+    const val HOOK_FAILED = "PostStartHookError"
+
     val FAILING_WAIT_REASONS =
-      setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError") + Reason.IMAGE_REASONS
+      setOf("CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError", "RunContainerError", HOOK_FAILED) + Reason.IMAGE_REASONS
 
     /** The restarts the kubelet makes 10 s, 20 s, 40 s, 80 s and 160 s apart, before one every 5 min. */
     private const val GROWING = 5
@@ -185,7 +225,7 @@ data class PodMeta(
  * applied configuration), and every pod of a cluster is read.
  */
 object KeptPodAnnotations : JsonTransformingSerializer<Map<String, String>>(MapSerializer(String.serializer(), String.serializer())) {
-  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER)
+  private val KEPT = setOf(PodLogs.DEFAULT_CONTAINER, NamespaceDefaults.NOTE, NamespaceDefaults.AUTOSCALED)
 
   override fun transformDeserialize(element: JsonElement): JsonElement = JsonObject((element as? JsonObject).orEmpty().filter { (k, v) -> k in KEPT && v is JsonPrimitive && v.isString })
 }
@@ -209,11 +249,23 @@ data class PodSpec(
   val serviceAccountName: String? = null,
   val imagePullSecrets: List<NamedRef> = emptyList(),
   val schedulingGates: List<NamedRef> = emptyList(),
+  val readinessGates: List<ReadinessGate> = emptyList(),
+  /** The API server writes it on every pod: null on one made of its line of the pod table. */
+  val schedulerName: String? = null,
+  val nodeSelector: Map<String, String> = emptyMap(),
+  val affinity: JsonObject? = null,
+  val topologySpreadConstraints: List<JsonObject> = emptyList(),
 ) {
   /** The init containers that keep running next to the others. */
   val sidecars: List<String>
     get() = initContainers.filter { it.restartPolicy == "Always" }.map { it.name }
 }
+
+/** A condition that must be True, next to the containers, for the pod to be ready. */
+@Serializable data class ReadinessGate(val conditionType: String = "")
+
+/** A [ReadinessGate] that is not met, by the [type] of its condition, and what that condition [says]. */
+@Serializable data class ClosedGate(val type: String, val says: String? = null)
 
 @Serializable data class EphemeralContainerSpec(val name: String = "", val image: String = "", val targetContainerName: String? = null)
 
@@ -221,8 +273,8 @@ data class PodSpec(
 @Serializable
 data class ContainerSpec(val name: String = "", val image: String = "", val resources: ResourceBounds = ResourceBounds(), val restartPolicy: String? = null, val ports: List<ContainerPort> = emptyList())
 
-/** A port a container says it opens; it may open others without a word. */
-@Serializable data class ContainerPort(val containerPort: Int = 0, val protocol: String = "TCP")
+/** A port a container says it opens; it may open others without a word. [hostPort] is the one it takes on its machine, 0 for none, on [hostIP] or on every address of it. */
+@Serializable data class ContainerPort(val containerPort: Int = 0, val protocol: String = "TCP", val hostPort: Int = 0, val hostIP: String = "")
 
 /** Quantities by resource name ("cpu", "memory"), as written in the spec ("250m", "128Mi"). */
 @Serializable data class ResourceBounds(val requests: Map<String, String> = emptyMap(), val limits: Map<String, String> = emptyMap())
@@ -296,12 +348,18 @@ data class DeviceHealth(val resourceID: String = "", val health: String = "", va
 @Serializable
 data class ContainerState(val waiting: StateWaiting? = null, val running: StateRunning? = null, val terminated: StateTerminated? = null)
 
-@Serializable data class StateWaiting(val reason: String? = null, val message: String? = null)
+@Serializable data class StateWaiting(val reason: String? = null, @Serializable(with = SaidMessage::class) val message: String? = null)
 
 @Serializable data class StateRunning(val startedAt: String? = null)
 
 @Serializable
-data class StateTerminated(val reason: String? = null, val exitCode: Int = 0, val message: String? = null, val startedAt: String? = null, val finishedAt: String? = null) {
+data class StateTerminated(
+  val reason: String? = null,
+  val exitCode: Int = 0,
+  @Serializable(with = SaidMessage::class) val message: String? = null,
+  val startedAt: String? = null,
+  val finishedAt: String? = null,
+) {
   /**
    * Ended in failure: a nonzero exit code, or a reason other than Completed (OOMKilled,
    * ContainerStatusUnknown), which the kubelet can give with a zero exit code too.

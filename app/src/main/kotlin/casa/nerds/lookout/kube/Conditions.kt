@@ -1,14 +1,11 @@
-package casa.nerds.lookout.integrations
+package casa.nerds.lookout.kube
 
-import casa.nerds.lookout.kube.at
-import casa.nerds.lookout.kube.list
-import casa.nerds.lookout.kube.text
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
-/** What the pages of the integrations read of an object: its conditions, its age, the fields every object has. */
+/** What the designed pages read of an object of any kind with conditions: these, its age, the fields every object has. */
 internal object Conditions {
   /** An object this young is still being set up: no certificate issued yet, no primary elected yet. */
   val SETUP_GRACE: Duration = Duration.ofMinutes(5)
@@ -17,7 +14,7 @@ internal object Conditions {
   fun settingUp(obj: JsonObject, now: Instant): Boolean = time(obj.at("metadata", "creationTimestamp"))?.let { Duration.between(it, now) < SETUP_GRACE } ?: false
 
   /** The instant [e] writes; null when it writes none. */
-  fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  fun time(e: JsonElement?): Instant? = instant(e.text())
 
   fun JsonObject.namespace(): String? = at("metadata", "namespace")?.text()
 
@@ -28,5 +25,7 @@ internal object Conditions {
   /** A condition's reason and message, as one line. */
   fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
 
-  fun JsonElement?.int(key: String): Int? = this?.at(key)?.text()?.toIntOrNull()
+  fun JsonElement?.int(key: String): Int? = text(key)?.toIntOrNull()
+
+  fun JsonElement?.long(key: String): Long? = text(key)?.toLongOrNull()
 }

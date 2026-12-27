@@ -26,6 +26,9 @@ class ObjectFactsTest {
       listOf("Type" to "LoadBalancer", "Cluster IP" to "10.96.0.10", "External" to "192.168.22.200", "Port dns" to "53 → 5353/UDP · node 30053", "Selector" to "app=coredns"),
       ObjectFacts.service(svc).en(),
     )
+    fun inside(spec: String) = ObjectFacts.service(json("""{"spec":{$spec}}""")).en().toMap()["Cluster IP"]
+    assertEquals("one of each IP version", "10.96.0.10, fd00:96::a", inside(""""clusterIP":"10.96.0.10","clusterIPs":["10.96.0.10","fd00:96::a"]"""))
+    assertEquals("None (headless)", inside(""""clusterIP":"None","clusterIPs":["None"]"""))
     // Its first port is UDP: nothing for a browser.
     assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc))
   }
@@ -48,6 +51,7 @@ class ObjectFactsTest {
     assertEquals(listOf("External" to "192.168.0.241", "External" to "lb.example.com", "External" to "10.0.0.9"), ObjectFacts.service(web).en().filter { it.first == "External" })
     assertEquals(mapOf(raw("192.168.0.241") to "http://192.168.0.241:8096", raw("lb.example.com") to "http://lb.example.com:8096"), ObjectFacts.serviceUrls(web))
     assertEquals("https://192.168.0.241", ObjectFacts.serviceUrls(svc("LoadBalancer", """[{"port":443,"protocol":"TCP"}]"""))[raw("192.168.0.241")])
+    assertEquals("a database", emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc("LoadBalancer", """[{"port":5432,"protocol":"TCP"}]""")))
     assertEquals(emptyMap<Txt, String>(), ObjectFacts.serviceUrls(svc("ClusterIP", """[{"port":80}]""")))
   }
 
@@ -62,11 +66,20 @@ class ObjectFactsTest {
   }
 
   @Test
+  fun whatAJobWritesUnderTwoNamesIsShownOnce() {
+    val now = mapOf("batch.kubernetes.io/controller-uid" to "u", "batch.kubernetes.io/job-name" to "backup")
+    assertEquals(now + ("app" to "backup"), ObjectFacts.shownLabels(now + mapOf("controller-uid" to "u", "job-name" to "backup", "app" to "backup")))
+    val older = mapOf("controller-uid" to "u", "job-name" to "backup")
+    assertEquals("a cluster before 1.27 writes the older names alone", older, ObjectFacts.shownLabels(older))
+    assertEquals("one a person set to something else", now + ("job-name" to "mine"), ObjectFacts.shownLabels(now + ("job-name" to "mine")))
+  }
+
+  @Test
   fun readsWhatEveryKindHas() {
     val obj =
       json(
         """{"metadata":{"creationTimestamp":"2026-12-01T10:00:00Z","ownerReferences":[{"kind":"Deployment","name":"web"}],
-        "annotations":{"kubectl.kubernetes.io/last-applied-configuration":"{}","team":"infra"}},
+        "annotations":{"kubectl.kubernetes.io/last-applied-configuration":"{}","deployment.kubernetes.io/revision":"7","team":"infra"}},
         "status":{"conditions":[{"type":"Ready","status":"False","reason":"Pending"},{"type":"DiskPressure","status":"False"}]}}"""
       )
     val facts = ObjectFacts.general(obj, Instant.parse("2026-12-04T10:00:00Z")).en()

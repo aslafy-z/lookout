@@ -2,6 +2,11 @@ package casa.nerds.lookout.kube
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.int
+import casa.nerds.lookout.kube.Conditions.isTrue
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -332,9 +337,9 @@ object GatewayPages {
           Entry(match ?: shown, detail, ok = Backends.ok(backend, fares).takeIf { it == true || !idle }, target = target, look = refused || (fares?.health == PageHealth.WARN && !idle))
         }.mapIndexed { n, row -> if (n == 0) row.with(RouteRules.does(rule)).after(older) else row }
       }
-    val backends = entries.count { it.target != null }
-    val redirects = obj.list("spec", "rules").count { it.list("backendRefs").isEmpty() && redirect(it) != null }
     val refusedParent = parents.firstOrNull { !it.ok }
+    val alone = asked.size == 1
+    val told = if (alone) parents.filter { it.ok }.distinctBy { it.name } else parents
     val lead =
       when {
         refusedParent != null || !served -> null
@@ -344,11 +349,11 @@ object GatewayPages {
     val listeners = if (kind == "HTTPRoute") asked.flatMap { ref -> gateways.filter { it.at("metadata", "name")?.text() == ref.at("name")?.text() && it.namespace() == (ref.at("namespace")?.text() ?: ns) }.flatMap { attached(ref, it) } } else emptyList()
     return KindPage(
       listOfNotNull(
-        countStat(backends, R.plurals.stat_backends).takeIf { backends > 0 || redirects == 0 },
-        countStat(redirects, R.plurals.stat_redirects).takeIf { redirects > 0 },
-        stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size),
+        // Of the only one, the headline says how it fares.
+        stat("${parents.count { it.ok }}/${asked.size}", R.string.stat_gateways_ok, refusedParent != null || parents.size < asked.size).takeIf { !alone && asked.isNotEmpty() },
       ),
-      hostnames.map { row(R.string.label_hostname, it) } + parents.map { row(R.string.label_gateway, raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
+      // The headline says what the only parent answered, unless another fault leads the page: its row then has the listener the route names, if any.
+      hostnames.map { row(R.string.label_hostname, it) } + told.map { row(R.string.label_gateway, if (alone && lead == null) raw(it.name) else raw("${it.name}: ") + if (it.why == refusedParent?.why) it.said else it.full) } + silent.map { row(R.string.label_gateway, txt(R.string.intg_parent_no_answer, it)) },
       txt(R.string.list_rules),
       entries,
       headline =
@@ -374,6 +379,7 @@ object GatewayPages {
           // An empty group is the core API (a Service as parent, in a mesh).
           txt(R.string.link_gateway) to Ref(r.at("kind")?.text() ?: "Gateway", r.at("namespace")?.text() ?: ns, name, (r.at("group")?.text() ?: GROUP).ifEmpty { null })
         } + takers.map { txt(R.string.link_older_route) to it },
+      empty = txt(R.string.route_no_service),
       urls = if (kind == "HTTPRoute") hostnames.mapNotNull { h -> HostUrl.route(h, listeners)?.let { raw(h) to it } }.toMap() else emptyMap(),
     )
   }
@@ -546,23 +552,10 @@ object GatewayPages {
 
   /** Whether the [condition] of [obj] has said the same for [GRACE]. It counts from the creation of [obj] when it has no date or an older one: the conditions a Gateway is created with are dated 1970. */
   internal fun lasting(obj: JsonObject, condition: JsonElement?, now: Instant): Boolean {
-    val since = listOfNotNull(time(condition?.at("lastTransitionTime")), time(obj.at("metadata", "creationTimestamp"))).maxOrNull() ?: return true
+    val since = listOfNotNull(instant(condition.text("lastTransitionTime")), instant(obj.text("metadata", "creationTimestamp"))).maxOrNull() ?: return true
     return Duration.between(since, now) >= GRACE
   }
 
-  private fun time(e: JsonElement?): Instant? = e?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   /** Whether [obj] is being deleted. */
   internal fun going(obj: JsonObject): Boolean = obj.at("metadata", "deletionTimestamp") != null
-
-  private fun JsonElement.namespace(): String? = at("metadata", "namespace")?.text()
-
-  private fun JsonObject.condition(type: String): JsonElement? = list("status", "conditions").firstOrNull { it.at("type")?.text() == type }
-
-  private fun JsonElement?.isTrue(): Boolean = this?.at("status")?.text() == "True"
-
-  /** A condition's reason and message, as one line. */
-  internal fun why(condition: JsonElement?): String? = listOfNotNull(condition?.at("reason")?.text(), condition?.at("message")?.text()).filter { it.isNotEmpty() }.joinToString(": ").ifEmpty { null }
-
-  private fun JsonElement?.int(key: String): Int? = this?.at(key)?.text()?.toIntOrNull()
 }

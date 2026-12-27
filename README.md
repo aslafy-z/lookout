@@ -210,8 +210,10 @@ to give the device that path, and a read-only identity to hand it.
 
 ## Supported integrations
 
-Lookout finds them by itself in the cluster. Nothing is configured, and the
-ones that add screens can be turned off per cluster.
+Lookout finds them by itself in the cluster, and nothing is configured. The
+metrics and log stores, Alertmanager, Argo CD, Rook Ceph and Helm can be
+turned off per cluster. [Integrations](docs/features/integrations.md) says how
+each is found, the versions read and what it adds.
 
 | For | Found |
 |---|---|
@@ -219,10 +221,12 @@ ones that add screens can be turned off per cluster.
 | Logs | VictoriaLogs, Loki |
 | Alerts | Alertmanager, vmalert |
 | GitOps | Argo CD, Flux |
+| Updates step by step | Argo Rollouts |
 | Platform | Crossplane |
-| Storage | Rook Ceph |
+| Storage | Rook Ceph, Longhorn |
 | Certificates | cert-manager |
-| Secrets | External Secrets |
+| Secrets | External Secrets, Sealed Secrets |
+| Policies | The reports of Kyverno and Kubewarden |
 | Databases | CloudNativePG |
 | Backups | Velero, Kopiur |
 | Routing | Gateway API, Envoy Gateway, Traefik |
@@ -230,7 +234,7 @@ ones that add screens can be turned off per cluster.
 | Job queues | Kueue |
 | Network policies | Kubernetes, Cilium, Calico |
 | Node autoscaling | Karpenter, Cluster Autoscaler |
-| Autoscaling | Vertical Pod Autoscaler |
+| Autoscaling | Vertical Pod Autoscaler, KEDA |
 | Packages | Helm (read-only) |
 | Machines | Talos Linux |
 
@@ -311,7 +315,7 @@ Each line opens on its detail. The full description of every screen is in
 - Tiles for nodes, pods and firing alerts, then one per integration in use.
 - While nothing needs a person, what comes next: the CronJobs that run
   within the hour, certificates and volumes close to their limit, and what
-  Argo CD and Helm changed in the last week.
+  Argo CD, Flux and Helm changed in the last week.
 - The last state is kept encrypted on disk, so a cold start shows it at once
   with the time it was read.
 - A home-screen widget shows what needs you in one or several clusters
@@ -420,8 +424,8 @@ Each line opens on its detail. The full description of every screen is in
   logs of a pod that is gone.
 - Integrations are discovered, not configured: VictoriaMetrics, Mimir or Prometheus
   (CPU and memory graphs against requests and limits, restarts, network,
-  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Rook Ceph, cert-manager,
-  External Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, Helm and Talos.
+  how full a volume is), VictoriaLogs or Loki, Alertmanager, Argo CD, Argo Rollouts, Rook Ceph, Longhorn, cert-manager,
+  External Secrets, Sealed Secrets, CloudNativePG, Gateway API, Envoy Gateway, Traefik, Cilium LB IPAM, MetalLB, Kueue, the Vertical Pod Autoscaler, KEDA, Flux, Crossplane, Karpenter, Cluster Autoscaler, Velero, Kopiur, the policy reports of Kyverno and Kubewarden, Helm and Talos.
 - The Prometheus and VictoriaMetrics operators: what each ServiceMonitor,
   PodMonitor, Probe, ScrapeConfig or VM scrape selects and whether its
   targets are up, with the last error in plain words; what a Prometheus,
@@ -469,7 +473,7 @@ Each line opens on its detail. The full description of every screen is in
   uncordon and drain a node (the plan first: what is evicted, what is left,
   what is lost, which PodDisruptionBudgets hold; then one pod after the
   other, with Retry and Stop), run a CronJob now, suspend and resume it, Argo CD
-  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Crossplane pause and resume, cert-manager renew,
+  sync, refresh and rollback to an earlier deployment, Flux reconcile, suspend and resume, Argo Rollouts promote, abort, retry, restart, pause and resume, Crossplane pause and resume, cert-manager renew,
   External Secrets refresh, CloudNativePG restart and switch primary, Velero back up now, pause and
   unpause a schedule, restore and delete a backup (through a
   DeleteBackupRequest), read a backup's or a restore's log, contents and
@@ -511,8 +515,9 @@ Each line opens on its detail. The full description of every screen is in
 <summary><b>Links</b>: <code>lookout://</code> opens a page from a notification</summary>
 
 - `lookout://` links open a page from a notification: an alert by its
-  fingerprint, an object, a pod's logs, a machine, with the cluster named in
-  the link. They only navigate. [docs/links.md](docs/links.md) has the
+  fingerprint, an object, a pod's logs, a machine, a search, with the cluster
+  named in the link. They only navigate. A long press on the app's icon offers
+  Search, Machines and Events. [docs/links.md](docs/links.md) has the
   scheme and examples for ntfy and Alertmanager.
 
 </details>
@@ -599,8 +604,8 @@ read-only demo cluster held in the app to explore before importing one.
   and a device without a screen lock cannot write.
 - With the app lock on, the home-screen widget shows counts and cluster
   names, never the name of an object, unless its setup says otherwise (which
-  asks for the unlock). The notifications of drains and port-forwards name
-  none either.
+  asks for the unlock). The notifications of drains, shells and
+  port-forwards name none either.
 
 <details>
 <summary>Read-only clusters, port-forwards, secrets and reports</summary>

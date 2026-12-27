@@ -40,7 +40,7 @@ data class Listed(val group: String, val resource: String, val namespaced: Boole
 }
 
 /** A list the credentials may not read: refused across the cluster and in every namespace tried, or a list without namespaces refused. */
-class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(txt(R.string.read_list_refused, what.resource), cause)
+class ListRefusedException(val what: Listed, cause: Throwable? = null) : TxtIOException(RoleRefusal.list(what), cause)
 
 /** Nothing has told yet what the credentials may read: no access review answered and no list reached the API server. */
 class AccessUnknownException : TxtIOException(txt(R.string.read_access_unknown))
@@ -117,7 +117,7 @@ private val READS = setOf("get", "list", "watch")
 data class AccessView(
   /** Pods can be listed across the cluster: nothing is narrowed to namespaces. */
   val everyNamespace: Boolean,
-  /** The namespaces read in place of the cluster: the one of the kubeconfig context first, then those the person added. */
+  /** The namespaces read in place of the cluster: the one of the kubeconfig context first, or `default` when it names none ([byDefault]), then those the person added. */
   val namespaces: List<String>,
   /** Nodes can be listed. */
   val nodes: Boolean,
@@ -125,6 +125,12 @@ data class AccessView(
   val refused: Set<Listed> = emptySet(),
   /** Those of [refused] that at least one of [namespaces] refuses too. */
   val inPart: Set<Listed> = emptySet(),
+  /** `default` is among [namespaces] because the kubeconfig context names no namespace. */
+  val byDefault: Boolean = false,
+  /** Those of [namespaces] that let nothing be read of what the cluster refuses: naming them gave nothing. */
+  val closed: Set<String> = emptySet(),
+  /** The one of [closed] the kubeconfig context names, while another of [namespaces] is read: what it refuses is no part missing. */
+  val aside: String? = null,
 ) {
   /** Whether [what] is not read whole even where Lookout looks: refused across the cluster, and not made up for by every one of [namespaces]. */
   fun missing(what: Listed): Boolean = what in refused && (!what.namespaced || namespaces.isEmpty() || what in inPart)
@@ -143,8 +149,12 @@ data class AccessView(
  * A refusal is not for good: an API server that starts refuses for a moment what it allows, and a
  * person may be given a role meanwhile. The list is asked across the cluster again after
  * [ASK_AGAIN_FIRST], then after twice as long each time, [ASK_AGAIN_MOST] at most.
+ *
+ * [home] is the namespace kubectl reads, read before those the person added ([namespaces]): the
+ * one the kubeconfig context names, or `default` when it names none ([named] false), then only
+ * while it lets be listed what the cluster refuses.
  */
-class Access(private val server: String, private val http: OkHttpClient, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val namespaces: suspend () -> List<String>) {
+class Access(private val server: String, private val http: OkHttpClient, private val clock: () -> Long = { System.nanoTime() / 1_000_000 }, private val home: String? = null, private val named: Boolean = true, private val namespaces: suspend () -> List<String>) {
   /** The refusal of a list at [at], which holds for [holds] ms: until then the list is not asked across the cluster. */
   private class Refusal(val at: Long, val holds: Long)
 
@@ -160,6 +170,13 @@ class Access(private val server: String, private val http: OkHttpClient, private
   /** The rules of each namespace and when they were asked. */
   private val rules = ConcurrentHashMap<String, Pair<Long, NamespaceRules>>()
   private val learning = Mutex()
+
+  /** Whether the pods of a namespace may be listed, and when that was asked: by one caller at a time for each ([asking]). */
+  private val podsOf = ConcurrentHashMap<String, Pair<Long, Boolean>>()
+  private val asking = ConcurrentHashMap<String, Mutex>()
+
+  /** The namespaces that answered a list. */
+  private val answered: MutableSet<String> = ConcurrentHashMap.newKeySet()
   private val who = Mutex()
   private var whoAsked = false
   private var user: String? = null
@@ -196,14 +213,17 @@ class Access(private val server: String, private val http: OkHttpClient, private
     if (!what.namespaced) throw ListRefusedException(what, said)
     // A namespace's 403 tells why when an access review kept the list from being asked across the cluster (no credentials reached the server, say).
     val inNamespace = AtomicReference<KubeApiException?>()
-    val asked = namespaces().distinct()
+    val asked = inPlace()
     val answers: Map<String?, T> = coroutineScope {
       asked
         .map { namespace ->
           async {
             if (!rulesOf(namespace).mayList(what)) return@async null
             try {
-              (namespace to read(namespace)).also { learned = true }
+              (namespace to read(namespace)).also {
+                learned = true
+                answered += namespace
+              }
             } catch (e: KubeApiException) {
               if (e.code != FORBIDDEN) throw e
               learned = true
@@ -216,7 +236,9 @@ class Access(private val server: String, private val http: OkHttpClient, private
         .filterNotNull()
         .toMap()
     }
-    if (answers.size < asked.size) inPart += what else inPart -= what
+    val left = asked.filter { it !in answers }
+    val spared = if (left.isEmpty()) null else aside(asked)
+    if (left.any { it != spared }) inPart += what else inPart -= what
     if (answers.isEmpty()) throw ListRefusedException(what, said ?: inNamespace.get())
     return answers
   }
@@ -235,15 +257,58 @@ class Access(private val server: String, private val http: OkHttpClient, private
   suspend fun view(): AccessView {
     askOnce()
     if (!learned) throw AccessUnknownException()
-    return AccessView(everyNamespace = !refused.containsKey(Listed.PODS), namespaces = namespaces(), nodes = !refused.containsKey(Listed.NODES), refused = refused.keys.toSet(), inPart = inPart.toSet())
+    val added = namespaces()
+    val read = if (refused.isEmpty()) (listOfNotNull(home.takeIf { named }) + added).distinct() else inPlace()
+    val everyNamespace = !refused.containsKey(Listed.PODS)
+    return AccessView(
+      everyNamespace = everyNamespace,
+      namespaces = read,
+      nodes = !refused.containsKey(Listed.NODES),
+      refused = refused.keys.toSet(),
+      inPart = inPart.toSet(),
+      byDefault = !named && home in read && home !in added,
+      closed = if (everyNamespace) emptySet() else coroutineScope { read.map { namespace -> async { namespace.takeIf { closed(it) } } }.awaitAll().filterNotNull().toSet() },
+      aside = if (everyNamespace) null else aside(read),
+    )
   }
+
+  /** The namespaces read in place of the cluster. */
+  private suspend fun inPlace(): List<String> = (listOfNotNull(home?.takeIf { named || opens(it) }) + namespaces()).distinct()
+
+  /**
+   * Whether [namespace] lets be listed something the cluster refuses. Rules that are not all told
+   * leave it open: its pods are then asked about.
+   */
+  private suspend fun opens(namespace: String): Boolean {
+    val known = rulesOf(namespace)
+    return known.listARefused() || (known.incomplete && refused.containsKey(Listed.PODS) && mayListPods(namespace) == true)
+  }
+
+  /** Whether [namespace] lets nothing be listed of what the cluster refuses, as far as it is told. */
+  private suspend fun closed(namespace: String): Boolean {
+    if (namespace in answered) return false
+    val known = rulesOf(namespace)
+    return !known.listARefused() && (!known.incomplete || mayListPods(namespace) == false)
+  }
+
+  /** Whether they let a list the cluster refuses be read: the rules of a namespace hold the rights given across the cluster too, which bring nothing more there. */
+  private fun NamespaceRules.listARefused(): Boolean = refused.keys.any { list -> list.namespaced && rules.any { it.lists(list) } }
+
+  /** [home], when it is closed and another of [read] is not: the kubeconfig names it, and the person reads elsewhere. */
+  private suspend fun aside(read: List<String>): String? = home?.takeIf { it in read && read.size > 1 && closed(it) && read.any { other -> other != it && !closed(other) } }
+
+  /** Whether the pods of [namespace] may be listed, asked every [ASK_AGAIN_MOST] at most; null when the API server does not say. */
+  private suspend fun mayListPods(namespace: String): Boolean? =
+    asking.getOrPut(namespace) { Mutex() }.withLock {
+      podsOf[namespace]?.takeIf { (at, _) -> clock() - at < ASK_AGAIN_MOST }?.second ?: runCatching { mayList(Listed.PODS, namespace) }.getOrNull()?.also { podsOf[namespace] = clock() to it }
+    }
 
   /**
    * What the credentials may do in [namespace]; [NamespaceRules.UNKNOWN] when the API server does
    * not say. Null for the objects without a namespace: the rules of any namespace hold those given
    * across the cluster too, so those of the first one read are used.
    */
-  suspend fun rules(namespace: String?): NamespaceRules = rulesOf(namespace ?: namespaces().firstOrNull() ?: "default")
+  suspend fun rules(namespace: String?): NamespaceRules = rulesOf(namespace ?: home ?: namespaces().firstOrNull() ?: DEFAULT)
 
   /** Whether any list of [namespace] may be read ([NamespaceRules.mayRead]), asked now: a role may just have been given. */
   suspend fun mayRead(namespace: String): Boolean {
@@ -262,7 +327,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
       coroutineScope {
         Listed.ASKED_FIRST.map { what ->
             async {
-              val allowed = runCatching { mayListEverywhere(what) }.getOrNull() ?: return@async
+              val allowed = runCatching { mayList(what) }.getOrNull() ?: return@async
               learned = true
               if (!allowed) refused[what] = Refusal(clock(), ASK_AGAIN_FIRST)
             }
@@ -301,7 +366,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
     return (runCatching { reviewRules(namespace) }.getOrNull() ?: NamespaceRules.UNKNOWN).also { rules[namespace] = clock() to it }
   }
 
-  private suspend fun mayListEverywhere(what: Listed): Boolean {
+  /** Whether [what] may be listed in [namespace], or across the cluster without one. */
+  private suspend fun mayList(what: Listed, namespace: String? = null): Boolean {
     val review = buildJsonObject {
       put("apiVersion", "authorization.k8s.io/v1")
       put("kind", "SelfSubjectAccessReview")
@@ -310,6 +376,7 @@ class Access(private val server: String, private val http: OkHttpClient, private
           put("verb", "list")
           put("group", what.group)
           put("resource", what.resource)
+          namespace?.let { put("namespace", it) }
         }
       }
     }
@@ -336,6 +403,8 @@ class Access(private val server: String, private val http: OkHttpClient, private
     }
 
   companion object {
+    /** The namespace kubectl reads when the context names none. */
+    const val DEFAULT = "default"
     private const val FORBIDDEN = 403
     private const val TOO_MANY = 429
     private const val SERVER_ERROR = 500

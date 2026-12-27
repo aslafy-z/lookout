@@ -23,7 +23,7 @@ data class OAuthTokens(val accessToken: String, val expiresAt: Long?, val refres
  */
 class OAuthEndpoint(private val http: OkHttpClient, private val tokenUrl: String) {
 
-  /** Tokens for [form], or the failure the endpoint gave: [CredentialsRefused] for a 4xx. [what] names the call. */
+  /** Tokens for [form], or the failure the endpoint gave, [CredentialsRefused] when it refused them. [what] names the call. */
   fun tokens(form: Map<String, String>, now: Long, what: Txt, previousRefresh: String? = null): OAuthTokens {
     val answer = post(tokenUrl, form)
     return granted(answer, now, previousRefresh) ?: throw failure(answer, what, said(answer))
@@ -43,7 +43,7 @@ class OAuthEndpoint(private val http: OkHttpClient, private val tokenUrl: String
       "slow_down" -> DevicePoll.SlowDown
       "expired_token", "code_expired" -> DevicePoll.Expired
       "access_denied", "authorization_declined" -> DevicePoll.Denied
-      else -> DevicePoll.Failed(failure(answer, what, said(answer)).message.orEmpty())
+      else -> if (answer.passing) DevicePoll.Unreachable else DevicePoll.Failed(failure(answer, what, said(answer)).message.orEmpty())
     }
   }
 

@@ -123,6 +123,10 @@ class ConfigPreviewTest {
     assertEquals("kind: Config\n", Incoming.ofBytes("kind: Config\n".toByteArray()).text)
     // A byte order mark some editors write is not part of the file.
     assertEquals("kind: Config\n", Incoming.ofBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + "kind: Config\n".toByteArray()).text)
+    // `>` in Windows PowerShell 5 writes UTF-16.
+    val mark = "\uFEFF"
+    assertEquals("kind: Config # é\r\n", Incoming.ofBytes((mark + "kind: Config # é\r\n").toByteArray(Charsets.UTF_16LE)).text)
+    assertEquals("kind: Config\n", Incoming.ofBytes((mark + "kind: Config\n").toByteArray(Charsets.UTF_16BE)).text)
     assertEquals("Lookout could not read what was shared.", Incoming.ofBytes(null).refusal!!.en())
     assertEquals("This is too large to be a kubeconfig or a talosconfig.", Incoming.ofBytes(ByteArray(Incoming.MAX_BYTES + 1)).refusal!!.en())
     assertNull(Incoming.ofBytes(ByteArray(Incoming.MAX_BYTES + 1)).text)

@@ -32,7 +32,7 @@ class MonitoringRefusalsTest {
   fun aRuleNoServerTookSaysThatItDoesNotRunAndWhy() {
     val vm = obj("VMRule", """{"updateStatus":"operational","reason":"$error","conditions":[${applied("main.mon.vmalert", ok = false)}]}""")
     assertEquals("None of its rules runs. vmalert main refused it: $error", said(vm, "VMRule"))
-    assertEquals(said(vm, "VMRule"), MetricsPages.rules(vm).en().problem)
+    assertEquals(said(vm, "VMRule"), MetricsPages.rules(vm, now).en().problem)
     val prometheus = obj("PrometheusRule", """{"bindings":[${bound("prometheuses", "k8s", ok = false)}]}""")
     assertEquals("None of its rules runs. Prometheus k8s refused it: $error", said(prometheus, "PrometheusRule"))
     assertEquals("None of its routes is used. Alertmanager main refused it: $error", said(obj("AlertmanagerConfig", """{"bindings":[${bound("alertmanagers", "main", ok = false)}]}"""), "AlertmanagerConfig"))
@@ -74,7 +74,9 @@ class MonitoringRefusalsTest {
   fun aFailureOfTheVersionBeforeSaysNothingOfThisOne() {
     val old = applied("main.mon.vmalert", ok = false, seen = 2)
     assertNull(said(obj("VMRule", """{"observedGeneration":2,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
-    assertEquals("the operator could not read the change", "None of its rules runs. $error", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[$old]}"""), "VMRule"))
+    assertEquals("the operator could not read the change", "None of its rules runs. cannot parse", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"cannot parse","conditions":[$old]}"""), "VMRule"))
+    val gone = applied("old.mon.vmalert", ok = false, seen = 2)
+    assertNull("summed up from the answer to it", said(obj("VMRule", """{"observedGeneration":3,"updateStatus":"failed","reason":"$error","conditions":[$gone,${applied("main.mon.vmalert", ok = true)}]}"""), "VMRule"))
   }
 
   @Test

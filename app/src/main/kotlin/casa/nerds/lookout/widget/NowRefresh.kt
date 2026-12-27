@@ -65,7 +65,7 @@ object NowRefresh {
   /** A cluster whose nodes and pods have not answered by then counts as unreachable; the other lists still on their way are left out. */
   private const val READ_TIMEOUT = 60_000L
 
-  /** Reads every cluster a widget reports on and whose wait after failures is over, all at once, drawing the widgets as each read ends. */
+  /** Reads every cluster a widget reports on, whose wait after failures is over and that the app has not just read, all at once, drawing the widgets as each read ends. */
   suspend fun run(app: LookoutApplication) {
     app.clusters.awaitLoaded()
     val settings = WidgetSettings(app)
@@ -74,9 +74,14 @@ object NowRefresh {
     val clusters = RefreshSchedule.clusters(ids.map { settings.clusters(it) }, app.clusters.clusters.value, app.clusters.selected.value)
     val interval = settings.interval.millis.takeIf { it > 0 } ?: RefreshInterval.DEFAULT.millis
     val now = System.currentTimeMillis()
-    // The snapshot is opened only for a cluster that failed: the app may have read it since.
-    val standing = clusters.associate { c -> c.key to statuses[c.key].let { s -> if (s?.trouble == null) s else RefreshSchedule.standing(s, app.nowSnapshots.read(c.key)?.savedAt) } }
-    val due = clusters.filter { RefreshSchedule.due(standing[it.key], now, interval) }
+    // A snapshot is opened only for a cluster that failed, which the app may have read since, or when it was just written.
+    val savedAt =
+      clusters.associate { c ->
+        val opened = statuses[c.key]?.trouble != null || RefreshSchedule.recent(app.nowSnapshots.writtenAt(c.key), now, interval)
+        c.key to if (opened) app.nowSnapshots.read(c.key)?.savedAt else null
+      }
+    val standing = clusters.associate { it.key to RefreshSchedule.standing(statuses[it.key], savedAt[it.key]) }
+    val due = clusters.filter { !RefreshSchedule.recent(savedAt[it.key], now, interval) && RefreshSchedule.due(standing[it.key], now, interval) }
     if (due.isEmpty()) NowWidgets.draw(app)
     else readEach(due, _reading, { read(app, it) }, { cluster, trouble -> if (app.clusters.clusters.value.any { it.key == cluster.key }) statuses[cluster.key] = RefreshSchedule.after(standing[cluster.key], System.currentTimeMillis(), trouble) }) { NowWidgets.draw(app) }
   }

@@ -21,6 +21,12 @@ class KindPagesTest {
   private fun json(s: String) = Json.parseToJsonElement(s).jsonObject
 
   @Test
+  fun aWorkloadSaysHowLongItsPodsTakeToCountAndToStop() {
+    val spec = json("""{"metadata":{},"spec":{"replicas":1,"minReadySeconds":30,"template":{"spec":{"terminationGracePeriodSeconds":120,"containers":[]}}}}""")
+    assertEquals(listOf("Strategy" to "RollingUpdate · counts once ready for 30 s", "Time to stop" to "2 min"), KindPages.workload(spec, "Deployment").details.en())
+  }
+
+  @Test
   fun aDeploymentMidRollout() {
     val read =
       KindPages.workload(
@@ -42,6 +48,21 @@ class KindPagesTest {
     assertEquals("nginx:1.27", page.entries.single().image)
     assertEquals(listOf("Ports" to "53/UDP\u00A0dns · 8080"), page.entries.single().more)
     assertEquals(listOf("Revision"), page.rows.map { it.first })
+  }
+
+  @Test
+  fun whereThePodsOfAWorkloadMayRunIsAmongItsDetails() {
+    val template =
+      """{"metadata":{"labels":{"app":"web"}},"spec":{"nodeSelector":{"disktype":"ssd"},
+      "affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"kubernetes.io/hostname","labelSelector":{"matchLabels":{"app":"web"}}}]}},
+      "topologySpreadConstraints":[{"maxSkew":1,"topologyKey":"topology.kubernetes.io/zone","whenUnsatisfiable":"DoNotSchedule"}]}}"""
+    val said = listOf("Only on" to "disktype=ssd", "Placement" to "One per node (app=web) · Spread by zone, max skew 1")
+    val spec = json("""{"spec":{"template":$template}}""")
+    assertEquals(said, KindPages.workload(spec, "StatefulSet").details.en().drop(1))
+    assertEquals(said, KindPages.replicaSet(spec).details.en())
+    assertEquals(said, KindPages.job(spec).details.en())
+    assertEquals(said, KindPages.cronJob(json("""{"spec":{"jobTemplate":{"spec":{"template":$template}}}}"""), emptyList()).details.en())
+    assertEquals(emptyList<Pair<String, String>>(), KindPages.replicaSet(json("""{"spec":{"template":{"spec":{"containers":[]}}}}""")).details.en())
   }
 
   @Test
@@ -95,12 +116,12 @@ class KindPagesTest {
   private val today = Instant.now().truncatedTo(ChronoUnit.SECONDS)
 
   /** The page of a TLS Secret whose certificate lasts [days] and has [left], for [names]. */
-  private fun tls(days: Long, left: Duration, vararg names: String): KindPage {
+  private fun tls(days: Long, left: Duration, vararg names: String, annotations: String = ""): KindPage {
     val end = today.plus(left)
     val certificate = HeldCertificate.Builder().commonName("tv").validityInterval(end.minus(Duration.ofDays(days)).toEpochMilli(), end.toEpochMilli())
     names.forEach(certificate::addSubjectAlternativeName)
     fun b64(pem: String) = Base64.getEncoder().encodeToString(pem.toByteArray())
-    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
+    return certificate.build().let { KindPages.secret(json("""{"type":"kubernetes.io/tls","metadata":{"annotations":{$annotations}},"data":{"tls.crt":"${b64(it.certificatePem())}","tls.key":"${b64(it.privateKeyPkcs8Pem())}"}}""")) }
   }
 
   @Test
@@ -127,6 +148,14 @@ class KindPagesTest {
     // One made for a week is renewed in its last days: it is late only past three quarters of its life.
     assertNull(tls(8, Duration.ofHours(3 * 24 + 12), "tv.lab").health)
     assertEquals(PageHealth.WARN, tls(8, Duration.ofHours(24 + 12), "tv.lab").health)
+  }
+
+  @Test
+  fun aCertificateThatAnObjectRenewsIsLeftToThatObjectUntilItsLastDays() {
+    val renewed = """"cert-manager.io/certificate-name":"tv-tls""""
+    fun health(days: Long) = tls(90, Duration.ofHours(days * 24 + 12), "tv.lab", annotations = renewed).health
+    assertNull("one with renewBefore: 240h is not due yet", health(12))
+    assertEquals("its Certificate may be gone", PageHealth.WARN, health(6))
   }
 
   @Test
@@ -275,6 +304,18 @@ class KindPagesTest {
   }
 
   @Test
+  fun aClaimSaysHowTheChangeOfItsAttributesClassGoes() {
+    fun page(status: String) =
+      KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","volumeAttributesClassName":"gold"},"status":{"phase":"Bound"$status}}"""), emptyList())
+    fun of(page: KindPage) = page.links.last().second.name to page.en().rows
+    val change = ""","currentVolumeAttributesClassName":"silver","modifyVolumeStatus":{"targetVolumeAttributesClassName":"gold","status":"""
+    assertEquals("silver" to listOf("Attributes class" to "changing to gold"), of(page("""$change"InProgress"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold asked, not applied yet"), of(page("""$change"Pending"}""")))
+    assertEquals("silver" to listOf("Attributes class" to "gold refused by its driver"), of(page("""$change"Infeasible"}""")))
+    assertEquals("the chip names it", "gold" to emptyList<Any>(), of(page("")))
+  }
+
+  @Test
   fun aClaimSaysWhatItAskedForWhenItGotAnotherSize() {
     fun rows(asked: String) =
       KindPages.pvc(json("""{"metadata":{"name":"data","namespace":"media"},"spec":{"storageClassName":"fast","resources":{"requests":{"storage":"$asked"}}},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}"""), null).en().rows
@@ -298,7 +339,8 @@ class KindPagesTest {
   @Test
   fun aClaimWhosePodsAreRefusedCountsNoneThatMountIt() {
     val claim = json("""{"metadata":{"name":"data","namespace":"media"},"status":{"phase":"Bound","capacity":{"storage":"10Gi"}}}""")
-    assertEquals(listOf("Bound", "10Gi", "2"), KindPages.pvc(claim, listOf("app-0", "app-1")).en().stats.map { it.value })
+    assertEquals("they are listed", listOf("Bound", "10Gi"), KindPages.pvc(claim, listOf("app-0", "app-1")).en().stats.map { it.value })
+    assertEquals(Stat("0", "pods mount it"), KindPages.pvc(claim, emptyList()).en().stats.last())
     // Not "0 pods mount it": the section of the pods that mount it says why.
     assertEquals(listOf("Bound", "10Gi"), KindPages.pvc(claim, null).en().stats.map { it.value })
   }

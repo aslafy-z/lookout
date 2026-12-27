@@ -12,13 +12,17 @@ the API server, which kubeconfig fields are read and the format of the
 codes). A context stored already under the same name for the same server
 takes the credentials of an imported file and keeps its settings (name,
 color, read-only switch, pins, Talos pairing), whatever else either file
-holds; the others are added, and the sheet says which is which. A context
+holds; the others are added, and the sheet says which is which. At an
+address that is the device itself, which every k3s and kind writes under the
+same name, it is the same cluster only with the same CA. A context
 whose name is stored for another server is added as a second cluster: the
 sheet names that server, and it starts read-only when the stored one is. Each context,
 on the sheet and in the first run, says in amber when the certificate of its
 server or of its OpenID Connect issuer is not checked, then the proxy it goes
-through and who it acts as. When several are not checked, each has a short tag
-and what it means stands once under them. One stored already also names what is not as
+through and who it acts as; and, for an address that is the device itself
+(`127.0.0.1`, as k3s and kind write it), that the computer's is to be
+given. When several are not checked, each has a short tag and what it means
+stands once under them. One stored already also names what is not as
 stored: that check, the proxy, the CA, the TLS server name, the identity. A stored file
 Lookout can no longer open (the Keystore key that sealed it is gone, as
 after a restore from a backup, or it no longer reads as a kubeconfig) is
@@ -34,7 +38,7 @@ it replaces a stored file and which cluster a talosconfig is paired with,
 and stores it on **Add** only. The clusters of a kubeconfig come ticked, with
 the rows of the first run: what is unticked is not stored, and leaves a
 cluster already on the device as it is; one that cannot open cannot be
-ticked; a new one can take a name and a color. **Start read-only**, on, is
+ticked; a new one can take a name, another address and a color. **Start read-only**, on, is
 for the new ones. Once added, a cluster that came alone is tried: the sheet
 shows its version and nodes, or why it does not answer, and **Use this
 cluster** when another is in use. A talosconfig replaces the stored contexts
@@ -98,7 +102,15 @@ change sheet, the target of each shell and forward, and the title of
 each unlock. The cluster page keeps the context name in a line
 under its title. Links still name the context, which is what other
 devices know. Removing the kubeconfig forgets the names of its contexts.
-Act as, right after the sign-in, sets who every call to the cluster acts
+Change address, in the same menu (in sight when the address is the device
+itself, and under a cluster just added that does not answer), has the
+cluster reached elsewhere than its kubeconfig says: an address with or
+without `https://`, kept on the device and never written into the
+kubeconfig, whose own then stands under Connection. The certificate may name
+either address, or the `tls-server-name` when there is one. Saving forgets
+what was read, as Act as does; the same file imported again keeps the
+address, and a link names the cluster by either.
+Act as, right after the sign-in and what may not be read, sets who every call to the cluster acts
 as (`kubectl --as`): a user and its groups, a UID and extra fields under
 Details, from the kubeconfig's `as` fields until changed, kept on the
 device and never written into the kubeconfig. Change opens a sheet with
@@ -153,7 +165,8 @@ later).
 Credentials bound to one or a few namespaces work.
 When they cannot list across the cluster (the API server says so in a
 `SelfSubjectAccessReview`, or answers 403), Lookout reads the same lists
-in the namespace of the kubeconfig context and in the namespaces added on
+in the namespace of the kubeconfig context (`default` when it names none, as
+kubectl does, if it lets read what the cluster refuses) and in the namespaces added on
 the cluster page, and merges them: Now, the search index, Events (a list
 and a watch per namespace) and the object pages show what those
 namespaces hold, with no failure line for the rest. A
@@ -161,11 +174,20 @@ namespaces hold, with no failure line for the rest. A
 the others are not asked. A list refused as a whole, a kind without a
 namespace (nodes, namespaces, storage classes) or one no namespace lets
 read, is refused, never empty: its read fails as not allowed, as any
-page that reads it says. Machines says once that nodes cannot be listed.
+page that reads it says. Machines says once that nodes may not be listed,
+with See access. When Browse found nothing and some kinds were refused, it
+says that these credentials may not read everything, with See access, in
+place of "0 objects"; nor does it count while a list it needs fails. A new
+object is offered the namespaces read, an empty one too.
+A cluster just added says it under its name, "Answers · Kubernetes v1.34.0 ·
+reads shop only"; when nothing can be read before a namespace is named, or
+nothing in the one its context names ("may not list pods in default"), that
+line is amber and the field to name it is under it.
 The cluster page lists, a row each, the namespaces read (the one of the
-kubeconfig says so, the added ones have Remove; a name where nothing may be
+kubeconfig says so, and when its pods are refused, the added ones have Remove; a name where nothing may be
 read, a typo most of the time, is not added and says so; the namespaces the
-other contexts of the same server and user name are offered, a tap each), and names, a line each,
+other contexts of the same server and user name, in the file kept or in one
+imported since, are offered, a tap each), and names, a line each,
 the lists refused across the cluster and the integrations Now cannot read.
 The page of a workload (Deployment, StatefulSet, DaemonSet, ReplicaSet,
 Job) or of a PodDisruptionBudget whose pods may not be listed shows the
@@ -175,9 +197,9 @@ where the kind has them; Logs, Shell and port forwarding need one), and
 says under Pods (Pods covered for a budget), in a gray notice with See access, that these
 credentials may not list the pods in its namespace. So do the pages
 whose pods are a part of them: a Namespace (without its figures of pods
-ready, failing and objects), a PersistentVolumeClaim (under Mounted by,
-without its count of pods that mount it; its Files says the machine that
-holds its files is not known), a VerticalPodAutoscaler
+ready, failing and objects), a PersistentVolumeClaim (under Mounted by;
+its Files says the machine that holds its files is not known), a
+VerticalPodAutoscaler
 (whose containers then show no requests of running pods), and a
 Prometheus, PrometheusAgent, Alertmanager or ThanosRuler of the
 Prometheus operator and a VMAlertmanager. A pod list refused for the
@@ -262,6 +284,12 @@ own, opened in the browser
   issuer refuses the renewal, or the ID token expires without a refresh
   token, the reads stop and Now and the cluster's page offer **Sign in
   again**. An issuer that cannot be reached signs nobody out.
+- **Where a person is when the sign-in ends**: any page that reads says
+  "Signed out" with **Sign in**, which opens the sign-in over it. A sheet
+  keeps what was picked or typed in it: its button says **Sign in**, and
+  once that is done the sheet checks the change again and waits for its own
+  button to be tapped. A log opens again by itself after a sign-in, and so
+  does a terminal whose shell was unlocked already.
 - The cluster's page shows the issuer, the client ID, who is signed in
   (the `email` claim, else `sub`) and when the ID token expires, with
   **Sign in again** and **Sign out**, which removes the tokens from the
@@ -308,8 +336,12 @@ The region of an EKS cluster comes from `--region`, `AWS_REGION` or
   expires and once when the API server answers 401; requests that go out
   together share one. When the cloud refuses the credentials (a revoked
   key, a spent refresh token, the same key refused again), the reads stop
-  and Now and the cluster's page offer **Sign in again**. A cloud that
+  and Now, the cluster's page and wherever a person is offer to sign in
+  again, as for OpenID Connect. A cloud that
   cannot be reached signs nobody out: the token is used while it lasts.
+  The temporary credentials of an AWS role are kept in memory until they
+  near their end, for the key or the sign-in and the role they were made
+  from: another role is asked for at once, and signing out drops them.
 - **The cluster's page**, signed out, starts with that card and leaves
   out what needs the connection (access, versions, integrations, Talos,
   node shell pods): the card is the one place that says why, and Rescan
@@ -358,8 +390,17 @@ in Settings.
 - **Add a cluster**: a kubeconfig from a file, the clipboard or QR codes,
   or shared from another app.
 - **Clusters found**: every cluster of the kubeconfig, ticked. What is
-  unticked is not stored, credentials included. The pencil gives a name
-  (a cloud's long context starts with the cluster's own) and a color. One
+  unticked is not stored, credentials included. Contexts that differ by
+  their namespace only (the same server, reached the same way with the same
+  credentials) are one row, "prod" with "3 namespaces · shop, billing, ops":
+  one cluster is stored, under the context already on this device, else the
+  one without a namespace, else the one in use, and the others' namespaces
+  are read with its own when the credentials may not list across the
+  cluster. One removed by hand on the cluster page stays off when the file
+  is imported again, and the row does not count it; a name new in the file
+  comes in. The pencil gives a name (a cloud's long context starts with the
+  cluster's own; two rows never start with the same one) and a color, and
+  keeps the contexts of a row apart, a cluster each. One
   that cannot open says why and cannot be ticked. **Start read-only** is
   on for all of them; each has its switch on its page afterwards.
 - **Clusters added**: Lookout tries the one in use and shows its
@@ -368,7 +409,7 @@ in Settings.
   kubeconfig** goes back to the ways in. Another can be picked to open
   first, and one that signs in has its **Sign in** button.
   Under "Optional": the talosconfig, once the cluster's nodes report Talos
-  or could not be read, the app lock and, on a build that follows a
+  or could not be read (not when the credentials may not list them), the app lock and, on a build that follows a
   release channel, automatic updates.
 
 ## Demo cluster

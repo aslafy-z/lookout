@@ -37,7 +37,7 @@ class RollbackRefsTest {
         }
       }
     }
-    return KubeWrites(server.url("").toString().trimEnd('/'), server.client).apply(WriteAction.Rollback("web", "site", "site-1", 2, emptyList(), 1, emptyList()), dryRun)
+    return KubeWrites(server.url("").toString().trimEnd('/'), server.client).apply(WriteAction.Rollback("web", "site", "site-1", 2, 1, emptyList()), dryRun)
   }
 
   @Test

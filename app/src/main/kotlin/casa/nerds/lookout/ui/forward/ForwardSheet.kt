@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.forward
 
+import casa.nerds.lookout.ui.components.Details
 import casa.nerds.lookout.ui.components.AnswerError
 import casa.nerds.lookout.ui.components.ReadFailed
 import casa.nerds.lookout.ui.components.Reading
@@ -29,6 +30,7 @@ import casa.nerds.lookout.ui.components.rememberSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +46,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.ForwardReads
 import casa.nerds.lookout.data.ForwardTarget
+import casa.nerds.lookout.data.PortForward
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.forward.PortForwardService
 import casa.nerds.lookout.kube.ForwardPort
@@ -57,6 +60,8 @@ import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import java.net.URLEncoder
@@ -118,8 +123,14 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   var busy by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   val askNotifications = rememberNotificationsAsk()
+  // Counts the reads of what can be forwarded: one that a sign-in stopped is made again after it.
+  var reads by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    if (loaded == null) reads++
+  }
 
-  LaunchedEffect(Unit) {
+  LaunchedEffect(reads) {
     try {
       val read = choices(app.data(cluster), kind, namespace, name, pods)
       loaded = read
@@ -136,7 +147,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
   val choices = loaded
   val port = typed?.let { it.toIntOrNull()?.takeIf { number -> number in 1..65535 } } ?: picked?.port.takeIf { typed == null }
   val pod = choices?.pod
-  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }) else null
+  val target = if (pod != null && port != null) ForwardTarget(namespace, pod, port, name.takeIf { kind == "Service" && typed == null }, picked?.servicePort.takeIf { kind == "Service" && typed == null }, scheme, WorkloadRef(kind, namespace, name).takeIf { kind in ForwardReads.FOLLOWED }, pods.firstOrNull { kind == "DaemonSet" && it.metadata.name == pod }?.spec?.nodeName) else null
 
   Sheet(onDismissRequest = onDone, sheetState = rememberSheetState()) {
     Column(
@@ -154,6 +165,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       when {
+        choices == null && signIn != null -> Unit
         choices == null -> error?.let { ReadFailed(it) } ?: Reading(stringResource(R.string.forward_loading))
         pod == null -> Text(stringResource(if (kind == "Service") R.string.forward_no_pod else R.string.forward_no_running), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         else -> {
@@ -193,21 +205,26 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
         }
       }
       Text(stringResource(R.string.forward_warning), style = MaterialTheme.typography.bodyMedium)
+      Details(listOf(stringResource(R.string.forward_detail)))
       // A failed read of the ports is told in their place; this is the answer of a start.
-      if (choices != null) error?.let { AnswerError(it) }
+      if (choices != null && signIn == null) error?.let { AnswerError(it) }
       val title = stringResource(R.string.forward_title)
-      Button(
+      if (signIn != null) SignInFirst(signIn)
+      else Button(
         enabled = !busy && target != null,
         onClick = {
           val to = target ?: return@Button
           busy = true
           error = null
           scope.launch {
+            // Until the service holds it, nothing outside the app says that its port is open.
+            var unheld: PortForward? = null
             try {
               askNotifications()
               val proof = requireUnlock(context, title, "$namespace/${to.pod}:${to.port}", cluster)
-              withContext(Dispatchers.IO) { app.data(cluster).forwards.start(app.forwards, to, proof) }
+              withContext(Dispatchers.IO) { unheld = app.data(cluster).forwards.start(app.forwards, to, proof) }
               PortForwardService.start(context)
+              unheld = null
               ForwardsList.open.value = true
               onDone()
             } catch (e: CancellationException) {
@@ -215,6 +232,7 @@ fun ForwardSheet(kind: String, namespace: String, name: String, pods: List<KubeP
             } catch (e: Exception) {
               error = e.message ?: e::class.simpleName
             } finally {
+              unheld?.let { app.forwards.stop(it.id) }
               busy = false
             }
           }

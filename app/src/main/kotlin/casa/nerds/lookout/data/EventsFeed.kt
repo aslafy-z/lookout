@@ -101,7 +101,8 @@ class EventsFeed(
       .flatMapLatest { generation -> follow(generation) }
       // One thread for the map and its writers, off the main thread.
       .flowOn(Dispatchers.Default.limitedParallelism(1))
-      .shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER), replay = 1)
+      // Once nobody follows, the last state goes: the next one starts from the events kept, or from nothing after a clear.
+      .shareIn(scope, SharingStarted.WhileSubscribed(STOP_AFTER, replayExpirationMillis = 0), replay = 1)
 
   /** The events as they are known, counted among the reads of the page that collects them. */
   val state: Flow<EventsFeedState> = shared.onPage(this)

@@ -3,7 +3,9 @@ package casa.nerds.lookout.kube
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.FailureKind
 import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
@@ -25,21 +27,19 @@ data class PodInfo(val namespace: String, val name: String, val labels: Map<Stri
       (spec?.get("containers") as? JsonArray).orEmpty().forEach { c ->
         ((c as? JsonObject)?.get("ports") as? JsonArray).orEmpty().forEach { port ->
           val o = port as? JsonObject ?: return@forEach
-          val name = o.str("name") ?: return@forEach
-          val number = o.str("containerPort")?.toIntOrNull() ?: return@forEach
+          val name = o.text("name") ?: return@forEach
+          val number = o.text("containerPort")?.toIntOrNull() ?: return@forEach
           ports.getOrPut(name) { mutableListOf() }.let { if (number !in it) it += number }
         }
       }
       return PodInfo(
-        meta.str("namespace") ?: return null,
-        meta.str("name") ?: return null,
+        meta.text("namespace") ?: return null,
+        meta.text("name") ?: return null,
         (meta["labels"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() },
-        spec?.str("serviceAccountName"),
+        spec?.text("serviceAccountName"),
         ports,
       )
     }
-
-    private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
   }
 }
 
@@ -49,9 +49,10 @@ data class PodPolicy(val policy: Policy, val ingress: Stance, val egress: Stance
 /**
  * The policies that pick one pod: [policies], and what they make of its traffic together. A
  * direction no policy isolates is open; one they isolate without any rule that lets traffic
- * through is closed; otherwise only what their rules allow passes.
+ * through is closed; otherwise only what their rules allow passes. Most network plugins apply none
+ * of them to a pod on the network of its machine ([onHost]).
  */
-data class PodPolicies(val policies: List<PodPolicy>) {
+data class PodPolicies(val policies: List<PodPolicy>, val onHost: Boolean = false) {
   fun stance(direction: TrafficDirection): Stance {
     val isolating = policies.map { if (direction == TrafficDirection.INGRESS) it.ingress else it.egress }.filter { it != Stance.OPEN }
     return when {
@@ -139,6 +140,8 @@ object NetworkPolicyPages {
       txt(R.string.list_selected_pods),
       picked.map { Entry(it.name, if (policy.namespace == null) raw(it.namespace) else null, target = Ref("Pod", it.namespace, it.name)) },
       headline = headline(policy),
+      problem = policy.refused?.ifEmpty { null }?.let(::raw),
+      health = PageHealth.WARN.takeIf { policy.refused != null },
       links = links.map { (ref, label) -> label to ref },
       search = search(policy),
       lists = lists,
@@ -159,6 +162,7 @@ object NetworkPolicyPages {
 
   /** What [policy] makes of incoming and outgoing traffic, in a few words. */
   fun headline(policy: Policy): Txt {
+    if (policy.refused != null) return txt(R.string.netpol_refused)
     val parts =
       listOfNotNull(
         when (policy.stance(TrafficDirection.INGRESS)) {
@@ -184,7 +188,7 @@ object NetworkPolicyPages {
         .map { PodPolicy(it, it.stance(TrafficDirection.INGRESS), it.stance(TrafficDirection.EGRESS)) }
     )
 
-  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. */
+  /** The rows of a pod's page for [p]: what each direction becomes, in one when it is the same, then each policy, opening its page. The line of the only one says it all; with one that Cilium refused, whose former version may hold, their sum cannot be told. */
   fun podRows(p: PodPolicies): Pair<List<Pair<Txt, Txt>>, List<Entry>> {
     fun said(s: Stance) =
       when (s) {
@@ -194,9 +198,12 @@ object NetworkPolicyPages {
       }
     val incoming = p.stance(TrafficDirection.INGRESS)
     val outgoing = p.stance(TrafficDirection.EGRESS)
+    val refused = p.policies.map { it.policy }.filter { it.refused != null }
     val rows =
       when {
-        p.policies.isEmpty() -> emptyList()
+        p.onHost && p.policies.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpol_pod_on_host)))
+        p.policies.size < 2 -> emptyList()
+        refused.isNotEmpty() -> listOf(row(R.string.label_both_ways, txt(R.string.netpath_refused, refused.joinToString(", ") { it.name })))
         incoming == outgoing -> listOf(row(R.string.label_both_ways, said(incoming)))
         else -> listOf(row(R.string.label_incoming, said(incoming)), row(R.string.label_outgoing, said(outgoing)))
       }
@@ -275,10 +282,7 @@ object NetworkPolicyPages {
       else -> emptyList()
     }
 
-  private fun names(pods: List<PodInfo>, ns: String?): Txt {
-    val shown = pods.take(NAMES).joinToString(", ") { if (ns == it.namespace) it.name else "${it.namespace}/${it.name}" }
-    return if (pods.size > NAMES) txt(R.string.netpol_and_more, shown, pods.size - NAMES) else raw(shown)
-  }
+  private fun names(pods: List<PodInfo>, ns: String?): Txt = raw(few(pods.map { if (ns == it.namespace) it.name else "${it.namespace}/${it.name}" }, NAMES))
 
   private const val NAMES = 3
 

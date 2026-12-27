@@ -22,7 +22,7 @@ class ApiPathTest {
 
   @Test
   fun aNameThatLeadsElsewhereIsRefused() {
-    for (name in listOf("../../configmaps/web", "..", ".", "web/..", "%2e%2E/web", "..%2Fweb", "..\\web", ".\t./web", ".. ", "web#", "web?a#")) {
+    for (name in listOf("../../configmaps/web", "..", ".", "web/..", "%2e%2E/web", "..%2Fweb", "..\\web", ".\t./web", ".%\t2e/web", "%2\ne./web", ".. ", "web#", "web?a#")) {
       val refused = runCatching { ApiPath.url(server, "/api/v1/namespaces/shop/pods/$name") }.exceptionOrNull()
       assertTrue("$name: $refused", refused is ApiPathException)
     }

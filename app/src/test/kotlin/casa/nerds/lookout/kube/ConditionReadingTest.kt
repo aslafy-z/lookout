@@ -53,6 +53,17 @@ class ConditionReadingTest {
     assertEquals(Verdict.FINE to "Rolled out", read("Progressing", "True", "NewReplicaSetAvailable").said())
   }
 
+  /** What Argo Rollouts writes on a Rollout all along an update. */
+  @Test
+  fun anUpdateUnderWayIsNoTrouble() {
+    assertEquals(Verdict.WAITING, read("Healthy", "False", "RolloutHealthy").verdict)
+    assertEquals(Verdict.WAITING, read("Completed", "False", "RolloutCompleted").verdict)
+    assertEquals(Verdict.FINE, read("Healthy", "True", "RolloutHealthy").verdict)
+    assertEquals("of another kind", Verdict.BROKEN, read("Healthy", "False").verdict)
+    assertEquals(Verdict.LOOK, read("Progressing", "False", "RolloutAborted").verdict)
+    assertEquals(Verdict.LOOK, read("InvalidSpec", "True", "InvalidSpec").verdict)
+  }
+
   @Test
   fun anUnknownTypeOrStatusIsWrittenAsTheClusterDoes() {
     val other = read("PolicyApproved", "False", "NotEvaluated")
@@ -80,6 +91,12 @@ class ConditionReadingTest {
     assertEquals(Verdict.LOOK, read("NamespaceFinalizersRemaining", "True", "SomeFinalizersRemain").verdict)
     assertEquals(Verdict.FINE, read("NamespaceContentRemaining", "False", "ContentRemoved").verdict)
     assertEquals(Verdict.LOOK, read("NonStructuralSchema", "True", "Violations").verdict)
+  }
+
+  @Test
+  fun aVolumeGivenAnotherClassIsUnderWayAndOneThatCannotBeNeedsALook() {
+    assertEquals(Verdict.WAITING, read("ModifyingVolume", "True").verdict)
+    assertEquals(Verdict.LOOK, read("ModifyVolumeError", "True").verdict)
   }
 
   @Test
@@ -157,19 +174,21 @@ class ConditionReadingTest {
         )
         .associate { it.type to ConditionReadings.read(it).verdict }
     // What the node problem detector sets on every node of a managed cluster: a healthy one has them all False.
-    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "VMEventScheduled", "KernelDeadlock", "MemoryPressure")
+    val detector = listOf("FrequentKubeletRestart", "FrequentContainerdRestart", "FrequentUnregisterNetDevice", "CorruptDockerOverlay2", "KernelDeadlock", "MemoryPressure")
     assertEquals(setOf(Verdict.FINE), verdicts("v1", *detector.map { it to "False" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.LOOK), verdicts("v1", *detector.map { it to "True" }.toTypedArray()).values.toSet())
     // Those that say a part works, and Ready itself.
     assertEquals(mapOf("Ready" to Verdict.FINE, "KernelReady" to Verdict.FINE, "EtcdIsVoter" to Verdict.FINE), verdicts("v1", "Ready" to "True", "KernelReady" to "True", "EtcdIsVoter" to "True"))
     assertEquals(mapOf("Ready" to Verdict.BROKEN, "KernelReady" to Verdict.LOOK), verdicts("v1", "Ready" to "False", "KernelReady" to "False"))
-    // What Kubernetes keeps for the person who looks after the machine.
-    val upkeep = listOf("GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    // What Kubernetes keeps for the person who looks after the machine, and what a cloud is about to do to it.
+    val upkeep = listOf("GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress", "VMEventScheduled")
     assertEquals(setOf(Verdict.WAITING), verdicts("v1", *upkeep.map { it to "True" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", *upkeep.map { it to "False" }.toTypedArray()).values.toSet())
     assertEquals(setOf(Verdict.FINE), verdicts("v1", "Drained" to "True", "MaintenancePlanned" to "True").values.toSet())
-    // The Node of a storage system has conditions of its own.
+    // The Node of a storage system has conditions of its own, and its job leaves a volume being rebuilt for the next run.
     assertEquals(mapOf("Schedulable" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "Schedulable" to "True"))
+    assertEquals(mapOf("VolumesSkipped" to Verdict.WAITING), verdicts("longhorn.io/v1beta2", "VolumesSkipped" to "True"))
+    assertEquals(mapOf("VolumesSkipped" to Verdict.FINE), verdicts("longhorn.io/v1beta2", "VolumesSkipped" to "False"))
   }
 
   @Test

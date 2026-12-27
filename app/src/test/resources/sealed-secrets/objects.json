@@ -1,0 +1,39 @@
+[
+  {
+    "apiVersion": "bitnami.com/v1alpha1",
+    "kind": "SealedSecret",
+    "metadata": {
+      "name": "checkout-env",
+      "namespace": "shop",
+      "generation": 3,
+      "creationTimestamp": "2026-11-02T08:00:00Z",
+      "uid": "5d0f0c52-8a0e-4a41-9d0c-2b7f0a3c9e11"
+    },
+    "spec": {
+      "encryptedData": {
+        "PAYMENT_TOKEN": "AgBx0000",
+        "DB_PASSWORD": "AgBy0000",
+        "seed": "AgBz0000"
+      },
+      "template": {
+        "type": "Opaque",
+        "metadata": { "name": "checkout-env", "namespace": "shop" },
+        "data": {
+          "DB_URL": "postgres://checkout:{{ .DB_PASSWORD }}@db/checkout",
+          "seed": null
+        }
+      }
+    },
+    "status": {
+      "observedGeneration": 3,
+      "conditions": [
+        {
+          "type": "Synced",
+          "status": "True",
+          "lastUpdateTime": "2026-12-20T08:00:00Z",
+          "lastTransitionTime": "2026-11-02T08:00:01Z"
+        }
+      ]
+    }
+  }
+]

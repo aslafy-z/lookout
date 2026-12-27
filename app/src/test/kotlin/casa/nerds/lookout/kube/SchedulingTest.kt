@@ -47,6 +47,19 @@ class SchedulingTest {
   }
 
   @Test
+  fun aNodeTheAffinityDoesNotNameIsNotAmongThoseItAsksFor() {
+    val named = "0/3 nodes are available: 1 Insufficient cpu, 2 node(s) didn't satisfy plugin(s) [NodeAffinity]. preemption: 0/3 nodes are available: 3 Preemption is not helpful for scheduling."
+    val picked = "0/3 nodes are available: 3 node(s) didn't match Pod's node affinity/selector."
+    assertEquals("0 of 3 nodes fit: 2 are not among those it asks for, 1 lacks cpu", said(named))
+    assertEquals("0 of 3 nodes fit: 3 are not among those it asks for", said(picked))
+    assertTrue(Scheduling.asksOthers(named) && Scheduling.asksOthers(picked))
+    assertFalse(Scheduling.asksOthers("0/3 nodes are available: 3 node(s) didn't match PersistentVolume's node affinity."))
+    assertEquals("0 of 3 nodes fit: 3 are not among those it asks for", said("0/3 nodes are available: 3 node(s) didn't satisfy plugin(s) [NodeAffinity VolumeBinding]."))
+    assertTrue(Scheduling.asksOthers("0/3 nodes are available: node(s) didn't satisfy plugin(s) [VolumeBinding NodeAffinity] simultaneously."))
+    assertFalse(Scheduling.asksOthers("0/3 nodes are available: 1 node(s) didn't satisfy plugin(s) [VolumeBinding], 2 Insufficient cpu."))
+  }
+
+  @Test
   fun aReasonOfItsOwnKeepsTheSchedulersWords() {
     assertEquals("0 of 6 nodes fit: pod has unbound immediate PersistentVolumeClaims", said("0/6 nodes are available: pod has unbound immediate PersistentVolumeClaims. preemption: 0/6 nodes are available: 6 Preemption is not helpful for scheduling."))
     assertEquals("0 of 2 nodes fit: 2 did not have enough free storage", said("0/2 nodes are available: 2 node(s) did not have enough free storage."))

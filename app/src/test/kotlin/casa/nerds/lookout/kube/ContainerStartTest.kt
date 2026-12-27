@@ -29,6 +29,7 @@ class ContainerStartTest {
     assertEquals("sh -c export DB_PASSWORD=<hidden>; web", command("sh", "-c", "export DB_PASSWORD=s3cret; web"))
     assertEquals("web --db postgres://<hidden>@db/web", command("web", "--db", "postgres://web:s3cret@db/web"))
     assertEquals("git clone https://<hidden>@git.example/web", command("git", "clone", "https://abcdefghij0123456789@git.example/web"))
+    assertEquals("web --db postgres://<hidden>@db/web", command("web", "--db", "postgres://web:s3@cret@db/web"))
     assertEquals("git clone ssh://git@git.example:22/web", command("git", "clone", "ssh://git@git.example:22/web"))
     assertEquals("web --key-file=/tls/key --private-key-path /tls", command("web", "--key-file=/tls/key", "--private-key-path", "/tls"))
   }
@@ -51,9 +52,16 @@ class ContainerStartTest {
   @Test
   fun aCredentialTypedInTheSpecIsNotShown() {
     assertEquals(
-      listOf("DB_PASSWORD=<hidden>", "API_KEY=<hidden>", "TOKEN_FILE=/run/token", "MAX_TOKENS=4096", "DB=postgres://<hidden>@db/web", "OPTS=-Dpassword=<hidden> -Xmx1g"),
-      environment(set("DB_PASSWORD", "s3cret"), set("API_KEY", "abc"), set("TOKEN_FILE", "/run/token"), set("MAX_TOKENS", "4096"), set("DB", "postgres://web:s3cret@db/web"), set("OPTS", "-Dpassword=s3cret -Xmx1g")),
+      listOf("DB_PASSWORD=<hidden>", "API_KEY=<hidden>", "RABBITMQ_ERLANG_COOKIE=<hidden>", "TOKEN_FILE=/run/token", "MAX_TOKENS=4096", "DB=postgres://<hidden>@db/web", "OPTS=-Dpassword=<hidden> -Xmx1g"),
+      environment(set("DB_PASSWORD", "s3cret"), set("API_KEY", "abc"), set("RABBITMQ_ERLANG_COOKIE", "abc"), set("TOKEN_FILE", "/run/token"), set("MAX_TOKENS", "4096"), set("DB", "postgres://web:s3cret@db/web"), set("OPTS", "-Dpassword=s3cret -Xmx1g")),
     )
+  }
+
+  @Test
+  fun aNameThatOnlySoundsLikeACredentialShowsItsValue() {
+    val names = listOf("TOKEN_TTL", "PASSWORD_MIN_LENGTH", "token.expiration", "db.password.ref", "auth.existingSecret", "auth.existingSecretPasswordKey", "secretName", "passwordSecretRef", "tokenExpirationSeconds")
+    assertEquals(names.map { "$it=15" }, environment(*names.map { set(it, "15") }.toTypedArray()))
+    assertEquals(listOf("automountServiceAccountToken=false", "DB_PASSWORD=<hidden>"), environment(set("automountServiceAccountToken", "false"), set("DB_PASSWORD", "15")))
   }
 
   @Test
@@ -63,6 +71,10 @@ class ContainerStartTest {
     assertEquals("authorization=Bearer%20<hidden>", value("authorization=Bearer%20abc123"))
     assertEquals("curl -H 'Authorization: <hidden>' https://web", value("curl -H 'Authorization: s3cret' https://web"))
     assertEquals("Bearer <hidden>", value("Bearer eyJhbGciOi"))
+    assertEquals("Authorization: <hidden>, tenant: shop", value("Authorization: ApiKey abc123, tenant: shop"))
+    assertEquals("--header=Authorization: <hidden> https://web", value("--header=Authorization: abc123 https://web"))
+    assertEquals("Authorization=<hidden> LEVEL=info", value("Authorization=abc123 LEVEL=info"))
+    assertEquals("--header=Authorization: Bearer <hidden> --verbose", value("--header=Authorization: Bearer abc123 --verbose"))
     assertEquals("Authorization: Bearer $(REF)", value("Authorization: Bearer $(REF)"))
     assertEquals("basic authentication", value("basic authentication"))
     assertEquals("--authorization-mode=RBAC", value("--authorization-mode=RBAC"))

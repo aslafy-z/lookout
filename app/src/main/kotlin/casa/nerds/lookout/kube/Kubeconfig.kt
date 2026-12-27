@@ -39,7 +39,7 @@ data class Kubeconfig(
 
   /** The server each context names, null where the file has none for it: known whether or not the context can be opened. */
   val servers: Map<String, String?>
-    get() = contexts.associate { c -> c.name to clusters.firstOrNull { it.name == c.context.cluster }?.cluster?.server?.trimEnd('/')?.ifBlank { null } }
+    get() = contexts.associate { c -> c.name to clusters.firstOrNull { it.name == c.context.cluster }?.cluster?.server?.let { ServerAddress.of(it) ?: it.trim() }?.ifEmpty { null } }
 
   /** The namespaces that the other contexts of the server and the user of [contextName] name: one person's, a context each. */
   fun namespacesBeside(contextName: String): List<String> {
@@ -60,8 +60,10 @@ data class Kubeconfig(
     val clusterEntry = ConfigYaml.entry(node, "clusters", context.cluster)
     fun clusterLine(key: String) = ConfigYaml.line(clusterEntry, "cluster", key)
     if (cluster.server.isBlank()) fail(clusterLine("server"), txt(R.string.kubeconfig_cluster_no_server, context.cluster), txt(R.string.kubeconfig_fix_server))
+    val server = ServerAddress.of(cluster.server) ?: fail(clusterLine("server"), txt(R.string.kubeconfig_cluster_server, context.cluster, cluster.server.trim()), txt(R.string.kubeconfig_fix_server))
+    if (ServerAddress.plain(server)) fail(clusterLine("server"), txt(R.string.kubeconfig_cluster_http, context.cluster), txt(R.string.kubeconfig_fix_https))
 
-    val auth = auth(context.user, user, cluster.server)
+    val auth = auth(context.user, user, server)
 
     val caPem =
       when {
@@ -79,14 +81,14 @@ data class Kubeconfig(
 
     return ResolvedContext(
       name = contextName,
-      server = cluster.server.trimEnd('/'),
+      server = server,
       caPem = caPem,
       insecureSkipTlsVerify = cluster.insecureSkipTlsVerify,
       tlsServerName = cluster.tlsServerName?.trim()?.takeIf { it.isNotEmpty() },
       proxy = proxy,
-      namespace = context.namespace,
+      namespace = context.namespace?.trim()?.ifEmpty { null },
       auth = auth,
-      rancher = rancherRoute(context, cluster.server, auth),
+      rancher = rancherRoute(context, server, auth),
       impersonation = user.impersonation,
     )
   }
@@ -106,6 +108,10 @@ data class Kubeconfig(
     return sibling?.let { RancherRoute.Direct(it.rancher, it.clusterId) }
   }
 
+  /** How each context has its cluster reached, by its name; null for one that cannot be opened. */
+  val ways: Map<String, KubeWay?>
+    get() = contexts.associate { c -> c.name to runCatching { KubeWay.of(resolve(c.name)) }.getOrNull() }
+
   /** How the user [name] signs in, or the failure that says why Lookout cannot sign in as it. */
   private fun auth(name: String, user: User, server: String): Auth {
     val entry = ConfigYaml.entry(node, "users", name)
@@ -113,7 +119,9 @@ data class Kubeconfig(
     fun pem(value: String, field: String, kind: ConfigYaml.Pem) = ConfigYaml.pem(value, field, name, kind, line(field), ::KubeconfigException)
     val credentials = txt(R.string.kubeconfig_fix_credentials)
     val flatten = txt(R.string.kubeconfig_fix_flatten)
-    val exec = user.exec
+    // As for kubectl, a token or a certificate in the file is used, and the plugin beside it is not run.
+    val embedded = !user.token.isNullOrBlank() || (!user.clientCertificateData.isNullOrBlank() && !user.clientKeyData.isNullOrBlank())
+    val exec = user.exec?.takeUnless { embedded }
     val provider = user.authProvider
     return when {
       exec != null && CloudExec.azureWithoutServerId(exec.command, exec.args.orEmpty(), exec.env.orEmpty().associate { it.name to it.value }) ->
@@ -293,7 +301,12 @@ data class ResolvedContext(
   val rancher: RancherRoute? = null,
   /** Who every call of the Kubernetes API acts as: the user's `as` fields, or the Act as setting of the cluster in their place. */
   val impersonation: Impersonation = Impersonation.NONE,
-)
+  /** The host the kubeconfig names, when the person gave [server] in its place: the certificate may name either. */
+  val writtenHost: String? = null,
+) {
+  /** The same context, reached at [address]. */
+  fun movedTo(address: String): ResolvedContext = copy(server = address, writtenHost = ServerAddress.host(server))
+}
 
 sealed interface Auth {
   data class ClientCertificate(val certificatePem: String, val keyPem: String) : Auth {

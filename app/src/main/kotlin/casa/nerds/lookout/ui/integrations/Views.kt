@@ -41,15 +41,25 @@ object Views {
 
   /**
    * etcd opens through a control plane, so only with a talosconfig paired: one in [nodes] that
-   * reports Talos when there is one, as the Talos API answers for no other. While the nodes are
-   * [unread] it opens through the talosconfig's endpoint, which Talos wants a control plane.
+   * reports Talos when there is one, as the Talos API answers for no other, and a ready one before
+   * one that may be down. While the nodes are [unread] it opens through the talosconfig's
+   * endpoint, which Talos wants a control plane.
    */
   fun etcdKey(talosPaired: Boolean, nodes: List<KubeNode>?, unread: Boolean = false): EtcdKey? {
     if (!talosPaired) return null
     if (nodes == null && unread) return EtcdKey(null)
     val controlPlanes = nodes?.filter { it.isControlPlane }.orEmpty()
-    return (controlPlanes.firstOrNull { it.runsTalos } ?: controlPlanes.firstOrNull())?.let { EtcdKey(it.address) }
+    val asked = controlPlanes.filter { it.runsTalos }.ifEmpty { controlPlanes }
+    return (asked.firstOrNull { it.isReady } ?: asked.firstOrNull())?.let { EtcdKey(it.address) }
   }
+
+  /**
+   * The machine a page of etcd [opened] through one asks now: the same while one of [nodes] has that
+   * address, else the one [etcdKey] picks. A network may give a control plane another address while
+   * the page stays open, and any member tells of all of them.
+   */
+  fun etcdNow(opened: String?, nodes: List<KubeNode>?): String? =
+    if (opened == null || nodes == null || nodes.any { it.address == opened }) opened else etcdKey(true, nodes)?.node ?: opened
 
   /** The views of a cluster, in the order every list shows them: one per integration found and turned on. */
   fun list(found: List<Integration>, disabled: Set<String>, etcd: EtcdKey?): List<View> {

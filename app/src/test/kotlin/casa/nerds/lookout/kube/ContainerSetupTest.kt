@@ -22,6 +22,8 @@ class ContainerSetupTest {
     assertEquals(listOf("Runs as: root · group 2000"), rows(context(""""runAsUser":0"""), pod))
     assertEquals(listOf("Runs as: not root"), rows(context(""""runAsNonRoot":true""")))
     assertEquals("the image decides", emptyList<String>(), rows(""))
+    assertEquals(listOf("Runs as: root · own user namespace"), rows(context(""""runAsUser":0"""), """"hostUsers":false,"""))
+    assertEquals(listOf("Runs as: own user namespace"), rows("", """"hostUsers":false,"""))
   }
 
   @Test

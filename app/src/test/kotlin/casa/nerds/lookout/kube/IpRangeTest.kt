@@ -26,6 +26,20 @@ class IpRangeTest {
   }
 
   @Test
+  fun oneAddressWrittenTwoWaysIsTheSame() {
+    assertEquals(true, IpRange.same("2001:db8::5", "2001:db8:0:0::5"))
+    assertEquals(true, IpRange.same("10.0.0.7", "10.0.0.7"))
+    listOf("2001:db8::5" to "2001:db8::6", "2001:db8::5" to "2001:db8::/32", "2001:db8::5" to "10.0.0.7", "10.0.0.7" to "10.0.0", "2001:db8::5" to "2001:db8:").forEach { (a, b) -> assertEquals("$a and $b", false, IpRange.same(a, b)) }
+  }
+
+  @Test
+  fun anIpv4AddressAServerOfBothFamiliesLogsIsReadAsSuch() {
+    listOf("::ffff:10.0.0.7" to "10.0.0.7", "::ffff:10.0.0.7:8080" to "10.0.0.7:8080", "[::ffff:10.0.0.7]:8080" to "[10.0.0.7]:8080", "::ffff:a00:7" to "::ffff:a00:7", "fd00::5" to "fd00::5", "fd00::ffff:10.0.0.7" to "fd00::ffff:10.0.0.7", "web" to "web").forEach { (typed, plain) ->
+      assertEquals(plain, IpRange.plain(typed))
+    }
+  }
+
+  @Test
   fun whatIsNoAddressIsNotTold() {
     listOf("shop" to "10.0.0.1", "10.0.0.0/40" to "10.0.0.1", "10.0.0/8" to "10.0.0.1", "10.0.0.0/8" to "10.0.0.256", "1::2::3/8" to "1::2", "2001:db8/32" to "2001:db8::1").forEach { (range, ip) ->
       assertEquals("$range holds $ip", null, IpRange.holds(range, ip))

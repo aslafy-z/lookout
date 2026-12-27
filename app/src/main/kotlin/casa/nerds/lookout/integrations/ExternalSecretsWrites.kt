@@ -1,9 +1,9 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.isTrue
 import casa.nerds.lookout.kube.AdmissionOp
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.isTrue
 import casa.nerds.lookout.kube.ModuleWrite
 import casa.nerds.lookout.kube.Sent
 import casa.nerds.lookout.kube.WriteApi
@@ -29,7 +29,10 @@ object ExternalSecretsWrites {
       get() = R.string.write_es_refresh
 
     override val title
-      get() = R.string.write_es_refresh_title
+      get() = R.string.write_refresh_title
+
+    override val done
+      get() = R.string.write_refresh_done
 
     override val effect
       get() = R.string.write_es_refresh_effect

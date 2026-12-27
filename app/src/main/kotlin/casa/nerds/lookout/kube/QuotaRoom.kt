@@ -5,7 +5,6 @@ import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.txt
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -37,22 +36,19 @@ object QuotaRoom {
 
   /**
    * Whether a rollout of [deployment] starts a new pod before it may stop an old one, as its
-   * controller counts them: a share of the replicas is rounded down for the pods that may be
-   * missing and up for those on top, and with none of either one may be missing.
+   * controller counts them ([PodTurns.step]).
    */
   fun startsFirst(deployment: JsonObject): Boolean {
     if (deployment.text("spec", "paused") == "true" || deployment.text("spec", "strategy", "type") == "Recreate") return false
     val replicas = replicas(deployment)
-    val rolling = deployment.at("spec", "strategy", "rollingUpdate")
-    val missing = share(rolling.text("maxUnavailable") ?: SHARE, replicas, ::floor)
-    val onTop = share(rolling.text("maxSurge") ?: SHARE, replicas, ::ceil)
-    return replicas > 0 && missing == 0 && onTop != 0
+    return replicas > 0 && PodTurns.step("Deployment", deployment, replicas)?.missing == 0
   }
 
   /** How many pods [workload] wants: one when it does not say. */
   fun replicas(workload: JsonObject): Int = workload.text("spec", "replicas")?.toIntOrNull() ?: 1
 
-  private fun share(value: String, of: Int, round: (Double) -> Double): Int? =
+  /** [value], a number of pods or a percentage of [of], as a number that [round] makes whole; null when it is neither. */
+  internal fun share(value: String, of: Int, round: (Double) -> Double): Int? =
     if (value.endsWith('%')) value.dropLast(1).toDoubleOrNull()?.let { round(of * it / 100).toInt() } else value.toIntOrNull()
 
   /** Which of [quotas] stops the pods of [podSpec] first. What their spec does not ask for is not counted: a LimitRange may set it. */
@@ -77,8 +73,8 @@ object QuotaRoom {
   /** The names under which a quota counts pods. */
   private val PODS = setOf("pods", "count/pods")
 
-  /** The share a Deployment that sets none takes for both. */
-  private const val SHARE = "25%"
+  /** The share a Deployment that sets none may add, and miss, during its update; a Rollout too. */
+  internal const val SHARE = "25%"
 
   /** Keeps a pod that fits exactly from being lost to a rounding. */
   private const val EPS = 1e-9

@@ -40,6 +40,18 @@ class FleetTest {
   }
 
   @Test
+  fun aPageLeftOpenFollowsItsMachineToANewAddress() {
+    val nodes = listOf(node("wasabi", null, ip = "10.0.0.7"), node("nori", null, ip = "10.0.0.5"), node("bare", null))
+    assertEquals("10.0.0.7", Fleet.addressNow("wasabi", nodes, opened = "10.0.0.5"))
+    assertEquals("10.0.0.7", Fleet.addressNow("wasabi", nodes, opened = null))
+    // Its Node has none, there is no such Node, or no list of them was read.
+    assertEquals("10.0.0.9", Fleet.addressNow("bare", nodes, opened = "10.0.0.9"))
+    assertEquals("10.0.0.9", Fleet.addressNow("gone", nodes, opened = "10.0.0.9"))
+    assertEquals("10.0.0.9", Fleet.addressNow("wasabi", null, opened = "10.0.0.9"))
+    assertNull(Fleet.addressNow("gone", nodes, opened = null))
+  }
+
+  @Test
   fun aMachineIsReachedAtItsInternalAddressElseAtItsExternalOne() {
     val inside = NodeAddress("InternalIP", "10.0.0.5")
     val outside = NodeAddress("ExternalIP", "203.0.113.5")
@@ -156,6 +168,17 @@ class FleetTest {
   }
 
   @Test
+  fun aStartupTaintNothingTakesAwayAsksForALook() {
+    fun tainted(at: String, key: String = "node.cilium.io/agent-not-ready", cordoned: Boolean = false) = Fleet.machine(node("wasabi", "space").copy(spec = NodeSpec(cordoned, listOf(NodeTaint(key, "NoSchedule", at)))), now)
+    val closed = tainted("2026-12-05T11:40:00Z")
+    assertEquals(LeftClosed("node.cilium.io/agent-not-ready", Instant.parse("2026-12-05T11:40:00Z")), closed.closed)
+    assertEquals(MachineRank.LOOK, closed.rank)
+    assertEquals("it starts", MachineRank.FINE, tainted("2026-12-05T11:55:00Z").rank)
+    assertEquals("one a person put", null, tainted("2026-12-05T11:40:00Z", "dedicated").closed)
+    assertEquals("cordoned says it", null, tainted("2026-12-05T11:40:00Z", cordoned = true).closed)
+  }
+
+  @Test
   fun aMachineThatDoesNotAnswerIsDown() {
     val up = Fleet.machine(node("jupiter", "space"), now)
     assertEquals(MachineRank.DOWN, Fleet.machine(node("wasabi", "space", ready = false), now).rank)
@@ -192,6 +215,17 @@ class FleetTest {
     assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 12.0)).rank)
     assertEquals(MachineRank.LOOK, up.copy(usage = NodeUsage(1.0, 2.0, fullest = 88.0)).rank)
     assertEquals(MachineRank.FINE, up.copy(usage = NodeUsage(1.0, 2.0, memoryPressure = 3.0, fullest = 60.0)).rank)
+  }
+
+  @Test
+  fun aFilesystemOfTheStoreIsToldOnceBesideTheDiskOfTheKubelet() {
+    val disk = DiskFill(87, 13)
+    fun other(fullest: Double, told: DiskFill?) = Fleet.machine(node("jupiter", "space"), now).copy(disk = told, usage = NodeUsage(1.0, 2.0, fullest = fullest)).otherFull
+    assertEquals(88.0, other(88.0, null))
+    assertNull("the same one", other(88.0, disk))
+    assertNull("the same one, that filled between the two reads", other(92.0, disk))
+    assertEquals("another one", 95.0, other(95.0, disk))
+    assertNull(other(70.0, null))
   }
 
   // Credentials held to some namespaces get a list that is short, not refused: a machine is switched off on this word.

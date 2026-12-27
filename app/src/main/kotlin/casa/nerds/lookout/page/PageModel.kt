@@ -4,6 +4,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.kube.Condition
 import casa.nerds.lookout.kube.EventRow
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.text.Txt
 
 /**
@@ -18,8 +19,8 @@ data class KeyValue(
   val shown: Txt? = null,
   /** What a value says of itself while folded: its size and lines, how many fields it holds. */
   val detail: Txt? = null,
-  /** Hidden until a person asks to see it: a Secret value, a field of a type TalosGate masks. */
-  val hidden: Boolean = false,
+  /** Hidden until a person asks to see it: a Secret value, a field of a type TalosGate masks, a value with the login of an address. */
+  val hidden: Boolean = value != null && Logins.isIn(value),
   /** The value is YAML, colored when shown. */
   val yaml: Boolean = false,
   /** The value is compressed: the row says how in place of drawing it. */

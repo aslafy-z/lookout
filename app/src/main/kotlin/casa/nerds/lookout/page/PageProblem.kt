@@ -50,7 +50,7 @@ object PageProblem {
       tone = tone,
       recovery = Recovery.PERSON,
       scope = Scope.STATE,
-      fixes = listOf(Fix.MEMORY_LIMIT, Fix.RESOURCES),
+      fixes = listOf(Fix.MEMORY_LIMIT, Fix.CRASH_LOG, Fix.RESOURCES),
       excerpt = whole != null && found == null,
       since = since,
     )

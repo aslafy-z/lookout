@@ -127,6 +127,8 @@ object CertManagerModule : IntegrationModule<CertManagerLists> {
   /** Where cert-manager writes, on a Secret it fills, the Certificate it is of. */
   private const val MADE_FOR = "cert-manager.io/certificate-name"
 
+  override val renews = MADE_FOR
+
   /** What asks cert-manager for the certificates of an Ingress, each named after its Secret. */
   private val ASKS = listOf("cert-manager.io/issuer", "cert-manager.io/cluster-issuer", "kubernetes.io/tls-acme")
 

@@ -44,11 +44,13 @@ import casa.nerds.lookout.kube.ResourceType
 import casa.nerds.lookout.kube.SchemaField
 import casa.nerds.lookout.kube.SchemaSkeleton
 import casa.nerds.lookout.kube.Sent
-import casa.nerds.lookout.kube.TemplateReach
+import casa.nerds.lookout.kube.PodTurns
 import casa.nerds.lookout.kube.WriteAction
 import casa.nerds.lookout.kube.YamlEdit
+import casa.nerds.lookout.kube.YamlView
 import casa.nerds.lookout.navigation.ExplainKey
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.navigation.builtIn
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.KeptDraft
@@ -90,7 +92,7 @@ object YamlDrafts {
   /** Has [store] hold [kept], what [draft] is now; or nothing, when it is null or may hold a credential. Not once the draft was dropped. Blocks. */
   fun keep(id: DraftId, draft: YamlDraft, kept: KeptDraft?) {
     val store = store ?: return
-    val sealed = kept?.takeUnless { InlineCredentials.named(it.text) || InlineCredentials.named(it.opened) }?.let { runCatching { store.seal(it) }.getOrNull() }
+    val sealed = kept?.takeUnless { InlineCredentials.mayShow(it.text) || InlineCredentials.mayShow(it.opened) || YamlView.hides(it.base) }?.let { runCatching { store.seal(it) }.getOrNull() }
     synchronized(this) {
       if (drafts[id] !== draft) return
       // A text that cannot be written stays in memory.
@@ -235,7 +237,7 @@ fun EditFlow(
         onDone(null)
       },
     ) { edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(draft.base), SecretText.close(edited))
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(draft.base), SecretText.close(edited), PodTurns.ofEdit(key.builtIn.orEmpty(), source.obj, edited))
     }
   } else if (form && opened != null && type != null && whole != null) {
     EditFormWindow(
@@ -245,16 +247,16 @@ fun EditFlow(
       opened,
       whole,
       onYaml = { base, edited ->
-        val _ = YamlDrafts.start(id) { YamlDraft(base, typed = YamlEdit.write(edited)) }
+        val _ = YamlDrafts.start(id) { YamlDraft(base, typed = YamlEdit.write(edited, base)) }
         yaml = true
       },
       onClose = { onDone(null) },
     ) { base, edited ->
-      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited))
+      review = WriteAction.EditYaml(source.path, namespace, key.name, SecretText.close(base), SecretText.close(edited), PodTurns.ofEdit(key.builtIn.orEmpty(), source.obj, edited))
     }
   } else {
     EditSheet(source, schema = schema, refused = refused, onCancel = { onDone(null) }, onYaml = { unlocked { yaml = true } }, onForm = { unlocked { form = true } }.takeIf { opened != null }, opensOn = opensOn) { edit ->
-      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit, TemplateReach.of(source.obj))
+      review = WriteAction.Edit(source.path, namespace, key.name, ObjectEdits.mark(source.obj, edit), edit, PodTurns.of(key.builtIn.orEmpty(), source.obj))
     }
   }
   review?.takeIf { !gone }?.let { action ->
@@ -293,6 +295,8 @@ private fun EditFormWindow(
   val data = rememberClusterData()
   val catalog = data?.catalog?.state?.collectAsStateWithLifecycle()?.value?.value
   val edited = { EditForm.edited(from, from.fields + state.added, state.typed) }
+  // What the cluster changed elsewhere in the object goes along with the edit.
+  val clash = from.obj != live.obj && remember(from, live, state.added, state.typed) { !YamlEdit.fits(live.obj, from.obj, edited()) }
   CreateFormWindow(
     type,
     name,
@@ -308,7 +312,7 @@ private fun EditFormWindow(
       if (data == null) emptyList() else if (port != null) portsOf(data, port, namespace) else namesOf(data, catalog, FormNames.of(type, f), namespace) + wordsOf(catalog, type, f)
     },
     notice =
-      if (from.obj == live.obj) null
+      if (!clash) null
       else {
         {
           Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {

@@ -9,6 +9,7 @@ import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.text.en
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -250,6 +251,7 @@ class ArgoManagedTest {
     assertEquals(1, m.counts[ManagedFilter.ALL])
     assertEquals(3, m.counts[ManagedFilter.ORPHANED])
     assertEquals(0, m.look)
+    assertFalse("the tab has their count", m.told)
     assertEquals(listOf("Orphaned"), m.shown(ManagedFilter.ORPHANED).first().states.map { it.en() })
     // A Deployment found as an orphan is of its group, as the managed ones are.
     assertEquals(ManagedKind("apps", "Deployment"), m.shown(ManagedFilter.ORPHANED).single { it.name == "kuma" }.type)

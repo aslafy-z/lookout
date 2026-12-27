@@ -2,6 +2,7 @@ package casa.nerds.lookout.demo
 
 import casa.nerds.lookout.integrations.ArgoLists
 import casa.nerds.lookout.integrations.ArgoModule
+import casa.nerds.lookout.integrations.ArgoRolloutsModule
 import casa.nerds.lookout.integrations.CertManagerLists
 import casa.nerds.lookout.integrations.CertManagerModule
 import casa.nerds.lookout.integrations.CertManagerPages
@@ -59,6 +60,11 @@ class DemoQuietTest {
     assertTrue(HelmModule.problems(helm, now).isEmpty())
     assertEquals(3, HelmModule.revised(releases, now).size)
     assertTrue(ArgoModule.synced(apps, now).isNotEmpty())
+  }
+
+  @Test
+  fun noRolloutWaitsForAPerson() = runBlocking {
+    assertEquals(emptyList<JsonObject>(), ArgoRolloutsModule.read(kube) { _, _ -> "v1alpha1" })
   }
 
   @Test

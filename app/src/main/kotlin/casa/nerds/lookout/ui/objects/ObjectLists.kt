@@ -26,6 +26,7 @@ object ObjectLists {
       p.status.phase == "Succeeded" -> Health.OK
       p.isUnschedulable -> Health.WARN
       p.status.phase != "Running" || p.metadata.deletionTimestamp != null -> Health.PENDING
+      p.heldOut -> Health.PENDING
       // A container that ended well beside one that runs is as expected.
       p.status.containerStatuses.all { it.ready || it.completed } -> Health.OK
       else -> Health.PENDING

@@ -37,6 +37,7 @@ class ContainerProbesTest {
     assertEquals("Liveness probe: sh -c pg_isready -U app", command("sh", "-c", "pg_isready\\n  -U app"))
     assertEquals("Liveness probe: " + "x".repeat(80) + "…", command("x".repeat(200)))
     assertEquals(listOf("Liveness probe: gRPC :9090 health · every 10 s · timeout 1 s · 3 tries"), rows("""{"name":"db","livenessProbe":{"grpc":{"port":9090,"service":"health"}}}"""))
+    assertEquals("a credential stays hidden", "Liveness probe: mysqladmin ping --password ${YamlView.HIDDEN}", command("mysqladmin", "ping", "--password", "s3cr3t"))
     assertEquals("no probe", emptyList<String>(), rows("""{"name":"db"}"""))
   }
 }

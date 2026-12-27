@@ -37,8 +37,8 @@ object ContainerProbes {
       )
     }
 
-  /** What the probe asks, on a line: the YAML has the headers of a request. */
-  private fun asked(probe: JsonElement): String? {
+  /** What a [probe] or a hook asks, on a line and without the credentials it holds: the YAML has the headers of a request. */
+  internal fun asked(probe: JsonElement): String? {
     probe.at("httpGet")?.let { get ->
       val host = get.text("host").orEmpty()
       val path = get.text("path").orEmpty().removePrefix("/")
@@ -46,8 +46,8 @@ object ContainerProbes {
     }
     probe.at("tcpSocket")?.let { return "TCP ${it.text("host").orEmpty()}:${it.text("port").orEmpty()}" }
     probe.at("grpc")?.let { return listOfNotNull("gRPC :${it.text("port").orEmpty()}", it.text("service")?.ifEmpty { null }).joinToString(" ") }
-    val command = probe.list("exec", "command").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString(" ").replace(Regex("\\s+"), " ").trim()
-    return command.ifEmpty { null }?.let { if (it.length > COMMAND) it.take(COMMAND).trimEnd() + "…" else it }
+    val command = probe.list("exec", "command").mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.map { it.replace(Regex("\\s+"), " ").trim() }
+    return ContainerStart.command(command, COMMAND).ifEmpty { null }
   }
 
   private fun JsonElement.number(field: String, default: Int): Int = text(field)?.toIntOrNull() ?: default

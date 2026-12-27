@@ -92,8 +92,6 @@ object EndlessRuns {
 
   private val DUE = Regex("-([0-9]{8})$")
 
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   /** What [item] tells, on Now and on the page of the CronJob. */
   fun words(item: AttentionItem.EndlessRuns, now: Instant): Txt {
     val lasted = item.since?.let { ObjectFacts.age(Duration.between(Instant.parse(it), now)) }

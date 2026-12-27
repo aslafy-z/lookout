@@ -36,7 +36,8 @@ import kotlinx.serialization.json.contentOrNull
  * it with the [users] its page tells, and what an integration says goes with an object of
  * its own ([told] by the page when the integration knows it by its shape alone), after a Secret
  * or with the objects of a Namespace or of a CustomResourceDefinition's kind. A part that
- * cannot be read is left out, but for the kinds that may name the object, which are told.
+ * cannot be read is left out, but for the kinds that may name the object and for a claim,
+ * whose data may go with it: these are told.
  */
 suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: String?, name: String, uid: String, path: String, told: ModuleDelete? = null, users: NamedBy.Found = NamedBy.Found()): DeleteScope = coroutineScope {
   val builtIn = group.isNullOrEmpty()
@@ -59,7 +60,6 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
             ClaimScope(volume, ClaimReads.policy(kube, volume), users, named, owners)
           }
         }
-        .getOrNull()
     }
   val custom =
     async {
@@ -99,7 +99,8 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
   val roots = defined?.uids ?: setOf(uid)
   val any = whole || defined != null
   val unlisted = countable(any, deleteUnlisted(pods.state.value, metadata.state.value))
-  val read = claim.await()
+  val claimRead = claim.await()
+  val read = claimRead?.getOrNull()
   val going = index?.let { withContext(Dispatchers.Default) { Deletes.claims(it, roots, held = name.takeIf { whole }) } }.orEmpty()
   // Volumes these credentials may not list are told as such: their data may be lost.
   val volumes = if (going.isEmpty()) null else runCatching { call(Priority.USER) { kube -> kube.raw("/api/v1/persistentvolumes?resourceVersion=0") } }.fold({ Deletes.volumes(it, going) }, { VolumesGone(unread = true) })
@@ -113,6 +114,7 @@ suspend fun ClusterData.deleteScope(kind: String, group: String?, namespace: Str
     customExact = defined?.count?.second ?: true,
     mountedBy = read?.users?.pods,
     mountedByRefused = read?.users?.refused,
+    claimUnread = claimRead?.exceptionOrNull()?.let { failure(it) },
     namespace = namespace,
     namedBy = named.entries.mapNotNull { it.target }.distinct(),
     namedUnread = named.unread.distinct(),

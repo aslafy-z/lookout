@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +43,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import casa.nerds.lookout.LookoutApplication
@@ -72,6 +75,8 @@ import casa.nerds.lookout.ui.components.UnlockException
 import casa.nerds.lookout.ui.components.rememberNotificationsAsk
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.ui.components.text
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -113,10 +118,17 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
   var stopped by remember { mutableStateOf(false) }
   var error by remember { mutableStateOf<String?>(null) }
   var unlocking by remember { mutableStateOf(false) }
-  val title = stringResource(R.string.drain_title)
+  val title = stringResource(R.string.drain_title, node)
   val askNotifications = rememberNotificationsAsk()
 
-  LaunchedEffect(withBare) {
+  // Counts the checks: one that a sign-in stopped is made again after it.
+  var checks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(cluster) {
+    error = null
+    if (!started) checks++
+  }
+
+  LaunchedEffect(withBare, checks) {
     try {
       drain.check(withBare)
     } catch (e: CancellationException) {
@@ -144,7 +156,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           // Each run is an operation of its own: going on after Stop asks for the unlock again.
           unlocking = true
           askNotifications()
-          val proof = requireUnlock(context, title, node, cluster)
+          val proof = requireUnlock(context, title, "", cluster)
           unlocking = false
           error = null
           stopped = false
@@ -176,16 +188,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
     Column(Modifier.dropsSelectionOnTapOutside().padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Box(Modifier.weight(1f, fill = false)) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SheetTitle(title)
+          Selectable { SheetTitle(title) }
           OnCluster(cluster)
-          Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-              Column(Modifier.weight(1f)) {
-                Selectable { Text(node, fontFamily = Mono, style = MaterialTheme.typography.titleMedium) }
-              }
-              CopyButton(stringResource(R.string.copy_node_name)) { node }
-            }
-          }
           Text(stringResource(R.string.drain_effect), style = MaterialTheme.typography.bodyMedium)
           Details(listOf(stringResource(R.string.drain_effect_detail)))
           DrainBlock(state, withBare, { withBare = it }, started, running, heldTold) { uid ->
@@ -195,7 +199,7 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           if (!started) DrainRequests(state, withBare)
         }
       }
-      error?.let { AnswerError(it) }
+      if (signIn == null || running) error?.let { AnswerError(it) }
       val waiting = state.plan?.targets(withBare).orEmpty().any { state.step(it) == DrainStep.WAITING }
       when {
         running && started -> {
@@ -209,7 +213,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
           }
         }
         !started -> {
-          Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
+          if (signIn != null) SignInFirst(signIn)
+          else Button(enabled = !running && state.mayRun(withBare) && !(state.plan?.cordoned == true && state.plan?.targets(withBare)?.isEmpty() == true), onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_unlock)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
         }
         else -> {
@@ -223,7 +228,8 @@ fun DrainSheet(node: String, onDone: (DrainOutcome?) -> Unit) {
               style = MaterialTheme.typography.bodyMedium,
             )
           }
-          if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
+          if (signIn != null && !state.complete(withBare)) SignInFirst(signIn)
+          else if (waiting) Button(onClick = { go(emptyList()) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.drain_continue)) }
           TextButton(onClick = close, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.drain_close)) }
         }
       }
@@ -267,18 +273,18 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     val bare = plan.pods.filter { it.fate == DrainFate.BARE }
     val daemon = plan.pods.filter { it.fate == DrainFate.DAEMON_SET }
     val mirror = plan.pods.filter { it.fate == DrainFate.MIRROR }
-    Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall)
+    Text(pluralStringResource(R.plurals.drain_evict, evict.size, evict.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
     if (evict.isEmpty()) EmptyNote(stringResource(R.string.drain_evict_none))
     PodRows(evict, state, started, running, heldTold, onRetry)
     if (bare.isNotEmpty()) {
-      Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall)
+      Text(pluralStringResource(R.plurals.drain_bare, bare.size, bare.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
       Text(stringResource(if (withBare) R.string.drain_bare_evicted else R.string.drain_bare_skipped), style = MaterialTheme.typography.bodySmall, color = if (withBare) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
       Tick(stringResource(R.string.drain_bare_choice), withBare, enabled = !started, onWithBare)
       if (withBare) PodRows(bare, state, started, running, heldTold, onRetry)
       else bare.forEach { Selectable { Text("${it.namespace}/${it.name}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall) } }
     }
     if (daemon.isNotEmpty() || mirror.isNotEmpty()) {
-      Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall)
+      Text(stringResource(R.string.drain_left, daemon.size + mirror.size), style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
       if (daemon.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_daemon, daemon.size, daemon.size), daemon)
       if (mirror.isNotEmpty()) Left(pluralStringResource(R.plurals.drain_left_mirror, mirror.size, mirror.size), mirror)
     }
@@ -288,7 +294,7 @@ fun DrainBlock(state: DrainState, withBare: Boolean, onWithBare: (Boolean) -> Un
     if (!started) {
       val targets = plan.targets(withBare)
       val held = targets.count { state.checks[it.uid]?.blocked == true }
-      val refused = targets.count { state.checks[it.uid]?.let { c -> !c.ok && !c.blocked && !c.busy } == true }
+      val refused = targets.count { state.checks[it.uid]?.told == false }
       val busy = targets.count { state.checks[it.uid]?.busy == true }
       val line =
         when {

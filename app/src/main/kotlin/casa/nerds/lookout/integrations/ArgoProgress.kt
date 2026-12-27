@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.instant
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -301,8 +302,6 @@ object ArgoProgress {
 
   /** An object as both lists name it: a cluster-wide one has no namespace in one and an empty one in the other. */
   private fun key(group: String, kind: String, namespace: String?, name: String) = Key(group, kind, namespace.orEmpty(), name)
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   /** What a sync result says of an object it applied or pruned. */
   private val APPLIED = setOf("Synced", "Pruned", "PruneSkipped")

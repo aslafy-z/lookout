@@ -31,9 +31,9 @@ enum class PinState {
     /** The built-in kinds whose trouble Now lists. */
     private val KINDS = setOf("Namespace", "Node", "Pod", "Deployment", "StatefulSet", "DaemonSet", "CronJob", "PersistentVolumeClaim", "MutatingWebhookConfiguration", "ValidatingWebhookConfiguration")
 
-    /** The other kinds whose trouble Now lists, by group, each with the part of Now that reads them. */
-    private val READ: Map<String, Pair<Set<String>, NowPart>> =
-      IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.OfModule(m.kind)) } }.toMap()
+    /** The other kinds whose trouble Now lists, by group, each with the part of Now that reads them: two integrations may share a group. */
+    private val READ: Map<String, List<Pair<Set<String>, NowPart>>> =
+      IntegrationModules.all.flatMap { m -> m.watched.map { (group, kinds) -> group to (kinds to NowPart.OfModule(m.kind)) } }.groupBy({ it.first }, { it.second })
 
     /**
      * The state of [pin] from what Now lists ([list], null until it is known): the worst item about
@@ -56,7 +56,7 @@ enum class PinState {
       }
     }
 
-    private fun ObjectKey.watched(read: Set<NowPart>): Boolean = builtIn in KINDS || READ[group]?.let { (kinds, part) -> kind in kinds && part in read } == true
+    private fun ObjectKey.watched(read: Set<NowPart>): Boolean = builtIn in KINDS || READ[group].orEmpty().any { (kinds, part) -> kind in kinds && part in read }
 
     /** Whether [access] does not give the list this object is in, for its namespace; the trouble of a namespace is that of its pods. */
     private fun ObjectKey.refused(access: AccessView): Boolean {

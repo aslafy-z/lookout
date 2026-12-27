@@ -120,6 +120,8 @@ data class SearchUiState(
   val notRead: List<String> = emptyList(),
   /** How many pods may run the image the query names and are not read yet. */
   val podsUnread: Int = 0,
+  /** Before a word is typed: nothing was found, and some kinds were refused. The cluster may hold what the credentials may not read. */
+  val limited: Boolean = false,
   /** The query's `kind:`, `of:` or `uses:` names one of [notSearched] or [notRead]: that, not "No objects match.", is why nothing is listed. */
   val kindNotSearched: Boolean = false,
   /** Why a read the results need failed, in one plain sentence. */
@@ -127,6 +129,10 @@ data class SearchUiState(
   /** Why the index was not read again while it holds what an earlier read gave: it stays searchable, dated by that read. */
   val stale: Notice? = null,
 ) {
+  /** Whether [indexed] counts what the cluster holds: no object found is no count where a list was refused or failed. */
+  val counted: Boolean
+    get() = indexed > 0 || !limited && notRead.isEmpty() && problem == null
+
   /** Whether the results are of both sides, so `is:talos` and `is:kubernetes` tell them apart. */
   val mixed: Boolean
     get() = (talosNamed != null || talosTypes.isNotEmpty()) && (hits.isNotEmpty() || kindChoices.isNotEmpty())
@@ -589,7 +595,8 @@ internal fun searchUiState(
       else -> kinds.sorted()
     }
   val notSearched = covered(refused)
-  val notRead = covered(unread)
+  val nothing = blank && idx.isNullOrEmpty()
+  val notRead = if (nothing) unread.sorted() else covered(unread)
   return SearchUiState(
     cluster = cluster,
     indexing = if (talosScope) reading else (source == null && own?.error == null) || readingUsers || (readingCarried && all.isEmpty()),
@@ -624,6 +631,7 @@ internal fun searchUiState(
     notFound = notFound,
     notSearched = notSearched,
     notRead = notRead,
+    limited = nothing && refused.isNotEmpty(),
     podsUnread = carried?.takeIf { Carried.POD_IMAGE in carries }?.unread ?: 0,
     kindNotSearched = ((asked.kind != null && parsed.words == null) || refersUnlisted.isNotEmpty()) && (notSearched + notRead).isNotEmpty(),
     problem = if (talosScope) talosTypes?.error else own?.error ?: uses?.error ?: carried?.error ?: p,

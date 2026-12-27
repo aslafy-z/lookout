@@ -1,5 +1,6 @@
 package casa.nerds.lookout.data
 
+import casa.nerds.lookout.kube.AccessView
 import casa.nerds.lookout.kube.KubeClient
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.channels.BufferOverflow
@@ -194,6 +195,11 @@ enum class ActionsOff {
   /** The credentials may only read here. */
   CREDENTIALS,
 }
+
+/** The namespaces credentials with [access] are held to, when they are few enough ([HELD_TO]) to ask what each allows; null when they read them all, or when none is known. */
+fun heldTo(access: AccessView): List<String>? = access.namespaces.takeIf { !access.everyNamespace && it.size in 1..HELD_TO }
+
+private const val HELD_TO = 10
 
 /**
  * The one rule that turns the actions of a page off, before a tap could start one that fails:

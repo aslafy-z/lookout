@@ -28,12 +28,28 @@ object Scheduling {
   /** Whether [message] says that a node was left out for [condition], one of [KubeNode.PRESSURES]. */
   fun waitsFor(message: String, condition: String): Boolean = PRESSURE_TAINTS[condition]?.let { "{$it:" in message } == true
 
+  /** Whether [message] says that a node was left out for not being one the pod asks for. */
+  fun asksOthers(message: String): Boolean = "didn't match Pod's node affinity" in message || NARROWED.containsMatchIn(message)
+
+  /** Whether [message] says that a node was left out for a pod it has that the new one keeps from. */
+  fun keepsApart(message: String): Boolean = "didn't match pod anti-affinity" in message
+
+  /** Whether [message] says that a node was left out for lacking the pod the new one stays by. */
+  fun staysBeside(message: String): Boolean = "didn't match pod affinity" in message
+
+  /** Whether [message] says that a node was left out as the pod would then not be spread as it asks. */
+  fun spreads(message: String): Boolean = "didn't match pod topology spread" in message
+
+  /** Whether [message] says that nodes were left out as a port of theirs the pod asks for is taken. */
+  fun lacksPort(message: String): Boolean = NO_PORT in message
+
   private fun because(n: Int, why: String): Txt {
     val taint = TAINT.matchEntire(why)
     val own = taint?.groupValues?.get(1)?.let(OWN_TAINTS::get)
     return when {
       why.startsWith(LACKS) -> plural(R.plurals.unfit_lacks, n, n, why.removePrefix(LACKS))
       own != null -> plural(own, n, n)
+      asksOthers(why) -> plural(R.plurals.unfit_selector, n, n)
       taint != null -> plural(R.plurals.unfit_taint, n, n, listOf(taint.groupValues[1], taint.groupValues[2]).filter { it.isNotEmpty() }.joinToString("="))
       else -> WORDS.firstOrNull { why.startsWith(it.first) }?.let { plural(it.second, n, n) } ?: raw("$n ${why.removePrefix(NODES)}")
     }
@@ -41,6 +57,7 @@ object Scheduling {
 
   private const val NODES = "node(s) "
   private const val LACKS = "Insufficient "
+  private const val NO_PORT = "node(s) didn't have free ports"
 
   private val COUNTED = Regex("^0/(\\d+) nodes are available: (.*)$", RegexOption.DOT_MATCHES_ALL)
 
@@ -68,12 +85,14 @@ object Scheduling {
       KubeNode.UNSCHEDULABLE_TAINT to R.plurals.unfit_cordoned,
     )
 
+  /** How the affinity of the pod is told where it names nodes, alone or with what else narrows them: "plugin(s) [NodeAffinity VolumeBinding]". */
+  private val NARROWED = Regex("didn't satisfy plugin(\\(s\\))? [^.,]*\\bNodeAffinity\\b")
+
   /** The scheduler's reasons, by how they begin; the first that fits is taken. */
   private val WORDS =
     listOf(
       "node(s) had untolerated taint" to R.plurals.unfit_taints,
       "node(s) were unschedulable" to R.plurals.unfit_cordoned,
-      "node(s) didn't match Pod's node affinity" to R.plurals.unfit_selector,
       "node(s) didn't match pod anti-affinity" to R.plurals.unfit_anti_affinity,
       "node(s) didn't satisfy existing pods anti-affinity" to R.plurals.unfit_kept_away,
       "node(s) didn't match pod affinity" to R.plurals.unfit_affinity,
@@ -81,7 +100,7 @@ object Scheduling {
       "node(s) didn't match pod topology spread" to R.plurals.unfit_spread,
       "node(s) had volume node affinity conflict" to R.plurals.unfit_volume,
       "node(s) didn't match PersistentVolume's node affinity" to R.plurals.unfit_volume,
-      "node(s) didn't have free ports" to R.plurals.unfit_ports,
+      NO_PORT to R.plurals.unfit_ports,
       "node(s) exceed max volume count" to R.plurals.unfit_volumes,
       "Too many pods" to R.plurals.unfit_pods,
     )

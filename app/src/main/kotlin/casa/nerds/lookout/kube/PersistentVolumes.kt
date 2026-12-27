@@ -56,7 +56,7 @@ object PersistentVolumes {
       rows =
         rows +
           where(volume) +
-          listOfNotNull(reachedFrom(volume)?.let { row(R.string.label_only_from, it) }) +
+          listOfNotNull(NodeFit.picked(volume.at("spec", "nodeAffinity", "required"))?.let { row(R.string.label_only_from, it) }) +
           holds.flatMap { h -> listOfNotNull(row(R.string.label_attachment, h.said(now)), h.way?.let { row(R.string.label_to_free, it) }) },
       links = links + holds.flatMap(VolumeHold::links),
       problem = left?.let { listOfNotNull(txt(R.string.volume_left, ObjectFacts.age(Duration.between(it, now))), (volume.text("status", "message")?.ifEmpty { null } ?: warning)?.let(::raw)).joined("\n") },
@@ -90,20 +90,6 @@ object PersistentVolumes {
       else -> listOf(row(R.string.label_type, type))
     }
   }
-
-  /** The nodes that can mount the volume, by their name or their labels; null when all can. */
-  private fun reachedFrom(volume: JsonObject): Txt? =
-    volume
-      .list("spec", "nodeAffinity", "required", "nodeSelectorTerms")
-      .mapNotNull { term ->
-        val only = term.list("matchExpressions").singleOrNull()
-        if (only != null && only.text("key") == HOSTNAME && only.text("operator") == "In") only.list("values").mapNotNull { it.text() }.joinToString() else LabelSelectors.text(term)
-      }
-      .takeIf { it.isNotEmpty() }
-      ?.map(::raw)
-      ?.joined(" · ")
-
-  private const val HOSTNAME = "kubernetes.io/hostname"
 
   /** The fields of a volume's spec that do not say its type; the one left does. */
   private val COMMON =

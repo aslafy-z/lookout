@@ -85,7 +85,7 @@ object YamlTokens {
     val token =
       when {
         v.isEmpty() -> return null
-        v == "<hidden>" || v == "\"<hidden>\"" -> YamlToken.HIDDEN
+        InlineCredentials.isWord(v.removeSurrounding("\"")) -> YamlToken.HIDDEN
         v == "{}" || v == "[]" || BLOCK.matches(v) -> YamlToken.PUNCT
         v in LITERALS -> YamlToken.LITERAL
         v.toDoubleOrNull() != null -> YamlToken.NUMBER

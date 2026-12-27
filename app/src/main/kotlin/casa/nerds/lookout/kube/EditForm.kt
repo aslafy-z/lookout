@@ -39,7 +39,7 @@ object EditForm {
    * than a form can show. An object that sets nothing but what is set once has a form without fields, to add others to.
    */
   fun of(type: ResourceType, schema: KindSchema, obj: JsonObject): Start? {
-    val reader = Reader(type, schema, InlineCredentials.held(obj))
+    val reader = Reader(type, schema, InlineCredentials.held(obj) + ChartValues.textPaths(obj) + LoginWords.paths(obj))
     // What the object is comes before its labels.
     for ((key, value) in obj.entries.sortedBy { it.key == "metadata" }) {
       if (key == "metadata") for (map in METADATA) ((value as? JsonObject)?.get(map) as? JsonObject)?.let { reader.texts(it, listOf(key, map)) }
@@ -107,7 +107,7 @@ object EditForm {
     val typed = mutableMapOf<String, String>()
     val once = mutableSetOf<String>()
 
-    /** [at] is the place in the form, [raw] the same with the keys of maps as the object has them. */
+    /** [at] is the place in the form, [raw] the same with the keys of maps as the object has them, and the index of an item. */
     fun read(value: JsonElement, at: List<String>, raw: List<String>, group: Group?) {
       if (value is JsonNull) return
       val entry = KindSchemas.at(schema, at.filterNot { it.startsWith('[') })
@@ -129,7 +129,7 @@ object EditForm {
         value is JsonArray && entry.opens && entry.steps == "[]" && value.all { it is JsonObject } ->
           value.forEachIndexed { i, held ->
             val place = at + "[$i]"
-            children(held as JsonObject, place, raw + "[$i]", Group(place.joinToString("."), entry.name, place))
+            children(held as JsonObject, place, raw + "$i", Group(place.joinToString("."), entry.name, place))
           }
         else -> leaf(entry, value, at, raw, group)
       }
@@ -209,6 +209,11 @@ object EditForm {
       val at = resolved(f.path, ::keyBefore)
       out = if (text(f).isBlank() && f.optional && !at.isItem(f)) without(out, at) else put(out, at, CreateForm.value(f, text(f)))
     }
+    // The group of a subject goes with its kind: without one, the API server writes that of the new kind.
+    for (kind in live.filter { it.keys == SUBJECT_KIND && it.id in before && changed(it) }) {
+      val group = kind.path.dropLast(1) + "apiGroup"
+      if (group.joinToString(".").let { typed[it] == start.typed[it] } && at(out, group) != null) out = without(out, group)
+    }
     val renamed = live.filter { it.isKey && it.id in before && changed(it) }.groupBy { it.path.dropLast(2) }
     for ((map, keys) in renamed.entries.sortedByDescending { it.key.size }) {
       val names = keys.associate { start.typed.getValue(it.id) to keyNow(it.path.dropLast(1)) }
@@ -273,6 +278,7 @@ object EditForm {
   private val HEADER = setOf("apiVersion", "kind", "status")
   private val METADATA = listOf("labels", "annotations")
   private const val MAP = "map[string]"
+  private val SUBJECT_KIND = listOf("subjects", "kind")
 
   /** What the API server refuses to change once the object is made, and whose schema does not say so. */
   private val SET_ONCE =

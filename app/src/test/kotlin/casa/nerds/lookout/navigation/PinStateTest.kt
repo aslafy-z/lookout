@@ -153,7 +153,8 @@ class PinStateTest {
   @Test
   fun aKindNowReadsNothingOfOrCouldNotReadSaysNothing() {
     assertEquals("another kind of the group", PinState.UNKNOWN, pin("CertificateRequest", "home", "mqtt-1", "cert-manager.io"))
-    assertEquals(PinState.UNKNOWN, pin("Rollout", "shop", "web", "argoproj.io"))
+    assertEquals("a group two integrations share", PinState.UNKNOWN, pin("AnalysisRun", "shop", "web-1", "argoproj.io"))
+    assertEquals(PinState.CALM, pin("Rollout", "shop", "web", "argoproj.io"))
     assertEquals(PinState.CALM, pin("Application", "argocd", "web", "argoproj.io"))
     assertEquals("off, refused or not read yet", PinState.UNKNOWN, pin("Application", "argocd", "web", "argoproj.io", read = emptySet()))
     assertEquals("what is listed is told all the same", PinState.LOOK, pin("Certificate", "home", "mqtt", "cert-manager.io", read = emptySet()))

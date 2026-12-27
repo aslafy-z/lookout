@@ -295,8 +295,11 @@ in its corner as on a keyboard. A tile's
 label takes a second line where one does not hold it (a phone 360 dp wide, a
 larger font), and the tiles of a row keep the height of the tallest. The
 value of a tile is amber when it asks for a look and red when it counts what
-failed (`failedStat`), as the glyphs of the rows under it. The label of a
-count follows it, "1 backend", "2 backends" (`countStat`). The
+failed (`failedStat`), with the glyph of that state after it. The label of a
+count follows it, "1 route", "2 routes" (`countStat`). Where a page lists a
+few rows under its tiles (the routes of an Ingress, the pods of a claim), no
+tile counts them: the rows do, and "See all 12" past the cap. Nor does one say
+"1/1" of the only thing the headline is about. The
 tiles of an object's page are four a row while the words of their labels fit
 (`statsARow`), two by two at a large font.
 
@@ -444,9 +447,10 @@ From top to bottom, each part only when the page has it:
    when the tab changes. The namespace of the object comes last, on every
    page of an object in one (`withNamespace`): the objects around it tell
    more. An object outside every namespace (a machine, a volume, a
-   StorageClass) that the credentials may not read keeps its place as a name
-   to copy, without the border of a chip (`rememberOpens`); a machine still
-   opens when Talos is paired.
+   StorageClass, a ClusterRole, a ClusterIssuer) that the credentials may not
+   read keeps its place as a name to copy, without the border of a chip
+   (`rememberOpens`); a machine still opens when Talos is paired. A row of the
+   page's lists follows the same rule, without its chevron (`LocalOpens`).
    The Argo CD app or the Flux object that keeps the object is not among
    them: its banner is the link. The object that controls it is (a claim's
    database, a Job's CronJob), and has no Owner row then.
@@ -699,7 +703,7 @@ row (a snapshot of an earlier run is no read). A shell open beside the list
 is asked about first: the switch would cut it. So is anything else that
 would close it in two panes: a row of the list beside it, a tab (from the
 rail, the bar, or a tile or line of Now), Settings (`shellClosedBy`,
-`ClosingShell`), while its session can still run: its shell window is
+`ClosingShell`), and a link in any window (`shellToLeave`), while its session can still run: its shell window is
 open (`asksBeforeClosing`). A node shell always asks, what becomes of its
 pod, as its own Back does: Delete pod (through the confirmation of any
 removal), Keep it, or Cancel.
@@ -745,7 +749,7 @@ first frame: until the integrations are found again, a snapshot's readings
 keep their tiles, so the list does not move down as they come; so does a
 failing workload its owner line ("Argo CD app media"), which the
 snapshot keeps until Argo CD's apps are read again, and a row of pods no
-node keeps the scheduler's message of the same pod until it is read whole
+node keeps the scheduler's message of the same pod, or the scheduler that wrote none, until it is read whole
 (their table lines carry none; a replacement pod starts with none). The line under the
 headline that says a snapshot's time ("As of 14:02 · checking…") keeps
 its room once the cluster answers and fades out, so the list does not move
@@ -850,6 +854,32 @@ the pages themselves in `navigation/PageTurn.kt`):
   three-button bar and Android 11 to 13 go back at once, with a page's
   slide ("Never": what moves is what changed).
 
+### The keys of a keyboard
+
+A tablet or a phone on a desk may have a hardware keyboard, and a mouse has
+nothing to pull a page with. The keys are those of a browser, one list
+(`Shortcut`, `navigation/Shortcuts.kt`) that Android shows on Meta and `/`:
+
+| Keys | What they do |
+|---|---|
+| Ctrl+1 to Ctrl+4 | Now, Machines, Events, Browse |
+| Ctrl+K | Search, ready to type |
+| Ctrl+F | Goes to the field that filters or finds in the page; a page with none opens Search |
+| Ctrl+R, F5 | Reads the pages that show again, as a pull does |
+| Ctrl+, | Settings |
+| Escape | Back, but never out of the app |
+
+- **What has the focus comes first**: a field keeps its own keys (Ctrl+A,
+  Ctrl+C), and a shell takes them all, Escape and Ctrl+R included.
+- **A page answers for itself** (`OnShortcut`): `PullToRead` answers the
+  refresh, `rememberFindFocus` gives its field to Ctrl+F. In two panes the
+  page opened last is the one Ctrl+F is for. A new page with a list or a
+  filter gets its keys from the shared components, with nothing to add.
+- A sheet, a dialog and the YAML editor are windows of their own: Escape
+  closes them, and the keys of the app wait. The editor has Ctrl+F for its
+  own Find.
+- Nothing is only on a key: each has its place on the screen.
+
 ### Section titles
 
 Every section title is a `SectionTitle` (`ui/components/SectionTitle.kt`):
@@ -880,7 +910,10 @@ own corners.
 A row that opens what it names is a `ListRow` (`ui/components/Rows.kt`):
 the rows of Search and the lists of Talos resources, of one machine or of
 every machine (grouped under each machine's name), are the same row, with a
-health glyph in front where the object says something of its health.
+health glyph in front where the object says something of its health. A row
+that opens nothing is read as text, not as a button that is off (`tapWhen`),
+and the row whose page shows beside the list is marked for a screen reader
+as for the eye (`shownBeside`).
 
 What was typed in Search is marked in each row found, in its name and in its
 namespace, every word, as the filter of a log marks its matches
@@ -961,9 +994,9 @@ the kind picked and shown only when it keeps a row of that kind (of any
 kind when none is picked; All and the selected chip always show), then a Kind
 chip whose menu narrows to one kind (by group too: a kind two groups name
 says its group); a line says how many are shown and where their states come
-from, with Copy for those rows. The Overview does not list them: one row
-under "Resources" counts them and those that need a look, and opens the
-tab, on those when there are some; under "Last sync" a row counts those the sync
+from, with Copy for those rows. The Overview does not list them, and
+leaves their count to the tab: one row under "Resources" counts those that need a
+look, when some do, and opens the tab on them; under "Last sync" a row counts those the sync
 failed on (its hooks too) and opens the tab on them. Orphans (objects of the app's namespace
 no app manages, `ArgoManaged.orphans`) are Lookout's own finding, read only
 where Argo CD warns of them: they stay out of All and of the tab's count,
@@ -1031,8 +1064,8 @@ included: one line says it is hidden, and Show sits on its section title.
 The machines of a large cluster (more than 12, `FleetLayout`) are such rows
 too, in place of the cards (`ui/orbit/CompactFleet.kt`), as are the machines
 beside a page, those read from the Talos API alone included: the glyph, the name
-in Mono, and at the end of the row the one thing to know of the machine,
-only when there is one. The words of a machine that is down take the
+in Mono, cut in its middle, and at the end of the row the one thing to know of the machine,
+only when there is one, under the name when the two do not fit on the line. The words of a machine that is down take the
 failing color, a critical alert's name and what makes it need a look the first text color, a usage that
 nears its room the second. The header of a group is a row as well: the glyph
 of its worst machine, its name (Mono when it is data: a pool, a zone, a
@@ -1082,8 +1115,10 @@ it (the log's "Colors from the log" and "Wrap long lines").
   the corners of a card at its top. Its state comes from `rememberSheetState`
   (`ui/components/SheetState.kt`): it opens expanded, with no half-open stop.
 - Its title is a heading for a screen reader (`SheetTitle`), and what its
-  button answers in red is a live region (`AnswerError`): the focus is
-  still on the button.
+  button answers in red is read out (`AnswerError`): the focus is still on
+  the button. What has to be heard as it comes takes `Modifier.readOut`
+  (`ui/components/ReadOut.kt`), never a live region set on what just came,
+  which a screen reader is not told of.
 - It says what its action does in one line, with what a person has to know
   before confirming (what changes, what it reaches, whether it can be
   undone). The rest goes under a `Details` fold, so the button is in
@@ -1099,10 +1134,17 @@ it (the log's "Colors from the log" and "Wrap long lines").
   creation the one in use when it opened), else the one in use when it
   opened. It keeps that cluster and its write while it is open, so a
   switch meanwhile changes neither what it names nor where it sends
-  (`rememberSheetCluster`). The target card under it names the object
-  and its namespace, not the cluster again. The device unlock that
-  follows names the same cluster in its title, "On homelab", what is done
-  and to what under it (`requireUnlock`).
+  (`rememberSheetCluster`). The title says what is done and to what, "Scale
+  web", "Delete Deployment web" (`titleOf`, `ui/objects/WriteWords.kt`), so
+  no card names the object again; its namespace comes before the cluster,
+  "shop on ● homelab". The device unlock that follows names the same cluster
+  in its title, "On homelab", and the title of the sheet with the namespace
+  under it (`requireUnlock`). The button says the unlock and its verb,
+  "Unlock and scale" (`unlockTo`).
+- Once a change is accepted its page says what changed, "Scaled 1 → 3", or
+  what was asked when a controller has still to do it, "Restart asked"
+  (`doneOf`; `ModuleWrite.done` for an integration), never "Done", nor the
+  name the page has in its title.
 - A change sheet tells its dry run and its send as notices
   (`operationNotice`, `ui/components/OperationNotice.kt`): a dry run that
   passed is a green note, or a gray one that asks for another count while a
@@ -1121,7 +1163,8 @@ it (the log's "Colors from the log" and "Wrap long lines").
   have been applied; a change of several objects that stopped midway is
   "Partly done", red, with the one it stopped at, why, and those that took
   it, and "Check again" goes on with the others; a check with no answer is
-  "Not checked", amber; a
+  "Not checked", amber; a cluster whose sign-in ended is "Signed out", and the
+  sheet's button signs in, over the sheet, before the check is made again; a
   request that never left (no such name, nothing at the address) says
   nothing was sent. The notice stands over the sheet's button, which stays in
   view under the part that scrolls; from font scale 1.5, where its words would
@@ -1174,13 +1217,16 @@ written. `managedFields` is left out, as `kubectl get -o yaml` leaves it
 out, and a Secret's values are replaced by `<hidden>`. The credentials other
 kinds hold in clear (`kube/InlineCredentials.kt`: a VMUser's password and
 token, the license key of the VictoriaMetrics servers, the values of a Secret
-a Crossplane Object writes, and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
+a Crossplane Object writes, in a kind without designed code any field named as one
+(`NamedCredentials.isUnknown`), and their copy in the last-applied annotation) are `<hidden>` too until Show, next to the copy,
 shows the whole YAML, whose copy is then marked sensitive. The YAML editor
 writes them as `<hidden>` and sends them back as they were unless one is
 typed over (the last-applied annotation of any object too: the word is
 never sent, and one pasted from another object is dropped), and the Edit sheet shows such a field as dots until its Show, as
 it does a Secret's value. A copy of such an object leaves them out, and the
-editor names them for the person to set.
+editor names them for the person to set. The login of an address in an object
+of any kind is one too (`kube/LoginWords.kt`): only the login is replaced, so
+the host stays to be read and changed.
 
 - **A row per line, its number in a gutter**, in the secondary text color,
   as in the YAML editor. The numbers are those of the whole text.
@@ -1349,7 +1395,9 @@ in or Talos settings and no Retry, but for what no setting of Lookout
 mends: the clock of the device has Date settings and Retry, a server
 certificate that expired and a failed handshake have Retry alone; a role
 that may not read something is **gray**, a fact of the credentials rather
-than a fault, with See access. A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
+than a fault, with See access. What it may not do is told in one form, for a
+read as for a change, with the thing in it: "These credentials may not list
+events." (`RoleRefusal`). A page that timed out is amber. The title is short and natural ("Connection timed out", "Access
 denied", "Credentials refused"), the body is the kind's sentence with its
 next step, and what the server or the client said is kept whole as the
 technical details. A failure of no known kind keeps its own words as the
@@ -1442,10 +1490,10 @@ machine refuses is gray and not told as a machine that does not answer.
 (`clusterFixes`: Retry, and the cluster or Talos page when the screen can
 open them), and a fix the screen cannot do is not shown.
 
-A screen reader hears an expanded, compact or inline notice as a live
-region, at once when the tone is critical and when idle otherwise. The age
-of stale content is not read out (the headline says the clock time), so
-its count does not read the notice again every minute.
+A screen reader reads out the title and the reason of an expanded, compact
+or inline notice as it comes and when they change, at once when the tone is
+critical and when idle otherwise. The age of stale content is not read out:
+the headline says the clock time.
 
 On a page that reads the Talos API, the fix for refused credentials opens
 the Talos page, where the talosconfig is mended, and "See access" is not
@@ -2220,8 +2268,10 @@ it a list of `PageAction` and never lays out action buttons itself.
   it shows; for a kind without a namespace, from that of the first namespace
   read, which holds the rights given across the cluster. When the API server
   cannot tell every rule, and for a change of an integration, the action
-  stays on and its sheet tells what is refused. A copy (Duplicate, Create again) stays on, as it may go to another
-  namespace.
+  stays on and its sheet tells what is refused. A copy (Duplicate, Create
+  again) stays on, as it may go to another namespace. It is dimmed too for
+  credentials that do not read the whole cluster, once none of the namespaces
+  Lookout knows of lets anything be written (`rememberCreateOff`).
 - **Size.** Buttons are 48 dp high, labels stay on one line.
 - **No bar** on a page without actions (Ceph, the silence list). Every object
   page has at least Edit: labels and annotations apply to any kind. The one
@@ -2260,7 +2310,12 @@ What stays out of the bar:
   to know before confirming (what changes, what it reaches, whether it
   can be undone). The rest goes under a "Details" row (`Details` in
   `ui/components/Details.kt`), folded until tapped, so the button is in
-  reach without scrolling.
+  reach without scrolling. No line is there for what a figure or a list of
+  the sheet says already, and how Lookout checks and sends is under Details.
+- **The request** a sheet sends is one block (`RequestBlock`,
+  `ui/components/RequestBlock.kt`): its method and path always in view, a
+  body of more than 120 characters folded under them ("Body, 14 lines"), and
+  Copy, which takes it whole.
 - **Cards and rows in lists** keep their shortcuts in them (Logs in the
   unfolded row of a container that ran, init ones included, Open a shell in
   the unfolded row of a running container, Logs on
@@ -2465,12 +2520,12 @@ opens the screen that owns the detail. No third surface repeats a tile.
 | When a Kopiur SnapshotSchedule runs next, and how its snapshots went | The SnapshotSchedule's page (the next run, the last run, its snapshots failed first) | Now: a line of "Coming up" for a snapshot within the hour while nothing needs a person, and an item for snapshots that failed in the last day or a schedule that is late, each opening the SnapshotSchedule; a Snapshot's page names its schedule and policy by links |
 | When a Velero Schedule backs up next, and how its backups went | The Schedule's page (the next run, the last backup, its backups worst first) | Now: a line of "Coming up" for a backup within the hour while nothing needs a person, and an item for backups that failed in the last day or a schedule that is late, each opening the Schedule; a Backup's page names its schedule by a link |
 | What is under way on an Argo CD app: a sync asked or running (its hooks or wave, how many resources are synced, what waits or fails, for how long) and how it ended, a refresh asked from the page until Argo CD has done it | The block at the top of the app's Overview (`ArgoProgressSection`, `ui/integrations/ArgoProgressSection.kt`), while the app is watched, and once it ended when the page saw it run; the "Last sync" section lower down (its phase, when, Argo CD's message, the count of resources it failed on, which opens the Resources tab on them) leaves while the block tells it | The line above the action bar, in a few words: in the secondary color while it runs, then as a write's answer when the page asked for it (green, red when it failed); Now: a row under way while a sync runs and while the app is Progressing (see "Under way on Now"), an item once it fails or runs past 30 min; the row of the app on Argo CD apps: a line under its name, and the "In progress" chip |
-| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting them and those that need a look, which opens the tab; the orphan warning opens the orphans |
-| The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting them and those that need a look, which opens the tab; the Kustomization's Overview has the same row |
-| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting them and those that need a look, which opens the tab. The page of each part tells its state itself |
-| What an object of a custom kind owns through ownerReferences (what its operator made for it), a pod with the state of its page, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting them and those that need a look, which opens the tab |
-| What Argo CD and Helm changed in the last 7 days: the last sync of an app, the revision a release took | The app's page and the release's page (its History) | Now: a line of "Changed lately" while nothing needs a person, or of "Changed just before" while a workload fails, which opens the app or the release. It lists no event: Events owns them |
-| What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits; the YAML holds them as written |
+| The resources an Argo CD app manages: each one's sync status, health and what the last sync did to it, and the orphans beside them | The Resources tab of the app's page, one row per resource, the orphans under their own chip | The Overview: a row counting those that need a look, when some do, which opens the tab on them; the orphan warning opens the orphans |
+| The objects a Helm release's manifest or a Flux Kustomization's inventory names, each with the problem Lookout sees on it or that it is missing | The Resources tab of the release's or the Kustomization's page (`integrations/ManagedIndex.kt`, from Search's index), states from Lookout | The release's Overview: a row counting those that need a look, when some do, which opens the tab on them; the Kustomization's Overview has the same row |
+| What a Crossplane composite is made of: each part with its own state and what keeps it from it | The Resources tab of the composite's page (`Crossplane.managed`), an Object as what it holds, with what the parts own in turn | The Overview: a row counting those that need a look, when some do, which opens the tab on them. The page of each part tells its state itself |
+| What an object of a custom kind owns through ownerReferences (what its operator made for it), a pod with the state of its page, a claim that fills up with its fill | The Resources tab of the object's page (`kube/Owned.kt`, read in its namespace; the fills from the read Now shares), states from Lookout | The Overview: a row counting those that need a look, when some do, which opens the tab on them |
+| What Argo CD, Flux and Helm changed in the last 7 days: the last sync of an app, the manifests a Kustomization applied, the revision a release took | The page of the app, of the Kustomization and of the release (its History) | Now: a line of "Changed lately" while nothing needs a person, or of "Changed just before" while a workload fails, which opens the object. It lists no event: Events owns them |
+| What a pod, or the pods of a workload together, use now of what they ask for and may use: CPU, memory, ephemeral storage and extended resources | The Resources section of its Overview (`ui/objects/ResourcesSection.kt`, `kube/ResourceUse.kt`), over the lists: a line per resource when the page opens ("420m / 2", "420m, asks 1" without a limit), with a bar that ends at the limit and a dashed mark where the request stands. A tap opens the same in words, what one pod asks for, and the split by container and by pod, the pod closest to a limit first. Added up over the pods that run; with none, and for a CronJob, what one asks for as the scheduler counts it (sidecars added to the app containers, the largest init container when it is more). Without metrics the lines keep what is asked for, without a bar. Devices given through claims (Dynamic Resource Allocation, `kube/Dra.kt`) are a line per claim under them, the device or how many, or amber that the pod waits for one; open, each with its model and the pods that share it, opening its claim | The Metrics tab draws the same against time; the Edit sheet changes the requests and limits, and says there what a pod used in the last 7 days; the YAML holds them as written |
 | Objects opened lately | Browse (one line under the namespaces, the pinned ones first) | Nowhere |
 | Kinds and namespaces with their counts, and how many of a kind have a problem | Browse | The page of a namespace, in the same grid, for what that namespace holds |
 
@@ -2567,7 +2622,7 @@ gets none:
   when it is down or out.
 - The Events header names the cluster and the count; a third part shows only
   while the stream does not follow the cluster ("reconnecting", "updating",
-  "as of 14:02, updating").
+  "as of 14:02, updating", with its day once it is not today).
 - The cluster in use says so in the subtitle of its page, as text.
 - An integration row carries its name, where it was found, and a switch
   when it has one. Being listed is what says it was found; one added by

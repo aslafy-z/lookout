@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions
 import casa.nerds.lookout.kube.at
 import casa.nerds.lookout.kube.list
 import casa.nerds.lookout.kube.text
@@ -54,6 +55,8 @@ object MonitoringRefusals {
     val state = status.at("updateStatus")?.text() ?: status.at("status")?.text()
     if (state != "failed" || !current(obj, status)) return null
     val why = listOf("reason", "lastSyncError").firstNotNullOfOrNull { status.at(it)?.text()?.trim()?.ifEmpty { null } }
+    // Before its v0.75 the operator sums up the answers of every server, those to an older change too: that one is no news.
+    if (conditions(obj).any { (_, c) -> refuses(c) && c.at("message")?.text()?.trim() == why }) return null
     return MonitoringRefusal(why?.let(::raw) ?: txt(R.string.intg_operator_failed), null, everywhere = true)
   }
 
@@ -70,7 +73,7 @@ object MonitoringRefusals {
   }
 
   /** The problem of the page of [obj], of [kind]; null when nothing refused it. */
-  fun problem(obj: JsonObject, kind: String, now: Instant = Instant.now()): Txt? = of(obj, now)?.let { said(it, kind) }
+  fun problem(obj: JsonObject, kind: String, now: Instant): Txt? = of(obj, now)?.let { said(it, kind) }
 
   /** What each server of the Prometheus operator that picks [obj] answered, with its name. */
   private fun bindings(obj: JsonObject): List<Pair<String, JsonElement>> =

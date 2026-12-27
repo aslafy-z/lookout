@@ -7,10 +7,11 @@ import kotlinx.coroutines.CancellationException
  * The line that says why [container] of [pod] stopped ([crashLine]), in the log of its [previous]
  * run when asked for, else of the current one; null when neither has any. The kubelet answers 200
  * with "unable to retrieve container logs ..." once a previous run's log is gone, so that text
- * counts as no log.
+ * counts as no log. With [only], the run asked for alone is read: that of a container that runs
+ * again, whose current run did not stop.
  */
-suspend fun KubeClient.crashLine(namespace: String, pod: String, container: String?, previous: Boolean): String? {
-  for (prev in listOf(previous, false).distinct()) {
+suspend fun KubeClient.crashLine(namespace: String, pod: String, container: String?, previous: Boolean, only: Boolean = false): String? {
+  for (prev in if (only) listOf(previous) else listOf(previous, false).distinct()) {
     val text =
       try {
         logs(namespace, pod, container, prev, tailLines = CRASH_LINES).trim()

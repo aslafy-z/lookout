@@ -46,8 +46,9 @@ class SharedStoreTest {
         exporter.iowait("n"), exporter.load("n"), exporter.cache("n"), exporter.memoryPressure("n"), exporter.ioPressure("n"), exporter.diskRead("n"), exporter.diskWritten("n"),
         exporter.networkReceive("n"), exporter.networkTransmit("n"), exporter.filesystems("n"), exporter.temperature("n"), exporter.pods("n"), exporter.MEMORY_PRESSURE_BY_NODE, exporter.FULLEST_BY_NODE,
       )
+    val week = listOf("cpu", "memory").mapNotNull { WeekUse.queries(it, "ns", WeekUse.podsOf("Deployment", "web")!!, "app") }.flatMap { listOf(it.average, it.most) }
     val series = Regex("""\b(container|kube|kubelet|node)_[a-z0-9_A-Z]+""")
-    for (q in queries) {
+    for (q in queries + week) {
       val named = series.findAll(q.replace(Regex(""""[^"]*""""), "")).count()
       assertTrue(q, named > 0)
       val out = asked(q)

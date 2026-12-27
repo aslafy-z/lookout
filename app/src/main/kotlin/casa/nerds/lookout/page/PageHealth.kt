@@ -54,7 +54,7 @@ enum class PageHealth {
     fun underWay(pod: KubePod, now: Instant): Boolean {
       if (pod.metadata.deletionTimestamp != null) return !PodDeletion.stuck(pod, now)
       val (ready, of) = pod.readyContainers
-      return pod.status.phase == "Pending" || (pod.status.phase == "Running" && ready < of)
+      return pod.status.phase == "Pending" || (pod.status.phase == "Running" && ready < of) || pod.heldOut
     }
   }
 }

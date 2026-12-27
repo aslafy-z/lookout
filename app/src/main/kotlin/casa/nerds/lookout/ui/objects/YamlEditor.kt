@@ -73,6 +73,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -152,6 +158,10 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
   var base by mutableStateOf(base)
     private set
 
+  /** The object the text was written from, also once it is held against a newer one: its words for credentials are of that one. */
+  var written: JsonObject = base
+    private set
+
   var value by mutableStateOf(TextFieldValue(typed))
     private set
 
@@ -201,10 +211,11 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
     jump++
   }
 
-  /** Holds the text against [live], the object as the cluster has it now. Without [keepText] the text becomes that object's and the history starts again. */
+  /** Holds the text against [live], the object as the cluster has it now, or what is left of it for the text to win over ([YamlEdit.won]). Without [keepText] the text becomes that object's and the history starts again. */
   fun rebase(live: JsonObject, keepText: Boolean) {
     base = live
     if (!keepText) {
+      written = live
       value = TextFieldValue(YamlEdit.write(live))
       opened = value.text
       history = EditHistory(typed())
@@ -229,8 +240,8 @@ class YamlDraft(base: JsonObject, text: String = YamlEdit.write(base), val ghost
  * The whole object as YAML to edit, over the full screen: line numbers, lines that do not wrap,
  * and above the keyboard the keys it hides and Review. The text is read as it is typed: where
  * it stops being YAML, or names another object, is pointed at by its line and nothing can be
- * sent. [live] is the object as the page reads it now; when it differs from what the text was
- * written from, the editor says so and lets the person keep the text or start over. [onReview]
+ * sent. [live] is the object as the page reads it now; when it holds another value where the text
+ * changes one, the editor says so and lets the person keep the text or start over. [onReview]
  * gets the object as written, to check and confirm in [ConfirmWrite]. Once the object is [gone]
  * from the cluster there is nothing to send to: the text stays, to be copied.
  */
@@ -242,7 +253,7 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, gone: Boolean =
   LaunchedEffect(text, base) {
     // Typing in a row is read once it pauses.
     delay(READ_AFTER_MS)
-    read = text to withContext(Dispatchers.Default) { YamlEdit.read(text, base) }
+    read = text to withContext(Dispatchers.Default) { YamlEdit.read(text, base, draft.written) }
   }
   // A read of an earlier text says nothing about this one.
   val current = read?.takeIf { it.first == text }?.second
@@ -251,6 +262,10 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, gone: Boolean =
   val changed = remember(live, base) { live != base }
   // Nothing typed yet: the editor follows the cluster.
   LaunchedEffect(changed, draft.untouched) { if (changed && draft.untouched) draft.rebase(live, keepText = false) }
+  // The last text that read as an object: the notice stays as it is while a line is being typed.
+  val written = (read?.second as? YamlRead.Ok)?.obj
+  var clash by remember { mutableStateOf(false) }
+  LaunchedEffect(live, base, written) { clash = changed && if (written == null) clash else withContext(Dispatchers.Default) { !YamlEdit.fits(live, base, written) } }
   val problem = bad?.let { b -> b.line to yamlProblemText(b.problem, b.line) }
   YamlEditorWindow(draft, stringResource(R.string.edit_yaml), name, problem, hint = null, canReview = edited != null && !gone, onClose = onClose, onReview = {
     edited?.let(onReview)
@@ -264,13 +279,13 @@ fun YamlEditor(draft: YamlDraft, name: String, live: JsonObject, gone: Boolean =
           TextButton(onClick = { copyToClipboard(context, "YAML", draft.value.text) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_gone_copy)) }
         }
       }
-    } else if (changed && !draft.untouched) {
+    } else if (clash && !draft.untouched) {
       Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
           Text(stringResource(R.string.yaml_changed), style = MaterialTheme.typography.bodyMedium)
           Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = { draft.rebase(live, keepText = false) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_start_over)) }
-            TextButton(onClick = { draft.rebase(live, keepText = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_keep_text)) }
+            TextButton(onClick = { draft.rebase(if (written == null) live else YamlEdit.won(live, base, written), keepText = true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.yaml_keep_text)) }
           }
         }
       }
@@ -288,6 +303,7 @@ internal fun yamlProblemText(p: YamlProblem, line: Int?): String =
     YamlProblem.TooDeep -> stringResource(R.string.yaml_bad_too_deep)
     YamlProblem.NotAnObject -> stringResource(R.string.yaml_bad_root, line ?: 1)
     is YamlProblem.Identity -> stringResource(R.string.yaml_bad_identity, line ?: 1, p.field, p.expected)
+    YamlProblem.Hidden -> stringResource(R.string.yaml_bad_hidden, line ?: 1)
   }
 
 /**
@@ -305,10 +321,11 @@ internal fun editorHalf(): Pair<Dp, Dp>? {
  * The ground of an editor that covers the screen in a dialog window of its own: it covers the
  * tabs and the status bar, so it carries the cluster's color on both itself, clear of the system
  * bars and of the keyboard. [half] is the part of the window it keeps to ([editorHalf]); a tap on
- * the other, dimmed, is [onOutside].
+ * the other, dimmed, is [onOutside]. The keys of a hardware keyboard stay in this window, so it
+ * hears Ctrl+F itself: [onFind].
  */
 @Composable
-internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, onFind: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
   val background = MaterialTheme.colorScheme.surface
   val view = LocalView.current
   val fill = inUseFill()
@@ -326,7 +343,15 @@ internal fun EditorFrame(half: Pair<Dp, Dp>?, onOutside: () -> Unit, content: @C
   Box(Modifier.fillMaxSize().then(if (fill == null) Modifier else Modifier.edgeLine(fill, Edge.BOTTOM))) {
     if (half != null) Box(Modifier.fillMaxSize().pointerInput(onOutside) { detectTapGestures { onOutside() } })
     Surface(color = background, modifier = half?.let { (start, end) -> Modifier.fillMaxHeight().offset(x = start).width(end - start) } ?: Modifier.fillMaxSize()) {
-      Column(Modifier.systemBarsPadding().imePadding(), content = content)
+      val keys =
+        if (onFind == null) Modifier
+        else
+          Modifier.onPreviewKeyEvent { event ->
+            val asked = event.isCtrlPressed && event.key == Key.F
+            if (asked && event.type == KeyEventType.KeyDown) onFind()
+            asked
+          }
+      Column(Modifier.systemBarsPadding().imePadding().then(keys), content = content)
     }
     fill?.let { StatusBarFill(it, dialogWindow, view) }
   }
@@ -362,6 +387,7 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
       val keyboard = LocalSoftwareKeyboardController.current
       val focusManager = LocalFocusManager.current
       val focus = remember { FocusRequester() }
+      val field = remember { FocusRequester() }
       // The keyboard goes before the leave question opens, so the question opens where it stays.
       val density = LocalDensity.current
       val ime = WindowInsets.ime
@@ -383,9 +409,9 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
         close()
       }
       // A manifest of a Secret, or of a kind that takes a credential in clear, is one from the word that names it.
-      val secret = remember(draft.value.text) { InlineCredentials.named(draft.value.text) }
+      val secret = remember(draft.value.text) { InlineCredentials.mayShow(draft.value.text) }
       SecureWindow(secret)
-      EditorFrame(half, onOutside = ask) {
+      EditorFrame(half, onOutside = ask, onFind = { if (finding) field.requestFocus() else finding = true }) {
         Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
           IconButton(onClick = ask) { Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.yaml_close)) }
           Column(Modifier.weight(1f)) {
@@ -395,7 +421,6 @@ internal fun YamlEditorWindow(draft: YamlDraft, title: String, name: String, pro
           IconButton(onClick = { finding = !finding }) { Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.find_placeholder)) }
         }
         if (finding) {
-          val field = remember { FocusRequester() }
           LaunchedEffect(Unit) { field.requestFocus() }
           YamlFindField(find, Modifier.padding(horizontal = 16.dp), focus = field) {
             finding = false

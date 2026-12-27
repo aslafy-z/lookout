@@ -1,6 +1,7 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.kube.AdmissionPages
+import casa.nerds.lookout.kube.ApiServices
 import casa.nerds.lookout.kube.Autoscalers
 import casa.nerds.lookout.kube.Bindings
 import casa.nerds.lookout.kube.Budgets
@@ -28,6 +29,7 @@ import casa.nerds.lookout.kube.PlainFields
 import casa.nerds.lookout.kube.PodDeletion
 import casa.nerds.lookout.kube.PodTrouble
 import casa.nerds.lookout.kube.Rollouts
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.VersionOf
 import casa.nerds.lookout.kube.VolumeSnapshots
 import casa.nerds.lookout.testing.FakeServer
@@ -229,6 +231,8 @@ class SparsePagesTest {
       policy != null -> NetworkPolicyPages.page(policy, Result.success(emptyList()), emptyMap())
       group == EndpointSlices.GROUP && kind == "EndpointSlice" -> EndpointSlices.page(obj)
       group == Leases.GROUP && kind == Leases.KIND -> Leases.read(kube, obj, now)
+      group == SigningRequests.GROUP && kind == SigningRequests.KIND -> SigningRequests.page(kube, obj, now)
+      group == ApiServices.GROUP && kind == ApiServices.KIND -> ApiServices.page(kube, obj, now)
       group == CsiNodes.GROUP && kind == CsiNodes.KIND -> CsiNodes.read(kube, obj)
       group == "" && kind == "PersistentVolume" -> PersistentVolumes.read(kube, obj, now)
       group == VolumeSnapshots.GROUP && kind == "VolumeSnapshot" -> VolumeSnapshots.read(kube, obj)
@@ -317,8 +321,8 @@ class SparsePagesTest {
   private fun JsonObject?.text(key: String): String? = (this?.get(key) as? JsonPrimitive)?.contentOrNull
 
   private companion object {
-    /** What Lookout asks Velero through, gone once answered, and what tells who announces an address, read for the page of its Service: their own page is that of any kind. */
-    val PLAIN = setOf("DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP")
+    /** What Lookout asks Velero through, gone once answered, and what tells who announces an address, read for the page of its Service: their own page is that of any kind. So is that of an Experiment of Argo Rollouts. */
+    val PLAIN = setOf("Replica", "Engine", "BackupVolume", "DeleteBackupRequest", "DownloadRequest", "ServerStatusRequest", "CiliumL2AnnouncementPolicy", "ServiceL2Status", "TLSStore", "ServersTransport", "ServersTransportTCP", "Experiment")
 
     /** Past this an object is mostly data: a CRD, a dashboard. */
     const val LARGEST = 20_000

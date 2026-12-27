@@ -385,6 +385,7 @@ class PortForwardsTest {
     connect(forward).use { socket ->
       socket.say("hi")
       assertEquals("echo:hi", socket.hear(7))
+      assertNull("the pod answered: the failure before is over", running().single().problem)
     }
     assertEquals("web-2", running().single().target.pod)
   }

@@ -81,13 +81,4 @@ class HostUrlTest {
     assertEquals("https://tv.lab.example.com", HostUrl.route("tv.lab.example.com", listOf(GatewayListener(8443, false, "admin.lab.example.com"))))
     assertNull(HostUrl.route("*.lab.example.com", emptyList()))
   }
-
-  @Test
-  fun aLoadBalancerIsHttpUnlessItsPortIs443() {
-    assertEquals("http://192.168.0.241:8096", HostUrl.loadBalancer("192.168.0.241", 8096))
-    assertEquals("http://192.168.0.241", HostUrl.loadBalancer("192.168.0.241", 80))
-    assertEquals("https://192.168.0.241", HostUrl.loadBalancer("192.168.0.241", 443))
-    assertEquals("http://lb.example.com:8443", HostUrl.loadBalancer("lb.example.com", 8443))
-    assertEquals("http://lb.example.com", HostUrl.loadBalancer("lb.example.com", null))
-  }
 }

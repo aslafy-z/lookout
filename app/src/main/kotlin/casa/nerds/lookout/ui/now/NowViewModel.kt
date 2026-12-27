@@ -9,6 +9,7 @@ import casa.nerds.lookout.ui.logs.crashLine
 import casa.nerds.lookout.data.unread
 import casa.nerds.lookout.data.PageReads
 import casa.nerds.lookout.store.NowTile
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.ui.components.pageScope
 import casa.nerds.lookout.navigation.Owner
 import casa.nerds.lookout.navigation.ObjectKey
@@ -27,11 +28,14 @@ import casa.nerds.lookout.kube.CronRuns
 import casa.nerds.lookout.kube.EventFold
 import casa.nerds.lookout.kube.ScaleUpEvents
 import casa.nerds.lookout.kube.PodLogs
+import casa.nerds.lookout.kube.MachineStart
 import casa.nerds.lookout.kube.QuietNow
 import casa.nerds.lookout.kube.Shown
 import casa.nerds.lookout.kube.JobHistory
+import casa.nerds.lookout.kube.KubeEvent
 import casa.nerds.lookout.kube.KubeNode
 import casa.nerds.lookout.kube.KubePod
+import casa.nerds.lookout.kube.KubeletStops
 import casa.nerds.lookout.kube.NowList
 import casa.nerds.lookout.kube.ReplicaCount
 import casa.nerds.lookout.kube.Snoozes
@@ -110,6 +114,8 @@ sealed interface NowUiState {
     val readAt: Long? = null,
     /** The parts still as the snapshot saved them: no read of this run told them yet. */
     val saved: Set<NowPart> = emptySet(),
+    /** When the app read what a background read leaves out, by the snapshot this state opened on ([NowSnapshot.appReadAt]); null without one. */
+    val appReadAt: Long? = null,
     /** The parts a read of this run told, of an integration still in use. */
     val told: Set<NowPart> = emptySet(),
     /** What is shown from before this visit and still to be read again. */
@@ -167,6 +173,8 @@ sealed interface NowUiState {
     val runsAhead: Map<String, List<ComingUp.Run>> = emptyMap(),
     /** What the integration modules say changed lately, by integration. */
     val changes: Map<IntegrationKind, List<Change>> = emptyMap(),
+    /** The machines that restarted lately, one line each ([MachineStart.changes]). Never saved: it is told live. */
+    val restarts: List<Change> = emptyList(),
     /** The object that manages each workload an integration does: a failing workload's item opens it. */
     val owners: Map<WorkloadRef, Owner> = emptyMap(),
     /** The owners a snapshot kept, of its failing workloads: until their integration is read again ([withSavedOwners]). */
@@ -189,7 +197,7 @@ sealed interface NowUiState {
     }
 
     val lately: Shown<Change>
-      get() = QuietNow.lately(comingUp.shown.size, changes.values.flatten())
+      get() = QuietNow.lately(comingUp.shown.size, changes.values.flatten(), restarts)
 
     /** While the latest read of the nodes or pods failed: when what is shown was read. It is not now. */
     val notReadSince: Long?
@@ -232,6 +240,9 @@ internal fun NowUiState.Ready.ownersToSave(): List<SavedOwner> {
   return failing.mapNotNull { w -> (shown[w]?.target as? ObjectKey)?.takeIf { IntegrationModules.ownerAt(it) != null }?.let { SavedOwner(w, it) } }
 }
 
+/** Whether this is a state of [cluster]: two kubeconfigs may name one context of one server, each with its own credentials. */
+internal fun NowUiState.Ready.isOf(cluster: StoredCluster): Boolean = key == cluster.key
+
 /** Turns the selected cluster's shared lists into what needs a person. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class NowViewModel(private val app: LookoutApplication, page: PageReads?) : ViewModel(pageScope(page)) {
@@ -257,12 +268,12 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         else
           channelFlow {
             // The last state of this cluster shows at once while the shared lists fill it again.
-            val shown = last?.takeIf { it.cluster == cluster.context && it.server == cluster.server && lastGeneration == generation }
+            val shown = last?.takeIf { it.isOf(cluster) && lastGeneration == generation }
             // Nothing in memory (a cold start): the snapshot saved on disk, while it reads again.
             val saved = if (shown == null) app.nowSnapshots.read(cluster.key) else null
             var current =
               shown
-                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, watches = it.watches, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.all) }
+                ?: saved?.let { NowUiState.Ready(cluster.context, cluster.server, it.core, it.firstFailureLog, it.firstFailureOf, it.summary, savedAt = it.savedAt, webhooks = it.webhooks, webhooksSince = it.webhooksSince, webhooksAt = it.webhooksAt, watches = it.watches, volumes = it.volumes, alertRules = it.alertRules, claims = it.claims, talos = it.talos, etcdTrouble = it.etcd, alerts = it.alerts, fleet = it.fleet, tiles = it.tiles, modules = it.modules, savedOwners = it.owners.mapNotNull { o -> IntegrationModules.ownerAt(o.app)?.let { owner -> o.workload to owner } }.toMap(), key = cluster.key, saved = NowPart.all, appReadAt = it.appReadAt ?: it.savedAt) }
                 ?: NowUiState.Ready(cluster.context, cluster.server, key = cluster.key)
             val asOf = current.savedAt ?: current.readAt
             val fromDisk = current.savedAt != null
@@ -284,7 +295,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
                   delay(SAVE_DELAY)
                   // Read before a cleared cache (another Act as identity): not saved after the forget.
                   if (app.data(cluster).generation.value != generation) return@launch
-                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, watches = fresh.watches, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave()), epoch)
+                  app.nowSnapshots.write(cluster.key, NowSnapshot(fresh.core, fresh.firstFailureLog, fresh.summary, fresh.readAt ?: System.currentTimeMillis(), fresh.claims, fresh.talos, fresh.etcdTrouble, fresh.alerts, fresh.fleet, firstFailureOf = fresh.firstFailureOf, tiles = fresh.tiles.filterValues { t -> t.value != null }, webhooks = fresh.webhooks, webhooksSince = fresh.webhooksSince, webhooksAt = fresh.webhooksAt, watches = fresh.watches, modules = fresh.modules, volumes = fresh.volumes, alertRules = fresh.alertRules, owners = fresh.ownersToSave(), appReadAt = fresh.heldSince), epoch)
                 }
             }
             send(current)
@@ -360,6 +371,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     var replicas: List<ReplicaCount> = emptyList()
     var workloadWarnings: Map<WorkloadRef, WorkloadWarning> = emptyMap()
     var scaleUps: Map<Pair<String, String>, String> = emptyMap()
+    var stops: Map<String, List<KubeEvent>> = emptyMap()
     var pendingClaims: List<AttentionItem>? = null
     var claimWarnings: Map<Pair<String, String>, String> = emptyMap()
     fun showClaims() {
@@ -368,11 +380,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     // The nodes or pods failed while parts of the snapshot still showed.
     var failedMeanwhile = false
-    suspend fun reassess() {
-      val p = pods ?: return
-      val n = nodes ?: return
-      val j = jobs ?: return
-      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed) }
+    val reassess = InTurn(this) {
+      val p = pods ?: return@InTurn
+      val n = nodes ?: return@InTurn
+      val j = jobs ?: return@InTurn
+      val items = withContext(Dispatchers.Default) { Attention.items(p, n, Instant.now(), j.cronJobs, warnings, replicas + j.counts, workloadWarnings, scaleUps, j.over, j.failed, stops) }
       update { it.assessed(items, System.currentTimeMillis(), failedMeanwhile) }
       failedMeanwhile = false
     }
@@ -390,18 +402,21 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
         // A pod that does not start says why only in its events: the last warning goes on its card.
         // So does a StatefulSet, a DaemonSet or a ReplicaSet of its own that cannot create its pods.
         // A pod no node can take says what a node autoscaler did about it.
+        // A container the kubelet stopped for a probe or a hook ends without a word of it.
         // A claim says why its provisioner makes no volume.
         val (last, lastOfWorkloads) = withContext(Dispatchers.Default) { EventFold.lastPodWarnings(events) to EventFold.lastWorkloadWarnings(events) }
         val autoscaled = withContext(Dispatchers.Default) { ScaleUpEvents.lastOfPods(events) }
+        val lastStops = withContext(Dispatchers.Default) { KubeletStops.byPod(events) }
         val lastOfClaims = withContext(Dispatchers.Default) { EventFold.lastClaimWarnings(events) }
         if (lastOfClaims != claimWarnings) {
           claimWarnings = lastOfClaims
           showClaims()
         }
-        if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps) {
+        if (last != warnings || lastOfWorkloads != workloadWarnings || autoscaled != scaleUps || lastStops != stops) {
           warnings = last
           workloadWarnings = lastOfWorkloads
           scaleUps = autoscaled
+          stops = lastStops
           reassess()
         }
       }
@@ -430,6 +445,11 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
     }
     // A call per machine, read every few minutes while shown and not on a pull; a refusal lists nothing.
     launch { data.volumeUse.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { use -> update { it.copy(volumes = Attention.volumes(use) + Attention.disks(use, Instant.now()), volumesAhead = QuietNow.volumes(use), volumesUnmeasured = use.unmeasured).read(NowPart.OfCluster.VOLUMES) } } }
+    launch {
+      combine(data.volumeUse.state.mapNotNull { it.value?.starts }, data.nodes.state.mapNotNull { it.value }) { starts, all -> MachineStart.changes(starts, all, Instant.now()) }
+        .distinctUntilChanged()
+        .collect { told -> update { it.copy(restarts = told) } }
+    }
     // Read as often as the workloads: a webhook that fails closed and loses its endpoints stalls every rollout it checks.
     launch {
       data.admission.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -607,17 +627,20 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
   /**
    * etcd's member count and what is wrong with it, with a talosconfig paired and a control plane
    * among the nodes, or the talosconfig's endpoint when the nodes cannot be read: the member list
-   * the Machines tab shows too, and the alarms, both asked of that one control plane. [followed]
-   * is told those reads, for a pull to make them again.
+   * the Machines tab shows too, with the alarms its members tell. It is asked of another control
+   * plane once that one is no longer ready; what was shown stays until the other answers.
+   * [followed] is told that read, for a pull to make it again.
    */
   private suspend fun followEtcd(data: ClusterData, followed: (List<Resource<*>>) -> Unit, update: ((NowUiState.Ready) -> NowUiState.Ready) -> Unit) {
-    data.talosPaired.collectLatest { paired ->
-      val key = if (paired) data.nodes.state.first { it.value != null || it.error != null }.let { Views.etcdKey(true, it.value, unread = it.error != null) } else null
+    val asked =
+      data.talosPaired.flatMapLatest { paired ->
+        if (!paired) flowOf(null) else data.nodes.state.filter { it.value != null || it.error != null }.map { Views.etcdKey(true, it.value, unread = it.error != null) }
+      }
+    asked.distinctUntilChanged().collectLatest { key ->
       update { it.copy(etcd = key, summary = if (key == null) it.summary.copy(etcdMembers = null, etcdNoLeader = false) else it.summary, etcdTrouble = if (key == null) emptyList() else it.etcdTrouble) }
       if (key == null) return@collectLatest followed(emptyList())
       val members = data.etcdMembers(key.node)
-      val alarms = data.etcdAlarms(key.node)
-      followed(listOf(members, alarms))
+      followed(listOf(members))
       coroutineScope {
         launch {
           members.state.mapNotNull { it.value }.distinctUntilChanged { a, b -> a === b }.collect { read ->
@@ -629,9 +652,9 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           // Nodes not read (refused, or failing) leave the control planes unknown (null): the members etcd lists stand for them.
           val controlPlanes = data.nodes.state.filter { it.value != null || it.error != null }.map { l -> l.value?.count { it.isControlPlane } }.distinctUntilChanged()
           // What an earlier run showed stays until the members answer, or fail.
-          combine(members.state.filter { it.value != null || it.error != null }, alarms.state, controlPlanes) { m, a, cps ->
+          combine(members.state.filter { it.value != null || it.error != null }, controlPlanes) { m, cps ->
               val listed = m.value?.takeIf { it.listed }?.views?.map { it.member }
-              TalosItems.etcd(listed, a.value.orEmpty(), cps ?: listed?.size ?: 0, key.node)
+              TalosItems.etcd(listed, m.value?.alarms.orEmpty().toList(), cps ?: listed?.size ?: 0, key.node)
             }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
@@ -674,7 +697,7 @@ class NowViewModel(private val app: LookoutApplication, page: PageReads?) : View
           combine(machines.map { (name, address) -> data.talosNode(address).state.map { Triple(name, address, it) } }) { it.toList() }
             // What an earlier run showed stays until every machine answered, or failed.
             .filter { all -> all.none { it.third.value == null && it.third.error == null } }
-            .map { all -> TalosItems.services(all.map { (name, address, read) -> Triple(name, address, read.value?.unhealthyServices.orEmpty()) }) }
+            .map { all -> TalosItems.services(all.map { (name, address, read) -> TalosItems.answered(name, address, read.value) }) }
             .distinctUntilChanged()
             .flowOn(Dispatchers.Default)
             .collect { items -> update { it.copy(talos = items).read(NowPart.OfTalos(TalosRead.SERVICES)) } }

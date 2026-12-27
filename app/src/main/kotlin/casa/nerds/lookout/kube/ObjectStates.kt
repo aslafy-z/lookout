@@ -11,8 +11,12 @@ import java.time.Instant
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
-/** What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. */
-data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?)
+/**
+ * What a page says of its object at a glance: its [headline], what is wrong ([problem]) and its [health]. It [waits]
+ * when the problem is that no machine takes a pod. When it is a container that fails again and again and runs in
+ * between, [crashed] is the run whose log tells why.
+ */
+data class ObjectState(val headline: Txt?, val problem: Txt?, val health: PageHealth?, val waits: Boolean = false, val crashed: CrashedRun? = null)
 
 /**
  * The states of objects whose page would otherwise judge them apart from the lists that show
@@ -109,8 +113,11 @@ object ObjectStates {
     val waiting = pods.filter { it.isUnschedulable }
     val said = waiting.firstNotNullOfOrNull(PodTrouble::noNode) ?: return pods.firstNotNullOfOrNull(PodTrouble::gated)?.let { ObjectState(null, it, PageHealth.PENDING) }
     val long = waiting.any { p -> p.startedAt?.let { Duration.between(it, now) > Attention.PENDING_GRACE } != false }
-    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING)
+    return ObjectState(null, said, if (long) PageHealth.WARN else PageHealth.PENDING, waits = true)
   }
+
+  /** Whether that no machine takes some of [pods] is all that lasts about them: a node on its way then ends it. */
+  fun onlyWaits(pods: List<KubePod>, events: Collection<KubeEvent>, now: Instant): Boolean = lasting(pods.filterNot { it.isUnschedulable }, null, events, now) == null
 
   /**
    * What lasts about [pods] and the workload they are of, past the graces of Now and with its
@@ -121,19 +128,20 @@ object ObjectStates {
   fun lasting(pods: List<KubePod>, count: ReplicaCount?, events: Collection<KubeEvent>, now: Instant): ObjectState? {
     val items = Attention.items(pods, emptyList(), now, warnings = EventFold.lastPodWarnings(events), replicas = listOfNotNull(count), workloadWarnings = EventFold.lastWorkloadWarnings(events))
     val worst = items.minByOrNull { it.severity } ?: return null
-    fun since(text: Int, at: String, said: String?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said?.let(::raw)).joined("\n")
+    fun since(text: Int, at: String, said: Txt?) = listOfNotNull(txt(text, ObjectFacts.age(Duration.between(Instant.parse(at), now))), said).joined("\n")
     val said =
       when (worst) {
-        is AttentionItem.Unschedulable -> worst.message?.let(Scheduling::said)
-        is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning)
-        is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.warning)
+        is AttentionItem.Unschedulable -> worst.why
+        is AttentionItem.StuckStarting -> PodTrouble.atInit(pods.filter { it.metadata.name in worst.pods }, now) ?: since(R.string.object_starting_for, worst.since, worst.warning?.let(::raw))
+        is AttentionItem.NotReadyWorkload -> since(R.string.object_not_ready_for, worst.since, worst.gate?.let(PodTrouble::gate) ?: worst.warning?.let(::raw))
         is AttentionItem.StuckDeletion -> since(R.string.object_terminating_for, worst.since, null)
         is AttentionItem.ShortWorkload -> raw(worst.cause)
         is AttentionItem.EvictedAgain -> Evictions.said(pods.filter { it.workload == worst.workload }, now)
         is AttentionItem.RestartsAgain -> RepeatedFailures.said(worst, now)
         else -> return null
       }
-    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN)
+    val crashed = if (worst is AttentionItem.RestartsAgain) RepeatedFailures.crashed(pods.filter { it.workload == worst.workload }, now) else null
+    return ObjectState(null, said, if (worst.severity == Severity.FAIL) PageHealth.FAIL else PageHealth.WARN, waits = worst is AttentionItem.Unschedulable, crashed = crashed)
   }
 
   /**
@@ -150,11 +158,12 @@ object ObjectStates {
     return if (PageHealth.underWay(pod, now)) ObjectState(stage(pod, now), null, PageHealth.PENDING) else ObjectState(null, null, null)
   }
 
-  /** What a pod that is not settled is at: going, what holds it, why no node has it, what it starts with, or how many of its containers are ready. */
+  /** What a pod that is not settled is at: going, what holds it, why no node has it, what it starts with, the gate that keeps it out, or how many of its containers are ready. */
   private fun stage(pod: KubePod, now: Instant): Txt =
     PodDeletion.said(pod, now)
       ?: PodTrouble.gated(pod)
       ?: (pod.status.conditions.firstOrNull { it.type == "PodScheduled" && it.status == "False" }?.reason ?: pod.starting ?: "Pending".takeIf { pod.status.phase == it })?.let(::raw)
+      ?: pod.closedGate?.let(PodTrouble::gate)
       ?: containersReady(pod)
 
   /** How many of a pod's containers are ready, its sidecars counted as Kubernetes counts them. */

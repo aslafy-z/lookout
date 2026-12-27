@@ -24,7 +24,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.intake.ConfigPreview
 import casa.nerds.lookout.intake.Incoming
 import casa.nerds.lookout.kube.Kubeconfig
-import casa.nerds.lookout.store.KubeImport
+import casa.nerds.lookout.navigation.LocalClusterSwitch
 import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.joined
@@ -40,6 +40,7 @@ import casa.nerds.lookout.ui.onboarding.FoundCluster
 import casa.nerds.lookout.ui.onboarding.FoundRow
 import casa.nerds.lookout.ui.onboarding.SharedCautions
 import casa.nerds.lookout.ui.onboarding.StartReadOnly
+import casa.nerds.lookout.ui.onboarding.readNamespaces
 import casa.nerds.lookout.ui.onboarding.sharedOf
 import casa.nerds.lookout.ui.settings.PhoneIdentityLink
 import casa.nerds.lookout.ui.settings.TriedRow
@@ -56,7 +57,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
   val scope = rememberCoroutineScope()
   val clusters by app.clusters.clusters.collectAsStateWithLifecycle()
   val readOnlyKeys by app.clusters.readOnly.collectAsStateWithLifecycle()
-  val found = remember(preview) { FoundCluster.of(preview) }
+  var found by remember(preview) { mutableStateOf(FoundCluster.of(preview, clusters)) }
   var editing by remember { mutableStateOf<FoundCluster?>(null) }
   var readOnly by remember { mutableStateOf(true) }
   var busy by remember { mutableStateOf(false) }
@@ -68,7 +69,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
     Imported(clusters.filter { it.key in keys }, onClose)
     return
   }
-  val plan = remember(clusters, preview) { KubeImport.plan(clusters, preview.servers) }
+  val plan = remember(clusters, preview, found) { preview.plan(clusters, found.map { it.line.name }.toSet()) }
   val changes = remember(clusters, preview) { preview.changes(clusters) }
   val ticked = found.filter { it.ticked }
 
@@ -78,10 +79,13 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
       try {
         val before = clusters.map { it.key }.toSet()
         val stored = app.importKubeconfig(Kubeconfig.keeping(preview.text, ticked.map { it.line.name }.toSet()), readOnly)
-        for (cluster in stored.filter { it.key !in before }) {
+        for (cluster in stored) {
           val chosen = ticked.firstOrNull { it.line.name == cluster.context } ?: continue
+          readNamespaces(app, cluster, chosen)
+          if (cluster.key in before) continue
           app.clusters.setName(cluster.key, chosen.name)
           app.clusters.setColor(cluster.key, chosen.color)
+          chosen.given?.let { app.setServer(cluster, it) }
         }
         added = stored.map { it.key }
       } catch (e: Exception) {
@@ -109,7 +113,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
     FlatRows(found) { cluster ->
       val name = cluster.line.name
       val stored = clusters.firstOrNull { it.context == name && plan.takes(it) }
-      val namesakes = plan.namesakes[name]?.let { same -> txt(if (same.any { it.key in readOnlyKeys }) R.string.import_namesake_read_only else R.string.import_namesake, same.mapNotNull { it.address }.distinct().joinToString(", ").ifEmpty { "?" }) }
+      val namesakes = plan.namesakes[name]?.let { same -> txt(if (same.any { it.key in readOnlyKeys }) R.string.import_namesake_read_only else R.string.import_namesake, same.mapNotNull { it.server ?: it.address }.distinct().joinToString(", ").ifEmpty { "?" }) }
       FoundRow(
         cluster,
         stored,
@@ -129,7 +133,7 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
   failure?.let { Failure(it) }
   MainButton(stringResource(R.string.import_add), enabled = ticked.isNotEmpty() && !busy, onClick = ::add)
   TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
-  editing?.let { cluster -> EditDialog(cluster) { editing = null } }
+  editing?.let { cluster -> EditDialog(cluster, onSplit = { found = FoundCluster.split(found, cluster) }) { editing = null } }
 }
 
 /** How many clusters were added or took new credentials; one alone says whether it answers, and can be put in use. */
@@ -137,12 +141,13 @@ internal fun ColumnScope.KubeImportSheet(incoming: Incoming, preview: ConfigPrev
 private fun Imported(clusters: List<StoredCluster>, onClose: () -> Unit) {
   val app = LocalContext.current.applicationContext as LookoutApplication
   val selected by app.clusters.selected.collectAsStateWithLifecycle()
+  val switch = LocalClusterSwitch.current
   SheetTitle(pluralStringResource(R.plurals.fleet_imported, clusters.size, clusters.size))
   val one = clusters.singleOrNull()
   if (one != null) TriedRow(one, isSelected = one == selected, tried = rememberTried(one), radio = false) {}
   if (one != null && one != selected) {
     MainButton(stringResource(R.string.cluster_use)) {
-      app.clusters.select(one)
+      switch(one)
       onClose()
     }
     TextButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.oidc_close)) }

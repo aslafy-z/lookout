@@ -2,11 +2,11 @@ package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.isTrue
-import casa.nerds.lookout.integrations.Conditions.namespace
-import casa.nerds.lookout.integrations.Conditions.time
 import casa.nerds.lookout.kube.Attention
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.isTrue
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.time
 import casa.nerds.lookout.kube.ContainerResources
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList

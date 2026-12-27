@@ -402,7 +402,7 @@ class IntegrationWritesTest {
     assertEquals("Prune is on: it deletes 2 objects the source no longer holds: pvc/data, svc/old.", caution(prune, leftOver))
     assertEquals("Prune is on: it deletes 1 object the source no longer holds, cm/a.", caution(prune, resource("ConfigMap", "a")))
     val many = (1..7).joinToString { resource("ConfigMap", "c$it") }
-    assertEquals("Prune is on: it deletes 7 objects the source no longer holds: cm/c1, cm/c2, cm/c3, cm/c4, cm/c5 and 2 more.", caution(prune, many))
+    assertEquals("Prune is on: it deletes 7 objects the source no longer holds: cm/c1, cm/c2, cm/c3, cm/c4, cm/c5 +2.", caution(prune, many))
     assertNull("nothing is left over", caution(prune, resource("Deployment", "web", "")))
     assertNull("Argo CD's dry run deletes nothing", caution(prune.copy(preview = true), leftOver))
     assertNull("without prune they stay", caution(prune.copy(prune = false), leftOver))
@@ -440,7 +440,7 @@ class IntegrationWritesTest {
     val other = "The application was last compared at another revision or source than this sync: the sync may delete more than is told here."
     assertEquals("a list of another revision", "$asks\n$named\n$other", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$elsewhere}}"""))
     val more = waiting.replace("PersistentVolumeClaim/data", "PersistentVolumeClaim/data and 2 more resources")
-    assertEquals("more ask than are left over", "The sync asks for approval to delete pvc/data and 2 more.\n$named", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$more}}"""))
+    assertEquals("more ask than are left over", "The sync asks for approval to delete pvc/data +2.\n$named", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$more}}"""))
     assertEquals("the sync is limited to one", "Prune is on: it deletes 1 object the source no longer holds, pvc/data.", caution(approvePrune, """{"metadata":{},"status":{"resources":[$leftOver],$limited}}"""))
     val ofSet = """{"metadata":{"ownerReferences":[{"kind":"ApplicationSet","name":"shops"}]},"status":{"resources":[],$waiting}}"""
     assertEquals("$asks\nApplicationSet shops made this application, and may remove the approval before Argo CD reads it.", caution(approvePrune, ofSet))

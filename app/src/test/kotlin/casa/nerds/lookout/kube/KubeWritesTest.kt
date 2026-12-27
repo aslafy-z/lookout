@@ -85,6 +85,39 @@ class KubeWritesTest {
   }
 
   @Test
+  fun theCheckOfAScaleToNoneNamesTheServicesLeftWithoutAPod() = runTest {
+    fun service(name: String, selector: String) = """{"metadata":{"name":"$name"},"spec":{"selector":$selector}}"""
+    val front = service("web", """{"app":"web","tier":"front"}""")
+    val admin = service("web-admin", """{"tier":"front","app":"web"}""")
+    val shared = service("shop", """{"app":"web"}""")
+    val other = service("db", """{"app":"db"}""")
+    suspend fun said(vararg services: String, beside: MockResponse = MockResponse(body = """{"items":[]}"""), selector: String = """{"matchLabels":{"app":"web","tier":"front"}}""", to: Int = 0): String? {
+      server.dispatcher = { request ->
+        when (request.url.encodedPath.substringAfter("/shop/")) {
+          "deployments/web/scale" -> scale(2, "7")
+          "deployments/web" -> MockResponse(body = """{"spec":{"selector":$selector,"template":{"metadata":{"labels":{"app":"web","tier":"front"}}}}}""")
+          "services" -> MockResponse(body = """{"items":[${services.joinToString()}]}""")
+          "pods" -> {
+            assertEquals("app=web,tier!=front" to "status.phase=Running", request.url.queryParameter("labelSelector") to request.url.queryParameter("fieldSelector"))
+            beside
+          }
+          else -> MockResponse(body = """{"items":[]}""")
+        }
+      }
+      return writes().apply(WriteAction.Scale("Deployment", "shop", "web", from = 2, to = to), dryRun = true).caution?.en()
+    }
+    assertEquals("No pod left: the Service web answers nothing", said(front, other))
+    assertEquals("No pod left: the Services web, web-admin answer nothing", said(admin, front))
+    assertEquals("No pod left: the Service shop answers nothing", said(shared))
+    val none = "No pod left: the app stops"
+    assertEquals("it leads to other pods too", none, said(shared, beside = MockResponse(body = """{"items":[{"metadata":{"name":"web-back-1"}}]}""")))
+    assertEquals("whether it does is not known", none, said(shared, beside = MockResponse(code = 403, body = "{}")))
+    assertEquals("an expression has no opposite to ask for", none, said(front, selector = """{"matchLabels":{"app":"web"},"matchExpressions":[{"key":"tier","operator":"Exists"}]}"""))
+    assertEquals(none, said(other))
+    assertNull("one pod is left", said(front, to = 1))
+  }
+
+  @Test
   fun theCheckOfALowerRangeSaysWhatGoesWithTheReplicasOfAStatefulSet() = runTest {
     // It runs 4 replicas, between 3 and 6 until now.
     suspend fun said(min: Int, max: Int, policy: String = "Delete", behavior: String = "", kind: String = "StatefulSet"): String? {

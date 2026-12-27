@@ -1,6 +1,8 @@
 package casa.nerds.lookout.integrations
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.why
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.GatewayPages
 import casa.nerds.lookout.kube.GatewayPages.Obj
@@ -15,6 +17,7 @@ import casa.nerds.lookout.kube.row
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -148,7 +151,7 @@ object EnvoyPolicies {
   /** Who may enter is not checked as asked when a SecurityPolicy is refused; one in conflict leaves another in force. */
   private fun failing(kind: String, refused: Answer): Boolean = kind == SECURITY && refused.unmet.text("reason") != "Conflicted"
 
-  private fun refusal(answer: Answer): Txt = raw("${answer.at}: ") + (GatewayPages.why(answer.unmet)?.let(::raw) ?: txt(R.string.intg_parent_not_accepted))
+  private fun refusal(answer: Answer): Txt = raw("${answer.at}: ") + (why(answer.unmet)?.let(::raw) ?: txt(R.string.intg_parent_not_accepted))
 
   /** The row of [policy] on the page of what it applies to: [on] is the Gateway it comes from for a route, [part] the rules or the listeners it is for alone, and [note] what more there is to say. */
   private fun entry(policy: Obj, answers: List<Answer>, on: String? = null, part: String? = null, note: Txt? = null, applies: Boolean = true): Entry {
@@ -228,7 +231,7 @@ object EnvoyPolicies {
   private class Named(val listeners: List<String>, val routes: List<String>, val moreRoutes: Int, val rules: List<String>, val more: Int) {
     /** The routes and the rules in words; null when it names none. */
     val others: Txt?
-      get() = (routes + rules).takeIf { it.isNotEmpty() }?.let { names -> raw(names.joinToString()).let { if (more == 0) it else txt(R.string.envoy_and_more, it, more) } }
+      get() = (routes + rules).takeIf { it.isNotEmpty() }?.let { raw(few(it, unnamed = more)) }
   }
 
   /** What a condition [type] of [policy] names, in the answers of [gateway] alone when given. */
@@ -260,6 +263,4 @@ object EnvoyPolicies {
   private const val MERGED = "Merged"
 
   private fun labels(obj: JsonObject): Map<String, String> = (obj.at("metadata", "labels") as? JsonObject).orEmpty().mapValues { it.value.text().orEmpty() }
-
-  private fun JsonObject.namespace(): String? = text("metadata", "namespace")
 }

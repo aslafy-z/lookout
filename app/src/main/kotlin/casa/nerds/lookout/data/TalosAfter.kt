@@ -28,7 +28,7 @@ object TalosAfter {
   private val MACHINE = setOf("talos|node", "talos|health", "talos|stats", "talos|processes", "talos|sockets", "talos|mounts", "talos|path", "talos|res", "talos|one", "talos|fleet-res", "machine|info", "machine|disks")
 
   /** The reads of etcd, whichever control plane they ask. */
-  private val ETCD = setOf("talos|etcd-members", "talos|etcd-alarms", "etcd")
+  private val ETCD = setOf("talos|etcd-members", "etcd")
 
   /** The reads of the whole fleet that a machine coming back changes. */
   private val FLEET = setOf("talos|kubespan-peers")

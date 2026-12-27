@@ -155,6 +155,7 @@ class DrainService : Service() {
     private const val ACTION_STOP = "casa.nerds.lookout.action.STOP_DRAIN"
     private const val EXTRA_ID = "id"
     private const val CHANNEL = "drains"
+    private const val ENDED_CHANNEL = "drains-ended"
 
     /** The processor is held awake for three minutes, taken again every minute: a pod may take longer than any fixed time to stop. */
     private const val HELD_MS = 180_000L
@@ -168,6 +169,10 @@ class DrainService : Service() {
     private fun channel(context: Context) =
       context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.drains_channel), NotificationManager.IMPORTANCE_LOW))
 
+    /** A channel of its own for how a drain ended, which sounds: the ones that run change with every pod and stay silent. */
+    private fun endedChannel(context: Context) =
+      context.getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(ENDED_CHANNEL, context.getString(R.string.drains_channel_ended), NotificationManager.IMPORTANCE_DEFAULT))
+
     /** With the app lock on, no notification names an object, as the widget: both are seen without the unlock. */
     private fun unnamed(context: Context): Boolean = (context.applicationContext as LookoutApplication).lock.enabled.value
 
@@ -175,9 +180,9 @@ class DrainService : Service() {
       (context.applicationContext as LookoutApplication).clusters.names.value[clusterKey] ?: clusterKey.substringAfter('/')
 
     /** A tap brings the app back as it was left: on the sheet of the drain. */
-    private fun builder(context: Context): Notification.Builder {
+    private fun builder(context: Context, channel: String = CHANNEL): Notification.Builder {
       val back = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      return Notification.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_mark).setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(context, 0, back, FLAGS))
+      return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_mark).setOnlyAlertOnce(true).setContentIntent(PendingIntent.getActivity(context, 0, back, FLAGS))
     }
 
     /** Starts the service for the drains that run; called from the app in front, right after a drain started. */
@@ -194,12 +199,12 @@ class DrainService : Service() {
      * drain, or opens the page of the node once Android ended the process and the sheet with it.
      */
     fun tell(context: Context, ended: EndedDrain) {
-      channel(context)
+      endedChannel(context)
       val unnamed = unnamed(context)
       val body = if (unnamed) context.getString(R.string.drain_ended_unnamed_text) else ended.notice.body?.resolve(context.resources)
       val link = ended.link((context.applicationContext as LookoutApplication).clusters.clusters.value)
       val told =
-        builder(context)
+        builder(context, ENDED_CHANNEL)
           .setAutoCancel(true)
           // The next drain of the node takes the place of this one, and is news.
           .setOnlyAlertOnce(false)

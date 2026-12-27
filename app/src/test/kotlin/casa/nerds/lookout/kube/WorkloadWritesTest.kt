@@ -1,7 +1,10 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
 import casa.nerds.lookout.text.TxtException
 import casa.nerds.lookout.text.en
+import casa.nerds.lookout.text.plural
+import casa.nerds.lookout.text.txt
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -108,7 +111,7 @@ class WorkloadWritesTest {
   @Test
   fun rollbackGoesToTheHighestRevisionBelowTheCurrentOne() {
     val sets = listOf(replicaSet("site-1", 1, "nginx:1.25"), replicaSet("site-3", 3, "nginx:1.27"), replicaSet("site-5", 5, "nginx:1.29"), replicaSet("site-4", 4, "nginx:1.28"))
-    assertEquals(RollbackTarget("site-3", 3, listOf("nginx:1.27"), changes = listOf("image")), WorkloadWrites.rollbackTarget(deployment(4, "nginx:1.28"), sets))
+    assertEquals(RollbackTarget("site-3", 3, listOf("nginx:1.27"), changes = listOf("image"), moved = listOf("image 1.28 → 1.27")), WorkloadWrites.rollbackTarget(deployment(4, "nginx:1.28"), sets))
   }
 
   @Test
@@ -128,10 +131,10 @@ class WorkloadWritesTest {
   @Test
   fun aDeploymentOffersARollbackThatNamesBothRevisionsAndTheirImagesWithItsHistory() {
     val sets = listOf(replicaSet("site-1", 1, "nginx:1.25"), replicaSet("site-3", 3, "nginx:1.27"), replicaSet("site-2", 2, "nginx:1.26"))
-    val history = listOf(RollbackTarget("site-2", 2, listOf("nginx:1.26"), changes = listOf("image")), RollbackTarget("site-1", 1, listOf("nginx:1.25"), changes = listOf("image")))
+    val history = listOf(RollbackTarget("site-2", 2, listOf("nginx:1.26"), changes = listOf("image"), moved = listOf("image 1.27 → 1.26")), RollbackTarget("site-1", 1, listOf("nginx:1.25"), changes = listOf("image"), moved = listOf("image 1.27 → 1.25")))
     assertEquals(
       listOf(
-        WriteAction.Rollback("web", "site", "site-2", from = 3, fromImages = listOf("nginx:1.27"), revision = 2, images = listOf("nginx:1.26"), history = history),
+        WriteAction.Rollback("web", "site", "site-2", from = 3, revision = 2, images = listOf("nginx:1.26"), history = history, turns = txt(R.string.write_turns_new_first)),
         WriteAction.RolloutPause("web", "site", pause = true),
       ),
       WorkloadWrites.actions("apps", "Deployment", deployment(3, "nginx:1.27"), sets),
@@ -156,9 +159,9 @@ class WorkloadWritesTest {
   @Test
   fun aStatefulSetGoesBackToARevisionItsControllerKept() {
     val revisions = listOf(controllerRevision("pg-a", 1, "pg:15"), controllerRevision("pg-c", 3, "pg:17"), controllerRevision("pg-b", 2, "pg:16"), controllerRevision("other-a", 9, "redis:7", owner = "s-2"))
-    val history = listOf(RollbackTarget("pg-b", 2, listOf("pg:16"), "2026-12-02T10:00:00Z", listOf("image", "label app")), RollbackTarget("pg-a", 1, listOf("pg:15"), "2026-12-01T10:00:00Z", listOf("image", "label app")))
+    val history = listOf(RollbackTarget("pg-b", 2, listOf("pg:16"), "2026-12-02T10:00:00Z", listOf("image", "label app"), moved = listOf("image 17 → 16")), RollbackTarget("pg-a", 1, listOf("pg:15"), "2026-12-01T10:00:00Z", listOf("image", "label app"), moved = listOf("image 17 → 15")))
     assertEquals(
-      listOf(WriteAction.Rollback("db", "pg", "pg-b", from = 3, fromImages = listOf("pg:17"), revision = 2, images = listOf("pg:16"), kind = "StatefulSet", history = history)),
+      listOf(WriteAction.Rollback("db", "pg", "pg-b", from = 3, revision = 2, images = listOf("pg:16"), kind = "StatefulSet", history = history, turns = plural(R.plurals.write_turns_all, 1, 1))),
       WorkloadWrites.actions("apps", "StatefulSet", statefulSet, revisions),
     )
     // A DaemonSet reads the same; one revision alone leaves nothing to go back to.
@@ -276,7 +279,7 @@ class WorkloadWritesTest {
     server.enqueue(MockResponse(body = replicaSet("site-1", 1, "nginx:1.26").toString()))
     server.enqueue(MockResponse(body = deployment(2, "nginx:1.27").toString()))
     server.enqueue(MockResponse(body = "{}"))
-    writes().apply(WriteAction.Rollback("web", "site", "site-1", 2, listOf("nginx:1.27"), 1, listOf("nginx:1.26")), dryRun = false)
+    writes().apply(WriteAction.Rollback("web", "site", "site-1", 2, 1, listOf("nginx:1.26")), dryRun = false)
     assertEquals("/apis/apps/v1/namespaces/web/replicasets/site-1", server.takeRequest().target)
     assertEquals("/apis/apps/v1/namespaces/web/deployments/site", server.takeRequest().target)
     val r = server.takeRequest()
@@ -293,7 +296,7 @@ class WorkloadWritesTest {
     server.enqueue(MockResponse(body = "{}"))
     // The LimitRanges of the namespace, for the pods of the revision.
     server.enqueue(MockResponse(body = """{"items":[]}"""))
-    val sent = writes().apply(WriteAction.Rollback("db", "pg", "pg-b", 3, listOf("pg:17"), 2, listOf("pg:16"), kind = "StatefulSet"), dryRun = true)
+    val sent = writes().apply(WriteAction.Rollback("db", "pg", "pg-b", 3, 2, listOf("pg:16"), kind = "StatefulSet"), dryRun = true)
     assertEquals("/apis/apps/v1/namespaces/db/controllerrevisions/pg-b", server.takeRequest().target)
     assertEquals("/apis/apps/v1/namespaces/db/statefulsets/pg", server.takeRequest().target)
     val r = server.takeRequest()

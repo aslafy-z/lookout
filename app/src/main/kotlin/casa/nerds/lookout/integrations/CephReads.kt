@@ -1,5 +1,6 @@
 package casa.nerds.lookout.integrations
 
+import casa.nerds.lookout.integrations.IntegrationReads.items
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.VersionOf
@@ -7,7 +8,6 @@ import java.time.Duration
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 /** The pods and the Deployments Rook runs the OSDs of one cluster in. */
@@ -51,6 +51,4 @@ object CephReads {
 
   /** The last value of every series of [CephMetrics.QUERY] in [store]. */
   suspend fun series(client: KubeClient, store: Integration): List<Series> = Prom(client, store).range(CephMetrics.QUERY, Duration.ofMinutes(2), points = 2, timeoutMs = METRICS_TIMEOUT_MS)
-
-  private fun items(list: JsonObject): List<JsonObject> = (list["items"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
 }

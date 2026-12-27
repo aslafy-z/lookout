@@ -1,6 +1,9 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.data.ReadFailure
+import casa.nerds.lookout.text.en
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
@@ -48,6 +51,29 @@ class CronJobRunsTest {
   @Test
   fun ownersWithoutARunTheStatusSaysIsActiveAreReadAgain() {
     assertFalse(CronJobRuns.holdsEveryRun(owners, scheduledAt + 3 * 60_000, "lab", "backup", cronJob("backup-29944851")))
+  }
+
+  private fun job(name: String) = Json.parseToJsonElement("""{"metadata":{"name":"$name","namespace":"lab"},"status":{}}""") as JsonObject
+
+  @Test
+  fun aRunThatIsGoneIsLeftOutAndOneThatIsNotReadIsAFailure() = runBlocking {
+    val gone = KubeApiException(404, "jobs.batch \"backup-1\" not found")
+    val refused = KubeApiException(403, "jobs.batch \"backup-1\" is forbidden")
+    suspend fun read(first: KubeApiException) = CronJobRuns.read(listOf("backup-1", "backup-2")) { if (it == "backup-1") throw first else job(it) }
+    read(gone).let { assertEquals(listOf(job("backup-2")) to null, it.jobs to it.failure) }
+    read(refused).let { assertEquals(listOf(job("backup-2")) to refused, it.jobs to it.failure) }
+  }
+
+  @Test
+  fun theJobsNotReadAreNoEmptyList() {
+    val cronJob = cronJob()
+    val failure = ReadFailure.of(KubeApiException(403, "jobs.batch is forbidden"))
+    val unread = KindPages.cronJob(cronJob, emptyList(), failed = failure)
+    assertEquals("Jobs", unread.listTitle?.en())
+    assertEquals(failure, unread.failed)
+    val part = KindPages.cronJob(cronJob, listOf(job("backup-2")), failed = failure)
+    assertEquals("Jobs" to listOf("backup-2"), part.listTitle?.en() to part.entries.map { it.title })
+    assertEquals("Jobs (0)", KindPages.cronJob(cronJob, emptyList()).listTitle?.en())
   }
 
   @Test

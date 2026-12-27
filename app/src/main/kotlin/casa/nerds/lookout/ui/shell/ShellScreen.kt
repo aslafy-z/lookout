@@ -53,6 +53,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -76,6 +82,8 @@ import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.ui.components.keyboardPadding
 import casa.nerds.lookout.ui.components.requireUnlock
+import casa.nerds.lookout.ui.oidc.SignInFirst
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
 import kotlinx.coroutines.launch
@@ -134,6 +142,8 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
   val input = remember { TextFieldState() }
   var unlockError by remember { mutableStateOf<String?>(null) }
   var debugSheet by remember { mutableStateOf(false) }
+  // What is typed waits in the input while the person signs in again.
+  val signIn = rememberSignIn(viewModel.cluster)
   val list = rememberLazyListState()
   val focus = remember { FocusRequester() }
   // The keyboard comes up with the input: with the screen, after an unlock, and once a debug container gives a shell.
@@ -167,7 +177,9 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
         }
       }
     }
-    if (!state.unlocked) {
+    if (signIn != null && !state.running) {
+      SignInFirst(signIn, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+    } else if (!state.unlocked) {
       Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.shell_locked), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         unlockError?.let { AnswerError(it, style = MaterialTheme.typography.bodySmall) }
@@ -195,26 +207,35 @@ private fun LineShellScreen(key: ShellKey, onBack: () -> Unit) {
       if (earlier.isNotEmpty()) {
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           items(earlier) { command ->
-            SuggestionChip(onClick = { input.setTextAndPlaceCursorAtEnd(command) }, label = { Text(command, fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            SuggestionChip(onClick = { input.setTextAndPlaceCursorAtEnd(command) }, label = { Text(command.replace("\n", " ↵ "), fontFamily = Mono, maxLines = 1, overflow = TextOverflow.Ellipsis) })
           }
         }
       }
       Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-          Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("$", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-              if (input.text.isEmpty()) Text(stringResource(R.string.shell_input), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-              NoImeLearning {
-                BasicTextField(
-                  state = input,
-                  lineLimits = TextFieldLineLimits.SingleLine,
-                  textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
-                  cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                  keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Send),
-                  onKeyboardAction = { send() },
-                  modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                )
+          Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Text("$", fontFamily = Mono, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+              Box(Modifier.weight(1f)) {
+                if (input.text.isEmpty()) Text(stringResource(R.string.shell_input), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                NoImeLearning {
+                  // The input grows with what it holds: several lines pasted in are read as the shell gets them.
+                  BasicTextField(
+                    state = input,
+                    inputTransformation = Pasted.input,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = INPUT_LINES),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontFamily = Mono),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Send),
+                    onKeyboardAction = { send() },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent { event ->
+                      // Enter on a hardware keyboard runs the line, Shift and Enter start another.
+                      val runs = (event.key == Key.Enter || event.key == Key.NumPadEnter) && !event.isShiftPressed
+                      if (runs && event.type == KeyEventType.KeyDown) send()
+                      runs
+                    },
+                  )
+                }
               }
             }
           }
@@ -276,6 +297,9 @@ internal fun NoShellNotice(shell: List<String>, onSh: () -> Unit, onAdd: () -> U
     }
   }
 }
+
+/** How many lines the input shows before it scrolls. */
+private const val INPUT_LINES = 6
 
 /** One row of the session as the list shows it: a block is its command, its lines, then how it ended. */
 private sealed interface ShellRow {

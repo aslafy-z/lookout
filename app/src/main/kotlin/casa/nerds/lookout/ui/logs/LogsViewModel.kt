@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.logs
 
 import android.os.SystemClock
+import casa.nerds.lookout.kube.instant
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import kotlinx.coroutines.flow.collectLatest
@@ -686,6 +687,19 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
         if (foreground) tail.reopen(all = true, force = true)
         // A log that could not be opened (held lines, or the failure alone) opens as soon as a network is back.
         if (network != null && order.isEmpty() && !_state.value.history && _state.value.error != null) open()
+      }
+    }
+    // Signed in again: what the end of the last sign-in stopped is read or opened again, as when a network is back.
+    viewModelScope.launch {
+      app.signedInTo.collect { cluster ->
+        if (cluster != app.currentData()?.key) return@collect
+        val s = _state.value
+        val older = s.older == Older.FAILED && s.lines.isNotEmpty()
+        if (!older && s.error?.kind?.connection == true) retry()
+        else {
+          if (foreground) tail.reopen(all = false)
+          if (older) retryOlder()
+        }
       }
     }
     // The cluster's cache was cleared (another identity, say): the streams open again on the new connection.
@@ -1452,8 +1466,6 @@ class LogsViewModel(private val app: LookoutApplication, private val key: LogsKe
    * run reads the same lines.
    */
   private fun readFrom(pod: KubePod): Instant? = pod.status.startTime?.let(::instant) ?: pod.metadata.creationTimestamp?.let(::instant)?.minusSeconds(60)
-
-  private fun instant(text: String): Instant? = runCatching { Instant.parse(text) }.getOrNull()
 
   /** When the container of [status] started its run now, if it runs. */
   private fun startOf(status: ContainerStatus?): Instant? = status?.state?.running?.startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }

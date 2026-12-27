@@ -47,8 +47,8 @@ object Revisions {
    * ControllerRevision does not, but one with a lower number was then made after it.
    */
   fun made(revision: Long, holder: JsonObject, owned: List<Pair<Long, JsonObject>>): Instant? {
-    val at = time(holder.text("metadata", "creationTimestamp")) ?: return null
-    val again = !holder.text("metadata", "annotations", HAD).isNullOrEmpty() || owned.any { (number, h) -> number < revision && time(h.text("metadata", "creationTimestamp"))?.isAfter(at) == true }
+    val at = instant(holder.text("metadata", "creationTimestamp")) ?: return null
+    val again = !holder.text("metadata", "annotations", HAD).isNullOrEmpty() || owned.any { (number, h) -> number < revision && instant(h.text("metadata", "creationTimestamp"))?.isAfter(at) == true }
     return at.takeUnless { again }
   }
 
@@ -78,9 +78,9 @@ object Revisions {
   private fun moved(from: String, to: String): String {
     val (a, b) = ImageRef.parse(from) to ImageRef.parse(to)
     return when {
-      a.name != b.name -> "image ${KindPages.shortImage(from)} → ${KindPages.shortImage(to)}"
-      a.tag != b.tag -> "image ${a.tag ?: LATEST} → ${b.tag ?: LATEST}"
-      a.digest != null && b.digest != null -> "image @${short(a.digest)} → @${short(b.digest)}"
+      a.name != b.name -> IMAGE + " " + KindPages.shortImage(from) + ARROW + KindPages.shortImage(to)
+      a.tag != b.tag -> IMAGE + " " + (a.tag ?: LATEST) + ARROW + (b.tag ?: LATEST)
+      a.digest != null && b.digest != null -> IMAGE + " @" + short(a.digest) + ARROW + "@" + short(b.digest)
       else -> IMAGE
     }
   }
@@ -89,7 +89,7 @@ object Revisions {
 
   /** When the last rollout of a Deployment ended, which its condition keeps until the next one. */
   private fun settled(workload: JsonObject): Instant? =
-    (workload.at("status", "conditions") as? JsonArray).orEmpty().firstOrNull { it.text("type") == "Progressing" && it.text("reason") == "NewReplicaSetAvailable" }?.let { time(it.text("lastUpdateTime")) }
+    (workload.at("status", "conditions") as? JsonArray).orEmpty().firstOrNull { it.text("type") == "Progressing" && it.text("reason") == "NewReplicaSetAvailable" }?.let { instant(it.text("lastUpdateTime")) }
 
   /**
    * What the pod template [then] of an earlier revision has that differs from [now], the one that
@@ -103,6 +103,9 @@ object Revisions {
     val b = bare(then ?: return null) as? JsonObject ?: return null
     return (containers(a, b, image) + podFields(a, b) + metadata(a, b)).distinct()
   }
+
+  /** The images of the pod template [now] that [then] has another of, each with what it is and what it was, in the names of [changes]. */
+  fun moves(now: JsonElement?, then: JsonElement?): List<String> = changes(now, then, ::moved).orEmpty().filter { ARROW in it }
 
   private fun containers(a: JsonObject, b: JsonObject, image: (String, String) -> String): List<String> {
     fun of(template: JsonObject) = CONTAINERS.flatMap { (template.at("spec", it) as? JsonArray).orEmpty() }.mapNotNull { c -> (c as? JsonObject)?.let { it.text("name").orEmpty() to it } }.toMap()
@@ -157,8 +160,6 @@ object Revisions {
       else -> e
     }
 
-  private fun time(at: String?): Instant? = at?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   private const val TOLD = 4
 
   /** The annotation a change was given its cause in, which the holder of its revision keeps. */
@@ -168,6 +169,7 @@ object Revisions {
   private const val DEPLOYMENT = "Deployment"
   private val CONTAINERS = setOf("initContainers", "containers")
   private const val IMAGE = "image"
+  private const val ARROW = " → "
 
   /** The tag of an image whose reference names none. */
   private const val LATEST = "latest"

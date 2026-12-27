@@ -1,0 +1,83 @@
+[
+  {
+    "apiVersion": "argoproj.io/v1alpha1", "kind": "Rollout",
+    "metadata": {"name": "shop", "namespace": "shop", "uid": "r1", "generation": 7, "creationTimestamp": "2026-11-02T09:00:00Z", "annotations": {"rollout.argoproj.io/revision": "12"}},
+    "spec": {
+      "replicas": 5,
+      "selector": {"matchLabels": {"app": "shop"}},
+      "template": {
+        "metadata": {"labels": {"app": "shop"}},
+        "spec": {"containers": [{"name": "shop", "image": "registry.example.com/shop/web:2.4.0", "ports": [{"containerPort": 8080}]}]}
+      },
+      "strategy": {
+        "canary": {
+          "stableService": "shop", "canaryService": "shop-canary",
+          "trafficRouting": {"managedRoutes": [{"name": "beta"}], "maxTrafficWeight": 100, "plugins": {"argoproj-labs/gatewayAPI": {"httpRoute": "shop"}}},
+          "steps": [
+            {"setWeight": 20},
+            {"pause": {"duration": 600}},
+            {"analysis": {"templates": [{"templateName": "success-rate"}]}},
+            {"setCanaryScale": {"weight": 50}},
+            {"setHeaderRoute": {"name": "beta", "match": [{"headerName": "x-beta", "headerValue": {"exact": "yes"}}]}},
+            {"setWeight": 50},
+            {"pause": {}}
+          ]
+        }
+      }
+    },
+    "status": {
+      "observedGeneration": "7", "phase": "Paused", "message": "CanaryPauseStep",
+      "replicas": 6, "updatedReplicas": 1, "readyReplicas": 6, "availableReplicas": 6,
+      "selector": "app=shop", "currentPodHash": "7d9f4b6c58", "stableRS": "5c8bd7f6b9", "currentStepIndex": 6, "controllerPause": true,
+      "pauseConditions": [{"reason": "CanaryPauseStep", "startTime": "2026-12-24T22:00:00Z"}],
+      "duration": {"rolloutStartedAt": "2026-12-24T21:30:00Z"},
+      "canary": {
+        "weights": {"canary": {"weight": 50, "podTemplateHash": "7d9f4b6c58"}, "stable": {"weight": 50, "podTemplateHash": "5c8bd7f6b9"}},
+        "currentStepAnalysisRunStatus": {"name": "shop-7d9f4b6c58-12-2", "status": "Successful", "message": ""},
+        "currentBackgroundAnalysisRunStatus": {"name": "shop-7d9f4b6c58-12", "status": "Running"}
+      },
+      "conditions": [
+        {"type": "Available", "status": "True", "reason": "AvailableReason", "message": "Rollout has minimum availability", "lastTransitionTime": "2026-11-02T09:01:00Z"},
+        {"type": "Progressing", "status": "Unknown", "reason": "RolloutPaused", "message": "Rollout is paused", "lastTransitionTime": "2026-12-24T22:00:00Z"},
+        {"type": "Completed", "status": "False", "reason": "RolloutCompleted", "message": "RolloutCompleted", "lastTransitionTime": "2026-12-24T21:30:00Z"}
+      ]
+    }
+  },
+  {
+    "apiVersion": "argoproj.io/v1alpha1", "kind": "AnalysisRun",
+    "metadata": {"name": "shop-7d9f4b6c58-12-2", "namespace": "shop", "uid": "a1", "creationTimestamp": "2026-12-24T21:40:00Z", "ownerReferences": [{"apiVersion": "argoproj.io/v1alpha1", "kind": "Rollout", "name": "shop", "uid": "r1", "controller": true}]},
+    "spec": {
+      "args": [{"name": "service", "value": "shop-canary"}, {"name": "token", "valueFrom": {"secretKeyRef": {"name": "metrics", "key": "token"}}}],
+      "metrics": [
+        {"name": "success-rate", "interval": "2m0s", "count": 5, "failureLimit": 1, "successCondition": "result[0] >= 0.95", "failureCondition": "result[0] < 0.9", "provider": {"prometheus": {"address": "http://metrics.monitoring:9090", "query": "sum(rate(requests_total{code!~\"5..\"}[2m])) / sum(rate(requests_total[2m]))\n"}}},
+        {"name": "smoke", "provider": {"web": {"url": "https://ci.example.com/check?key=k3y", "headers": [{"key": "Authorization", "value": "Bearer t0ken"}]}}},
+        {"name": "latency", "provider": {"job": {"spec": {"template": {"spec": {"containers": [{"name": "k6", "image": "registry.example.com/k6:1.0"}]}}}}}}
+      ]
+    },
+    "status": {
+      "phase": "Failed", "message": "Metric \"success-rate\" assessed Failed due to failed (2) > failureLimit (1)", "startedAt": "2026-12-24T21:40:00Z", "completedAt": "2026-12-24T21:46:00Z",
+      "metricResults": [
+        {"name": "success-rate", "phase": "Failed", "count": 3, "successful": 1, "failed": 2, "measurements": [
+          {"phase": "Successful", "value": "[0.97]", "startedAt": "2026-12-24T21:40:00Z", "finishedAt": "2026-12-24T21:40:01Z"},
+          {"phase": "Failed", "value": "[0.88]", "startedAt": "2026-12-24T21:44:00Z", "finishedAt": "2026-12-24T21:44:01Z"}
+        ]},
+        {"name": "smoke", "phase": "Error", "error": 5, "consecutiveError": 5, "dryRun": true, "measurements": [{"phase": "Error", "message": "received non 2xx response code: 503"}]},
+        {"name": "latency", "phase": "Inconclusive", "count": 1, "inconclusive": 1}
+      ]
+    }
+  },
+  {
+    "apiVersion": "argoproj.io/v1alpha1", "kind": "AnalysisTemplate",
+    "metadata": {"name": "success-rate", "namespace": "shop", "uid": "t1", "creationTimestamp": "2026-11-02T09:00:00Z"},
+    "spec": {
+      "args": [{"name": "service"}],
+      "templates": [{"templateName": "errors", "clusterScope": true}, {"templateName": "latency"}],
+      "metrics": [{"name": "success-rate", "interval": "2m", "successCondition": "result[0] >= 0.95", "provider": {"prometheus": {"address": "http://metrics.monitoring:9090", "query": "sum(rate(requests_total[2m]))"}}}]
+    }
+  },
+  {
+    "apiVersion": "argoproj.io/v1alpha1", "kind": "ClusterAnalysisTemplate",
+    "metadata": {"name": "errors", "uid": "t2", "creationTimestamp": "2026-11-02T09:00:00Z"},
+    "spec": {"metrics": [{"name": "errors", "failureCondition": "result > 10", "provider": {"datadog": {"query": "sum:errors{service:shop}"}}}]}
+  }
+]

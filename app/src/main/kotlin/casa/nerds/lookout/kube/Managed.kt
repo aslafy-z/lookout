@@ -102,6 +102,10 @@ data class Managed(val rows: List<ManagedRow>, val source: Txt, val reportedOrph
   val look: Int
     get() = counts[ManagedFilter.LOOK] ?: 0
 
+  /** Whether the Overview tells of them: some need a look, or there are none. How many there are is on their tab. */
+  val told: Boolean
+    get() = owned.isEmpty() || look > 0
+
   fun shown(filter: ManagedFilter, kind: ManagedKind? = null): List<ManagedRow> = (if (filter == ManagedFilter.ALL) owned else rows.filter { filter in it.tags }).filter { kind == null || it.type == kind }
 
   /** How many rows [filter] keeps of [kind], or of every kind: the count of its chip. */

@@ -26,7 +26,7 @@ class RollbackDiffTest {
         else -> MockResponse(body = workload(kind, "debug", "7"))
       }
     }
-    return KubeWrites(server.url("").toString().trimEnd('/'), server.client).apply(WriteAction.Rollback("shop", "web", holder, 2, emptyList(), 1, emptyList(), kind = kind), dryRun)
+    return KubeWrites(server.url("").toString().trimEnd('/'), server.client).apply(WriteAction.Rollback("shop", "web", holder, 2, 1, emptyList(), kind = kind), dryRun)
   }
 
   private val replicaSet =

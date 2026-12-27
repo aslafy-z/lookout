@@ -62,7 +62,5 @@ data class PodFailure(val run: EndedRun?, val retryAt: Instant?, val said: Strin
     /** A run the kubelet lost track of is dated 1970, or not at all. */
     private fun lasted(started: Instant?, finished: Instant?): Duration? =
       if (started == null || finished == null || started <= Instant.EPOCH || finished < started) null else Duration.between(started, finished)
-
-    private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
   }
 }

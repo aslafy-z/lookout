@@ -301,6 +301,15 @@ class PanesTest {
   }
 
   @Test
+  fun aSwitchLeavesThePagesOpenUnlessALinkOpenedThem() {
+    assertTrue(leavesPages(last = "a/lab", now = "b/home", linked = null))
+    assertTrue("the cluster in use was removed", leavesPages(last = "a/lab", now = null, linked = null))
+    assertFalse("the first cluster in use", leavesPages(last = null, now = "a/lab", linked = null))
+    assertFalse(leavesPages(last = "a/lab", now = "a/lab", linked = null))
+    assertFalse("the pages are of the cluster the link names", leavesPages(last = "a/lab", now = "b/home", linked = "b/home"))
+  }
+
+  @Test
   fun thePageAtRestKeepsItsPlaceWhileItIsARow() {
     val other = ObjectKey("Deployment", "media", "immich")
     assertEquals("the first row", deployment, restPick(null, listOf(deployment, other)))
@@ -363,6 +372,15 @@ class PanesTest {
     assertFalse("the same pod in another cluster", shell.asksBeforeClosing(open, "other"))
     val node = ShellKey("kube-system", "node-shell-x1", "shell", listOf("sh"), node = "worker-1")
     assertTrue("a node shell keeps its pod: always", node.asksBeforeClosing(null, "kind"))
+  }
+
+  @Test
+  fun aLinkAsksBeforeItClosesAShellThatCanStillRun() {
+    val open = ShellPlace("kind", ExecTarget("media", "jellyfin-0", "main"))
+    assertEquals(shell, listOf(Tabs, pod, shell).shellToLeave(open, "kind"))
+    assertEquals("under another page too", shell, listOf(Tabs, shell, deployment).shellToLeave(open, "kind"))
+    assertNull("its window closed", listOf(Tabs, pod, shell).shellToLeave(null, "kind"))
+    assertNull("no shell open", listOf(Tabs, pod).shellToLeave(open, "kind"))
   }
 
 }

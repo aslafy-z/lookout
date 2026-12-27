@@ -6,6 +6,7 @@ import android.app.Activity
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.Flow
@@ -18,13 +19,18 @@ import android.os.SystemClock
 import casa.nerds.lookout.cloud.CloudClients
 import casa.nerds.lookout.cloud.CloudInput
 import casa.nerds.lookout.cloud.CloudPlugin
+import casa.nerds.lookout.cloud.CloudProvider
 import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.cloud.CloudSignIns
+import casa.nerds.lookout.cloud.MfaGiven
+import casa.nerds.lookout.cloud.MfaUser
+import casa.nerds.lookout.cloud.aws.AwsWay
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.data.Drains
 import casa.nerds.lookout.data.EndedDrain
 import casa.nerds.lookout.data.FetchQueues
 import casa.nerds.lookout.data.FileTransfers
+import casa.nerds.lookout.data.OpenShells
 import casa.nerds.lookout.data.PortForwards
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.answering
@@ -49,14 +55,17 @@ import casa.nerds.lookout.demo.DemoSchemas
 import casa.nerds.lookout.demo.DemoStory
 import casa.nerds.lookout.demo.DemoTalos
 import casa.nerds.lookout.drain.DrainService
+import casa.nerds.lookout.shell.ShellService
 import casa.nerds.lookout.store.MachinesViewStore
 import casa.nerds.lookout.talos.TalosClient
 import casa.nerds.lookout.intake.ConfigIntake
 import casa.nerds.lookout.integrations.Integrations
+import casa.nerds.lookout.kube.Access
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeClient
 import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeTls
+import casa.nerds.lookout.navigation.IconShortcut
 import casa.nerds.lookout.navigation.LastView
 import casa.nerds.lookout.navigation.LinkInbox
 import casa.nerds.lookout.oidc.OidcConfig
@@ -106,6 +115,7 @@ import kotlinx.coroutines.Job
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.data.SnapshotDocument
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -164,6 +174,7 @@ class LookoutApplication : Application() {
       certificateEnded = cluster?.ends?.let { !it.token && it.left(System.currentTimeMillis() / 1000) == CertificateEnd.Left.Over } == true,
       onVpn = if (cluster == null || cluster.demo) null else onVpn(),
       server = cluster?.server,
+      here = cluster?.here == true,
     )
   }
 
@@ -268,6 +279,9 @@ class LookoutApplication : Application() {
   /** Which container's shell is unlocked now. */
   val shell = ShellWindow(SystemClock::elapsedRealtime)
 
+  /** The shell sessions that are open: a service keeps their connection while the app is left. */
+  val openShells = OpenShells { ShellService.start(this) }
+
   /** The port-forwards that run, of every cluster. */
   val forwards = PortForwards()
 
@@ -352,6 +366,15 @@ class LookoutApplication : Application() {
   /** The cloud session of [cluster], with its stored credentials read, or null when it signs in another way. */
   suspend fun cloudSession(cluster: StoredCluster): CloudSession? = cloudPlugin(cluster)?.let { plugin -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, plugin) } }
 
+  /** The other cluster whose MFA code serves the sign-in of [cluster] by [way] too, if any, once the credentials of the other EKS clusters are read. */
+  suspend fun mfaGiven(cluster: StoredCluster, way: AwsWay.Keys): MfaGiven {
+    val user = way.mfaSerial?.let { MfaUser(way.keys.accessKeyId, it) } ?: return MfaGiven(null)
+    val stored = clusters.clusters.value
+    stored.filter { it.cloud == CloudProvider.EKS && it.key != cluster.key }.forEach { val _ = cloudSession(it) }
+    val (key, credentials) = cloudSignIns.opened(user, cluster.key) ?: return MfaGiven(null)
+    return MfaGiven(stored.firstOrNull { it.key == key }?.let(clusters::nameOf), credentials.expiresAt ?: 0)
+  }
+
   /** Starts the cloud sign-in of [cluster] with what the person entered, shown by its sheet. */
   suspend fun cloudSignIn(cluster: StoredCluster, input: CloudInput) {
     cloudPlugin(cluster)?.let { cloudSignIns.start(cluster.key, it, input) }
@@ -363,8 +386,12 @@ class LookoutApplication : Application() {
    */
   val cloudToAsk = MutableStateFlow<String?>(null)
 
+  /** The key of a cluster the person just signed in to, for what is not a shared read: a log opens again what the end of the last sign-in stopped. */
+  val signedInTo = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
   /** What failed for want of a token is read again, and integrations are looked for again. */
   private fun signedIn(clusterKey: String) {
+    val _ = signedInTo.tryEmit(clusterKey)
     val cluster = clusters.clusters.value.firstOrNull { it.key == clusterKey } ?: return
     appScope.launch {
       val data = data(cluster)
@@ -452,6 +479,7 @@ class LookoutApplication : Application() {
     updates = UpdateSettings(this, testSource)
     updater = Updater(this, appScope, updates, if (testSource == null) UpdateClient(baseHttp, online = ::online, appId = packageName) else UpdateClient(baseHttp, downloads = testSource, api = testSource, online = ::online, appId = packageName))
     updater.start()
+    appScope.launch(Dispatchers.IO) { val _ = runCatching { IconShortcut.publish(this@LookoutApplication) } }
     // Shell session records may remain on disk from an install that stored them: nothing reads them.
     appScope.launch(Dispatchers.IO) { File(filesDir, SESSION_RECORDS).deleteRecursively() }
     // A copy of a machine file may remain from a download or a share the process did not see the end of.
@@ -508,7 +536,9 @@ class LookoutApplication : Application() {
   private suspend fun talosContext(cluster: StoredCluster): ResolvedTalosContext? {
     if (cluster.demo) return DEMO_TALOS_CONTEXT
     talos.awaitLoaded()
-    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(cluster.server)
+    // Its address may have changed since its data was made.
+    val server = clusters.clusters.value.firstOrNull { it.key == cluster.key }?.server ?: cluster.server
+    return talos.resolveFor(cluster.key, cluster.context)?.withEndpointFrom(server)
   }
 
   /**
@@ -565,6 +595,15 @@ class LookoutApplication : Application() {
   suspend fun setActAs(cluster: StoredCluster, impersonation: Impersonation?) {
     clusters.setActAs(cluster.key, impersonation)
     startOver(cluster)
+  }
+
+  /**
+   * Reaches [cluster] at [address], or at the one of its kubeconfig when null. Another server may
+   * answer there: what was read is forgotten, as for another identity.
+   */
+  suspend fun setServer(cluster: StoredCluster, address: String?) {
+    clusters.setServer(cluster.key, address)
+    startOver(clusters.clusters.value.firstOrNull { it.key == cluster.key } ?: cluster)
   }
 
   /** Forgets what was read as the identity [cluster] had, and closes the shells and port-forwards that hold it. */
@@ -662,7 +701,7 @@ class LookoutApplication : Application() {
         is Auth.Cloud -> withContext(Dispatchers.IO) { cloudSignIns.session(cluster.key, auth.plugin) }
         else -> null
       }
-    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build()) { (listOfNotNull(context.namespace) + clusters.namespaces.value[cluster.key].orEmpty()).distinct() }
+    return KubeClient(context.server, KubeTls.client(context, baseHttp, bearer).newBuilder().addInterceptor(reach).build(), home = context.namespace ?: Access.DEFAULT, named = context.namespace != null) { clusters.namespaces.value[cluster.key].orEmpty() }
   }
 
   companion object {

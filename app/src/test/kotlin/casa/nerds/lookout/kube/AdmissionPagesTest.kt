@@ -106,6 +106,17 @@ class AdmissionPagesTest {
   }
 
   @Test
+  fun aPolicyListsItsExpressionsTheApiServerFoundAFaultIn() {
+    val policy = items("policies").first { (it["kind"] as JsonPrimitive).content == "ValidatingAdmissionPolicy" }
+    val warning = "apps/v1, Kind=Deployment: ERROR: <input>:1:8: undefined field 'replica'"
+    val status = """{"typeChecking":{"expressionWarnings":[{"fieldRef":"spec.validations[0].expression","warning":"$warning\n"}]}}"""
+    val page = AdmissionPages.policy("ValidatingAdmissionPolicy", JsonObject(policy + ("status" to Json.parseToJsonElement(status))), null, null)
+    val faults = page.lists.first()
+    assertEquals("Expressions with a fault", faults.title.en())
+    assertEquals(listOf(Triple("validations[0].expression", warning, true)), faults.entries.map { Triple(it.title, it.lines?.en(), it.look) })
+  }
+
+  @Test
   fun aPolicyTellsItsBindings() {
     val all = items("policies")
     fun of(kind: String) = all.filter { (it["kind"] as JsonPrimitive).content == kind }

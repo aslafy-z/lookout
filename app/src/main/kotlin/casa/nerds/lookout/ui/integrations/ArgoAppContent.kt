@@ -1,6 +1,7 @@
 package casa.nerds.lookout.ui.integrations
 
 import androidx.annotation.PluralsRes
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.ui.components.rememberChanges
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.data.ActionsOff
@@ -84,10 +85,9 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.ListRow
 import androidx.compose.ui.res.pluralStringResource
 import casa.nerds.lookout.kube.ObjectFacts
+import casa.nerds.lookout.text.Logins
 import casa.nerds.lookout.ui.components.SheetTitle
 import casa.nerds.lookout.ui.components.text
-
-private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
 /**
  * The Overview of an Argo CD app's page, above the sections every object has, in the order a
@@ -143,7 +143,7 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
       val problems = ArgoConditions.problems(a)
       if (problems.isNotEmpty()) item(key = "argo-problems") { ArgoProblems(problems, now, ways) }
       // What it manages, with what the last sync did to each, is on the Resources tab: the Overview leads there.
-      managed?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
+      managed?.takeIf { it.told }?.let { m -> item(key = "argo-resources") { ResourcesRow(m, stringResource(R.string.argo_resources_none), openResources) } }
       // While a sync runs, the block above tells it.
       a.status.operationState?.takeIf { told?.sync == null }?.let { op ->
         item(key = "argo-op-title") { SectionTitle(stringResource(R.string.argo_last_sync)) { Argo.operationCopy(op)?.let { message -> CopyButton(stringResource(R.string.argo_operation_copy)) { message } } } }
@@ -156,7 +156,6 @@ internal fun argoAppOverview(a: ArgoApp, v: ArgoAppView, readOnly: Boolean, foll
         item(key = "argo-history") { SectionTitle(stringResource(R.string.argo_history)) }
         rowList("argo-h", v.history) { h -> HistoryRow(h, current = h === v.history.first(), now) { opened = h.id } }
       }
-      if (a.autoSync) item(key = "argo-hint") { Text(stringResource(R.string.argo_rollback_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     },
     sheets = {
       v.history.firstOrNull { it.id == opened }?.let { entry ->
@@ -221,7 +220,7 @@ private fun SourceCard(line: ArgoSourceLine) {
     Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
       Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
         Column {
-          Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+          Text(Logins.hidden(s.repoURL), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
           Text(
             listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }, line.revision?.takeIf { it != s.targetRevision }?.let { Argo.short(it) }).joinToString(" · "),
             style = MaterialTheme.typography.bodySmall,
@@ -349,7 +348,7 @@ private fun RevisionCard(line: ArgoSourceLine?, revision: String?, compared: Arg
         Selectable(Modifier.weight(1f).padding(vertical = 12.dp)) {
           Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             line?.source?.let { s ->
-              Text(s.repoURL, fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
+              Text(Logins.hidden(s.repoURL), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
               Text(listOfNotNull(s.path ?: s.chart, s.targetRevision, s.ref?.let { stringResource(R.string.argo_source_ref, it) }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Text(revision ?: stringResource(R.string.argo_unknown), fontFamily = Mono, style = MaterialTheme.typography.bodySmall)

@@ -58,6 +58,10 @@ class EditFormTest {
     val form = EditForm.of(ResourceType("RoleBinding", group, "v1", "rolebindings", true), KindSchemas.fromOpenApi(OpenApiIndex.of(text)!!, group, "v1", "RoleBinding")!!, Json.parseToJsonElement(binding).jsonObject)!!
     assertEquals("anna", form.typed["subjects.[0].name"])
     assertTrue(form.typed.keys.none { it.startsWith("roleRef") })
+    val to = EditForm.edited(form, form.all, form.typed + mapOf("subjects.[0].kind" to "ServiceAccount", "subjects.[0].name" to "ci"))
+    assertEquals("its group is that of the kind before", Json.parseToJsonElement("""[{"kind":"ServiceAccount","name":"ci"}]"""), to["subjects"])
+    val same = EditForm.edited(form, form.all, form.typed + ("subjects.[0].name" to "eva"))
+    assertEquals(Json.parseToJsonElement("""[{"apiGroup":"$group","kind":"User","name":"eva"}]"""), same["subjects"])
   }
 
   @Test
@@ -244,6 +248,17 @@ class EditFormTest {
     assertEquals(listOf("$pulls.[1].name"), name.map { it.id })
     val to = EditForm.edited(form, shown + name, form.typed + (name.single().id to "new")).toString()
     assertTrue(to, "\"imagePullSecrets\":[{\"name\":\"new\"}]" in to)
+  }
+
+  @Test
+  fun aListThatHoldsACredentialIsLeftOutAndTakesMore() {
+    val private = Json.parseToJsonElement(web.toString().replace("[\"--set=a,b\",\"-v\"]", "[\"--password\",\"made-up-1\",\"-v\"]")).jsonObject
+    val form = EditForm.of(type, schema, private)!!
+    assertTrue(form.typed.toString(), form.typed.none { (id, text) -> id.startsWith("$containers.[0].args") || "made-up" in text })
+    val draft = FormDraft(type, schema, SchemaSkeleton.nodeOf(private) as SchemaSkeleton.Node.Fields, form.all, form.added)
+    val arg = FormFields.shortcuts(draft).first { it.label == "args" }.add(draft).single()
+    val to = EditForm.edited(form, form.all + arg, form.typed + (arg.id to "--fast")).toString()
+    assertTrue(to, """"args":["--password","made-up-1","-v","--fast"]""" in to)
   }
 
   private fun parts(vararg paths: String) =

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.math.BigInteger
 import kotlin.math.abs
 
-/** The object on the cluster is not the one the YAML was written from any more: nothing was sent. */
+/** The object on the cluster holds another value where the YAML changes one, or the edit already: nothing was sent. */
 class ObjectChangedException : TxtException(txt(R.string.yaml_object_changed))
 
 /** What a YAML text gave: the object it describes, or where it stops being one. */
@@ -41,6 +41,9 @@ sealed interface YamlProblem {
 
   /** [field] (`kind`, `metadata.name`) says which object this is: it stays [expected]. */
   data class Identity(val field: String, val expected: String) : YamlProblem
+
+  /** The word for a credential, where the object holds none it could stand for. */
+  data object Hidden : YamlProblem
 }
 
 /**
@@ -61,16 +64,19 @@ object YamlEdit {
 
   /**
    * Reads [text] as the object [base] (cleaned) edited. Server-owned fields typed or pasted in
-   * are dropped, as they are from the text an editor opens on.
+   * are dropped, as they are from the text an editor opens on. [written] is the object the text
+   * was written from, for the credentials its words stand for, once it is held against a newer one.
    */
-  fun read(text: String, base: JsonObject): YamlRead =
+  fun read(text: String, base: JsonObject, written: JsonObject = base): YamlRead =
     parse(text, { it }) { obj, line ->
       for (field in IDENTITY) {
         val keys = field.split('.')
         val expected = base.string(keys)
         if (obj.string(keys) != expected) return@parse YamlRead.Bad(line(field), YamlProblem.Identity(field, expected.orEmpty()))
       }
-      YamlRead.Ok(unmasked(obj, base))
+      val whole = unmasked(obj, base, written)
+      InlineCredentials.onlyWord(whole, base)?.let { return@parse YamlRead.Bad(line(it.joinToString(".")), YamlProblem.Hidden) }
+      YamlRead.Ok(whole)
     }
 
   /**
@@ -104,41 +110,87 @@ object YamlEdit {
 
   /**
    * The patch that turns the object into [edited], given [now], the object as the cluster holds
-   * it: only the fields that differ ([ObjectEdits.change]). Refused when what can be edited of
-   * [now] is not [base] any more, the object the text was written from. The patch is held to the
-   * `resourceVersion` of [now], so the API server refuses it too if the object changes before
-   * the request lands.
+   * it: only what the text changes of [base], the object it was written from
+   * ([ObjectEdits.change]). What a controller or somebody else changed elsewhere in the object
+   * stays as [now] has it. Refused when one value changed on both sides, or when [now] holds the
+   * edit already. The patch is held to the `resourceVersion` of [now], so the API server refuses
+   * it too if the object changes before the request lands.
    */
   fun patch(now: JsonObject, base: JsonObject, edited: JsonObject): ObjectEdits.Patch {
-    if (clean(now) != base) throw ObjectChangedException()
-    return ObjectEdits.change(now, edited)
+    val live = clean(now)
+    if (live == base) return ObjectEdits.change(now, edited)
+    val whole = joined(emptyList(), live, base, edited) { throw ObjectChangedException() } as JsonObject
+    if (whole == live) throw ObjectChangedException()
+    return ObjectEdits.change(now, whole)
   }
+
+  /** Whether what [edited] changes of [base] and what [live] does, all three cleaned, are not the same values. */
+  fun fits(live: JsonObject, base: JsonObject, edited: JsonObject): Boolean {
+    var clash = false
+    val _ = joined(emptyList(), live, base, edited) { clash = true }
+    return !clash
+  }
+
+  /**
+   * The object to hold [edited] against for it to win over [live] where both changed [base]:
+   * [live] there, and [base] everywhere else, where a change of the cluster stays.
+   */
+  fun won(live: JsonObject, base: JsonObject, edited: JsonObject): JsonObject = won(emptyList(), live, base, edited) as JsonObject
+
+  private fun won(at: List<String>, live: JsonElement?, base: JsonElement?, edited: JsonElement?): JsonElement? {
+    if (live == base || edited == base || live == edited) return base
+    val (l, b, e) = objects(at, live, base, edited) ?: return live
+    return fields(b.keys + l.keys + e.keys, base != null) { won(at + it, l[it], b[it], e[it]) }
+  }
+
+  /** The value [live] and [edited] make together, each with what it changed of [base]; null for one that is not there. [clash] hears of a value both changed. */
+  private fun joined(at: List<String>, live: JsonElement?, base: JsonElement?, edited: JsonElement?, clash: () -> Unit): JsonElement? {
+    if (live == base || live == edited) return edited
+    if (edited == base) return live
+    val (l, b, e) = objects(at, live, base, edited) ?: return edited.also { clash() }
+    return fields(l.keys + e.keys, live != null) { joined(at + it, l[it], b[it], e[it], clash) }
+  }
+
+  /** [sides] as objects, to compare field by field. Labels and annotations that are not there are none: the API server drops the map with its last key. */
+  private fun objects(at: List<String>, vararg sides: JsonElement?): List<JsonObject>? =
+    sides.map { it as? JsonObject ?: if (it == null && at in MAPS) JsonObject(emptyMap()) else return null }
+
+  private fun fields(keys: Set<String>, there: Boolean, value: (String) -> JsonElement?): JsonObject? =
+    JsonObject(keys.mapNotNull { key -> value(key)?.let { key to it } }.toMap()).takeIf { there || it.isNotEmpty() }
 
   /** What changes from [before] to [after], both as the API server gave them, as lines of the YAML the editor shows; a Secret's values stay hidden. */
   fun diff(before: JsonObject, after: JsonObject): List<DiffLine> =
     if (ObjectEdits.secret(before)) ObjectEdits.diff(before, after)
     else LineDiff.of(YamlWrite.text(masked(clean(before), clean(before))), YamlWrite.text(masked(clean(after), clean(before))))
 
-  /** [obj] as the YAML [read] gives back unchanged; the credentials it may hold in clear ([InlineCredentials]) are written as a word. */
-  fun write(obj: JsonObject): String = YamlWrite.text(masked(obj, obj))
-
   /**
-   * [obj] with each credential replaced by [YamlView.HIDDEN], or by [HIDDEN_NEW] where it is not
-   * what [before] holds. [read] puts the value back where that word is left as it was.
+   * [obj], made of [base], as the YAML [read] gives back unchanged against [base]; the credentials
+   * [base] may hold in clear ([InlineCredentials], [ChartValues]) and its logins ([LoginWords]) are
+   * written as a word, one typed since as it is.
    */
-  private fun masked(obj: JsonObject, before: JsonObject): JsonObject =
-    InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(if (value == InlineCredentials.at(before, path)) YamlView.HIDDEN else HIDDEN_NEW) }
-
-  /**
-   * [edited] with each value the editor showed as [YamlView.HIDDEN] and left so put back as
-   * [base] holds it: the credentials, and the last-applied annotation of an object of any kind.
-   */
-  private fun unmasked(edited: JsonObject, base: JsonObject): JsonObject {
-    val whole = InlineCredentials.replaced(edited) { path, value -> if ((value as? JsonPrimitive)?.contentOrNull == YamlView.HIDDEN) InlineCredentials.at(base, path) ?: value else value }
-    return if (YamlView.appliedHidden(base)) whole else YamlView.withoutHiddenApplied(whole)
+  fun write(obj: JsonObject, base: JsonObject = obj): String {
+    val whole = InlineCredentials.replaced(obj) { path, value -> InlineCredentials.word(base, path, value)?.let { JsonPrimitive(it) } ?: value }
+    return YamlWrite.text(LoginWords.hidden(ChartValues.hidden(whole, base), base))
   }
 
-  private const val HIDDEN_NEW = "<hidden, new value>"
+  /**
+   * [obj] with each credential replaced by its word ([InlineCredentials.word], [ChartValues],
+   * [LoginWords]), or by [YamlView.HIDDEN_NEW] where it is not what [before] holds.
+   */
+  internal fun masked(obj: JsonObject, before: JsonObject): JsonObject {
+    val whole = InlineCredentials.replaced(obj) { path, value -> JsonPrimitive(InlineCredentials.word(before, path, value) ?: YamlView.HIDDEN_NEW) }
+    return LoginWords.hidden(ChartValues.hidden(whole, before, YamlView.HIDDEN_NEW), before, YamlView.HIDDEN_NEW)
+  }
+
+  /**
+   * [edited] with each value the editor showed as a word and left so put back as [base] holds
+   * it: the credentials, the logins, and the last-applied annotation of an object of any kind.
+   */
+  fun unmasked(edited: JsonObject, base: JsonObject, written: JsonObject = base): JsonObject {
+    val fields = InlineCredentials.replaced(edited) { path, value -> InlineCredentials.meant(written, base, path, value) ?: value }
+    val whole = LoginWords.meant(ChartValues.meant(fields, written, base), written, base)
+    return if (YamlView.appliedHidden(base)) whole else YamlView.withoutHiddenApplied(whole)
+  }
 
   /**
    * What a scalar written without quotes is when it is not a string, as kubectl reads it (YAML
@@ -234,6 +286,7 @@ object YamlEdit {
   private fun printable(c: Int) = c == 0x9 || c == 0xA || c == 0xD || c in 0x20..0x7E || c == 0x85 || c in 0xA0..0xD7FF || c in 0xE000..0xFFFD || c in 0x10000..0x10FFFF
 
   private val SERVER_METADATA = setOf("managedFields", "resourceVersion", "uid", "generation", "creationTimestamp", "selfLink", "deletionTimestamp", "deletionGracePeriodSeconds")
+  private val MAPS = setOf(listOf("metadata", "labels"), listOf("metadata", "annotations"))
   private val IDENTITY = listOf("apiVersion", "kind", "metadata.name", "metadata.namespace")
   private val NULLS = setOf("", "~", "null", "Null", "NULL")
   private val TRUES = setOf("true", "True", "TRUE", "yes", "Yes", "YES", "on", "On", "ON", "y", "Y")

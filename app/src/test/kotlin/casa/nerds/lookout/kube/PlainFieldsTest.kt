@@ -75,6 +75,14 @@ class PlainFieldsTest {
   }
 
   @Test
+  fun aCredentialThatHoldsAWordIsHiddenAllTheSame() {
+    val address = "postgres://ada:made-up-1@db/web?sslpassword=made-up-2"
+    val rows = rows("""{"apiVersion":"example.com/v1","kind":"Login","metadata":{},"spec":{"credentials":"$address","password":"<hidden>"}}""")
+    assertEquals(listOf("credentials" to true, "password" to false), rows.map { it.key to it.hidden })
+    assertFalse(rows.any { "made-up-1" in it.value.orEmpty() })
+  }
+
+  @Test
   fun aCredentialOfAKnownKindIsNotOnThePage() {
     val rows =
       rows(

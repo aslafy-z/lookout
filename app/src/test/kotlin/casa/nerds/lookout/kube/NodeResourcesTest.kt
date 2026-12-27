@@ -67,7 +67,7 @@ class NodeResourcesTest {
   fun manyHoldersAreCounted() {
     val many = NodeResources.asks((1..5).map { pod("p$it", """{"limits":{"gpu.example.com/x100":"1"}}""") })
     val gpu = NodeResources.lines(room, null, null, many).last()
-    assertEquals("asked for by p1, p2, p3 and 2 more", NodeResources.words(gpu, room, many)!!.en())
+    assertEquals("asked for by p1, p2, p3 +2", NodeResources.words(gpu, room, many)!!.en())
     assertNull(many.holders["cpu"])
   }
 

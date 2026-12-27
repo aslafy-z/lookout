@@ -111,9 +111,14 @@ package `casa.nerds.lookout`).
   `KubeClient`), so a kubeconfig imported again or a cleared cache asks
   anew. A list refused across the cluster is read once per namespace
   instead: the namespace of the kubeconfig context, then those the person
-  added on the cluster page (`ClusterStore.namespaces`). One
+  added on the cluster page (`ClusterStore.namespaces`). A context that names
+  none reads `default` first, as kubectl does, while its rules let a list the
+  cluster refuses be read there (or, when they are not all told, while a review
+  lets its pods be listed). One
   `SelfSubjectRulesReview` per namespace tells which lists it allows, so the
-  others are not sent; a namespace that still answers 403 is left out. A
+  others are not sent; a namespace that still answers 403 is left out. The one
+  the context names counts as no part missing when it lets nothing of this be
+  read and another does (`AccessView.aside`). A
   list without namespaces (nodes) is then empty. None of this is a failure:
   the `Resource` holds what could be read, and `ClusterData.access` tells
   the cluster page and Machines what is missing. The events feed lists and
@@ -231,7 +236,8 @@ package `casa.nerds.lookout`).
   webhooks' Services (a webhook down is listed after 5 minutes, counted
   from the snapshot's last admission read), and the lists of
   `ClusterWatch` (the APIServices, the namespaces being deleted, the
-  autoscalers, the certificate requests, the CronJobs), which Now follows too: a list to
+  autoscalers, the certificate requests, the CronJobs, the certificate and
+  the clock of the server, the kinds no module tells of), which Now follows too: a list to
   watch is one entry there.
   No watch, no log, no metric, no Talos or etcd call, no kubelet's volume
   stats (a call per node), no alerting rules, no discovery: what those gave
@@ -381,6 +387,10 @@ package `casa.nerds.lookout`).
   `LocalReopened`: a locked Talos file or type asks for the unlock on a tap
   only, never as it opens.
 - `navigation/Destinations.kt`: tab keys, labels and icons.
+- `navigation/Shortcuts.kt`: what the keys of a hardware keyboard ask.
+  `MainActivity` hears the keys no view took and gives each to the page that
+  answers it (`OnShortcut`), else to the app (`LookoutApp`), which hears none
+  behind the lock.
 - `navigation/IntegrationScreen.kt`: the screens of the integrations. Each
   key says its pane, whether it docks as a log, whether it reads a Secret
   and what it reopens as; `ui/integrations/IntegrationPage.kt` draws them.
@@ -487,6 +497,11 @@ package `casa.nerds.lookout`).
   link to the node when it is gone. A reboot is held the same way from the
   moment the machine took it (`Drains.reboot`), but runs in the app's scope,
   as nothing on screen has to last until the machine is back.
+- `shell/ShellService.kt`: the foreground service, of the same type, that
+  keeps the process running while a shell session of `data/OpenShells.kt` is
+  open. Android freezes a cached app after ten seconds and closes its TCP
+  sockets, which would end every shell left for another app. It holds no
+  shell longer than `data/ShellWindow.kt` allows.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519 up to Talos 1.14, which Android's TLS stack cannot sign with, and
   EC on a cluster made with 1.15, so this connection uses

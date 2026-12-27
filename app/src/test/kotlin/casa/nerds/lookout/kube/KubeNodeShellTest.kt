@@ -220,6 +220,23 @@ class KubeNodeShellTest {
   }
 
   @Test
+  fun waitingGoesOnThroughALookThatGotNoAnswer() = runTest {
+    server.enqueue(MockResponse(code = 503, body = "{}"))
+    server.enqueue(MockResponse(body = """{"status":{"phase":"Running","containerStatuses":[{"name":"shell","state":{"running":{}}}]}}"""))
+    shell().awaitRunning("default", "lookout-node-worker-1-ab12c")
+    assertEquals(2, server.requestCount)
+  }
+
+  @Test
+  fun aPodThatEndedIsOverAndOneWhoseImageIsNotThereMayStillRun() = runTest {
+    server.enqueue(MockResponse(body = """{"status":{"phase":"Failed","reason":"Evicted"}}"""))
+    server.enqueue(MockResponse(body = """{"status":{"phase":"Pending","containerStatuses":[{"name":"shell","state":{"waiting":{"reason":"ErrImagePull"}}}]}}"""))
+    fun over(end: Result<Unit>) = (end.exceptionOrNull() as NodeShellException).over
+    assertTrue(over(runCatching { shell().awaitRunning("default", "lookout-node-worker-1-ab12c") }))
+    assertFalse(over(runCatching { shell().awaitRunning("default", "lookout-node-worker-1-ab12c") }))
+  }
+
+  @Test
   fun waitingFailsWithWhyThePodCannotStart() = runTest {
     server.enqueue(MockResponse(body = """{"status":{"phase":"Pending","containerStatuses":[{"name":"shell","state":{"waiting":{"reason":"ImagePullBackOff","message":"Back-off pulling image"}}}]}}"""))
     val error = runCatching { shell().awaitRunning("default", "lookout-node-worker-1-ab12c") }.exceptionOrNull()

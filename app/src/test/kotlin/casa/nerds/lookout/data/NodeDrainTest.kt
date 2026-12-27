@@ -111,6 +111,25 @@ class NodeDrainTest {
   }
 
   @Test
+  fun whatWasRefusedIsAskedAgainByTheNextCheck() = runTest {
+    // The sign-in ended once the plan was read: the cordon and the evictions are refused.
+    cordonRefused = true
+    refuse["u-web"] = 401
+    refuse["u-api"] = 429
+    val d = drain()
+    d.check(withBare = false)
+    assertFalse(d.state.value.mayRun(withBare = false))
+    cordonRefused = false
+    refuse -= "u-web"
+    sent.clear()
+    d.check(withBare = false)
+    // The one a budget holds has its answer already.
+    assertEquals(listOf(WriteAction.Cordon("n1", cordon = true), WriteAction.Evict("shop", "web-1", "u-web")), sent.map { it.first })
+    assertTrue(d.state.value.mayRun(withBare = false))
+    assertEquals(DrainCheck(ok = true), d.state.value.checks["u-web"])
+  }
+
+  @Test
   fun aRefusedCordonForbidsTheRun() = runTest {
     cordonRefused = true
     val d = drain()

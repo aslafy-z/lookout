@@ -50,6 +50,21 @@ class KubeTlsServerNameTest {
   }
 
   @Test
+  fun atAnAddressGivenTheCertificateMayNameTheKubeconfigs() {
+    val here = "https://127.0.0.1:${server.port}"
+    server.enqueue(MockResponse(body = "{}"))
+    assertEquals(200, get(context().copy(server = "https://kubernetes:6443").movedTo(here)))
+    // An address has no name to ask for: the one of the kubeconfig is.
+    assertEquals(listOf("kubernetes"), server.takeRequest().handshakeServerNames)
+    server.enqueue(MockResponse(body = "{}"))
+    assertEquals(200, get(context().copy(server = "https://10.96.0.1:6443").movedTo(here)))
+    assertEquals(emptyList<String>(), server.takeRequest().handshakeServerNames)
+    assertThrows(SSLPeerUnverifiedException::class.java) { get(context().copy(server = "https://elsewhere:6443").movedTo(here)) }
+    // `tls-server-name` is the one name checked, wherever the server is.
+    assertThrows(SSLPeerUnverifiedException::class.java) { get(context("elsewhere").copy(server = "https://kubernetes:6443").movedTo(here)) }
+  }
+
+  @Test
   fun aNameTheCertificateLacksFails() {
     assertThrows(SSLPeerUnverifiedException::class.java) { get(context("kubernetes.default")) }
   }

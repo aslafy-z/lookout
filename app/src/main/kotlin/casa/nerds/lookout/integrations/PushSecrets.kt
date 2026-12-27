@@ -2,11 +2,11 @@ package casa.nerds.lookout.integrations
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.R
-import casa.nerds.lookout.integrations.Conditions.condition
-import casa.nerds.lookout.integrations.Conditions.isTrue
-import casa.nerds.lookout.integrations.Conditions.namespace
-import casa.nerds.lookout.integrations.Conditions.settingUp
 import casa.nerds.lookout.integrations.ExternalSecretsPages.ref
+import casa.nerds.lookout.kube.Conditions.condition
+import casa.nerds.lookout.kube.Conditions.isTrue
+import casa.nerds.lookout.kube.Conditions.namespace
+import casa.nerds.lookout.kube.Conditions.settingUp
 import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.KindPage
 import casa.nerds.lookout.kube.LabelSelectors
@@ -23,6 +23,7 @@ import casa.nerds.lookout.kube.stat
 import casa.nerds.lookout.kube.text
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.few
 import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.plural
 import casa.nerds.lookout.text.plus
@@ -200,5 +201,5 @@ object PushSecrets {
 
   private fun stores(pushed: List<Pushed>): String = pushed.map { it.store.name }.distinct().joinToString()
 
-  private fun places(pushed: List<Pushed>): Txt = pushed.map { it.place }.distinct().let { all -> txt(R.string.delete_ps_places, all.take(NAMED).joinToString() + if (all.size > NAMED) " +${all.size - NAMED}" else "") }
+  private fun places(pushed: List<Pushed>): Txt = txt(R.string.delete_ps_places, few(pushed.map { it.place }.distinct(), NAMED))
 }

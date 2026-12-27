@@ -45,6 +45,7 @@ class DemoDownTest {
     assertEquals(14, (runCatching { talos.node(DemoDown.AWAY) }.exceptionOrNull() as GrpcException).code)
     val broken = talos.node(DemoDown.BROKEN)
     assertEquals(listOf("etcd"), broken.unhealthyServices)
+    assertEquals("etcd: Failed to run: task \"etcd\" failed: exit code 2", broken.cause)
     assertEquals("Failed", broken.services.first { it.id == "etcd" }.state)
     // Its log ends on why.
     assertTrue(withTimeout(5_000) { talos.followServiceLogs(DemoDown.BROKEN, "etcd").first { it.contains("\"level\":\"fatal\"") } }.contains("failed to save Raft hard state"))

@@ -152,6 +152,8 @@ for kind, namespace, name in [
     ("pod", "databases", "pg-main-1"),
     ("CertificateRequest.cert-manager.io", "home", "mqtt-3"),
     ("Application.argoproj.io", "argocd", "media"),
+    ("Rollout.argoproj.io", "home", "notifier"),
+    ("AnalysisRun.argoproj.io", "home", "notifier-7b84c6f9d5-2"),
 ]:
     link(f"object/{kind}/{namespace}/{name}", name)
     down(name)

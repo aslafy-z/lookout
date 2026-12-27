@@ -1,6 +1,7 @@
 package casa.nerds.lookout.data
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.cloud.CloudSession
 import casa.nerds.lookout.kube.Auth
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.Listed
@@ -8,6 +9,8 @@ import casa.nerds.lookout.kube.ListRefusedException
 import casa.nerds.lookout.kube.KubeTls
 import casa.nerds.lookout.kube.RancherRoute
 import casa.nerds.lookout.kube.ResolvedContext
+import casa.nerds.lookout.oidc.OidcSession
+import casa.nerds.lookout.oidc.SignInRequired
 import casa.nerds.lookout.talos.GrpcException
 import casa.nerds.lookout.talos.talosCall
 import casa.nerds.lookout.text.Txt
@@ -91,6 +94,19 @@ class ReadFailureTest {
       assertEquals(f.kind.sentence, (f.sentence as Txt.Res).id)
       assertEquals(false, Fix.VPN_SETTINGS in f.toNotice().fixes)
     }
+  }
+
+  @Test
+  fun nothingAtTheDeviceItselfIsTheAddressToChange() {
+    val refused = ConnectException("Failed to connect to /127.0.0.1:6443")
+    val f = ReadFailure.of(refused, onVpn = false, server = "https://127.0.0.1:6443", here = true)
+    assertEquals(txt(R.string.read_here, "127.0.0.1"), f.sentence)
+    assertEquals(listOf(Fix.RETRY, Fix.CLUSTER_SETTINGS), f.toNotice().fixes)
+    assertEquals(txt(R.string.read_here, "kubernetes.docker.internal"), ReadFailure.of(UnknownHostException("kubernetes.docker.internal"), server = "https://kubernetes.docker.internal:6443", here = true).sentence)
+    // The issuer of its sign-in is another server.
+    assertEquals(txt(R.string.read_no_name), ReadFailure.of(UnknownHostException("sso.example.com"), server = "https://127.0.0.1:6443", here = true).sentence)
+    // A tunnel that answers has another trouble.
+    assertEquals(txt(R.string.read_credentials), ReadFailure.of(KubeApiException(401, "Unauthorized"), server = "https://127.0.0.1:6443", here = true).sentence)
   }
 
   @Test
@@ -252,6 +268,12 @@ class ReadFailureTest {
     assertEquals("The cluster refused the credentials of the kubeconfig: import a new kubeconfig.", ReadFailure.of(KubeApiException(401, "Unauthorized")).sentence.en())
     assertEquals(FailureKind.SIGN_IN, kind(KubeApiException(401, "Unauthorized"), signIn = true))
     assertEquals(FailureKind.CERTIFICATE_ENDED, kind(KubeApiException(401, "Unauthorized"), certificateEnded = true))
+    // Nobody signed in yet, or the sign-in ended: nothing was asked of the server, and the words of the session say which.
+    for (words in listOf(OidcSession.NOT_SIGNED_IN, OidcSession.LAPSED, CloudSession.NOT_SIGNED_IN, CloudSession.LAPSED)) {
+      val out = ReadFailure.of(IOException(SignInRequired(words)), signIn = true)
+      assertEquals(FailureKind.SIGN_IN, out.kind)
+      assertEquals(ReadFailure(FailureKind.SIGN_IN, words, words), ReadFailure.of(SignInRequired(words), online = false, signIn = true, onVpn = false))
+    }
     assertEquals(FailureKind.FORBIDDEN, kind(KubeApiException(403, "nodes is forbidden: User \"jo\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     assertEquals(FailureKind.CREDENTIALS, kind(KubeApiException(403, "nodes is forbidden: User \"system:anonymous\" cannot list resource \"nodes\" in API group \"\" at the cluster scope")))
     // A list refused is told by its 403 when it had one: no credentials reaching the server is not a refusal.
@@ -266,6 +288,19 @@ class ReadFailureTest {
     val gone = ReadFailure.of(KubeApiException(404, "pods \"web-1\" not found"))
     assertEquals(FailureKind.OTHER, gone.kind)
     assertEquals("pods \"web-1\" not found", gone.sentence.en())
+  }
+
+  @Test
+  fun aRefusedReadNamesWhatTheRoleMayNotDo() {
+    fun sentence(e: Throwable) = ReadFailure.of(e).sentence.en()
+    val events = "events is forbidden: User \"jo\" cannot list resource \"events\" in API group \"\" at the cluster scope"
+    val list = ReadFailure.of(ListRefusedException(Listed.EVENTS, KubeApiException(403, events)))
+    assertEquals("These credentials may not list events.", list.sentence.en())
+    assertEquals("the server's own words stay", events, list.said.en())
+    assertEquals("an access review said so", "These credentials may not list events.", sentence(ListRefusedException(Listed.EVENTS)))
+    assertEquals("These credentials may not list events.", sentence(KubeApiException(403, events)))
+    assertEquals("These credentials may not get pods/log in shop.", sentence(KubeApiException(403, "pods \"web-1\" is forbidden: User \"jo\" cannot get resource \"pods/log\" in API group \"\" in the namespace \"shop\"")))
+    assertEquals("These credentials may not read this.", sentence(KubeApiException(403, "forbidden: User \"jo\" cannot get path \"/metrics\"")))
   }
 
   @Test

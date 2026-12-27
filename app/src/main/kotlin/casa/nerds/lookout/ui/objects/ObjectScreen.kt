@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.integrations.IntegrationModules
 import casa.nerds.lookout.kube.ClaimGrowth
 import casa.nerds.lookout.kube.Command
+import casa.nerds.lookout.kube.Entry
 import casa.nerds.lookout.kube.EntryList
 import casa.nerds.lookout.kube.EventBursts
 import casa.nerds.lookout.kube.EventRow
@@ -16,12 +17,18 @@ import casa.nerds.lookout.kube.Made
 import casa.nerds.lookout.kube.PullLogins
 import casa.nerds.lookout.kube.Right
 import casa.nerds.lookout.ui.components.Hairline
+import casa.nerds.lookout.ui.components.Changes
+import casa.nerds.lookout.ui.components.LocalOpens
+import casa.nerds.lookout.ui.components.rememberCreateOff
 import casa.nerds.lookout.ui.components.rememberOpens
 import casa.nerds.lookout.ui.integrations.CommandSheet
 import casa.nerds.lookout.ui.integrations.PageAround
 import casa.nerds.lookout.ui.logs.crashLine
+import casa.nerds.lookout.ui.logs.crashLogs
 import casa.nerds.lookout.data.ClusterData
 import casa.nerds.lookout.ui.components.rememberRead
+import casa.nerds.lookout.kube.HostPorts
+import casa.nerds.lookout.kube.ImageKept
 import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodTrouble
@@ -75,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -107,10 +115,12 @@ import casa.nerds.lookout.ui.components.TextButton
 import casa.nerds.lookout.ui.components.copyToClipboard
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.kube.Condition
+import casa.nerds.lookout.kube.CrashedRun
 import casa.nerds.lookout.kube.ObjectEdits
 import casa.nerds.lookout.kube.Deletes
 import casa.nerds.lookout.kube.KubePod
 import casa.nerds.lookout.kube.KubeWrites
+import casa.nerds.lookout.kube.LogTarget
 import casa.nerds.lookout.kube.PodLogs
 import casa.nerds.lookout.kube.NetworkPolicyPages
 import casa.nerds.lookout.kube.Rollout
@@ -155,6 +165,7 @@ import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.rememberNow
 import casa.nerds.lookout.ui.components.MetricsSource
 import casa.nerds.lookout.ui.components.metricsSource
+import casa.nerds.lookout.ui.components.hasLogStore
 import casa.nerds.lookout.ui.components.offeredMetricsSource
 import casa.nerds.lookout.ui.forward.ForwardSheet
 import casa.nerds.lookout.ui.forward.canForward
@@ -199,12 +210,20 @@ import kotlinx.serialization.json.JsonObject
 import casa.nerds.lookout.kube.ObjectFacts
 import casa.nerds.lookout.kube.PodAfter
 import casa.nerds.lookout.kube.PodEnd
-import casa.nerds.lookout.kube.TemplateReach
+import casa.nerds.lookout.kube.PodTurns
 
 /** The page of the object [key]. [above] goes under its header: what the Ceph view says of its CephClusters, and the chips that choose among them. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit = {}) {
+  // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
+  // A Namespace is changed with the rights given in it.
+  val changes = rememberChanges(if (key.kind == "Namespace" && key.group.isNullOrEmpty()) key.name else key.namespace)
+  CompositionLocalProvider(LocalOpens provides rememberOpens(changes)) { ObjectBody(key, changes, onBack, navigate, openTab, above) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ObjectBody(key: ObjectKey, changes: Changes, onBack: () -> Unit, navigate: (NavKey) -> Unit, openTab: (TopLevel) -> Unit, above: @Composable () -> Unit) {
   val activity = LocalContext.current
   val app = activity.applicationContext as LookoutApplication
   val page = LocalPageReads.current
@@ -306,16 +325,11 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           if (remaking == d.uid) recreating = true
           remaking = null
         }
-        // What needs the cluster is off on a read-only cluster, offline, while its API server does not answer, or for credentials that only read here.
-        // A Namespace is changed with the rights given in it.
-        val changes = rememberChanges(if (key.kind == "Namespace" && key.group.isNullOrEmpty()) key.name else key.namespace)
         val off = changes.off
         val mayPatch = changes.may(Right.on(d.path))
         val mayDelete = changes.may(Right.on(d.path, "delete"))
         val mayShell = changes.may(Right.SHELL)
-        val opens = rememberOpens(changes)
-        // A copy may go to another namespace, where they may do more.
-        val copyOff = rememberActionsOff()
+        val copyOff = rememberCreateOff(changes)
         val readOnly = off != null || gone != null
         val again = if (gone != null) createAgain(key, d.edits?.obj) else null
         // A log held from an earlier visit opens offline too; another needs the cluster, and of an object that is gone the log store.
@@ -329,6 +343,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         val managed = d.owner?.edit?.let(::managedCaution)
         val kept = managed ?: remember(d) { d.edits?.obj?.let { makerCaution(it) } }
         val logPod = d.pod ?: d.pods.firstOrNull()
+        val logStore = d.endedLog != null && hasLogStore()
         val volumeFiles = rememberVolumeFiles(d.volume)
         val claim = key.kind == "PersistentVolumeClaim" && key.group.isNullOrEmpty() && key.namespace != null
         val volumeUse = if (claim) rememberVolumeUse() else null
@@ -412,6 +427,8 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
             // A CronJob's log is its latest run's, every pod of that Job merged.
             d.latestRun?.takeIf { logPod == null }?.let { job -> ns?.let { n -> LogsKey(n, job, kind = "Job").let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } } } },
+            // The pods of a Job that ended may be gone, and a log store keep their lines.
+            d.endedLog?.takeIf { logStore }?.let { logs -> PageAction(stringResource(R.string.now_logs), ActionRole.READ, primary = true, enabled = logsOn(logs)) { navigate(logs) } },
             logPod?.let { PageAction(stringResource(R.string.shell), ActionRole.READ, enabled = shellable && !readOnly, refused = !mayShell) { shell = ShellAsk(shellPods, null) } },
             part.shell?.let { tools -> PageAction(tools.label, ActionRole.READ, enabled = tools.pods.any { it.runningContainers.isNotEmpty() } && !readOnly, refused = !mayShell) { shell = ShellAsk(tools.pods, null) } },
             if (ns != null && forwardable(key.kind, key.group, shellPods)) PageAction(stringResource(R.string.forward_port), ActionRole.READ, enabled = !readOnly && canForward(key.kind, key.group, shellPods) && d.forwardBlock == null, refused = !changes.may(Right.FORWARD), menu = forwardInMenu(key.kind, key.group)) { forwarding = true } else null,
@@ -435,7 +452,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
             },
             if (again != null) PageAction(stringResource(R.string.create_again), ActionRole.CHANGE, enabled = copyOff == null) { recreating = true }
             else createStart(key, d.edits?.obj)?.let { PageAction(stringResource(if (it.from == null) R.string.create_here else R.string.create_duplicate), ActionRole.CHANGE, enabled = copyOff == null && gone == null, menu = true) { creating = true } },
-            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { TemplateReach.of(it) } ?: TemplateReach.ROLLOUT), false) else null,
+            if (ns != null && key.builtIn in KubeWrites.RESTARTABLE) ask(WriteAction.Restart(key.kind, ns, key.name, d.edits?.obj?.let { PodTurns.of(key.kind, it) }, d.edits?.obj?.let(ImageKept::of)), false) else null,
             if (ns != null && replicas != null && key.builtIn in KubeWrites.SCALABLE && d.managedBy == null) ask(WriteAction.Scale(key.kind, ns, key.name, replicas, replicas, d.autoscaler), false) else null,
             // An autoscaler's page changes its range, the count it keeps the workload within.
             d.autoscaler?.takeIf { ns != null && key.builtIn == "HorizontalPodAutoscaler" }?.let { ask(WriteAction.AutoscalerRange(ns!!, it), false) },
@@ -459,9 +476,12 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
         // the first frame on the source last found; a phone offers it once the source is read.
         val source = if (LocalPane.current.large) offeredMetricsSource() else metricsSource()
         val metrics = source != MetricsSource.NONE && (if (claim) source == MetricsSource.STORE else key.namespace != null && shellPods.isNotEmpty())
-        val crashLine = rememberCrashLine(d.failingPod)
+        val crashLine = rememberCrashLine(d.failingPod, d.crashed)
         val logins = rememberPullLogins(d.failingPod)
-        val room = rememberPodRoom(d.pod)
+        // Of a workload, the first pod that waits for a machine stands for the others.
+        val waiting = remember(d) { d.pod ?: d.pods.firstOrNull { it.isUnschedulable } }
+        val room = rememberPodRoom(waiting)
+        val holders = rememberPortHolders(waiting)
         val asked = remember(d) { (d.pod?.let(::listOf) ?: d.pods).takeIf { pods -> d.asks != null && d.health == PageHealth.WARN && pods.any { it.notReadySince != null } } }
         val full = if (asked != null && key.namespace != null) memoryFull(key.namespace, asked) else null
         val model = remember(d, context, crashLine, madeOf, logins, full) { d.model(context, crashLine, madeOf, logins, full) }
@@ -470,11 +490,16 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           partHealth = model.part?.health
           summary = told
         }
-        // From the card of an object in trouble to its resources that need a look, or to the limit that kills it; the log of what crashed is in the action bar.
+        // From the card of an object in trouble to its resources that need a look, to the limit that kills it, or to the run
+        // that crashed when another took its place; the log of what fails now is in the action bar.
         val atLimit = remember(d, full) { d.memoryToRaise(full = full) }?.takeIf { !readOnly && mayPatch }
         val ways =
           buildMap<Fix, () -> Unit> {
             if (madeOf != null && madeOf.look > 0) put(Fix.RESOURCES) { openResources(ManagedFilter.LOOK) }
+            d.crashed?.let { run ->
+              val logs = crashLogs(run, WorkloadRef(key.kind, key.namespace.orEmpty(), key.name))
+              if (logsOn(logs)) put(Fix.CRASH_LOG) { navigate(logs) }
+            }
             if (atLimit != null)
               put(Fix.MEMORY_LIMIT) {
                 raising = atLimit
@@ -522,7 +547,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
           links = {
             // Links on one line that scrolls sideways: the tabs below need the height. An object the
             // Overview lists (the pods of a workload, the pods that mount a claim) gets no chip.
-            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate, opens)
+            LinksRow(remember(d) { withNamespace(key.namespace, d.links.filter { it.target !in d.listed() }) }.let { links -> gone?.let { (it.ways + listOfNotNull(it.cover) + links).distinctBy { l -> l.target } } ?: links }, navigate)
           },
           ways = ways,
           state =
@@ -538,6 +563,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               d,
               rollout,
               room,
+              holders,
               navigate,
               readOnly || !mayShell,
               logsOn,
@@ -552,7 +578,7 @@ fun ObjectScreen(key: ObjectKey, onBack: () -> Unit, navigate: (NavKey) -> Unit,
               shell = ShellAsk(shellPods, container)
             }
             part.overview?.items?.invoke(this)
-            madeOf?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
+            madeOf?.takeIf { it.told }?.let { m -> item(key = "managed") { ResourcesRow(m, stringResource(R.string.flux_resources_none), openResources) } }
           },
           objects = instances,
           resources = resourcesTab(resources, resourcesFilter, key.namespace, navigate),
@@ -688,10 +714,11 @@ private fun ObjectDetail.listed(): Set<NavKey> =
 /** A shell or a debug container asked for from this page: the pods to pick from, and the container tapped if one was. */
 private class ShellAsk(val pods: List<KubePod>, val container: String?)
 
-/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. One whose target does not open ([opens]) is a name to copy. */
+/** The chips that open the objects around a page's, on one line that scrolls sideways; nothing without [links]. One whose target does not open ([LocalOpens]) is a name to copy. */
 @Composable
-fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit, opens: (NavKey) -> Boolean = { true }) {
+fun LinksRow(links: List<Link>, navigate: (NavKey) -> Unit) {
   if (links.isEmpty()) return
+  val opens = LocalOpens.current
   LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(links) { link -> if (opens(link.target)) LinkChip(link) { navigate(link.target) } else NamedOnly(link) } }
 }
 
@@ -748,14 +775,18 @@ private fun LinkName(link: Link, modifier: Modifier) {
   }
 }
 
-/** The line of the log of [pod] that says why a container of it crashed; null until it is read, and when there is none. */
+/**
+ * The line of the log that says why a container of [failing] crashed, or why the run [crashed] did, of a container that
+ * runs again; null until it is read, and when there is none.
+ */
 @Composable
-private fun rememberCrashLine(pod: KubePod?): String? {
-  if (pod == null || !PodTrouble.logTells(pod)) return null
+private fun rememberCrashLine(failing: KubePod?, crashed: CrashedRun?): String? {
+  val pod = failing?.takeIf(PodTrouble::logTells) ?: crashed?.pod ?: return null
   val namespace = pod.metadata.namespace.orEmpty()
-  val target = PodLogs.target(pod, preferPrevious = true)
+  val again = pod !== failing
+  val target = if (crashed != null && again) LogTarget(crashed.container, previous = true) else PodLogs.target(pod, preferPrevious = true)
   // Another run ended, another line: the one before stays until it is read.
-  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous) }?.collectOnPage()?.value
+  val read = rememberRead("crash-line|$namespace|${pod.metadata.name}|${target.container}|${pod.restarts}|$again", ClusterData.SLOW_POLL) { kube().crashLine(namespace, pod.metadata.name, target.container, target.previous, only = again) }?.collectOnPage()?.value
   val last = remember(namespace, pod.metadata.name, target.container) { arrayOfNulls<String>(1) }
   if (read != null && (read.value != null || read.fetchedAt > 0)) last[0] = read.value
   return last[0]
@@ -769,6 +800,16 @@ private fun rememberPodRoom(pod: KubePod?): PodRoom? {
   val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return null
   val namespace = pod.metadata.namespace.orEmpty()
   return remember(cluster.key, namespace, pod.metadata.name) { app.data(cluster).podRoom(namespace, pod.metadata.name) }.collectOnPage().value.value
+}
+
+/** The pods that hold the port of a machine [pod] waits for; none for one that waits for something else, and until they are read. */
+@Composable
+private fun rememberPortHolders(pod: KubePod?): List<Entry> {
+  if (pod == null || !HostPorts.waits(pod)) return emptyList()
+  val app = LocalContext.current.applicationContext as LookoutApplication
+  val cluster = app.clusters.selected.collectAsStateWithLifecycle().value ?: return emptyList()
+  val namespace = pod.metadata.namespace.orEmpty()
+  return remember(cluster.key, namespace, pod.metadata.name) { app.data(cluster).portHolders(namespace, pod.metadata.name) }.collectOnPage().value.value.orEmpty()
 }
 
 /**
@@ -793,14 +834,15 @@ private fun LazyListScope.resources(d: ObjectDetail, navigate: (NavKey) -> Unit)
 
 /**
  * What only this object's kind shows at the top of its Overview, above the sections every page
- * has: a rollout that runs, the machines the closest to have [room] for a pod that waits, the tiles, the rows and list of its kind, its
- * containers, its pods, the endpoints of a Service.
+ * has: a rollout that runs, the machines the closest to have [room] for a pod that waits, one of a workload included, or the [holders] of the port it waits for,
+ * the tiles, the rows and list of its kind, its containers, its pods, the endpoints of a Service.
  * [onRetry] reads the page again, for a list whose read failed.
  */
 private fun LazyListScope.kindOverview(
   d: ObjectDetail,
   rollout: Rollout?,
   room: PodRoom?,
+  holders: List<Entry>,
   navigate: (NavKey) -> Unit,
   shellOff: Boolean,
   logsOn: (NavKey) -> Boolean,
@@ -818,6 +860,10 @@ private fun LazyListScope.kindOverview(
   room?.let { r ->
     item(key = "room") { SectionTitle(r.title.text()) }
     rowList("room-rows", r.rows) { e -> EntryRow(e, glyphs = false, navigate, browse) }
+  }
+  if (holders.isNotEmpty()) {
+    item(key = "holders") { SectionTitle(stringResource(R.string.host_port_holders)) }
+    rowList("holder-rows", holders) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   d.page?.let { page ->
     // The headline of the page is not told again by a tile: a Node's "Ready", a claim's "Bound".
@@ -873,15 +919,16 @@ private fun LazyListScope.kindOverview(
       rowList("entries", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs, navigate, browse) }
       if (page.listTitle == null && more != null) item(key = "entries-all") { Row(content = more) }
     } else if (page.failed != null) {
-      // What the list is read from could not be read: a failed read of the section, never an empty list.
-      val failed = page.failed
       page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
-      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = onRetry) }
     } else {
       page.empty?.let { empty ->
         page.listTitle?.let { item(key = "list") { SectionTitle(it.text()) } }
         item(key = "entries-empty") { EmptyNote(empty.text()) }
       }
+    }
+    // What the list is read from could not all be read: a failed read of the section, never an empty list nor a part for the whole.
+    page.failed?.let { failed ->
+      item(key = "entries-failed") { ReadFailed(failed, other = R.string.entries_not_read, seeAccess = clusterFixes(navigate, null)[Fix.SEE_ACCESS], onRetry = onRetry) }
     }
     page.lists.forEach { list ->
       val open = list.key in unfolded
@@ -912,7 +959,7 @@ private fun LazyListScope.kindOverview(
     val open = "policies" in unfolded
     val more: (@Composable RowScope.() -> Unit)? = if (entries.size > cap) ({ SeeAll(entries.size, null, open, counted = false, { onUnfold("policies") }, navigate) }) else null
     item(key = "policies") { SectionTitle(stringResource(R.string.list_network_policies), trailing = more) }
-    item(key = "policy-stance") { Facts(rows) }
+    if (rows.isNotEmpty()) item(key = "policy-stance") { Facts(rows) }
     rowList("policy-rows", entries, if (open) entries.size else cap) { e -> EntryRow(e, glyphs = false, navigate, browse) }
   }
   if (d.pods.isNotEmpty()) {
@@ -950,6 +997,7 @@ private fun LazyListScope.kindOverview(
   }
   d.about.forEach { list ->
     item(key = list.key) { SectionTitle(list.title.text()) }
+    list.empty?.takeIf { list.entries.isEmpty() }?.let { empty -> item(key = "empty-${list.key}") { EmptyNote(empty.text()) } }
     rowList("${list.key}-rows", list.entries) { e -> EntryRow(e, glyphs = false, navigate, browse) }
     unread(list)
   }
@@ -998,10 +1046,13 @@ private fun StatRow(stats: List<Stat>) {
   Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     stats.forEach { s ->
       Surface(shape = Corners.card, color = if (s.warn || s.failed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp)) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Column(Modifier.semantics(mergeDescendants = true) {}.padding(horizontal = 12.dp, vertical = 12.dp)) {
           // Four tiles share a phone's width: a long value shrinks to fit whole rather than being cut.
           val value = MaterialTheme.typography.number.copy(color = if (s.failed) LookoutTheme.colors.healthFail else if (s.warn) LookoutTheme.colors.healthWarn else MaterialTheme.colorScheme.onSurface)
-          Selectable { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Selectable(Modifier.weight(1f, fill = false)) { BasicText(s.value.text(), style = value, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = value.fontSize)) }
+            if (s.failed || s.warn) HealthGlyph(if (s.failed) Health.FAIL else Health.WARN, size = 10.dp)
+          }
           Text(s.label.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
       }
@@ -1020,7 +1071,7 @@ internal fun Facts(rows: List<Pair<Txt, Txt>>, urls: Map<Txt, String> = emptyMap
     Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
       rows.forEach { (k, v) ->
         Row(verticalAlignment = Alignment.CenterVertically) {
-          Column(Modifier.weight(1f).padding(end = 12.dp)) {
+          Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}.padding(end = 12.dp)) {
             Text(k.text(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Selectable { Text(v.text(), fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
           }
@@ -1113,7 +1164,7 @@ internal fun managedCaution(edit: LiveEdit): Notice = Notice(Cause.MANAGED, edit
 
 /**
  * The same for [obj] when an operator made it from an object of its own and keeps it so: the
- * autoscaler of a KEDA ScaledObject, the StatefulSet of a Prometheus. Null without one. The
+ * autoscaler of a ScaledObject, the StatefulSet of a Prometheus. Null without one. The
  * controllers of Kubernetes make what they own again, and leave a change to it as it is.
  */
 internal fun makerCaution(obj: JsonObject): Notice? {

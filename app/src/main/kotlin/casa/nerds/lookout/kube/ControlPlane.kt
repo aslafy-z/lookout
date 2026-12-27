@@ -1,5 +1,8 @@
 package casa.nerds.lookout.kube
 
+import casa.nerds.lookout.R
+import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.txt
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.json.JsonObject
@@ -59,5 +62,9 @@ object ControlPlane {
       if (e.code == 403 || e.code == 404) emptyList() else throw e
     }
 
-  private fun renewed(lease: JsonObject): Instant? = lease.text("spec", "renewTime")?.let { runCatching { Instant.parse(it) }.getOrNull() }
+  /** What it means that the part of [item] does not run, and for how long it has not. */
+  fun said(item: AttentionItem.NoControl, now: Instant): Txt =
+    txt(if (item.part == SCHEDULER) R.string.now_scheduler_down else R.string.now_controllers_down, ObjectFacts.age(Duration.between(Instant.parse(item.since), now)))
+
+  private fun renewed(lease: JsonObject): Instant? = instant(lease.text("spec", "renewTime"))
 }

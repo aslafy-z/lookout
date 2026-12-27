@@ -8,9 +8,9 @@ import kotlinx.serialization.Serializable
 /**
  * The profiles of the AWS CLI's shared files, `~/.aws/config` and `~/.aws/credentials`, with
  * the settings an EKS sign-in uses and nothing else. [profiles] and [ssoSessions] come from the
- * config file, [credentials] (access keys) from the credentials file or from keys written in the
- * config file. [hasConfig] and [hasCredentials] say which files it holds, so a file imported on
- * its own replaces only its part. It never prints a value.
+ * config file, access keys written there among the settings of their profile; [credentials]
+ * (access keys) from the credentials file. [hasConfig] and [hasCredentials] say which files it
+ * holds, so a file imported on its own replaces only its part. It never prints a value.
  */
 @Serializable
 data class AwsConfig(
@@ -34,7 +34,8 @@ data class AwsConfig(
     return AwsConfig(
       profiles = if (hasConfig) profiles else stored.profiles,
       ssoSessions = if (hasConfig) ssoSessions else stored.ssoSessions,
-      credentials = if (hasCredentials) credentials else stored.credentials,
+      // Without a credentials file in either, what is stored there was read from an older config file.
+      credentials = if (hasCredentials) credentials else if (stored.hasCredentials) stored.credentials else emptyMap(),
       hasConfig = hasConfig || stored.hasConfig,
       hasCredentials = hasCredentials || stored.hasCredentials,
     )
@@ -60,25 +61,35 @@ data class AwsConfig(
 
   /** A profile that assumes [role] with the credentials of its source. */
   private fun assumed(name: String, settings: Map<String, String>, role: String, region: String?): AwsWay {
-    settings["mfa_serial"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_mfa, name)) }
-    settings["external_id"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_external_id, name)) }
     settings["credential_source"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_credential_source, name, it)) }
     settings["web_identity_token_file"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_web_identity, name)) }
     val source = settings["source_profile"] ?: return AwsWay.Unusable(name, txt(R.string.aws_profile_role_no_source, name))
+    val externalId = settings["external_id"]
+    val mfa = settings["mfa_serial"]
     // A profile may name itself as its source: its own access key assumes its role.
-    if (source == name) return keys(name)?.let { AwsWay.Keys(name, it, role, region) } ?: missingKeys(name, name, role, region)
+    if (source == name) return asked(keys(name)?.let { AwsWay.Keys(name, it, role, region) } ?: missingKeys(name, name, role, region), externalId, mfa)
     if (source !in names) return AwsWay.Unusable(name, txt(R.string.aws_profile_source_missing, name, source))
     val sourceSettings = settings(source)
     sourceSettings["role_arn"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_role_chain, name, source)) }
     val sourceRegion = region ?: sourceSettings["region"]
-    return when (val from = base(source, sourceSettings, sourceRegion, role)) {
-      // The way is the asked profile's, whatever its source.
+    // The way is the asked profile's, whatever its source.
+    return when (val from = asked(base(source, sourceSettings, sourceRegion, role), externalId, mfa)) {
       is AwsWay.Unusable -> from.copy(profile = name)
-      is AwsWay.Sso -> from.copy(profile = name)
+      is AwsWay.Sso -> if (mfa == null) from.copy(profile = name) else AwsWay.Unusable(name, txt(R.string.aws_profile_mfa_sso, name, source))
       is AwsWay.Keys -> from.copy(profile = name)
       is AwsWay.MissingKeys -> from.copy(profile = name)
     }
   }
+
+  /** [way] with what its role asks for: the [externalId] of who set it up, and a code of the MFA device [mfa] of the key's user. */
+  private fun asked(way: AwsWay, externalId: String?, mfa: String?): AwsWay =
+    when (way) {
+      is AwsWay.Unusable -> way
+      is AwsWay.Sso -> way.copy(externalId = externalId)
+      // AWS takes a code with a lasting key only; a temporary one may hold what a code gave.
+      is AwsWay.Keys -> way.copy(externalId = externalId, mfaSerial = mfa.takeIf { way.keys.sessionToken == null })
+      is AwsWay.MissingKeys -> way.copy(externalId = externalId, mfaSerial = mfa)
+    }
 
   /** A profile's own credentials, with [role] assumed on top when there is one. */
   private fun base(name: String, settings: Map<String, String>, region: String?, role: String?): AwsWay {
@@ -86,6 +97,7 @@ data class AwsConfig(
     sso(name, settings, region, role)?.let { return it }
     keys(name)?.let { return AwsWay.Keys(name, it, role, region) }
     settings["credential_process"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_process, name)) }
+    settings["login_session"]?.let { return AwsWay.Unusable(name, txt(R.string.aws_profile_login, name)) }
     return missingKeys(name, name, role, region)
   }
 
@@ -113,9 +125,10 @@ data class AwsConfig(
     if (hasCredentials) AwsWay.Unusable(name, txt(R.string.aws_profile_nothing, keysProfile)) else AwsWay.MissingKeys(name, keysProfile, role, region)
 
   /** The access key of a profile: from the credentials file first, as the AWS CLI reads it. */
-  private fun keys(name: String): AwsKeys? {
-    val from = credentials[name] ?: return null
-    val id = from["aws_access_key_id"] ?: return null
+  private fun keys(name: String): AwsKeys? = key(credentials[name]) ?: key(profiles[name])
+
+  private fun key(from: Map<String, String>?): AwsKeys? {
+    val id = from?.get("aws_access_key_id") ?: return null
     val secret = from["aws_secret_access_key"] ?: return null
     return AwsKeys(id, secret, from["aws_session_token"])
   }
@@ -123,7 +136,7 @@ data class AwsConfig(
   /** The settings of a profile in the config file. */
   private fun settings(name: String): Map<String, String> = profiles[name].orEmpty()
 
-  override fun toString() = "AwsConfig(${profiles.size} profiles, ${credentials.size} with keys)"
+  override fun toString() = "AwsConfig(${profiles.size} profiles, ${withKeys.size} with keys)"
 
   companion object {
     /**
@@ -145,6 +158,7 @@ data class AwsConfig(
         "source_profile",
         "credential_source",
         "credential_process",
+        "login_session",
         "web_identity_token_file",
         "mfa_serial",
         "external_id",
@@ -172,10 +186,13 @@ data class AwsConfig(
     }
 
     /** Whether a text holds an AWS config or credentials file, read from its section names and settings. */
-    fun looksLike(text: String): Boolean = SECTION.containsMatchIn(text) || KEY_LINE.containsMatchIn(text)
+    fun looksLike(text: String): Boolean = SECTION.containsMatchIn(text) || ANY_SECTION.find(text)?.let { KEY_LINE.find(text, it.range.last + 1) } != null
 
-    private val SECTION = Regex("""^\s*\[\s*(default|profile\s+[^\]]+|sso-session\s+[^\]]+)\s*]\s*$""", RegexOption.MULTILINE)
-    private val KEY_LINE = Regex("""^\s*\[[^\]]+]\s*$[\s\S]*^\s*aws_access_key_id\s*[=:]""", RegexOption.MULTILINE)
+    // Any app may share the text they read: each stays on one line, so the time they take grows with the text and no faster.
+    // A space is any but a line's end: a file copied from a page may be indented with no-break spaces.
+    private val SECTION = Regex("""^[^\S\r\n]*\[[^\S\r\n]*(?:default[^\S\r\n]*|(?:profile|sso-session)[^\S\r\n][^\]\r\n]*)][^\S\r\n]*(?:[#;].*)?$""", RegexOption.MULTILINE)
+    private val ANY_SECTION = Regex("""^[^\S\r\n]*\[[^\]\r\n]+][^\S\r\n]*(?:[#;].*)?$""", RegexOption.MULTILINE)
+    private val KEY_LINE = Regex("""^[^\S\r\n]*aws_access_key_id[^\S\r\n]*[=:]""", setOf(RegexOption.MULTILINE, RegexOption.IGNORE_CASE))
 
     private fun isCredentials(ini: Ini): Boolean =
       ini.sections.keys.none { it.startsWith("profile ") || it.startsWith("sso-session ") || it.startsWith("services ") } &&
@@ -189,15 +206,11 @@ data class AwsConfig(
         val profile = if (section == "default") "default" else Ini.named(section, "profile")
         val session = Ini.named(section, "sso-session")
         when {
-          profile != null -> {
-            profiles[profile] = values.filterKeys { it in CONFIG_KEYS }
-            // The AWS CLI also takes an access key written in the config file.
-            values.filterKeys { it in KEY_NAMES }.takeIf { it.isNotEmpty() }?.let { keys[profile] = it }
-          }
+          // The AWS CLI also takes an access key written in the config file.
+          profile != null -> profiles[profile] = values.filterKeys { it in CONFIG_KEYS || it in KEY_NAMES }
           session != null -> sessions[session] = values.filterKeys { it in CONFIG_KEYS }
         }
       }
-      // The credentials file wins over keys of the config file, as it does for the AWS CLI.
       credentials?.sections?.forEach { (section, values) -> values.filterKeys { it in KEY_NAMES }.takeIf { it.isNotEmpty() }?.let { keys[section] = it } }
       return AwsConfig(profiles, sessions, keys, hasConfig = config != null, hasCredentials = credentials != null)
     }
@@ -216,16 +229,25 @@ data class AwsKeys(val accessKeyId: String, val secretAccessKey: String, val ses
 sealed interface AwsWay {
   val profile: String
 
-  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one. */
-  data class Sso(override val profile: String, val startUrl: String, val ssoRegion: String, val accountId: String, val roleName: String, val region: String?, val roleArn: String?) : AwsWay
+  /** IAM Identity Center, then [roleArn] assumed with its credentials when there is one, with the [externalId] it asks for. */
+  data class Sso(
+    override val profile: String,
+    val startUrl: String,
+    val ssoRegion: String,
+    val accountId: String,
+    val roleName: String,
+    val region: String?,
+    val roleArn: String?,
+    val externalId: String? = null,
+  ) : AwsWay
 
-  /** An access key, then [roleArn] assumed with it when there is one. */
-  data class Keys(override val profile: String, val keys: AwsKeys, val roleArn: String?, val region: String?) : AwsWay {
+  /** An access key, then [roleArn] assumed with it when there is one, with the [externalId] and a code of the MFA device [mfaSerial] it asks for. */
+  data class Keys(override val profile: String, val keys: AwsKeys, val roleArn: String?, val region: String?, val externalId: String? = null, val mfaSerial: String? = null) : AwsWay {
     override fun toString() = "Keys(profile=$profile, <redacted>)"
   }
 
-  /** An access key that is in the credentials file of [keysProfile], which was not imported; [roleArn] is assumed with it. */
-  data class MissingKeys(override val profile: String, val keysProfile: String, val roleArn: String?, val region: String?) : AwsWay
+  /** An access key that is in the credentials file of [keysProfile], which was not imported; [roleArn] is assumed with it, as [Keys] does. */
+  data class MissingKeys(override val profile: String, val keysProfile: String, val roleArn: String?, val region: String?, val externalId: String? = null, val mfaSerial: String? = null) : AwsWay
 
   /** A way Lookout cannot take on a phone, and [why]. */
   data class Unusable(override val profile: String, val why: Txt) : AwsWay
@@ -235,8 +257,9 @@ sealed interface AwsWay {
  * The INI dialect of the AWS CLI (Python's configparser): `[section]` headers, `key = value` or
  * `key: value`, comments on their own line after `#` or `;`, and lines indented under a setting
  * that continue it (nested settings such as `s3 =`, which Lookout does not read). Keys are
- * lowercased; a comment after a value, past a space, is dropped. A section that shows twice
- * adds to the first.
+ * lowercased; a comment after a value, past a space, or after a section is dropped. A section
+ * that shows twice adds to the first. The settings under a section that cannot be read are
+ * skipped with it: they belong to no other profile.
  */
 internal class Ini private constructor(val sections: Map<String, Map<String, String>>, val skipped: List<Int>) {
   companion object {
@@ -254,9 +277,10 @@ internal class Ini private constructor(val sections: Map<String, Map<String, Str
           trimmed.isEmpty() -> Unit
           trimmed.startsWith("#") || trimmed.startsWith(";") -> Unit
           settingIndent >= 0 && indent > settingIndent -> Unit
-          trimmed.startsWith("[") && trimmed.endsWith("]") -> {
-            val name = trimmed.substring(1, trimmed.length - 1).trim().replace(Regex("""\s+"""), " ")
-            current = sections.getOrPut(name) { linkedMapOf() }
+          trimmed.startsWith("[") -> {
+            val name = INLINE_COMMENT.replace(trimmed, "").drop(1).substringBeforeLast(']', "").trim().replace(Regex("""\s+"""), " ")
+            if (name.isEmpty()) skipped += firstLine + i
+            current = if (name.isEmpty()) null else sections.getOrPut(name) { linkedMapOf() }
             settingIndent = -1
           }
           else -> {
@@ -278,7 +302,10 @@ internal class Ini private constructor(val sections: Map<String, Map<String, Str
     }
 
     /** The name after [prefix] in a section header such as `profile dev`, or null for another kind of section. */
-    fun named(section: String, prefix: String): String? = section.takeIf { it.startsWith("$prefix ") }?.removePrefix("$prefix ")?.trim()?.takeIf { it.isNotEmpty() }
+    fun named(section: String, prefix: String): String? = section.takeIf { it.startsWith("$prefix ") }?.removePrefix("$prefix ")?.trim()?.let(::unquoted)?.takeIf { it.isNotEmpty() }
+
+    /** The AWS CLI writes a name that holds a space in quotes, in the config file only. */
+    private fun unquoted(name: String): String = if (name.length > 1 && name.first() == name.last() && name.first() in "'\"") name.substring(1, name.length - 1) else name
 
     private val INLINE_COMMENT = Regex("""\s+[#;].*$""")
   }

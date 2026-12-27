@@ -77,22 +77,23 @@ class FetchQueue(private val slots: Int = 3) {
     }
 
   /** Gives up the place of [ticket], or its turn, which goes to the next in line; nothing once it was given up. */
-  fun leave(ticket: Ticket) =
-    synchronized(lock) {
-      if (!ticket.left) {
-        ticket.left = true
-        if (!waiting.remove(ticket)) release()
+  fun leave(ticket: Ticket) {
+    val next =
+      synchronized(lock) {
+        if (ticket.left) null
+        else {
+          ticket.left = true
+          if (waiting.remove(ticket)) null else next()
+        }
       }
-    }
+    // Out of the lock: a read that waits on the main thread may go on in this very call.
+    next?.go?.complete(Unit)
+  }
 
-  /** Called with [lock] held. */
-  private fun release() {
+  /** The ticket a turn given up goes to, still to be told; null when none waits. Called with [lock] held. */
+  private fun next(): Ticket? {
     val next = waiting.minWithOrNull(compareBy<Ticket> { it.priority }.thenBy { it.seq })
-    if (next == null) {
-      running--
-    } else {
-      waiting.remove(next)
-      next.go.complete(Unit)
-    }
+    if (next == null) running-- else waiting.remove(next)
+    return next
   }
 }

@@ -112,7 +112,7 @@ class DemoData(private val root: JsonObject) {
      * [element] with every time in it moved [by] later (whole seconds), its precision kept, so what was a minute
      * old at the capture is a minute old now. Helm's times move too: the seconds since the epoch
      * in the labels of its storage objects, and the times in the release a Secret of Helm holds.
-     * So do the start and the end of the certificate of a TLS Secret.
+     * So do the start and the end of the certificate of a TLS Secret, and the times of a policy report.
      */
     fun shifted(element: JsonElement, by: Duration): JsonElement =
       when (element) {
@@ -122,6 +122,7 @@ class DemoData(private val root: JsonObject) {
             string(element["owner"]) == HELM_OWNER -> JsonObject(element.mapValues { (key, value) -> if (key in HELM_EPOCHS) epochShifted(value, by) else value })
             string(element["type"]) == HELM_RELEASE -> JsonObject(element.mapValues { (key, value) -> if (key == "data") releaseShifted(value, by) else shifted(value, by) })
             string(element["type"]) == TLS_SECRET -> JsonObject(element.mapValues { (key, value) -> if (key == "data") certificateShifted(value, by) else shifted(value, by) })
+            element.keys == EPOCH -> JsonObject(element + ("seconds" to JsonPrimitive((string(element["seconds"])?.toLongOrNull() ?: 0) + by.seconds)))
             else -> JsonObject(element.mapValues { shifted(it.value, by) })
           }
         is JsonArray -> JsonArray(element.map { shifted(it, by) })
@@ -137,6 +138,9 @@ class DemoData(private val root: JsonObject) {
     private val DER_TIME = Regex("(\u0017\r)(\\d{12})Z")
     private val DER_SECONDS = DateTimeFormatter.ofPattern("yyMMddHHmmss").withZone(ZoneOffset.UTC)
     private val HELM_EPOCHS = setOf("createdAt", "modifiedAt")
+
+    /** The fields of a time as the results of a policy report write one. */
+    private val EPOCH = setOf("seconds", "nanos")
 
     private fun epochShifted(value: JsonElement, by: Duration): JsonElement = string(value)?.toLongOrNull()?.let { JsonPrimitive((it + by.seconds).toString()) } ?: value
 

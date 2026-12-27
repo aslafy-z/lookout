@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import casa.nerds.lookout.kube.EventRow
 import casa.nerds.lookout.navigation.ObjectKey
+import casa.nerds.lookout.page.KeyValue
 import casa.nerds.lookout.page.PageHealth
 import casa.nerds.lookout.page.PageModel
 import casa.nerds.lookout.text.raw
@@ -31,6 +32,7 @@ import casa.nerds.lookout.ui.objects.LinksRow
 import casa.nerds.lookout.ui.objects.PageBody
 import casa.nerds.lookout.ui.objects.PageHeader
 import casa.nerds.lookout.ui.objects.PageTab
+import casa.nerds.lookout.ui.objects.ValueRows
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -72,6 +74,25 @@ class ObjectPageTest {
     rule.onNodeWithText("pg-main").assertIsDisplayed()
     rule.onNodeWithContentDescription("Failing").assertIsDisplayed()
     for (words in listOf("Bound", "NearlyFull", "KubePersistentVolumeFillingUp")) rule.onNodeWithText(words).assertIsNotDisplayed()
+  }
+
+  @Test
+  fun aKubeconfigInASecretIsAddedFromItsRow() {
+    val app = rule.activity.applicationContext as LookoutApplication
+    val kubeconfig = "kind: Config\nclusters:\n- name: edge\ncontexts:\n- name: edge-admin@edge\n"
+    rule.setContent {
+      LookoutTheme(dark = true) {
+        Column(Modifier.width(360.dp)) { ValueRows(listOf(KeyValue("value", kubeconfig, hidden = true), KeyValue("password", "hunter2", hidden = true), KeyValue("shown", kubeconfig)), "keys") }
+      }
+    }
+    rule.onAllNodesWithText("Add to Lookout").assertCountEquals(1)
+    try {
+      rule.onNodeWithContentDescription("Add to Lookout value").performClick()
+      rule.waitForIdle()
+      assertEquals(kubeconfig, app.intake.pending.value?.text)
+    } finally {
+      app.intake.pending.value = null
+    }
   }
 
   private fun event(reason: String, message: String, name: String, kind: String = "Pod", seconds: Long = 0) =

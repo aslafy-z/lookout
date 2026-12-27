@@ -1,6 +1,7 @@
 package casa.nerds.lookout.oidc
 
 import casa.nerds.lookout.R
+import casa.nerds.lookout.data.SaysNextStep
 import casa.nerds.lookout.kube.Bearer
 import casa.nerds.lookout.text.txt
 import casa.nerds.lookout.text.Txt
@@ -9,8 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** No request can be signed until the person signs in (again). Its message is what screens show. */
-class SignInRequired(txt: Txt) : TxtIOException(txt)
+/** No request can be signed until the person signs in (again), so none was sent. Its message is what screens show. */
+class SignInRequired(txt: Txt) : TxtIOException(txt), SaysNextStep
 
 /** Where the sign-in of one cluster stands. */
 sealed interface OidcStatus {
@@ -19,8 +20,8 @@ sealed interface OidcStatus {
   /** [expiresAt] is the `exp` of the ID token in epoch seconds; [renews] when a refresh token will renew it. */
   data class SignedIn(val who: String?, val expiresAt: Long?, val renews: Boolean) : OidcStatus
 
-  /** The tokens are no longer enough: expired without a refresh token, or the refresh was refused. */
-  data class Lapsed(val who: String?) : OidcStatus
+  /** The tokens are no longer enough: expired without a refresh token, or the refresh was refused. For a cloud's credentials, [ended] tells the first from the second. */
+  data class Lapsed(val who: String?, val ended: Boolean = false) : OidcStatus
 }
 
 /** Where the tokens of one cluster are kept. */

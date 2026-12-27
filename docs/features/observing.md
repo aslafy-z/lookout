@@ -79,6 +79,8 @@ newest first within each; the pods chip says "15 of 24 pods" and opens
 the list of pods, each with its mark, then the pods not followed and why:
 a tap on one shows it alone, a tap on one not followed swaps it in for the
 last one and shows it alone. A CronJob's Logs opens its latest Job's.
+A Job that ended and has no pod left opens what the log store kept of it, up to
+the minute after its end; without a store it has no Logs.
 Containers: every container of the pod is a choice, init containers,
 sidecars and debug containers included, each marked by what it is (init,
 sidecar, debug): a chip each while they fit the row, else one chip that
@@ -178,14 +180,16 @@ then.
 
 List then watch, paged; credentials that may list events and not watch them
 get the list again every 30 s, every 2 min past 1,000 events. A message leaves out the name and UID the kubelet
-repeats of the pod it is about. Warnings and Fold repeats are two
+repeats of the pod it is about. A run of a CronJob started by hand is no
+warning, though its controller sends one (`UnexpectedJob`) until it ends. Warnings and Fold repeats are two
 toggles; next to them Namespace, Kind and Reason each open the values the
 listed events carry as chips, the most frequent first with its count, the
 rest behind "more". The values of one kind add up, the kinds narrow each
 other, and a text field looks for every word typed in the object's name,
 the reason and the message. All of them combine; a line says how many
-rows show and clears the chips and the text. They stay when Android ends
-the process and the app comes back. Narrowing runs off the main
+rows show and clears the chips and the text; when no warning matches and
+other events do, it says how many and offers to show them. They stay when Android ends
+the process and the app comes back, but for the namespaces, which go with their cluster. Narrowing runs off the main
 thread over rows folded once, so a keystroke does not fold again. A
 message shows 3 lines; a tap on a longer one opens it whole in place, and
 again closes it. A tap anywhere else on the card opens the object, whose
@@ -314,7 +318,10 @@ then.
 
 The active alerts of Alertmanager, grouped by name with their
 count and severities, the group with the most severe alert first; a group
-shows 3 alerts until opened whole. Chips filter firing or silenced, and by
+shows 3 alerts until opened whole. While rules fail to evaluate, their engine
+does not answer or no alert is sent, what Now says of it stands over the list
+in a card, with the Service of what is at fault, and an empty list does not
+say "Nothing here." (`AlertRulesCard`). Chips filter firing or silenced, and by
 severity, those that ask for someone with their glyph. "Firing" counts what
 Now's tile counts: alerts of severity `none`, which fire at all times by
 design, are under an "Always on N" chip of their own, with no Silence. An "Inhibited N" chip shows while Alertmanager holds alerts back

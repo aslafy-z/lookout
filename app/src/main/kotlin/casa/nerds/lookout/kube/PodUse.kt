@@ -4,6 +4,7 @@ import casa.nerds.lookout.R
 import casa.nerds.lookout.text.Txt
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
+import java.time.Instant
 
 /**
  * What a pod uses of its machine, as the kubelet measures it: its [memory] that cannot be taken
@@ -71,13 +72,13 @@ data class UnusedRoom(val resource: String, val byPod: Map<String, Double>, val 
     AskedFor(requests.of[resource]?.let { txt(R.string.machine_pods_asks, ContainerResources.showUse(resource, it)) } ?: txt(R.string.machine_pods_asks_none), over = false)
 }
 
-/** What one answer of a kubelet tells of its [pods], by `namespace/name`, of how full its [disks] are and what fills the main one ([disk]), and of what its machine [waits] for. */
-data class MachineUse(val pods: Map<String, PodUse>, val disk: DiskParts?, val disks: NodeDisks?, val waits: Waits?)
+/** What one answer of a kubelet tells of its [pods], by `namespace/name`, of how full its [disks] are and what fills the main one ([disk]), of what its machine [waits] for and of when it last [started]. */
+data class MachineUse(val pods: Map<String, PodUse>, val disk: DiskParts?, val disks: NodeDisks?, val waits: Waits?, val started: Instant? = null)
 
 /** The use of each pod of one machine, from one answer of its kubelet. */
 object PodUses {
-  /** What the kubelet of [node] says of its pods, of its disks and of what it waits for. */
-  suspend fun read(kube: KubeClient, node: String): MachineUse = kube.get(VolumeStats.path(node), StatsSummary.serializer()).let { MachineUse(of(it), DiskParts.of(it), NodeDisks.of(it), Waits.of(it.node.cpu, it.node.memory, it.node.io)) }
+  /** What the kubelet of [node] says of its pods, of its disks, of what it waits for and of its last start. */
+  suspend fun read(kube: KubeClient, node: String): MachineUse = kube.get(VolumeStats.path(node), StatsSummary.serializer()).let { MachineUse(of(it), DiskParts.of(it), NodeDisks.of(it), Waits.of(it.node.cpu, it.node.memory, it.node.io), MachineStart.of(it)) }
 
   fun of(summary: StatsSummary): Map<String, PodUse> =
     summary.pods.associate { p -> "${p.podRef.namespace}/${p.podRef.name}" to PodUse(p.memory?.workingSetBytes?.toDouble(), p.cpu?.usageNanoCores?.let { it / NANO }, p.ephemeral?.usedBytes?.toDouble(), Waits.of(p.cpu, p.memory, p.io)) }

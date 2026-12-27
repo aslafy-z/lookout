@@ -54,7 +54,7 @@ class ShellChoiceTest {
 
   @Test
   fun theSheetSaysWhatEndsATerminal() {
-    assertTrue(ShellChoice.hint(terminal = true, available = true).en().contains("a minute away from Lookout ends it", ignoreCase = true))
+    assertTrue(ShellChoice.hint(terminal = true, available = true).en().contains("10 minutes away from Lookout ends it", ignoreCase = true))
     assertFalse(ShellChoice.hint(terminal = false, available = true).en().contains("minute"))
   }
 

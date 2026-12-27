@@ -79,9 +79,19 @@ data class Entry(
  * A list of a kind's page under its own title, after the first one: the routes of a Gateway,
  * what a monitor selects, its targets, the incoming rules of a network policy. [empty] is said
  * when it has no entry; [search] lists the same objects in Search for "See all", where Search
- * can name them. [unread] are the kinds that belong in it and could not be read.
+ * can name them. [unread] are the kinds that belong in it and could not be read. [problem] is what
+ * is wrong with the object of the page by what was read for the list: the head of the page says it,
+ * for the lists a module adds to the page of an object that is not its own.
  */
-data class EntryList(val key: String, val title: Txt, val entries: List<Entry>, val empty: Txt? = null, val search: String? = null, val unread: List<String> = emptyList())
+data class EntryList(
+  val key: String,
+  val title: Txt,
+  val entries: List<Entry>,
+  val empty: Txt? = null,
+  val search: String? = null,
+  val unread: List<String> = emptyList(),
+  val problem: Txt? = null,
+)
 
 /** What a tap on the row of an entry does: open the object it names, unfold what it has more to tell, or nothing. */
 enum class RowTap {
@@ -109,8 +119,8 @@ val Entry.tap: RowTap
  * the headline when the page tells it (amber: it answers but asks for a look); without it a
  * problem marks the headline broken. [search] lists the entries in Search
  * past the cap where the kind's key cannot say how, and [empty] is said under [listTitle] when
- * there is no entry; [failed] is told there instead when what the entries are read from could
- * not be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a NodePool's),
+ * there is no entry; [failed] is told there instead, or under the entries there are, when what
+ * they are read from could not all be read, so a failed read never shows as an empty list. [limits] are the caps of the object against what it uses (a NodePool's),
  * as bars. [phaseTold] says the headline words `status.phase` in its own way, so
  * the page's details leave the phase out. [details] are rows of that section, before the ones
  * every object has: facts of the kind that say nothing of its state. [pods] run the
@@ -118,7 +128,8 @@ val Entry.tap: RowTap
  * compares its object with, are not known. [holds] is what a namespace holds, by kind. [plain] is
  * the page of a kind Lookout has none for, which lists its fields as they come ([PlainFields]).
  * [next] is what can be made from the object. [stopped] is the word for an object stopped on
- * purpose (suspended, paused, hibernated): neither healthy nor under way.
+ * purpose (suspended, paused, hibernated): neither healthy nor under way. [found] is what Lookout
+ * made out of [problem], in its own words.
  */
 data class KindPage(
   val stats: List<Stat> = emptyList(),
@@ -144,6 +155,7 @@ data class KindPage(
   val plain: Boolean = false,
   val next: Drafted? = null,
   val stopped: Txt? = null,
+  val found: Txt? = null,
 ) {
   /**
    * This page without the rows one of its [links] says already: the same label, as [say] words it,
@@ -181,6 +193,7 @@ object KindPages {
         rolling?.at("maxSurge")?.text()?.let { txt(R.string.page_max_surge, it) },
         rolling?.at("maxUnavailable")?.text()?.let { txt(R.string.page_max_unavailable, it) },
         rolling?.at("partition")?.text()?.takeIf { it != "0" }?.let { txt(R.string.page_partition, it) },
+        spec.int("minReadySeconds").takeIf { it > 0 }?.let { txt(R.string.page_min_ready, ObjectFacts.age(Duration.ofSeconds(it.toLong()))) },
       ).joined(" · ")
     val (updated, want) =
       if (kind == "DaemonSet") status.int("updatedNumberScheduled") to status.int("desiredNumberScheduled") else status.int("updatedReplicas") to spec.int("replicas", 1)
@@ -196,9 +209,9 @@ object KindPages {
         revision?.let { r -> row(R.string.label_revision, listOfNotNull(raw("${r.number}"), r.came?.let { ObjectFacts.ago(it, now) }, r.by?.let { txt(R.string.revision_by, it) }).joined(" · ")) },
         changed?.let { row(R.string.label_revision_changed, Revisions.told(it)) },
       )
-    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) })
-    val template = spec?.at("template", "spec")
-    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template), details = details)
+    val template = spec?.at("template")
+    val details = listOfNotNull(if (holds) null else row(R.string.label_strategy, how), spec?.at("serviceName")?.text()?.let { row(R.string.label_service, it) }) + placement(template)
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = details)
   }
 
   /**
@@ -207,8 +220,17 @@ object KindPages {
    */
   fun replicaSet(obj: JsonObject): KindPage {
     val rows = listOfNotNull(obj.at("metadata", "annotations", "deployment.kubernetes.io/revision")?.text()?.let { row(R.string.label_revision, it) })
-    val template = obj.at("spec", "template", "spec")
-    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template))
+    val template = obj.at("spec", "template")
+    return KindPage(rows = rows, listTitle = txt(R.string.list_containers), entries = containers(template?.at("spec")), details = placement(template))
+  }
+
+  /** The nodes the pods of a [template] may run on and the rules they keep to among them, when it does not leave that to the scheduler, then what they share with their machine and how long they have to stop. */
+  private fun placement(template: JsonElement?): List<Pair<Txt, Txt>> {
+    val rules = PodPlacement.rules(template)
+    return listOfNotNull(
+      NodeFit.asked(template?.at("spec"))?.let { row(R.string.label_only_on, it) },
+      if (rules.isEmpty()) null else row(R.string.label_placement, rules.joined(" · ")),
+    ) + PodNetwork.rows(template?.at("spec")) + listOfNotNull(ContainerHooks.timeToStop(template?.at("spec")))
   }
 
   /**
@@ -262,7 +284,8 @@ object KindPages {
       listOfNotNull(
         stat(phase, R.string.stat_status, phase != "Bound"),
         capacity?.let { stat(it, R.string.stat_capacity) },
-        mountedBy?.let { Stat(raw("${it.size}"), plural(R.plurals.stat_pods_mount_it, it.size)) },
+        // The pods that mount it are listed under the tiles.
+        mountedBy?.takeIf { it.isEmpty() }?.let { countStat(0, R.plurals.stat_pods_mount_it) },
       )
     val rows =
       listOfNotNull(
@@ -270,16 +293,28 @@ object KindPages {
         if (storageClass.isNullOrEmpty()) row(R.string.label_storage_class, txt(if (storageClass == null) R.string.page_default_class else R.string.word_none)) else null,
         (obj.at("spec", "accessModes") as? JsonArray)?.mapNotNull { it.text() }?.let { row(R.string.label_access, it.joinToString()) },
         obj.at("spec", "volumeMode")?.text()?.let { row(R.string.label_volume_mode, it) },
+        classChange(obj)?.let { row(R.string.label_attributes_class, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
     val links =
       listOfNotNull(
         storageClass?.ifEmpty { null }?.let { txt(R.string.link_class) to Ref("StorageClass", null, it, "storage.k8s.io") },
         obj.at("spec", "volumeName")?.text()?.ifEmpty { null }?.let { txt(R.string.link_volume) to Ref("PersistentVolume", null, it) },
+        (obj.at("status", "currentVolumeAttributesClassName") ?: obj.at("spec", "volumeAttributesClassName"))?.text()?.ifEmpty { null }?.let { txt(R.string.link_attributes_class) to Ref("VolumeAttributesClass", null, it, "storage.k8s.io") },
       )
     if (named != null && mountedBy.isNullOrEmpty())
       return KindPage(stats, rows, txt(R.string.list_named_by), named.entries, links = links, empty = txt(R.string.claim_nobody_named).takeIf { named.nobody && obj.list("metadata", "ownerReferences").isEmpty() })
     return KindPage(stats, rows, txt(R.string.list_mounted_by), mountedBy.orEmpty().map { Entry(it, target = Ref("Pod", ns, it)) }, links = links)
+  }
+
+  /** The VolumeAttributesClass a [claim] asks for in place of the one its volume has, and how far that is; null while none is asked. */
+  private fun classChange(claim: JsonObject): Txt? {
+    val asked = claim.at("status", "modifyVolumeStatus", "targetVolumeAttributesClassName")?.text()?.ifEmpty { null } ?: return null
+    return when (claim.at("status", "modifyVolumeStatus", "status")?.text()) {
+      "InProgress" -> txt(R.string.claim_class_changing, asked)
+      "Infeasible" -> txt(R.string.claim_class_refused, asked)
+      else -> txt(R.string.claim_class_waits, asked)
+    }
   }
 
   /** A ConfigMap: its keys and their values; a binary value by its size. */
@@ -300,7 +335,7 @@ object KindPages {
   fun secret(obj: JsonObject, now: Instant = Instant.now()): KindPage {
     val data = (obj.at("data") as? JsonObject).orEmpty().mapValues { decode(it.value.text().orEmpty()) }
     val type = obj.at("type")?.text() ?: "Opaque"
-    val certificate = data["tls.crt"]?.let { ServedCertificate.of(it.decodeToString()) }
+    val certificate = ServedCertificate.ofSecret(obj)
     val end = certificate?.let { Instant.ofEpochSecond(it.end.expires) }
     val left = certificate?.end?.left(now.epochSecond)
     val over = left == CertificateEnd.Left.Over
@@ -330,8 +365,8 @@ object KindPages {
     return if (s.any { it == '\uFFFD' || (it.isISOControl() && it !in "\n\r\t") }) Base64.getEncoder().encodeToString(bytes) else s
   }
 
-  /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first). */
-  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant = Instant.now()): KindPage {
+  /** A CronJob: schedule, last runs, and its jobs (from [jobs], the Jobs it owns, newest first); [failed] is why some of them were not read. */
+  fun cronJob(obj: JsonObject, jobs: List<JsonObject>, now: Instant = Instant.now(), failed: ReadFailure? = null): KindPage {
     val last = obj.at("status", "lastScheduleTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val ok = obj.at("status", "lastSuccessfulTime")?.text()?.let { runCatching { Instant.parse(it) }.getOrNull() }
     val running = (obj.at("status", "active") as? JsonArray)?.size ?: 0
@@ -353,7 +388,7 @@ object KindPages {
         obj.at("spec", "concurrencyPolicy")?.text()?.let { row(R.string.label_concurrency, it) },
       )
     val ns = obj.at("metadata", "namespace")?.text()
-    return KindPage(stats, rows, txt(R.string.list_jobs, jobs.size), jobs.map { j -> jobEntry(j, ns, now) })
+    return KindPage(stats, rows, if (failed == null) txt(R.string.list_jobs, jobs.size) else txt(R.string.list_jobs_unread), jobs.map { j -> jobEntry(j, ns, now) }, failed = failed, details = placement(obj.at("spec", "jobTemplate", "spec", "template")))
   }
 
   /** A Job: how its runs went and how long it took. */
@@ -370,6 +405,7 @@ object KindPages {
       )
     val rows =
       listOfNotNull(
+        Jobs.runBy(obj)?.let { row(R.string.label_job_run_by, it) },
         obj.at("spec", "parallelism")?.text()?.let { row(R.string.label_parallelism, it) },
         JobRules.tries(obj)?.let { row(R.string.label_retries_allowed, it) },
         obj.text("spec", "backoffLimitPerIndex")?.let { row(R.string.label_retries_per_index, it) },
@@ -382,12 +418,12 @@ object KindPages {
         end?.let { row(R.string.label_finished, ObjectFacts.moment(it, now)) },
         obj.at("spec", "ttlSecondsAfterFinished")?.text()?.toLongOrNull()?.let { ttl -> row(R.string.label_job_removed, if (end != null) ObjectFacts.moment(end.plusSeconds(ttl), now) else txt(R.string.job_removed_after, ObjectFacts.age(Duration.ofSeconds(ttl)))) },
       )
-    val template = obj.at("spec", "template", "spec")
-    return KindPage(stats, rows, txt(R.string.list_containers), containers(template))
+    val template = obj.at("spec", "template")
+    return KindPage(stats, rows, txt(R.string.list_containers), containers(template?.at("spec")), details = placement(template))
   }
 
   /** A Job by how it ended, as its conditions say: some of its pods may have gone well in one that failed, or failed in one that tries again. Then when it began and how long it took. */
-  private fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
+  internal fun jobEntry(j: JsonObject, ns: String?, now: Instant): Entry {
     val name = j.at("metadata", "name")?.text().orEmpty()
     val ended = Jobs.ended(j)?.at("type")?.text()
     val (state, ok) =
@@ -421,7 +457,7 @@ object KindPages {
    * The containers of a pod spec, init containers first (a sidecar is one that keeps running),
    * each with its name and its image as people say it. The full image and the ports fold under it.
    */
-  private fun containers(podSpec: JsonElement?): List<Entry> =
+  fun containers(podSpec: JsonElement?): List<Entry> =
     ((podSpec?.at("initContainers") as? JsonArray).orEmpty().map { it to true } + (podSpec?.at("containers") as? JsonArray).orEmpty().map { it to false }).map { (c, init) ->
       // A port as its number, its protocol when not TCP, and its name: "53/UDP dns", kept on one line.
       val ports =
@@ -439,7 +475,7 @@ object KindPages {
         more =
           listOfNotNull(
             ports.takeIf { it.isNotEmpty() }?.let { row(R.string.label_ports, it.joinToString(" · ")) },
-          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c),
+          ) + ContainerStart.rows(c) + ContainerSetup.rows(c, podSpec) + ContainerProbes.rows(c) + ContainerHooks.rows(c, podSpec),
       )
     }
 

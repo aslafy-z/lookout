@@ -124,7 +124,7 @@ object Rollouts {
     // A Deployment fails a rollout only past its progress deadline, 10 min unless its spec says.
     val deadline = Duration.ofSeconds((obj.int("spec", "progressDeadlineSeconds") ?: 600).toLong())
     // The title is what the condition of the deadline says: under it comes only why no pod is made. Every condition is in its details.
-    val refused = telling.firstOrNull { it.text("type") == "ReplicaFailure" }?.let(::words)
+    val refused = telling.firstOrNull { it.text("type") == "ReplicaFailure" }?.let { c -> c.text("message")?.ifEmpty { null }?.let { raw(Replicas.cause(it)) } ?: words(c) }
     val failure = said?.takeIf { phase == RolloutPhase.FAILED }?.let { saidFailure(txt(R.string.rollout_deadline, ObjectFacts.age(deadline)), it, body = refused, scope = Scope.SECTION) }
     return Rollout(
       phase,
@@ -132,7 +132,7 @@ object Rollouts {
       ready,
       desired.takeIf { observed },
       listOfNotNull(new?.let { rs -> (rs.int("spec", "replicas") ?: 0).let { side(R.string.rollout_side_new, rs, it, counted = old.isEmpty() && it == desired) } }) + old.mapNotNull { side(R.string.rollout_side_old, it, it.int("status", "replicas") ?: 0) },
-      listOfNotNull(txt(R.string.rollout_not_observed).takeIf { !observed }),
+      listOfNotNull(txt(R.string.rollout_not_observed).takeIf { !observed }, new?.let { uncounted(obj, it.int("status", "readyReplicas"), it.int("status", "availableReplicas")) }),
       said,
       failure = failure,
     )
@@ -165,6 +165,7 @@ object Rollouts {
         txt(R.string.rollout_not_observed).takeIf { !observed },
         txt(R.string.rollout_partition, partition).takeIf { partition > 0 },
         txt(R.string.rollout_on_delete).takeIf { onDelete },
+        uncounted(obj, obj.int("status", "readyReplicas"), obj.int("status", "availableReplicas")),
       ),
     )
   }
@@ -184,9 +185,16 @@ object Rollouts {
       listOfNotNull(
         txt(R.string.rollout_not_observed).takeIf { !observed },
         txt(R.string.rollout_on_delete).takeIf { obj.text("spec", "updateStrategy", "type") == "OnDelete" },
+        uncounted(obj, obj.int("status", "numberReady"), available),
       ),
       settling = !rolling && available < desired,
     )
+  }
+
+  /** Why a rollout waits while pods are [ready] and not all [available]: [obj] asks each to stay ready for a while first. */
+  private fun uncounted(obj: JsonObject, ready: Int?, available: Int?): Txt? {
+    val asked = obj.int("spec", "minReadySeconds")?.takeIf { it > 0 && (available ?: 0) < (ready ?: 0) } ?: return null
+    return txt(R.string.rollout_min_ready, ObjectFacts.age(Duration.ofSeconds(asked.toLong())))
   }
 
   /** Whether the controller has seen the spec as it is; an object that tells no generation is taken as seen. */

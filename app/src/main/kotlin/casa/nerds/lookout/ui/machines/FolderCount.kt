@@ -79,6 +79,11 @@ class FolderCount internal constructor(private val data: ClusterData?, private v
     job?.cancel()
   }
 
+  /** Takes back why the last count failed, for what another action of the page has to say. */
+  fun hush() {
+    failure = null
+  }
+
   fun forget() {
     stop()
     held.value = emptyMap()

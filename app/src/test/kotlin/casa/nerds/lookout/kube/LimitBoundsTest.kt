@@ -102,9 +102,9 @@ class LimitBoundsTest {
     val said = "LimitRange bounds refuses these pods: a container may have 1Gi of memory at most, web has 2Gi."
     val then = """"template":{"metadata":{},"spec":{"containers":[${container("web", "", """"memory":"2Gi"""")}]}}"""
     val replicaSet = """{"metadata":{"name":"web-1","namespace":"shop","annotations":{"deployment.kubernetes.io/revision":"1"},"ownerReferences":[{"uid":"w-1"}]},"spec":{$then}}"""
-    assertEquals(said, check(WriteAction.Rollback("shop", "web", "web-1", 2, emptyList(), 1, emptyList()), most, "/web-1" to replicaSet, "/web" to before))
+    assertEquals(said, check(WriteAction.Rollback("shop", "web", "web-1", 2, 1, emptyList()), most, "/web-1" to replicaSet, "/web" to before))
     val revision = """{"metadata":{"name":"web-b","namespace":"shop","ownerReferences":[{"uid":"w-1"}]},"revision":1,"data":{"spec":{$then}}}"""
-    assertEquals(said, check(WriteAction.Rollback("shop", "web", "web-b", 2, emptyList(), 1, emptyList(), kind = "StatefulSet"), most, "/web-b" to revision, "/web" to before))
+    assertEquals(said, check(WriteAction.Rollback("shop", "web", "web-b", 2, 1, emptyList(), kind = "StatefulSet"), most, "/web-b" to revision, "/web" to before))
   }
 
   @Test

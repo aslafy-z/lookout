@@ -1,5 +1,6 @@
 package casa.nerds.lookout.ui.machines
 
+import casa.nerds.lookout.ui.components.FilterField
 import casa.nerds.lookout.ui.components.rememberPull
 import casa.nerds.lookout.ui.components.clusterFixes
 import casa.nerds.lookout.ui.components.talosFixes
@@ -194,7 +195,7 @@ fun TalosFleetScreen(key: TalosFleetKey, onBack: () -> Unit, navigate: (NavKey) 
           items(machines, key = { "chip|${it.name}" }) { m -> FilterChip(selected = one?.name == m.name, onClick = { picked = m.name }, label = { Text(m.name, fontFamily = Mono) }) }
         }
       }
-      FilterField(filter, { filter = it }, stringResource(R.string.talos_fleet_filter))
+      FilterField(filter, stringResource(R.string.talos_fleet_filter)) { filter = it }
     }
   }
 }

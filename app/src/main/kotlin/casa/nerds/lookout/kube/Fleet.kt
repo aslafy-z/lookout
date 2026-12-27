@@ -51,6 +51,8 @@ data class FleetMachine(
   val cpus: Int = 0,
   /** What it uses now, from metrics-server or the metrics integration; null until read. */
   val usage: NodeUsage? = null,
+  /** Its disk as Now tells it ([NodeDisks.toldAt]), by its kubelet; null while it has room, or until read. */
+  val disk: DiskFill? = null,
   /** What the machine reports of its stage, its clock and a staged upgrade, from the Talos API; null until read. */
   val health: MachineHealth? = null,
   /** What the fleet's health rules found about it, one line each. */
@@ -61,6 +63,8 @@ data class FleetMachine(
   val pool: NodePool? = null,
   /** The pressure conditions its kubelet reports: MemoryPressure, DiskPressure, PIDPressure. */
   val pressures: List<String> = emptyList(),
+  /** The other problems the node reports against itself ([KubeNode.problems]): KernelDeadlock, StorageReady=False. */
+  val problems: List<String> = emptyList(),
   /**
    * What runs because of the machine and breaks on it: the DaemonSets and static pods whose pod on it fails or is degraded,
    * by name ([Fleet.nodePod]). A CNI, a CSI driver or kube-proxy that breaks on one machine is most often the machine.
@@ -72,16 +76,35 @@ data class FleetMachine(
   val rebooting: Instant? = null,
   /** When its Node was made, while it joins the cluster ([KubeNode.joiningSince]). */
   val joining: Instant? = null,
+  /** The startup taint that still closes it to new pods though it is ready ([KubeNode.leftClosed]). */
+  val closed: LeftClosed? = null,
+  /** When its Node was made. */
+  val made: Instant? = null,
+  /** When it last started, as its Talos API or its kubelet told; null until read. */
+  val started: Instant? = null,
 ) {
+  /** Everything its node reports against itself, what it is short of first. */
+  val reports: List<String>
+    get() = pressures + problems
+
   val cpuPercent: Int?
     get() = NodeUsageParse.percent(usage?.cpuCores, cpuCores)
 
   val memoryPercent: Int?
     get() = NodeUsageParse.percent(usage?.memoryBytes, memoryBytes)
 
+  /** How full, in percent, the metrics store says a filesystem is that [disk] does not tell of, from [NodeUsage.FULL_WARN]; null for none. */
+  val otherFull: Double?
+    get() = usage?.fullest?.takeIf { it >= NodeUsage.FULL_WARN && it > (disk?.percent ?: 0) + SAME_DISK }
+
   /** Something about the machine itself, not what runs on it; a store saying it runs short ([NodeUsage.short]) too. */
   val down: Boolean
-    get() = (!ready && joining == null) || cordoned || pressures.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || usage?.short == true
+    get() = (!ready && joining == null) || cordoned || closed != null || reports.isNotEmpty() || unhealthyServices.isNotEmpty() || nodePods.isNotEmpty() || (link != null && link != "up") || health?.troubled == true || disk != null || usage?.short == true
+
+  private companion object {
+    /** What two measures of one filesystem may differ by, in percent, as they are read minutes apart while it fills. */
+    const val SAME_DISK = 5
+  }
 
   val load: LoadLevel
     get() = LoadLevel.of(load1, cpus)
@@ -127,7 +150,7 @@ enum class MachineRank {
     /**
      * [ready] is the Node's Ready condition and [talosSilent] a Talos API that did not answer.
      * [critical] is a critical alert about the machine.
-     * [flagged] is what else is said of the machine itself (cordoned, under pressure, a Talos service unhealthy,
+     * [flagged] is what else is said of the machine itself (cordoned, closed by a startup taint, under pressure, a Talos service unhealthy,
      * a KubeSpan link down, a stage or a clock that is off, a metrics store saying it runs short, a DaemonSet or a static pod
      * that breaks on it). A load however high is a look: the machine still answers. Other pods that fail, are degraded or
      * wait are not: such a pod on a sound machine is the pod's trouble, shown on the pod and its workload.
@@ -283,6 +306,12 @@ object Fleet {
 
   const val ZONE = "topology.kubernetes.io/zone"
 
+  /**
+   * Where the machine [name] is: at the address its Node has in [nodes], else at [opened], the one its
+   * page was opened with. A network may give a machine another address while a page of it stays open.
+   */
+  fun addressNow(name: String, nodes: List<KubeNode>?, opened: String?): String? = nodes?.firstOrNull { it.metadata.name == name }?.address ?: opened
+
   fun machine(n: KubeNode, now: Instant = Instant.now(), kubeadm: Boolean? = null): FleetMachine {
     val ready = n.isReady
     val since = n.status.conditions.firstOrNull { it.type == "Ready" }?.lastTransitionTime?.let { runCatching { Instant.parse(it) }.getOrNull() }
@@ -293,6 +322,7 @@ object Fleet {
       controlPlane = n.isControlPlane,
       roles = NodePools.roles(n.metadata.labels),
       pressures = n.pressures,
+      problems = n.problems(now).map { it.told },
       ready = ready,
       notReadyFor = if (!ready) since?.let { Duration.between(it, now) } else null,
       cordoned = n.spec.unschedulable,
@@ -305,6 +335,8 @@ object Fleet {
       runsTalos = n.runsTalos,
       origin = NodeOrigin.of(n, kubeadm),
       joining = n.joiningSince(now),
+      closed = n.leftClosed(now),
+      made = instant(n.metadata.creationTimestamp),
     )
   }
 
@@ -458,8 +490,8 @@ object Fleet {
    * [machines] each with what the health rules found about it, and what they found about the
    * fleet as a whole. [apiServer] is the API server's version, null until read.
    */
-  fun withFindings(machines: List<FleetMachine>, apiServer: String?): Pair<List<FleetMachine>, List<FleetFinding>> {
-    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health) }, apiServer)
+  fun withFindings(machines: List<FleetMachine>, apiServer: String?, now: Instant): Pair<List<FleetMachine>, List<FleetFinding>> {
+    val found = FleetHealth.findings(machines.map { FleetSubject(it.name, it.address, it.talosVersion, it.kubelet, it.health, MachineStart.restarted(it.started, it.made, now)) }, apiServer)
     val byMachine = found.groupBy { it.machine }
     return machines.map { m -> (byMachine[m.name].orEmpty()).let { if (it == m.findings) m else m.copy(findings = it) } } to byMachine[null].orEmpty()
   }

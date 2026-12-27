@@ -43,6 +43,23 @@ class SearchUiStateTest {
   }
 
   @Test
+  fun nothingFoundWhereAListWasRefusedOrFailedIsNoCount() {
+    fun blank(found: List<IndexedObject>, refused: List<String> = emptyList(), unread: List<String> = emptyList(), problem: String? = null) =
+      searchUiState("c", found, problem?.let(::raw), "", 50, null, null, talos = false, refused = refused, unread = unread)
+    val empty = blank(emptyList())
+    assertTrue("an empty cluster", empty.counted && !empty.limited)
+    val refused = blank(emptyList(), refused = listOf("Pod", "Secret"))
+    assertTrue(refused.limited && !refused.counted)
+    assertEquals("the notice tells it", emptyList<String>(), refused.notSearched)
+    val failed = blank(emptyList(), unread = listOf("Secret", "Job"))
+    assertEquals(listOf("Job", "Secret"), failed.notRead)
+    assertFalse(failed.counted || failed.limited)
+    assertFalse(blank(emptyList(), problem = "timeout").counted)
+    val some = blank(index, refused = listOf("Secret"), unread = listOf("Job"))
+    assertTrue("what it holds is counted", some.counted && !some.limited && some.notRead.isEmpty())
+  }
+
+  @Test
   fun poolCompletesFromThePoolsOfTheNodes() {
     val nodes = index + listOf(IndexedObject("Node", null, "a", pool = "batch"), IndexedObject("Node", null, "b", pool = "batch"), IndexedObject("Node", null, "c", pool = "web"), IndexedObject("Node", null, "d"))
     fun pools(q: String) = searchUiState("c", nodes, null, q, 50, null, null, talos = false)

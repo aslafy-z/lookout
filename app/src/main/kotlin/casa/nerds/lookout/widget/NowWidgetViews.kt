@@ -129,6 +129,7 @@ object NowWidgetViews {
       val checking = model.clusters.any { it.checking }
       views.setTextViewText(R.id.widget_headline, res.getString(if (checking) R.string.now_checking else if (trouble != null) R.string.now_not_read else R.string.widget_not_read))
       if (trouble != null) views.caption(if (trouble == FailureKind.SIGN_IN) res.getString(R.string.widget_never_sign_in) else res.getString(R.string.widget_never, trouble.toNotice().title.resolve(res)))
+      else if (model.readsOff && !checking) views.caption(res.getString(R.string.widget_never_off))
       if (size == WidgetSize.LARGE) TILE_BOXES.forEach { views.setViewVisibility(it, View.INVISIBLE) }
       return
     }
@@ -151,7 +152,7 @@ object NowWidgetViews {
       views.setContentDescription(row.glyph, res.getString(if (fail) R.string.health_fail else R.string.health_warn))
       views.setTextViewText(row.name, item.name.resolve(res))
       // The small widget names its worst item and nothing more.
-      if (size != WidgetSize.SMALL) views.setTextViewText(row.where, listOfNotNull(item.cluster, item.where.takeIf { it.isNotEmpty() }).joinToString(" · "))
+      if (size != WidgetSize.SMALL) views.setTextViewText(row.where, listOfNotNull(item.cluster, item.where.takeIf { it.isNotEmpty() }, item.seenAt?.let { res.getString(R.string.widget_seen, asOf(it)) }).joinToString(" · "))
       views.open(context, row.row, item.link)
     }
   }

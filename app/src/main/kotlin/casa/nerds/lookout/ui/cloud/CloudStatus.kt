@@ -139,12 +139,18 @@ fun CloudSignInCard(cluster: StoredCluster, modifier: Modifier = Modifier) {
   var signingIn by rememberSaveable(cluster.key) { mutableStateOf(false) }
   if (status.needsSignIn()) {
     val provider = session.plugin.provider
-    val refused = status != OidcStatus.SignedOut
+    val again = status != OidcStatus.SignedOut
+    val title =
+      when {
+        !again -> R.string.cloud_card_title
+        (status as? OidcStatus.Lapsed)?.ended == true -> R.string.cloud_card_ended
+        else -> R.string.cloud_card_refused
+      }
     Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
       Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(if (refused) R.string.cloud_card_refused else R.string.cloud_card_title, provider.short()), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(title, provider.short()), style = MaterialTheme.typography.titleMedium)
         session.plugin.target()?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        Button(onClick = { signingIn = true }, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(if (refused) R.string.oidc_sign_in_again else R.string.oidc_sign_in)) }
+        Button(onClick = { signingIn = true }, modifier = Modifier.padding(top = 8.dp).heightIn(min = 48.dp)) { Text(stringResource(if (again) R.string.oidc_sign_in_again else R.string.oidc_sign_in)) }
         Details(listOf(stringResource(R.string.cloud_card_details, session.plugin.command())))
       }
     }

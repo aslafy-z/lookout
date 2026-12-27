@@ -76,6 +76,11 @@ class TokenApisTest {
     assertEquals("/k8s/clusters/c-m-abcd1234/api", cluster.target)
     assertEquals("Bearer token-scope:secret", cluster.headers["Authorization"])
 
+    // An answer without a word says as little of the key.
+    server.enqueue(MockResponse(code = 404, body = "{}"))
+    server.enqueue(MockResponse(body = """{"kind":"APIVersions","versions":["v1"]}"""))
+    assertNull(RancherApi(OkHttpClient()).owner(base, "token-scope:secret", "c-m-abcd1234"))
+
     // A wrong key is refused at both, and Rancher's first answer is what the person reads.
     server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"must authenticate"}"""))
     server.enqueue(MockResponse(code = 401, body = """{"type":"error","status":"401","message":"must authenticate"}"""))

@@ -141,7 +141,10 @@ machine's CPUs, memory and disk are its Node's. The homelab runs no
 Crossplane: `dev/demo/crossplane.py` writes that of the demo by hand (a
 definition, its composition, the apps it publishes and what they are made
 of, one of them not ready), `dev/demo/devices.py` the GPUs of its
-machines, one of them held by Jellyfin through a claim, and
+machines, one of them held by Jellyfin through a claim,
+`dev/demo/reports.py` what a policy engine would say of two of its apps,
+`dev/demo/rollouts.py` an app that Argo Rollouts updates, whose new version
+waits for a person with half of the work, and
 `dev/demo/acme.py` the Order and the Challenge of the certificate that is not
 renewed. `dev/demo/tls.py` makes with openssl the certificate of a Secret that a
 Certificate names, for its names and dates, and throws its key away.
@@ -210,6 +213,7 @@ What Lookout shows of Talos on this cluster, checked on the emulator on
 | Reboot | limited | refused: "method is not supported in container mode" |
 | Upgrade, shutdown, etcd hand-off and defragment, network connections | not tested | |
 | A clock out of sync, Talos versions that differ, a staged upgrade | not tested | cannot be staged in containers; `FleetHealthTest` holds their rules |
+| A volume that failed, a service that waits for one | not tested | a container has no volume of its own; `FleetHealthTest` and `AttentionTalosTest` hold their rules |
 | The SMART health of a disk | not tested | a container has no disk; `DiskHealthTest` holds specs as Talos 1.15 writes them |
 
 The QEMU provisioner (`talosctl cluster create qemu`) would lift the limits
@@ -316,8 +320,8 @@ sheet of a restart, its dry run answered), `restart-refused` (its dry run failed
 `search`, `machines`, `machine`, `files`, `file`, `settings`, `cluster`,
 `now-quiet`. The last one is Now on a day when nothing needs a person: the
 app started with the `demo_quiet` extra (`--ez demo_quiet true`)
-answers as `demo/DemoQuiet.kt` says, the same data set without its failing
-workloads, its alerts and its failed Helm revision, with a certificate and a
+answers as `demo/DemoQuiet.kt` says, the same data set without the
+workloads that fail or wait for a person, its alerts and its failed Helm revision, with a certificate and a
 volume some way from their limit and a CronJob that runs every hour.
 Then it starts the app once more with the `demo_machines` extra, which makes
 it list 194 made-up nodes after the demo's six (`demo/DemoFleet.kt`:
@@ -853,7 +857,7 @@ mise run release       # release APK, signed when LOOKOUT_KEYSTORE is set (not u
 A release APK built here is about 10 MB larger than CI's: the terminal
 library ships its debug symbols, and the build strips them only where
 `ANDROID_NDK_HOME` names an NDK, as on GitHub's runners. The build needs none
-otherwise. CI fails above 23.5 MB, and tells the size against the last edge
+otherwise. CI fails above 23.75 MB, and tells the size against the last edge
 build in the summary of its run.
 
 ## Measuring performance
@@ -1361,7 +1365,8 @@ demo in it.
 `.github/workflows/release.yml` runs the unit tests, builds the APK and
 publishes it on one of two channels. The build and the publish are two jobs:
 the one that runs Gradle has a read-only token and no secret, and the one that
-has the release key and may write to the repository runs no Gradle. A push
+has the release key and may write to the repository runs no Gradle. The build
+is itself one job for the unit tests and one for each APK, side by side. A push
 cancels the build of the push before it, never a publish, and a publish that
 fails is tried again. Actions are named by commit; Renovate updates them.
 

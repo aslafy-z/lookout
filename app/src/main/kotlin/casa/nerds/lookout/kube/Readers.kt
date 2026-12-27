@@ -104,8 +104,6 @@ object Readers {
     }
   }
 
-  internal fun instant(time: String?): Instant? = time?.let { runCatching { Instant.parse(it) }.getOrNull() }
-
   private val ENDED = setOf("Succeeded", "Failed")
 
   /** The type of a Secret made for pods to read, which is also that of one that names none. */

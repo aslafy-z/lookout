@@ -14,6 +14,7 @@ import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.navigation.ObjectKey
 import casa.nerds.lookout.store.NowSummary
 import casa.nerds.lookout.store.SavedOwner
+import casa.nerds.lookout.store.StoredCluster
 import casa.nerds.lookout.text.raw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +30,14 @@ class NowSavedTest {
     NowUiState.Ready("lab", "https://10.5.0.2:6443", core = emptyList(), volumes = listOf(full), summary = NowSummary(etcdMembers = 3), savedAt = SAVED, saved = NowPart.all)
 
   @Test
+  fun aStateIsOfTheClusterItWasReadFromAndNoNamesake() {
+    fun stored(file: String) = StoredCluster(file, "lab", server = "https://10.5.0.2:6443", problem = null)
+    val admin = snapshot.copy(key = stored("admin").key)
+    assertTrue(admin.isOf(stored("admin")))
+    assertFalse("the same context of the same server, with other credentials", admin.isOf(stored("viewer")))
+  }
+
+  @Test
   fun aSnapshotShownWhileTheClusterFailsIsNotNow() {
     assertNull(snapshot.notReadSince)
     assertEquals(SAVED, snapshot.copy(problem = ReadFailure.of(java.net.ConnectException("refused"))).notReadSince)
@@ -42,6 +51,14 @@ class NowSavedTest {
   }
 
   @Test
+  fun whatTheAppReadBeforeKeepsItsTimeUntilItIsReadAgain() {
+    val held = snapshot.copy(appReadAt = READ - 1).assessed(emptyList(), READ, failedMeanwhile = false)
+    assertEquals("the volume is still the one of the snapshot", READ - 1, held.heldSince)
+    assertNull(held.copy(volumes = emptyList()).read(NowPart.OfCluster.VOLUMES).heldSince)
+    assertNull("the other parts have nothing to tell", held.copy(volumes = emptyList()).heldSince)
+  }
+
+  @Test
   fun aColdStartKeepsTheSavedPartsUntilTheirReadsAnswer() {
     val live = snapshot.assessed(emptyList(), READ, failedMeanwhile = false)
     assertEquals(listOf<AttentionItem>(full), live.volumes)
@@ -51,7 +68,7 @@ class NowSavedTest {
 
   @Test
   fun backFromAFailureWhatAWatchedListSavedGoesUntilItAnswers() {
-    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z", null))
+    val stuck = listOf(AttentionItem.StuckNamespace("old-shop", "2026-12-24T10:00:00Z"))
     ClusterWatch.entries.forEach { watch ->
       val cold = snapshot.copy(watches = mapOf(watch to stuck))
       assertEquals(stuck, cold.assessed(emptyList(), READ, failedMeanwhile = false).watches[watch])
@@ -124,14 +141,23 @@ class NowSavedTest {
   @Test
   fun aPodsTableLineKeepsTheSchedulersMessageShownUntilThePodIsReadWhole() {
     val frigate = WorkloadRef("Deployment", "home", "frigate")
-    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 3 Insufficient memory.", emptyList())
+    val said = AttentionItem.Unschedulable(frigate, "0/6 nodes are available: 6 node(s) didn't match Pod's node affinity/selector.", emptyList(), asked = raw("disktype=ssd"))
     val cold = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(said), savedAt = 1_000_000L, saved = NowPart.all)
-    val lines = cold.assessed(listOf(said.copy(message = null)), 2_000_000L, failedMeanwhile = false)
+    val lines = cold.assessed(listOf(said.copy(message = null, asked = null)), 2_000_000L, failedMeanwhile = false)
     assertEquals("the table lines", listOf(said), lines.core)
-    val whole = lines.assessed(listOf(said.copy(message = "0/6 nodes are available: 6 Insufficient memory.")), 2_001_000L, failedMeanwhile = false)
+    val whole = lines.assessed(listOf(said.copy(message = "0/6 nodes are available: 6 Insufficient memory.", asked = null)), 2_001_000L, failedMeanwhile = false)
     assertEquals("the pod read whole", "0/6 nodes are available: 6 Insufficient memory.", (whole.core?.single() as AttentionItem.Unschedulable).message)
     val other = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "other"), null, emptyList())
     assertEquals("another workload has nothing to keep", listOf(other), whole.assessed(listOf(other), 2_002_000L, failedMeanwhile = false).core)
+  }
+
+  @Test
+  fun aPodsTableLineKeepsTheSchedulerThatHasNotLookedAtIt() {
+    val unseen = AttentionItem.Unschedulable(WorkloadRef("Deployment", "home", "frigate"), null, emptyList(), unseen = "volcano")
+    val shown = NowUiState.Ready("lab", "https://10.5.0.2:6443", core = listOf(unseen), readAt = 1_000_000L)
+    assertEquals(listOf(unseen), shown.assessed(listOf(unseen.copy(unseen = null)), 2_000_000L, failedMeanwhile = false).core)
+    val looked = unseen.copy(message = "0/6 nodes are available: 6 Insufficient cpu.", unseen = null)
+    assertEquals(listOf(looked), shown.assessed(listOf(looked), 2_000_000L, failedMeanwhile = false).core)
   }
 
   @Test

@@ -14,13 +14,13 @@ and how to move the config onto it.
 
 | Field | Lookout |
 |---|---|
-| `server` | Used as written. The device must resolve and reach it |
+| `server` | Used as written, with `https://` before an address that has no scheme. The device must resolve and reach it; another address can be given in its place, see [An address that is the computer's own](#an-address-that-is-the-computers-own). `http://` is refused, but to the device itself (`localhost`, `127.0.0.1`): the credentials would go in clear |
 | `certificate-authority-data` | Used. Without it, the CAs of Android are trusted |
 | `insecure-skip-tls-verify` | Used |
 | `tls-server-name` | Used: the name asked of the server (SNI) and checked in its certificate, in place of the host of `server:` |
 | `proxy-url` | Used: `http://`, `https://` and `socks5://`, with a user and a password in the URL, see [A proxy](#3-a-proxy-or-a-bastion) |
 | `client-certificate-data` with `client-key-data` | Used |
-| `token` | Used |
+| `token` | Used. As for kubectl, an `exec` beside a token or an embedded certificate is not run |
 | `exec` running kubelogin (`kubectl oidc-login`) | Lookout signs in at the issuer itself, see [OIDC sign-in](features/settings.md#oidc-sign-in) |
 | `namespace` of the context | Used for credentials bound to a namespace |
 | `exec` of a cloud: `aws eks get-token`, `aws-iam-authenticator`, `gke-gcloud-auth-plugin`, Azure's `kubelogin`, `doctl`, `rancher token` | Lookout asks once for credentials of that cloud and makes the token itself, see [Clouds](#clouds) |
@@ -41,6 +41,26 @@ to `server:`, the name is sent as SNI and the certificate is checked against
 it. An IP address there is checked and not sent. With
 `insecure-skip-tls-verify` the name is still sent and nothing is checked.
 The cluster's page shows the name under Connection.
+
+### An address that is the computer's own
+
+k3s, kind, k3d, minikube and Docker Desktop write a kubeconfig for the
+computer they run on: `https://127.0.0.1:6443`, `https://0.0.0.0:6550`,
+`https://kubernetes.docker.internal:6443`. On a device that address is the
+device itself, which the import says in amber. Give the address of the
+computer in the pencil of the cluster's row, or later with **Change
+address** on the cluster's page: `192.168.1.20:6443`, or its name on a
+VPN. The kubeconfig is kept as it is.
+
+The certificate may then name the address given or the host of the
+kubeconfig, so the one k3s or kind made for `127.0.0.1` is still checked
+against the cluster's CA. At an IP address, the kubeconfig's host is asked
+for (SNI) when it is a name; a `tls-server-name` stays the one name asked
+for and checked.
+
+The API server must also listen beyond the computer: k3s does; kind and
+k3d publish the port on the address set at creation (`apiServerAddress` in
+kind's config, `--api-port 0.0.0.0:6550` for k3d).
 
 ### Acting as another user
 
@@ -349,7 +369,9 @@ it again once the file is added.
 | `role_arn` with a `source_profile` that has an access key | The key, then the role assumed with it, when the credentials file was imported too |
 | An access key in `~/.aws/credentials` (or in the config file) | **Check and keep** with that key, when the credentials file was imported; else the form, its role filled in, and a way to import it |
 | `credential_process`, `credential_source`, `web_identity_token_file` | Said in the sheet: a program, the machine's own identity or a token file on the laptop cannot come to a device. Enter a key or IAM Identity Center values instead |
-| `mfa_serial`, `external_id`, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, without an MFA code or an external ID |
+| `external_id` of a role | Sent when the role is assumed |
+| `mfa_serial` of a role assumed with an access key | The sheet asks for the code, which opens a session of 12 hours: the role is assumed again over them without asking, then the cluster asks to sign in again. The cluster keeps the session, not the key, which stays with the imported credentials file. The other clusters whose profile has the same key and the same MFA device are offered that session, without a code, and each keeps it until it signs out. A role that limits the age of the MFA is refused before the 12 hours: sign in again with a new code |
+| `mfa_serial` with a `source_profile` that uses IAM Identity Center, a role assumed through another role, a role in both the profile and `--role-arn` | Said in the sheet: Lookout assumes one role, and AWS takes a code with an access key only |
 
 The region of the kubeconfig wins over the profile's `region`. With no
 profile named, the `default` profile is used when it was imported.
@@ -362,7 +384,7 @@ script's **AWS config and access keys** entry or `-W`, or the file itself
 shared or picked. The script's **AWS config** entry leaves out the keys a
 config file may hold; a config file brought another way keeps them, and
 the import sheet says how many profiles hold one before **Add**. A file
-imported alone replaces only what came from that file. Settings, **AWS
+imported alone replaces only what came from that file, its keys included. Settings, **AWS
 profiles**, **Remove** deletes them from the device; the credentials of a
 cluster already signed in stay until its own **Sign out**. The device never
 sees `~/.aws/sso/cache`: each cluster signs in to IAM Identity Center on
@@ -561,12 +583,19 @@ recipe above gives that. For an existing context:
 kubectl config view --minify --flatten --context=<name> > lookout-context.yaml
 ```
 
+A file written that way in Windows PowerShell is UTF-16, which Lookout reads too.
+
 Move it by USB or through the VPN, not by mail or chat, then in Lookout:
 Settings, **Add a kubeconfig**, **File**. A talosconfig goes in from the
-cluster's page, the same ways. There are three other ways in:
+cluster's page, the same ways. There are four other ways in:
 
 - **Paste** takes it from the clipboard, which other apps and keyboards may
   read: prefer the file.
+- **From a Secret.** Cluster API, Kamaji, vcluster and others keep the
+  kubeconfig of each cluster they make in a Secret of the cluster they run
+  in: on the page of that Secret, **Add to Lookout** under its key opens the
+  import. vcluster writes `https://localhost:8443` unless told otherwise:
+  give the address of its Service or Ingress in the import.
 - **Share or open with.** Lookout is in the share sheet and in "Open with"
   for text, for YAML and plain text files, and for files the device gives no
   type, which is what Android makes of most `.yaml` files and of a file
@@ -579,7 +608,10 @@ cluster's page, the same ways. There are three other ways in:
   the command that draws the codes on the computer (see QR codes below),
   with buttons to copy it or send it there.
 
-A config is never stored on its own, whichever way it comes in: once the
+Whichever way it comes in, a config may also be base64, or the manifest of a
+Secret that keeps it under one of its keys: Lookout takes the config out.
+
+A config is never stored on its own: once the
 app is unlocked a sheet shows its contexts, where each leads or what keeps it
 from working, and **Add** stores those that are ticked. Closing the sheet forgets it. Nothing
 read that way is logged or sent anywhere.
@@ -619,8 +651,9 @@ The menu only shows when nothing is named. These skip it:
 A context is read with `kubectl config view --minify --flatten`: the other
 contexts are left out and certificate files are put inline, since paths
 on the computer mean nothing on the device. A context that signs in with an
-`exec` plugin (`aws`, `gcloud`) keeps it, and the device cannot run it: see
-[An identity for the device](#an-identity-for-the-device).
+`exec` plugin keeps it: Lookout signs in in place of those of the
+[clouds](#clouds), and any other needs
+[an identity for the device](#an-identity-for-the-device).
 
 One code holds 2953 bytes at most, and a kubeconfig with client
 certificates does not fit: the one kind writes is about 5600 bytes, 3800

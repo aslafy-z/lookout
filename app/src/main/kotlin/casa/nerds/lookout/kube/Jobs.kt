@@ -100,6 +100,9 @@ object Jobs {
   /** The indexes of [job] that failed, unless [why] names them. */
   fun failedIndexes(job: JsonObject): String? = indexes(job)?.takeIf { ended(job)?.text("reason") !in BY_INDEX }
 
+  /** The controller that runs [job] in place of Kubernetes's own, which then leaves it alone. */
+  fun runBy(job: JsonObject): String? = job.text("spec", "managedBy")?.takeIf { it != "kubernetes.io/job-controller" }
+
   private fun indexes(job: JsonObject): String? = job.text("status", "failedIndexes")?.let(JobRules::indexes)
 
   /** The reasons of a Job that failed for the indexes that did. */
@@ -128,8 +131,6 @@ object Jobs {
 
   /** `2/3`; a Job without a number of completions prints more (`1/1 of 4`), which does not say that it ended. */
   private val DONE = Regex("([0-9]{1,9})/([0-9]{1,9})")
-
-  private fun instant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
   @Serializable private class Table(val columnDefinitions: List<Column> = emptyList(), val rows: List<Row> = emptyList(), val items: List<Item> = emptyList())
 

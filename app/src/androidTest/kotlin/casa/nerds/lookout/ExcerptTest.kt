@@ -21,7 +21,7 @@ class ExcerptTest {
 
   @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-  private val sentence = "the HPA was unable to compute the replica count: unable to get metrics for resource cpu from the resource metrics API. "
+  private val sentence = "the driver does not attach the volume while the machine that used it last gives no answer, and asks for a detach by hand. "
 
   private fun show(said: String) = rule.setContent { LookoutTheme(dark = true) { NoticeView(PageProblem.card(raw("Not ready"), raw(said), PageHealth.FAIL)!!, Modifier.width(360.dp)) } }
 

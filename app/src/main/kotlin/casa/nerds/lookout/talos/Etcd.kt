@@ -45,7 +45,11 @@ data class EtcdAlarm(val member: Long, val name: String)
  * what each control plane says of its own member ([listed] false). [strays] are the alarms of
  * members that are not among them.
  */
-data class EtcdMembers(val views: List<EtcdMemberView>, val listed: Boolean = true, val strays: List<String> = emptyList())
+data class EtcdMembers(val views: List<EtcdMemberView>, val listed: Boolean = true, val strays: List<String> = emptyList()) {
+  /** The alarms raised, whichever member did. */
+  val alarms: Set<String>
+    get() = views.flatMap { it.alarms }.toSet() + strays
+}
 
 /** Now's etcd tile: how many [members] it counts, and whether etcd has no leader. */
 data class EtcdTile(val members: Int, val noLeader: Boolean)
@@ -156,7 +160,7 @@ object Etcd {
   /** Reads quorum, leadership and the troubles worth a sentence from the members' answers. */
   fun read(read: EtcdMembers): EtcdReading {
     val members = read.views
-    val alarms = members.flatMap { it.alarms }.toSet() + read.strays
+    val alarms = read.alarms
     val voters = members.count { !it.member.isLearner }
     val quorum = voters / 2 + 1
     val answered = members.filter { it.status != null }

@@ -98,11 +98,12 @@ object Autoscalers {
 
   /**
    * The page of [hpa]: how many replicas it holds, its range, its metrics against their targets,
-   * whether it is held at an end of its range, its last scale and how it may move. At its maximum
+   * whether it is held at an end of its range, its last scale and how it may move. The [events]
+   * about it tell when it goes back and forth. At its maximum
    * while it asks for more ([held]) the headline needs a look, as do the metrics that ask: it cannot
    * add the replicas it wants.
    */
-  fun page(hpa: JsonObject, now: Instant = Instant.now()): KindPage {
+  fun page(hpa: JsonObject, now: Instant = Instant.now(), events: List<KubeEvent> = emptyList()): KindPage {
     val spec = hpa.at("spec")
     val status = hpa.at("status")
     val min = spec.int("minReplicas", 1)
@@ -128,22 +129,26 @@ object Autoscalers {
           row(R.string.label_range, txt(if (it.at("reason")?.text() == "TooFewReplicas") R.string.hpa_held_at_min else R.string.hpa_held_at_max))
         },
         status?.at("lastScaleTime")?.text()?.let { t -> runCatching { Instant.parse(t) }.getOrNull()?.let { row(R.string.label_last_scale, ObjectFacts.ago(it, now)) } },
+        backAndForth(events, now)?.let { row(R.string.label_hpa_moves, it) },
         behavior(spec?.at("behavior", "scaleUp"))?.let { row(R.string.label_scale_up, it) },
-        behavior(spec?.at("behavior", "scaleDown"))?.let { row(R.string.label_scale_down, it) },
+        behavior(spec?.at("behavior", "scaleDown"), waits = true)?.let { row(R.string.label_scale_down, it) },
       )
     val entries = metrics.map { m -> Entry(m.name, joined(" · ", txt(R.string.hpa_metric_of, m.current?.let(::raw) ?: txt(R.string.hpa_metric_unknown), m.target), m.of), look = state.held && m.over) }
-    val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it })
-    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held })
+    val said = stop(hpa)?.let { words(it.condition) }
+    val links = listOfNotNull(target(hpa)?.let { raw(it.kind.lowercase()) to it }) + said?.let { AutoscalerWords.links(it, hpa.text("metadata", "namespace"), hpa.text("metadata", "name").orEmpty()) }.orEmpty()
+    return KindPage(stats, rows, txt(R.string.list_metrics), entries, state.headline, state.problem, links, health = PageHealth.WARN.takeIf { state.held }, found = state.why)
   }
 
   /**
    * What [hpa] says of itself, the one place its words are decided: its page's headline and
-   * problem line, and the line of its row on the page of the workload it scales, which adds the
+   * problem line, what that comes to in plain words ([why], null when Lookout does not know it),
+   * and the line of its row on the page of the workload it scales, which adds the
    * range and the metric its own page shows under its headline. [trouble]: it
    * cannot scale, its metrics are not read, or it is held at its maximum while it asks for more;
-   * [held] is the last alone, the look of its page (the other two have a problem line).
+   * [held] is the last alone, the look of its page (the other two have a problem line). [off]: it
+   * waits for its workload to leave 0 replicas.
    */
-  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt)
+  data class State(val headline: Txt, val problem: Txt?, val trouble: Boolean, val held: Boolean, val line: Txt, val why: Txt? = null, val off: Boolean = false)
 
   /** The row of [hpa] on the page of the workload it scales: its state in a line, amber when in [State.trouble], opening its page. */
   fun row(hpa: JsonObject): Entry {
@@ -172,24 +177,52 @@ object Autoscalers {
         else -> plural(R.plurals.hpa_steady, current, current)
       }
     val trouble = stop != null || held
+    val said = stop?.let { words(it.condition) }
+    val why = said?.let(AutoscalerWords::of)
     val line =
       when {
-        stop != null || off -> headline
+        stop != null || off -> listOfNotNull(headline, why).joined(" · ")
         held -> metrics.firstOrNull { it.over }?.let { txt(R.string.hpa_at_max_over, current, max, shortName(it.name), it.current.orEmpty(), it.target) } ?: txt(R.string.hpa_at_max, current, max)
         else -> plural(R.plurals.hpa_row_sets, current, current, min, max)
       }
-    return State(headline, stop?.let { words(it.condition) }?.let(::raw), trouble, held, line)
+    return State(headline, said?.let(::raw), trouble, held, line, why, off)
+  }
+
+  private val NEW_SIZE = Regex("New size: ([0-9]{1,6})")
+
+  /** Fewer changes of the count than this are an autoscaler at work. */
+  private const val MANY_SCALES = 6
+
+  /**
+   * How often, over how long and between which counts the [events] about an autoscaler say that it
+   * scaled, when it goes back and forth: [MANY_SCALES] times or more, four an hour at least, and
+   * over twice as often as there are counts it set: a load that rises then falls sets each one
+   * twice. Null when it follows its load, or stopped an hour ago.
+   */
+  private fun backAndForth(events: List<KubeEvent>, now: Instant): Txt? {
+    val scales = events.filter { it.reason == "SuccessfulRescale" }.mapNotNull { e -> NEW_SIZE.find(e.message.orEmpty())?.let { it.groupValues[1].toInt() to e } }
+    val sizes = scales.mapTo(sortedSetOf()) { it.first }
+    val times = scales.sumOf { it.second.occurrences }
+    val first = scales.mapNotNull { it.second.firstSeen }.minOrNull() ?: return null
+    val last = scales.mapNotNull { it.second.lastSeen }.maxOrNull() ?: return null
+    val over = Duration.between(first, last)
+    if (times < MANY_SCALES || sizes.size < 2 || times <= 2 * sizes.size || over > Duration.ofMinutes(15L * times) || Duration.between(last, now) > Duration.ofHours(1)) return null
+    return plural(R.plurals.hpa_moves, times, times, ObjectFacts.age(over), sizes.first(), sizes.last())
   }
 
   /**
    * How one direction of a behavior lets the count move: how long it waits on a lower or higher
-   * wish, then how much it moves per period, the most or the least of several policies.
+   * wish, then how much it moves per period, the most or the least of several policies. One that
+   * [waits] by default says when it is set not to.
    */
-  private fun behavior(rules: JsonElement?): Txt? {
+  private fun behavior(rules: JsonElement?, waits: Boolean = false): Txt? {
     if (rules !is JsonObject) return null
     val select = rules.at("selectPolicy")?.text()
     if (select == "Disabled") return txt(R.string.hpa_behavior_off)
-    val window = rules.at("stabilizationWindowSeconds")?.text()?.toLongOrNull()?.takeIf { it > 0 }?.let { txt(R.string.hpa_behavior_window, ObjectFacts.age(Duration.ofSeconds(it))) }
+    val window =
+      rules.at("stabilizationWindowSeconds")?.text()?.toLongOrNull()?.let {
+        if (it > 0) txt(R.string.hpa_behavior_window, ObjectFacts.age(Duration.ofSeconds(it))) else txt(R.string.hpa_behavior_at_once).takeIf { waits }
+      }
     val policies =
       (rules.at("policies") as? JsonArray).orEmpty().mapNotNull { p ->
         val value = p.at("value")?.text()?.toIntOrNull() ?: return@mapNotNull null
@@ -242,7 +275,7 @@ object Autoscalers {
   private fun condition(hpa: JsonObject, type: String): JsonElement? = hpa.list("status", "conditions").lastOrNull { it.text("type") == type }
 
   /** A resource as people write it in a sentence: CPU in capitals, any other name as it is. */
-  private fun shortName(name: String): String = if (name == "cpu") "CPU" else name
+  internal fun shortName(name: String): String = if (name == "cpu") "CPU" else name
 
   private fun nameOf(body: JsonElement, type: String): String? = (if (type == "Resource" || type == "ContainerResource") body.at("name") else body.at("metric", "name"))?.text()
 
@@ -261,7 +294,7 @@ internal fun podEntry(p: KubePod): Entry {
     when {
       p.problem != null -> false
       p.status.phase == "Succeeded" -> true
-      p.status.phase == "Running" && p.metadata.deletionTimestamp == null && statuses.isNotEmpty() && statuses.all { it.ready || it.completed } -> true
+      p.status.phase == "Running" && p.metadata.deletionTimestamp == null && statuses.isNotEmpty() && statuses.all { it.ready || it.completed } && !p.heldOut -> true
       else -> null
     }
   return Entry(p.metadata.name, raw(p.problem ?: p.status.phase.orEmpty()), ok = ok, target = Ref("Pod", p.metadata.namespace, p.metadata.name), look = p.isUnschedulable)
@@ -382,31 +415,35 @@ object Namespaces {
 
   /**
    * The page of [ns]: its pods ready of those that have not ended and how many fail, what it holds by kind
-   * and how many of each have a problem ([held], from Search's index), each opening Search on it, and its
-   * limit ranges summed up. The kinds [held] misses are named, and the count of objects is then a least
-   * one ("12+"). A namespace being deleted says what holds it, in the words of its
-   * conditions, and needs a look. [pods] is null when the credentials may not list them: the
-   * figures that count them are left out, not shown as none.
+   * and how many of each have a problem ([held], from Search's index), each opening Search on it, the level of
+   * Pod Security it asks of its pods, and its limit ranges summed up. The kinds [held] misses are named, and
+   * the count of objects is then a least one ("12+"). A namespace being deleted lists what is left in it as its
+   * controller counts it, says what holds it ([NamespaceHold]), and needs a look. [pods] is null when the credentials may not list them: the figures that
+   * count them are left out, not shown as none.
    */
   fun page(ns: JsonObject, pods: List<KubePod>?, held: HeldKinds, limitRanges: List<JsonObject>): KindPage {
     val name = ns.at("metadata", "name")?.text().orEmpty()
     val terminating = ns.at("status", "phase")?.text() == "Terminating"
-    val gaps = gaps(held)
+    val hold = if (terminating) NamespaceHold.of(ns) else NamespaceHold()
+    // The controller counts every kind there is, but those of an API that does not answer.
+    val counted = hold.left.isNotEmpty()
+    val gaps = if (counted) null else gaps(held)
     val stats =
       pods?.let {
         val live = it.filter { p -> p.status.phase != "Succeeded" && p.status.phase != "Failed" }
         // A pod that runs a crashing container is not ready: it counts among the failing, not here.
-        val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && p.status.containerStatuses.all { c -> c.ready } }
+        val ready = live.count { p -> p.status.phase == "Running" && p.status.containerStatuses.isNotEmpty() && !p.unready }
         listOf(
           stat("$ready/${live.size}", R.string.stat_pods_ready, ready < live.size),
-          (held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null) "$all" else "$all+") },
+          (if (counted) hold.left.values.sum() else held.counts.values.sum() + it.size).let { all -> countStat(all, R.plurals.stat_objects, value = if (gaps == null && hold.silent.isEmpty()) "$all" else "$all+") },
         )
       }.orEmpty()
-    val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }) + limitRanges.flatMap(::limits)
+    val rows = listOfNotNull(gaps?.let { txt(R.string.delete_fate_not_counted) to it }, PodSecurity.levels(ns)?.let { txt(R.string.label_pod_security) to it }) + limitRanges.flatMap(::limits)
     val counts = (held.counts + ("Pod" to pods.orEmpty().size)).filterValues { it > 0 }
     val failing = held.failing + ("Pod" to pods.orEmpty().count { it.problem != null })
     val holds =
-      counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
+      if (counted) hold.held(name, failing)
+      else counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { (kind, n) ->
         HeldKind(kind, n, failing[kind] ?: 0, "ns:$name kind:${Search.short(kind)} ")
       }
     return KindPage(
@@ -414,18 +451,11 @@ object Namespaces {
       rows,
       holds = holds,
       headline = raw(ns.at("status", "phase")?.text() ?: "Active"),
-      problem = if (terminating) holding(ns)?.let(::raw) else null,
+      problem = hold.why,
+      links = hold.apis.map { raw("api") to it },
       health = PageHealth.WARN.takeIf { terminating },
     )
   }
-
-  /** What holds [ns] while it is being deleted, in the words of its conditions; null when none says. */
-  fun holding(ns: JsonObject): String? =
-    ns.list("status", "conditions")
-      .filter { it.text("status") == "True" && it.text("type") in HOLDING }
-      .mapNotNull { it.text("message")?.ifEmpty { null } }
-      .takeIf { it.isNotEmpty() }
-      ?.joinToString("; ")
 
   /** The kinds [held] does not count, and why; null when it counts them all. */
   private fun gaps(held: HeldKinds): Txt? {
@@ -467,9 +497,6 @@ object Namespaces {
         }
       if (parts.isEmpty()) null else txt(R.string.label_limits_for, type) to parts.joined(" · ")
     }
-
-  /** The conditions of a namespace being deleted that say what is left in it. */
-  private val HOLDING = setOf("NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NamespaceDeletionContentFailure", "NamespaceDeletionDiscoveryFailure")
 
   private val LIMIT_PARTS =
     listOf("default" to R.string.limit_default, "defaultRequest" to R.string.limit_default_request, "min" to R.string.limit_min, "max" to R.string.limit_max, "maxLimitRequestRatio" to R.string.limit_ratio)

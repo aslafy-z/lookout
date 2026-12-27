@@ -1,5 +1,8 @@
 package casa.nerds.lookout.ui.integrations
 
+import casa.nerds.lookout.ui.components.RequestBlock
+import kotlinx.coroutines.CancellationException
+import casa.nerds.lookout.ui.components.saidOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -68,6 +72,7 @@ import casa.nerds.lookout.ui.components.dropsSelectionOnTapOutside
 import casa.nerds.lookout.ui.components.requireUnlock
 import casa.nerds.lookout.data.Proof
 import casa.nerds.lookout.ui.components.rememberFieldText
+import casa.nerds.lookout.ui.oidc.rememberSignIn
 import casa.nerds.lookout.ui.theme.Mono
 import java.time.Duration
 import java.time.Instant
@@ -80,6 +85,7 @@ import casa.nerds.lookout.data.Notice
 import casa.nerds.lookout.LookoutApplication
 import casa.nerds.lookout.data.Cause
 import casa.nerds.lookout.text.clockOf
+import casa.nerds.lookout.ui.components.nextIsSignIn
 import casa.nerds.lookout.ui.components.rememberSheetCluster
 import casa.nerds.lookout.ui.components.OnCluster
 import casa.nerds.lookout.ui.components.SheetTitle
@@ -139,6 +145,7 @@ fun SilenceSheet(start: List<AmMatcher>, why: String, alerts: List<AmAlert>, ale
   val until = duration?.let { clockOf(startsAt + it, startsAt).text() }
   AlertWriteSheet(
     title = stringResource(R.string.silence_title),
+    unlock = stringResource(R.string.silence_unlock),
     alertmanager = alertmanager,
     action = action,
     hint = hint?.let { stringResource(it) },
@@ -202,6 +209,7 @@ fun LongerSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSen
   val until = action?.let { clockOf(it.endsAt, now).text() }.orEmpty()
   AlertWriteSheet(
     title = stringResource(R.string.silence_longer_title),
+    unlock = stringResource(R.string.silence_longer_unlock),
     alertmanager = alertmanager,
     action = action,
     hint = null,
@@ -222,6 +230,7 @@ fun LongerSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSen
 fun ExpireSilenceSheet(silence: AmSilence, alertmanager: String, write: AlertSend, onDone: (String?) -> Unit) {
   AlertWriteSheet(
     title = stringResource(R.string.silence_expire_title),
+    unlock = stringResource(R.string.silence_expire_unlock),
     alertmanager = alertmanager,
     action = remember(silence.id) { AlertWrite.Expire(silence.id) },
     hint = null,
@@ -271,7 +280,8 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
       FilledTonalButton(onClick = { onChange(Silences.toggleRegex(m)) }, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp).semantics { contentDescription = mode }) {
         Text(m.operator, fontFamily = Mono)
       }
-      TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.silence_remove)) }
+      val remove = stringResource(R.string.silence_remove)
+      TextButton(onClick = onRemove, modifier = Modifier.heightIn(min = 48.dp).saidOf(remove, m.name)) { Text(remove) }
     }
   }
 }
@@ -285,6 +295,8 @@ private fun MatcherRow(m: AmMatcher, bad: Boolean, onChange: (AmMatcher) -> Unit
 @Composable
 private fun AlertWriteSheet(
   title: String,
+  /** What its button says. */
+  unlock: String,
   alertmanager: String,
   action: AlertWrite?,
   hint: String?,
@@ -305,10 +317,25 @@ private fun AlertWriteSheet(
   // The last send got no answer: it may have created the silence, so it is not sent again from this sheet.
   var unconfirmed by remember { mutableStateOf(false) }
 
-  LaunchedEffect(action) {
+  // Counts the requests prepared again: a new one follows a sign-in.
+  var asks by remember { mutableIntStateOf(0) }
+  val signIn = rememberSignIn(target, needed = nextIsSignIn(error)) {
+    error = null
+    asks++
+  }
+
+  LaunchedEffect(action, asks) {
     // A silence that may have been created keeps saying so: nothing is sent again from this sheet.
     if (!unconfirmed) error = null
-    if (action != null) runCatching { send(action, false, null) }.onSuccess { request = action to it }.onFailure { if (!unconfirmed) error = changeNotice(app, it, dryRun = true, recheck = false) }
+    if (action == null) return@LaunchedEffect
+    try {
+      request = action to send(action, false, null)
+    } catch (e: CancellationException) {
+      // The silence changed meanwhile: its own request is on its way.
+      throw e
+    } catch (e: Exception) {
+      if (!unconfirmed) error = changeNotice(app, e, dryRun = true, recheck = false)
+    }
   }
   // Only the request of the silence as it stands now is shown and can be sent.
   val shown = request?.takeIf { it.first == action }?.second
@@ -326,25 +353,17 @@ private fun AlertWriteSheet(
         }
       }
       content()
-      shown?.let { sent ->
-        Surface(shape = Corners.inset, color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxWidth()) {
-          Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.write_request), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Selectable {
-              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${sent.method} ${sent.path}", fontFamily = Mono, style = MaterialTheme.typography.bodySmall)
-                sent.body?.let { Text(it, fontFamily = Mono, style = MaterialTheme.typography.bodySmall) }
-              }
-            }
-          }
-        }
-      }
+      shown?.let { RequestBlock(listOf(it)) }
       Text(stringResource(R.string.silence_no_dry_run), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
       error?.let { NoticeView(it) }
       Button(
-        enabled = !busy && !unconfirmed && action != null && shown != null,
+        enabled = !busy && (signIn != null || (!unconfirmed && action != null && shown != null)),
         onClick = {
+          if (signIn != null) {
+            signIn()
+            return@Button
+          }
           val confirmed = action ?: return@Button
           busy = true
           error = null
@@ -352,6 +371,8 @@ private fun AlertWriteSheet(
             try {
               val _ = send(confirmed, true, requireUnlock(context, title, alertmanager, target))
               onDone(done)
+            } catch (e: CancellationException) {
+              throw e
             } catch (e: Exception) {
               // Alertmanager has no dry run to read the state again with: a send with no answer stays unsent from here.
               error = changeNotice(app, e, dryRun = false, recheck = false).also { unconfirmed = it.cause == Cause.FAILED }
@@ -362,7 +383,7 @@ private fun AlertWriteSheet(
         },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
       ) {
-        Text(stringResource(R.string.write_confirm))
+        Text(if (signIn != null) stringResource(R.string.notice_fix_sign_in) else unlock)
       }
       TextButton(onClick = { onDone(null) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.write_cancel)) }
     }

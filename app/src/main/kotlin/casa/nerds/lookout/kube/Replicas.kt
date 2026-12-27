@@ -87,7 +87,8 @@ object Replicas {
   /**
    * What the cluster says keeps a workload short, in one sentence: the message of a condition or
    * an event without what only repeats its object ("Error creating:", `pods "web-6f9" is
-   * forbidden:`), on one line. A claim that a StatefulSet may not make leads with its name.
+   * forbidden:`), on one line. A claim that a StatefulSet may not make leads with its name, and a
+   * refusal by Pod Security keeps its reasons ([PodSecurity.short]).
    */
   fun cause(message: String): String {
     var text = COMBINED.replace(message.trim().lineSequence().first().trim(), "")
@@ -99,7 +100,7 @@ object Replicas {
       return "${own.ifEmpty { ofPod }}: ${CLAIM_FORBIDDEN.replace(text, "")}"
     }
     for (prefix in PREFIXES) text = prefix.replace(text, "")
-    return text.trim().ifEmpty { message.trim() }
+    return PodSecurity.short(text.trim()).ifEmpty { message.trim() }
   }
 
   private val COMBINED = Regex("^\\(combined from similar events\\):\\s*")

@@ -82,6 +82,8 @@ class PersistentVolumesTest {
     assertEquals("/mnt/disk1", host["Path"])
     val zone = only("""{"matchExpressions":[{"key":"topology.kubernetes.io/zone","operator":"In","values":["eu-west-3a"]}]}""")
     assertEquals("topology.kubernetes.io/zone in (eu-west-3a)", zone["Only from"])
+    val either = only("""{"matchFields":[{"key":"metadata.name","operator":"In","values":["n1","n2"]}]},{"matchExpressions":[{"key":"fast","operator":"Exists"},{"key":"arch","operator":"In","values":["arm64"]}]}""")
+    assertEquals("n1, n2 or fast, arch in (arm64)", either["Only from"])
   }
 
   @Test

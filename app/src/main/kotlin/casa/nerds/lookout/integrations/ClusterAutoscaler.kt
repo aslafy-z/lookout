@@ -285,8 +285,8 @@ object ClusterAutoscaler {
     )
   }
 
-  /** A state and since when it holds. */
-  private fun state(state: String, since: Instant?, now: Instant): Txt = listOfNotNull(raw(state), since?.let { txt(R.string.intg_since, ObjectFacts.ago(it, now)) }).joined(" · ")
+  /** A state and how long it has held. */
+  private fun state(state: String, since: Instant?, now: Instant): Txt = listOfNotNull(raw(state), since?.let { txt(R.string.intg_lasts, ObjectFacts.age(Duration.between(it, now))) }).joined(" · ")
 
   /** The nodes of [c] in words, the ready first and the other states only when there are some. */
   private fun nodes(c: CaCounts): Txt {

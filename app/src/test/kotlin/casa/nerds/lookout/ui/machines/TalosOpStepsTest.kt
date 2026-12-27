@@ -163,6 +163,17 @@ class TalosOpStepsTest {
   }
 
   @Test
+  fun aSheetClosesOnTheAnswerAndStaysForWhatWasNotDone() = runTest {
+    suspend fun taken(doors: Doors) = TalosOpSteps(doors, guarded = true).apply { go() }.state.value.taken
+    assertTrue(taken(Doors()))
+    assertFalse("not unlocked", taken(Doors(unlocks = false)))
+    assertFalse("pods are left", taken(Doors(drains = mutableListOf(false))))
+    assertFalse("etcd would not hold", taken(Doors(verdict = refused)))
+    assertFalse("refused", taken(Doors(fails = true)))
+    assertFalse("no answer", taken(Doors(loses = true)))
+  }
+
+  @Test
   fun aCallWhoseAnswerIsLostIsNotSentAgain() = runTest {
     val steps = TalosOpSteps(Doors(loses = true), guarded = true)
     steps.go(drainFirst = false)

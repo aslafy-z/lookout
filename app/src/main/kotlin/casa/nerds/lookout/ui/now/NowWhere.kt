@@ -6,6 +6,7 @@ import casa.nerds.lookout.kube.AttentionItem
 import casa.nerds.lookout.kube.ClusterDns
 import casa.nerds.lookout.kube.ControlPlane
 import casa.nerds.lookout.kube.Leases
+import casa.nerds.lookout.kube.SigningRequests
 import casa.nerds.lookout.kube.TalosItem
 import casa.nerds.lookout.kube.WorkloadRef
 import casa.nerds.lookout.text.Txt
@@ -41,9 +42,10 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.NoControl -> line(Leases.KIND, ControlPlane.NAMESPACE)
     is AttentionItem.NoDns -> line("Service", ClusterDns.NAMESPACE)
     is AttentionItem.StuckNamespace -> raw("Namespace")
-    is AttentionItem.WaitingRequest -> raw("CertificateSigningRequest")
+    is AttentionItem.WaitingRequest -> raw(SigningRequests.KIND)
     is AttentionItem.StuckAutoscaler -> line("HorizontalPodAutoscaler", item.namespace)
     is AttentionItem.NoAddress -> line("Service", item.namespace)
+    is AttentionItem.NotReadyObject -> line(item.kind, item.namespace)
     is AttentionItem.OfModule ->
       if (item.title != null) null
       else IntegrationModules.of(item.integration).let { m -> listOfNotNull(m?.named(item.kind) ?: raw(item.kind), if (m?.placed == false) null else item.namespace.ifEmpty { item.place }.takeIf { it.isNotEmpty() }?.let(::raw)).filter { it != raw("") }.joined(SEPARATOR) }
@@ -56,6 +58,7 @@ internal fun whereOf(item: AttentionItem): Txt? =
     is AttentionItem.AlertRules,
     is AttentionItem.KubeconfigCertificate -> null
     is AttentionItem.ServerCertificate -> null
+    is AttentionItem.ClocksApart -> null
   }
 
 private fun of(workload: WorkloadRef) = line(workload.kind, workload.namespace)

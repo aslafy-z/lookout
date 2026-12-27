@@ -24,7 +24,7 @@ interface Terminal {
   /** A cursor key, encoded for the cursor mode the application on screen asked for. */
   fun cursor(arrow: Arrow)
 
-  /** Types [text] as a paste, bracketed when the application asked for that. */
+  /** Types [text] as a paste, bracketed when the application asked for that, without what [Pasted.readable] leaves out. */
   fun paste(text: String)
 
   /** Copies the scrollback and the screen to the clipboard, and returns that text; null while the terminal is not on screen. */

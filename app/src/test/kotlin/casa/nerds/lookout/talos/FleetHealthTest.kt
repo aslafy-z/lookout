@@ -93,14 +93,42 @@ class FleetHealthTest {
       FleetHealth.read(
         list = { type ->
           listed += type
+          if (type != FleetHealth.SMART) return@read emptyList()
           listOf(CosiResource(id = "sda", yamlSpec = "dev_path: /dev/sda\ndev_type: sata\nhealthy: false\n"), CosiResource(id = "sdb", yamlSpec = ""), CosiResource(id = "sdc", yamlSpec = "dev_path: /dev/sdc\nhealthy: true\n"))
         }
       ) { type, _ ->
         if (type == FleetHealth.MACHINE_STATUS) booting else null
       }
-    assertEquals(listOf("SMARTStatuses.block.talos.dev"), listed)
+    assertEquals(setOf("SMARTStatuses.block.talos.dev", "VolumeStatuses.block.talos.dev"), listed.toSet())
+    assertEquals(2, listed.size)
     assertEquals(listOf("/dev/sda", "/dev/sdc"), health.disks.keys.toList())
     assertEquals(listOf(DiskFault("sda")), health.diskFaults)
+  }
+
+  @Test
+  fun aVolumeThatFailedIsALineOfItsMachineAndAnItemOfNowOnceItLasts() {
+    val since = Instant.parse("2026-12-24T10:00:00Z")
+    fun volume(id: String, spec: String) = CosiResource(id = id, yamlSpec = spec, updated = since)
+    val told =
+      listOf(
+        volume("u-data", "phase: failed\ntype: partition\n"),
+        volume("STATE", "phase: ready\ntype: partition\nlocation: /dev/sda3\n"),
+        volume("EPHEMERAL", "phase: failed\npreFailPhase: waiting\nerrorMessage: no disks matched selector for volume\n"),
+        volume("IMAGECACHE", "phase: missing\n"),
+        volume("META", ""),
+      )
+    val health = FleetHealth.of(null, null, null, volumes = told)
+    val faults = listOf(VolumeFault("EPHEMERAL", "no disks matched selector for volume", since.toString()), VolumeFault("u-data", "", since.toString()))
+    assertEquals(faults, health.volumeFaults)
+    assertTrue(health.troubled)
+    val found = FleetHealth.of("w1", "10.0.0.1", health)
+    assertEquals(faults.map { FleetFinding.Volume("w1", it) }, found)
+    assertEquals(listOf("Volume EPHEMERAL failed: no disks matched selector for volume", "Volume u-data failed"), found.map { it.line(since).en() })
+    fun attention(after: Long) = FleetHealth.attention(listOf(machine("w1", health = health)), since + Duration.ofMinutes(after))
+    assertEquals(emptyList<AttentionItem>(), attention(9))
+    val item = attention(10).single() as TalosItem.Volume
+    assertEquals(faults, item.faults)
+    assertEquals("EPHEMERAL+u-data", item.trouble)
   }
 
   @Test

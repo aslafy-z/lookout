@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import casa.nerds.lookout.R
 import casa.nerds.lookout.data.ReadFailure
 import casa.nerds.lookout.text.Txt
+import casa.nerds.lookout.text.joined
 import casa.nerds.lookout.text.raw
 import casa.nerds.lookout.text.txt
 import java.time.Instant
@@ -39,6 +40,8 @@ data class DeleteScope(
   val mountedBy: List<String>? = null,
   /** Why [mountedBy] is not known: the credentials may not list the pods of the claim's namespace. */
   val mountedByRefused: ReadFailure? = null,
+  /** Why the claim itself could not be read: neither its volume, nor what becomes of its data, nor the pods that mount it are known. */
+  val claimUnread: ReadFailure? = null,
   val namespace: String? = null,
   val namedBy: List<Ref> = emptyList(),
   /** The kinds that may name it too and could not be read. */
@@ -81,7 +84,19 @@ data class ModuleDelete(
   val note: Txt? = null,
   @StringRes val effect: Int? = null,
   val typed: Boolean = false,
-)
+) {
+  /** This and what [other] says of the same delete. */
+  operator fun plus(other: ModuleDelete): ModuleDelete =
+    ModuleDelete(
+      goes + other.goes,
+      stays + other.stays,
+      (unread + other.unread).distinct(),
+      joined("\n", warning, other.warning),
+      joined("\n", note, other.note),
+      effect ?: other.effect,
+      typed || other.typed,
+    )
+}
 
 /** What follows the delete of a pod; [effect] is the line of its sheet that says so. */
 enum class PodAfter(@StringRes val effect: Int) {
@@ -169,6 +184,13 @@ object Deletes {
   fun typed(kind: String, group: String?): Boolean =
     (kind == "Namespace" && group.isNullOrEmpty()) || (kind == "CustomResourceDefinition" && group in setOf(null, CRD_GROUP))
 
+  /**
+   * Whether the sheet of this kind waits for what goes with the object before it can be confirmed:
+   * a volume lost with its claim, or keys others are sealed with, are told by that read alone. A
+   * pod is not worth the wait: its sheet says from the start what follows.
+   */
+  fun awaited(kind: String, group: String?): Boolean = !(kind == "Pod" && group.isNullOrEmpty())
+
   /** Whether a pod asked to go at [deletionTimestamp] (the end of its grace period) is past it at [now]: what a force delete is for. */
   fun forceable(deletionTimestamp: String?, now: Instant): Boolean = deletionTimestamp?.let { runCatching { Instant.parse(it) }.getOrNull() }?.let(now::isAfter) == true
 
@@ -245,7 +267,7 @@ object Deletes {
       addAll(rows(listOf(KindCount(VOLUME, scope.volumes?.lost ?: 0)).filter { it.count > 0 }))
     }
     return buildMap {
-      if (deleted.isNotEmpty() || (counted && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
+      if (deleted.isNotEmpty() || (counted && scope.claimUnread == null && (!crd || scope.custom != null))) put(Fate.DELETED, deleted)
       val stays = buildList {
         addAll(rows(scope.module?.stays.orEmpty()))
         if (scope.reclaimPolicy == "Retain") volume?.let(::add)

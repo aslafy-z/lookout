@@ -17,12 +17,16 @@ enum class IntegrationKind(val title: String) {
   ALERTMANAGER("Alertmanager"),
   VMALERT("vmalert"),
   ARGO_CD("Argo CD"),
+  ARGO_ROLLOUTS("Argo Rollouts"),
   FLUX("Flux"),
   HELM("Helm"),
   ROOK_CEPH("Rook Ceph"),
+  LONGHORN("Longhorn"),
   CROSSPLANE("Crossplane"),
   CERT_MANAGER("cert-manager"),
   EXTERNAL_SECRETS("External Secrets"),
+  SEALED_SECRETS("Sealed Secrets"),
+  POLICY_REPORTS("Policy reports"),
   CLOUDNATIVE_PG("CloudNativePG"),
   GATEWAY_API("Gateway API"),
   ENVOY_GATEWAY("Envoy Gateway"),
@@ -35,6 +39,7 @@ enum class IntegrationKind(val title: String) {
   KARPENTER("Karpenter"),
   CLUSTER_AUTOSCALER("Cluster Autoscaler"),
   VERTICAL_POD_AUTOSCALER("Vertical Pod Autoscaler"),
+  KEDA("KEDA"),
   PROMETHEUS_OPERATOR("Prometheus operator"),
   VM_OPERATOR("VictoriaMetrics operator"),
   TALOS("Talos Linux");
@@ -95,12 +100,17 @@ object Discovery {
   /** Integrations told apart by the API groups the cluster serves. */
   private val groups =
     listOf(
-      "argoproj.io" to IntegrationKind.ARGO_CD,
+      Argo.GROUP to IntegrationKind.ARGO_CD,
+      Argo.GROUP to IntegrationKind.ARGO_ROLLOUTS,
       "kustomize.toolkit.fluxcd.io" to IntegrationKind.FLUX,
       "ceph.rook.io" to IntegrationKind.ROOK_CEPH,
+      Longhorn.GROUP to IntegrationKind.LONGHORN,
       CrossplanePages.API to IntegrationKind.CROSSPLANE,
       "cert-manager.io" to IntegrationKind.CERT_MANAGER,
       ExternalSecretsPages.GROUP to IntegrationKind.EXTERNAL_SECRETS,
+      SealedSecrets.GROUP to IntegrationKind.SEALED_SECRETS,
+      PolicyReports.POLICY to IntegrationKind.POLICY_REPORTS,
+      PolicyReports.OPEN to IntegrationKind.POLICY_REPORTS,
       "postgresql.cnpg.io" to IntegrationKind.CLOUDNATIVE_PG,
       "gateway.networking.k8s.io" to IntegrationKind.GATEWAY_API,
       EnvoyPolicies.GROUP to IntegrationKind.ENVOY_GATEWAY,
@@ -111,6 +121,7 @@ object Discovery {
       VeleroPages.GROUP to IntegrationKind.VELERO,
       KopiurPages.GROUP to IntegrationKind.KOPIUR,
       Karpenter.GROUP to IntegrationKind.KARPENTER,
+      Keda.GROUP to IntegrationKind.KEDA,
       "autoscaling.k8s.io" to IntegrationKind.VERTICAL_POD_AUTOSCALER,
       "monitoring.coreos.com" to IntegrationKind.PROMETHEUS_OPERATOR,
       "operator.victoriametrics.com" to IntegrationKind.VM_OPERATOR,
@@ -154,15 +165,21 @@ object Discovery {
   /**
    * Integrations told by the API groups the cluster serves. One whose groups serve none of its
    * kinds at a version Lookout knows ([KnownVersions], by the [versions] each group serves) is
-   * listed as unread, with what the cluster serves: it adds nothing to the app. Argo Rollouts,
-   * Workflows and Events share the group of Argo CD: [argoApps] says whether the group serves
-   * its Application, null when that was not read.
+   * listed as unread, with what the cluster serves: it adds nothing to the app. The projects of
+   * Argo share one group: [argoApps] says whether it serves the Application of Argo CD, and
+   * [argoRollouts] the Rollout of Argo Rollouts, null when that was not read. The group is then
+   * taken as Argo CD's. One that has two groups is told once, by the one Lookout can read.
    */
-  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null, argoApps: Boolean? = null): List<Integration> =
-    groups.filter { it.first in served && (it.second != IntegrationKind.ARGO_CD || argoApps != false) }.map { (group, kind) ->
-      if (versions == null || KnownVersions.servesAny(listOf(group) + alsoReads[kind].orEmpty().filter { it in served }, versions)) Integration(kind, raw(group))
-      else Integration(kind, txt(R.string.integration_version_unknown, group, versions[group].orEmpty().joinToString()), unread = true)
-    }
+  fun fromGroups(served: Set<String>, versions: Map<String, List<String>>? = null, argoApps: Boolean? = null, argoRollouts: Boolean? = null): List<Integration> =
+    groups
+      .filter { (group, kind) -> group in served && (kind != IntegrationKind.ARGO_CD || argoApps != false) && (kind != IntegrationKind.ARGO_ROLLOUTS || argoRollouts == true) }
+      .map { (group, kind) ->
+        if (versions == null || KnownVersions.servesAny(listOf(group) + alsoReads[kind].orEmpty().filter { it in served }, versions)) Integration(kind, raw(group))
+        else Integration(kind, txt(R.string.integration_version_unknown, group, versions[group].orEmpty().joinToString()), unread = true)
+      }
+      .groupBy { it.kind }
+      .values
+      .map { same -> same.firstOrNull { !it.unread } ?: same.first() }
 
   /** [service] with what discovery tells an integration by. */
   fun kept(service: ServiceItem): ServiceInfo {

@@ -59,6 +59,9 @@ object KopiurWrites {
     override val title
       get() = R.string.write_velero_backup_now_title
 
+    override val done
+      get() = R.string.write_velero_backup_now_done
+
     override val effect
       get() = R.string.write_kopiur_backup_now_effect
 
@@ -85,7 +88,10 @@ object KopiurWrites {
       get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
 
     override val title
-      get() = if (suspend) R.string.write_kopiur_suspend_title else R.string.write_kopiur_resume_title
+      get() = if (suspend) R.string.write_suspend_title else R.string.write_resume_title
+
+    override val done
+      get() = if (suspend) R.string.write_suspend_done else R.string.write_resume_done
 
     /** As the plugin tells it. */
     override val effect
@@ -117,6 +123,9 @@ object KopiurWrites {
     override val title
       get() = if (kind == "Maintenance") R.string.write_kopiur_maintenance_title else R.string.write_kopiur_replication_title
 
+    override val done
+      get() = if (kind == "Maintenance") R.string.write_kopiur_maintenance_done else R.string.write_kopiur_replication_done
+
     override val effect
       get() = if (kind != "Maintenance") R.string.write_kopiur_replication_effect else if (full) R.string.write_kopiur_full_effect else R.string.write_kopiur_quick_effect
 
@@ -145,6 +154,9 @@ object KopiurWrites {
 
     override val title
       get() = if (lost == null) R.string.write_kopiur_restore_title else R.string.write_kopiur_restore_lost_title
+
+    override val done
+      get() = R.string.write_velero_restore_done
 
     override val effect
       get() = if (lost == null) R.string.write_kopiur_restore_effect else R.string.write_kopiur_restore_lost_effect

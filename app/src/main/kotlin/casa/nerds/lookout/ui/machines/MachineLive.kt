@@ -37,6 +37,9 @@ import casa.nerds.lookout.talos.TalosSocket
 import casa.nerds.lookout.ui.components.CopyButton
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
+import casa.nerds.lookout.ui.components.SectionTitle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.bytes
 import casa.nerds.lookout.ui.theme.LookoutTheme
@@ -76,7 +79,7 @@ fun FoldHeader(title: String, open: Boolean, onToggle: () -> Unit, count: Int?, 
       tint = MaterialTheme.colorScheme.onSurfaceVariant,
       modifier = Modifier.padding(end = 8.dp).size(20.dp).rotate(if (open) 90f else 0f),
     )
-    Text(if (count != null) "$title · $count" else title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+    Text(if (count != null) "$title · $count" else title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() })
     if (copy != null) CopyButton(title, text = copy)
   }
 }
@@ -186,8 +189,7 @@ fun LazyListScope.mounts(state: Loaded<List<TalosMount>>, claims: Map<String, St
   val list = state.value
   val (memory, shown) = list.orEmpty().partition { it.idle }
   item(key = "mounts") {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Text(stringResource(R.string.machine_mounts), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+    SectionTitle(stringResource(R.string.machine_mounts)) {
       if (list != null) {
         CopyButton(stringResource(R.string.machine_mounts)) {
           list.joinToString("\n") { m -> listOfNotNull(m.mountedOn, m.filesystem, bytes(m.size.toDouble()), bytes(m.used.toDouble()), percent(m.fill), m.volume, claims[m.volume]).joinToString("\t") }

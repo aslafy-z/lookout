@@ -40,15 +40,16 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
-/** The lists of External Secrets Now reads: the [secrets], by kind the [stores] they read from, the [causes] the events tell of those in trouble, and the [pushes], which write to the stores. */
+/** The lists of External Secrets Now reads: the [secrets], by kind the [stores] they read from, the [causes] the events tell of those in trouble, the [pushes], which write to the stores, and by kind the [spreads], which make either in many namespaces. */
 data class ExternalSecretsLists(
   val secrets: List<JsonObject>,
   val stores: List<Pair<String, List<JsonObject>>> = emptyList(),
   val causes: Map<Subject, String> = emptyMap(),
   val pushes: List<JsonObject> = emptyList(),
+  val spreads: List<Pair<String, List<JsonObject>>> = emptyList(),
 )
 
-/** The stores that do not answer, the ExternalSecrets that made no Secret or no longer refresh it, and the PushSecrets that do not reach their stores. */
+/** The stores that do not answer, the ExternalSecrets that made no Secret or no longer refresh it, the PushSecrets that do not reach their stores, and what makes them in every namespace when it failed in one. */
 object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
   override val kind = IntegrationKind.EXTERNAL_SECRETS
 
@@ -58,13 +59,18 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
   private const val NOT_PUSHED = "not-pushed"
   private const val PUSH_STALE = "push-stale"
 
-  override val known = Known.each(GROUP, listOf("v1", "v1beta1"), SECRET, STORE, CLUSTER_STORE) + Known.each(GROUP, listOf("v1alpha1"), PushSecrets.KIND)
+  /** The same of what makes one in every namespace, when a namespace does without. */
+  private const val NOT_EVERYWHERE = "not-everywhere"
+
+  override val known = Known.each(GROUP, listOf("v1", "v1beta1"), SECRET, STORE, CLUSTER_STORE, SecretSpreads.SECRETS) + Known.each(GROUP, listOf("v1alpha1"), PushSecrets.KIND, SecretSpreads.PUSHES)
 
   override val searched = listOf(ResourceType(SECRET, GROUP, "v1", SECRETS, namespaced = true))
 
-  override val lists = setOf(Listed(GROUP, SECRETS), Listed(GROUP, "secretstores"), Listed(GROUP, "clustersecretstores", namespaced = false), Listed(GROUP, PushSecrets.PLURAL))
+  override val lists =
+    setOf(Listed(GROUP, SECRETS), Listed(GROUP, "secretstores"), Listed(GROUP, "clustersecretstores", namespaced = false), Listed(GROUP, PushSecrets.PLURAL)) +
+      SecretSpreads.PLURALS.values.map { Listed(GROUP, it, namespaced = false) }
 
-  override val watched = mapOf(GROUP to setOf(SECRET, STORE, CLUSTER_STORE, PushSecrets.KIND))
+  override val watched = mapOf(GROUP to setOf(SECRET, STORE, CLUSTER_STORE, PushSecrets.KIND) + SecretSpreads.PLURALS.keys)
 
   /** The stores of the cluster are offered for what an ExternalSecret reads from, each with its kind. */
   private val stored = listOf(CLUSTER_STORE, STORE).map { Named(it, GROUP, sets = mapOf("kind" to it)) }.let { Naming("secretStoreRef.name" to it, "storeRef.name" to it) }
@@ -81,8 +87,9 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
         async { CLUSTER_STORE to kept(kinds, kube, versionOf, GROUP, CLUSTER_STORE, "clustersecretstores", namespaced = false) },
       )
     val pushes = async { kept(kinds, kube, versionOf, GROUP, PushSecrets.KIND, PushSecrets.PLURAL) }
+    val spreads = SecretSpreads.PLURALS.map { (kind, plural) -> async { kind to kept(kinds, kube, versionOf, GROUP, kind, plural, namespaced = false) } }
     val now = Instant.now()
-    val read = ExternalSecretsLists(secrets.await(), stores.awaitAll(), pushes = pushes.await()).also { kinds.check() }
+    val read = ExternalSecretsLists(secrets.await(), stores.awaitAll(), pushes = pushes.await(), spreads = spreads.awaitAll()).also { kinds.check() }
     val failing =
       listOfNotNull(SECRET.takeIf { read.secrets.any { ExternalSecretsPages.secretTrouble(it, now) != null } }) +
         read.stores.filter { (_, items) -> items.any { ExternalSecretsPages.storeTrouble(it, now) != null } }.map { it.first }
@@ -126,7 +133,9 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
     val pushes =
       Attention.troubled(read.pushes.filter { subject(it, PushSecrets.KIND) !in told }) { PushSecrets.trouble(it, now) }
         .map { (namespace, name, t) -> item(PushSecrets.KIND, namespace, name, t.message, t.failing, if (t.failing) NOT_PUSHED else PUSH_STALE) }
-    return (stores + secrets + pushes).sortedBy { it.severity }
+    val spreads =
+      read.spreads.flatMap { (kind, items) -> Attention.troubled(items) { SecretSpreads.trouble(it, kind, now) }.map { (namespace, name, t) -> item(kind, namespace, name, t.message, t.failing, NOT_EVERYWHERE) } }
+    return (stores + secrets + pushes + spreads).sortedBy { it.severity }
   }
 
   private fun item(kind: String, namespace: String, name: String, message: Txt, failing: Boolean, trouble: String) =
@@ -176,12 +185,16 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
     return if (secrets == null) (told ?: ModuleDelete()).copy(unread = listOf("Secret")) else told
   }
 
-  override fun deletes(kind: String, group: String?): ModuleDelete? = ModuleDelete(typed = true).takeIf { kind == PushSecrets.KIND && (group == null || group == GROUP) }
+  override fun deletes(kind: String, group: String?): ModuleDelete? = ModuleDelete(typed = true).takeIf { kind in setOf(PushSecrets.KIND, SecretSpreads.PUSHES) && (group == null || group == GROUP) }
 
   override suspend fun deleted(kube: KubeClient, kind: String, group: String?, uid: String, path: String): ModuleDelete? =
-    kube.raw(path).takeIf { it.text("apiVersion")?.substringBefore('/') == GROUP }?.let(PushSecrets::deleted)
+    kube.raw(path).takeIf { it.text("apiVersion")?.substringBefore('/') == GROUP }?.let { if (kind == SecretSpreads.PUSHES) SecretSpreads.deleted(it) else PushSecrets.deleted(it) }
 
-  override val reaching: List<Reaching> = listOf(Reaching.each(GROUP, PushSecrets.KIND, PushSecrets.PLURAL) { obj, _ -> PushSecrets.erases(obj) })
+  override val reaching: List<Reaching> =
+    listOf(
+      Reaching.each(GROUP, PushSecrets.KIND, PushSecrets.PLURAL) { obj, _ -> PushSecrets.erases(obj) },
+      Reaching.each(GROUP, SecretSpreads.PUSHES, plural = null) { obj, _ -> SecretSpreads.erases(obj) },
+    )
 
   /** One in trouble is told with the last warning about it, and a store with what reads from it and what writes to it. */
   override suspend fun page(of: PageObject, kube: KubeClient, versionOf: VersionOf): KindPage? = coroutineScope {
@@ -233,6 +246,7 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
       kind == SECRET -> ExternalSecretsPages.secret(obj, now)
       kind == STORE || kind == CLUSTER_STORE -> ExternalSecretsPages.store(obj, now)
       kind == PushSecrets.KIND -> PushSecrets.page(obj, now)
+      kind in SecretSpreads.PLURALS -> SecretSpreads.page(obj, kind, now)
       else -> null
     }
 
@@ -242,6 +256,7 @@ object ExternalSecretsModule : IntegrationModule<ExternalSecretsLists> {
       Reason.STALE -> R.string.now_group_es_stale
       NOT_PUSHED -> R.string.now_group_ps_failing
       PUSH_STALE -> R.string.now_group_ps_stale
+      NOT_EVERYWHERE -> R.string.now_group_ess
       else -> R.string.now_group_es_failing
     }
 }

@@ -89,6 +89,20 @@ class RolloutPodsTest {
   }
 
   @Test
+  fun aNewPodAReadinessGateKeepsOutSaysWhichUntilTheHeadlineDoes() {
+    fun out(since: String) =
+      new("db-2", ready = true).let { pod ->
+        val conditions = listOf(PodCondition("Ready", "False", "ReadinessGatesNotReady", lastTransitionTime = since), PodCondition("example.com/target", "False", message = "Target registration is in progress"))
+        pod.copy(spec = pod.spec.copy(readinessGates = listOf(ReadinessGate("example.com/target"))), status = pod.status.copy(conditions = conditions))
+      }
+    val said = "Readiness gate example.com/target: Target registration is in progress"
+    assertEquals(said, unready(emptyList(), out("2026-12-24T19:59:00Z")))
+    assertNull(unready(emptyList(), out("2026-12-24T19:00:00Z")))
+    val probe = warning("db-3", "Unhealthy", "Readiness probe failed: timeout")
+    assertEquals("a probe that fails goes first", "Readiness probe failed: timeout", unready(listOf(probe), out("2026-12-24T19:59:00Z"), new("db-3")))
+  }
+
+  @Test
   fun whatIsOverOrToldElsewhereIsNotSaidAgain() {
     val probe = warning("db-2", "Unhealthy", "Readiness probe failed: timeout")
     assertNull("it is ready now", unready(listOf(probe), new("db-2", ready = true)))

@@ -157,7 +157,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   }
   val resources = LocalContext.current.resources
   // The credentials a copy leaves out ([YamlCreate.duplicate]), for the person to set.
-  val unset = remember(start.from) { start.from?.let(InlineCredentials::held).orEmpty() }
+  val unset = remember(start.from) { start.from?.takeUnless { start.again }?.let(InlineCredentials::unset).orEmpty() }
   val body = (schema as? SkeletonRead.Ready)?.fields
   val fields = remember(type, body) { if (type != null && body != null) CreateForm.of(type, body, asksNamespace = start.namespace == null) else null }
   // Once the YAML is open it stays: a text edited by hand does not go back into the fields.
@@ -211,9 +211,9 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   val draft =
     remember(id) {
       YamlDrafts.start(id) {
-        val copy = start.from?.let { YamlCreate.duplicate(it, start.again) }?.let(YamlEdit::write)
+        val copy = start.from?.let { YamlCreate.duplicate(it, start.again) }
         val skeleton = if (copy == null && type != null && body != null) SchemaSkeleton.text(type, start.namespace, body) { it.resolve(resources) } else null
-        YamlDraft(JsonObject(emptyMap()), copy ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
+        YamlDraft(copy?.takeIf { start.again } ?: JsonObject(emptyMap()), copy?.let(YamlEdit::write) ?: skeleton?.text ?: YamlCreate.skeleton(type, start.namespace), skeleton?.let { YamlGhosts(it.hints) })
       }
     }
   KeepTyped(id, draft)
@@ -224,7 +224,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   LaunchedEffect(text, catalog.value) {
     // Typing in a row is read once it pauses.
     delay(READ_AFTER_MS)
-    read = text to withContext(Dispatchers.Default) { YamlCreate.read(text, catalog.value, namespace) }
+    read = text to withContext(Dispatchers.Default) { YamlCreate.read(text, catalog.value, namespace, draft.base) }
   }
   val current = read?.takeIf { it.first == text }?.second
   val objects = (current as? CreateRead.Ok)?.objects?.takeIf { it.isNotEmpty() }
@@ -275,7 +275,7 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
     if (unset.isNotEmpty()) {
       Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(stringResource(R.string.create_copy_unset), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(unset.joinToString(", ") { it.joinToString(".") }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(unset.joinToString(", ") { InlineCredentials.text(it) }, fontFamily = Mono, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
       }
     }
   }
@@ -287,11 +287,12 @@ private fun CreateObjects(start: CreateStart, navigate: (NavKey) -> Unit, onUnkn
   }
 }
 
-/** The namespaces of the cluster by name, as the index of Search knows them; with credentials that may not list them, those of the objects it holds. */
+/** The namespaces to offer for a new object ([FormNames.namespaces]), as the index of Search and the access know them. */
 @Composable
 internal fun namespacesOf(data: ClusterData): List<Offer> {
   val index by data.metadata.state.collectAsStateWithLifecycle()
-  return remember(index.value) { index.value?.objects.orEmpty().mapNotNull { if (it.kind == "Namespace") it.name else it.namespace }.distinct().sorted().map { Offer(it) } }
+  val access by data.access.state.collectAsStateWithLifecycle()
+  return remember(index.value, access.value) { FormNames.namespaces(index.value?.objects.orEmpty(), access.value) }
 }
 
 /**

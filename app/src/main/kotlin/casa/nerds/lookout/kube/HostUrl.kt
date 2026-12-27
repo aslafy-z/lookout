@@ -37,9 +37,6 @@ object HostUrl {
     return of(hostname, listener?.https ?: true, listener?.port)
   }
 
-  /** An address of a LoadBalancer Service on its first [port]: http unless that port is 443. */
-  fun loadBalancer(address: String, port: Int?): String? = of(address, https = port == 443, port = port)
-
   /** Whether [pattern], a host name or a wildcard (`*.example.com`), covers [host]. */
   private fun covers(pattern: String, host: String): Boolean =
     if (pattern.startsWith("*.")) host.endsWith(pattern.drop(1), ignoreCase = true) else pattern.equals(host, ignoreCase = true)

@@ -60,6 +60,9 @@ object FluxWrites {
     override val title
       get() = if (gaveUp) R.string.write_flux_retry_title else R.string.write_flux_reconcile_title
 
+    override val done
+      get() = if (gaveUp) R.string.write_flux_retry_done else R.string.write_flux_reconcile_done
+
     override val effect
       get() =
         when {
@@ -106,7 +109,10 @@ object FluxWrites {
       get() = if (suspend) R.string.write_flux_suspend else R.string.write_flux_resume
 
     override val title
-      get() = if (suspend) R.string.write_flux_suspend_title else R.string.write_flux_resume_title
+      get() = if (suspend) R.string.write_suspend_title else R.string.write_resume_title
+
+    override val done
+      get() = if (suspend) R.string.write_suspend_done else R.string.write_resume_done
 
     override val effect
       get() =

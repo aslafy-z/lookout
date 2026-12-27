@@ -63,14 +63,16 @@ import casa.nerds.lookout.kube.ClaimReads
 import casa.nerds.lookout.kube.ClusterWatch
 import casa.nerds.lookout.kube.Drain
 import casa.nerds.lookout.kube.DrainRoom
+import casa.nerds.lookout.kube.Entry
+import casa.nerds.lookout.kube.HostPorts
 import casa.nerds.lookout.kube.ExecAccess
 import casa.nerds.lookout.kube.IndexedObject
 import casa.nerds.lookout.kube.KubeApiException
 import casa.nerds.lookout.kube.KnownVersions
 import casa.nerds.lookout.kube.JobHistory
 import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.kube.KubePod
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -92,6 +94,7 @@ import casa.nerds.lookout.kube.PodRoom
 import casa.nerds.lookout.kube.PodRooms
 import casa.nerds.lookout.kube.PodSummary
 import casa.nerds.lookout.kube.NetworkPolicies
+import casa.nerds.lookout.kube.Outside
 import casa.nerds.lookout.kube.PartlyDoneException
 import casa.nerds.lookout.kube.PathApp
 import casa.nerds.lookout.kube.PathReads
@@ -353,8 +356,8 @@ class ClusterData(
    * [write]. A cluster that does not let the budgets be listed gets a plan without them: the
    * dry run of each eviction still tells which one is held. The nodes and the volumes, which tell
    * where the pods can go, are left out the same way, and so are the pods of the other nodes,
-   * which tell the workloads that have no copy there, and the Jobs of the pods, which tell what
-   * each loses.
+   * which tell those that keep a pod off a node and the workloads that have no copy there, and the
+   * Jobs of the pods, which tell what each loses.
    */
   fun drain(node: String): NodeDrain =
     NodeDrain(
@@ -374,7 +377,7 @@ class ClusterData(
           val volumes = if (pods.any(Drain::claims)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else null
           val job = ResourceTypes.forKind("Job")!!
           val jobs = coroutineScope { Drain.jobs(pods).map { (namespace, name) -> async { runCatching { kube.raw(job.path(namespace, name)) }.getOrNull() } }.awaitAll() }.filterNotNull()
-          withContext(Dispatchers.Default) { Drain.withJobs(Drain.withOnlyCopies(Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty()), everywhere), pods, jobs) }
+          withContext(Dispatchers.Default) { Drain.withJobs(Drain.withOnlyCopies(Drain.plan(node, read, pods, Drain.budgets(budgets), nodes, volumes.orEmpty(), everywhere), everywhere), pods, jobs) }
         }
       },
       readRoom = { plan ->
@@ -402,13 +405,28 @@ class ClusterData(
   fun podRoom(namespace: String, name: String): Resource<PodRoom?> =
     read("pod-room|$namespace|$name", SLOW_POLL) {
       val kube = kube()
-      val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
-      val nodes = items(kube.raw("/api/v1/nodes"))
-      val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else emptyList()
-      val open = withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
+      val (pod, open) = openTo(kube, namespace, name)
       val asked = PodRooms.toRead(pod, open).associateWith { NodeResources.asks(items(kube.raw(podsOn(it)))) }
       PodRooms.of(pod, open, asked)
     }
+
+  /** The pods that hold the ports of its machine the pod [name] of [namespace] asks for ([HostPorts]); none when too many machines are open to it. */
+  fun portHolders(namespace: String, name: String): Resource<List<Entry>> =
+    read("port-holders|$namespace|$name", SLOW_POLL) {
+      val kube = kube()
+      val (pod, open) = openTo(kube, namespace, name)
+      fun whole(raw: JsonObject) = KubeClient.json.decodeFromJsonElement(KubePod.serializer(), raw)
+      val there = open.keys.takeIf { it.size <= DrainRoom.NODES }.orEmpty().flatMap { items(kube.raw(podsOn(it))) }
+      withContext(Dispatchers.Default) { HostPorts.holders(whole(pod), there.map(::whole)) }
+    }
+
+  /** The pod [name] of [namespace], and what the machines it may run on have for their pods. */
+  private suspend fun openTo(kube: KubeClient, namespace: String, name: String): Pair<JsonObject, Map<String, Map<String, Double>>> {
+    val pod = kube.raw("/api/v1/namespaces/${ApiPath.segment(namespace)}/pods/${ApiPath.segment(name)}")
+    val nodes = items(kube.raw("/api/v1/nodes"))
+    val volumes = if (Drain.claims(pod)) runCatching { items(kube.raw("/api/v1/persistentvolumes")) }.getOrNull() else emptyList()
+    return pod to withContext(Dispatchers.Default) { PodRooms.open(pod, nodes, volumes) }
+  }
 
   private fun podsOn(node: String) = "/api/v1/pods?fieldSelector=spec.nodeName%3D${ApiPath.segment(node)}"
 
@@ -759,7 +777,7 @@ class ClusterData(
         }
       }
       .flowOn(Dispatchers.Default)
-      .stateIn(scope, SharingStarted.WhileSubscribed(), Loaded())
+      .stateIn(scope, whileShown(resource.last), Loaded())
   }
 
   /** How this read went, with [value] for what it read. */
@@ -774,7 +792,13 @@ class ClusterData(
   val admission: Resource<AdmissionRead> = Resource(scope, queue, poll = WORKLOAD_POLL) { AdmissionReads.read(kube(), ::versionOf) }
 
   /** What each list Now watches tells. */
-  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith { watch -> Resource(scope, queue, poll = WORKLOAD_POLL) { watch.read(kube()) } }
+  val watches: Map<ClusterWatch, Resource<List<AttentionItem>>> = ClusterWatch.entries.associateWith(::watched)
+
+  private fun watched(watch: ClusterWatch): Resource<List<AttentionItem>> {
+    lateinit var resource: Resource<List<AttentionItem>>
+    resource = Resource(scope, queue, poll = pollOf(watch.pace)) { watch.read(kube(), ClusterWatch.Beside(resource.last.value.value.orEmpty(), ::kindsServed)) }
+    return resource
+  }
 
   /** The read Now makes of each integration it follows: Now reads those in use, and the cluster page names those the credentials refused. */
   val integrationReads: Map<IntegrationKind, Resource<*>> by lazy {
@@ -805,7 +829,8 @@ class ClusterData(
    * the API server (`nodes/proxy`, get): what Now and a claim's page show of a fill, with a
    * metrics store or without. The same answers tell how full the disks of the machines are. It
    * costs a call per ready node, so it is read seldom. What no kubelet told of a claim is asked of
-   * the metrics store in one query. What each pod waits for ([VolumeUse.waits]) is in them too.
+   * the metrics store in one query. What each pod waits for ([VolumeUse.waits])
+   * and when each machine started ([VolumeUse.starts]) are in them too.
    */
   val volumeUse: Resource<VolumeUse> =
     Resource(scope, queue, poll = SLOW_POLL, everyMachine = true) {
@@ -830,8 +855,8 @@ class ClusterData(
       val pressed = nodes.filter { "DiskPressure" in it.pressures }.mapTo(HashSet()) { it.metadata.name }
       disksRead = NodeDisks.since(read.disks, disksRead, Instant.now())
       val disks = disksRead.mapValues { (node, those) -> those.copy(pressed = node in pressed) }
-      if (claims == null) return@Resource VolumeUse(refused = true, disks = disks, waits = read.waits)
-      if (bound.isEmpty()) return@Resource VolumeUse(disks = disks, waits = read.waits)
+      if (claims == null) return@Resource VolumeUse(refused = true, disks = disks, waits = read.waits, starts = read.starts)
+      if (bound.isEmpty()) return@Resource VolumeUse(disks = disks, waits = read.waits, starts = read.starts)
       val told = read.copy(disks = disks)
       VolumeStats.completed(told, bound) {
         ownStore(kube)?.let { StoredVolumes(it.kind.title, Prom(kube, it).range(Prom.VOLUMES, java.time.Duration.ofMinutes(5), points = 5)) }
@@ -1009,7 +1034,7 @@ class ClusterData(
   /** [catalog] for [versionOf], which a read asks in its turn: no older than its poll, whether a screen shows it or not (the reads of the widget have none). */
   private val servedKinds = SharedRead(catalog, CATALOG_POLL) { ApiCatalog(kube().discoverKinds()) }
 
-  /** The kinds the cluster serves, for what the delete of a namespace takes. */
+  /** The kinds the cluster serves, for what the delete of a namespace takes and the kinds Now reads by themselves. */
   internal suspend fun kindsServed(): ApiCatalog = servedKinds.get()
 
   override suspend fun versionOf(group: String, kind: String): String? = servedKinds.find("$group/$kind") { it.version(group, kind) }
@@ -1132,10 +1157,15 @@ class ClusterData(
   }
 
   /** What the network policies make of the traffic between the apps [a] and [b] ([PathReads]). */
-  suspend fun policyPath(a: PathApp, b: PathApp): PathReport {
+  suspend fun policyPath(a: PathApp, b: PathApp): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, a, b) }
+
+  /** The same, from [app] to an address outside the cluster. */
+  suspend fun policyPath(app: PathApp, to: Outside): PathReport = underPolicies { kube, types, admin -> PathReads.read(kube, types, admin, app, to, ::versionOf) }
+
+  private suspend fun underPolicies(read: suspend (KubeClient, List<ResourceType>, List<ResourceType>) -> PathReport): PathReport {
     val types = policyTypes(certain = true)
     val admin = NetworkPolicies.ADMIN_KINDS.mapNotNull { kind -> kindOf(kind, NetworkPolicies.ADMIN)?.type }
-    return call(Priority.USER) { kube -> PathReads.read(kube, types, admin, a, b) }
+    return call(Priority.USER) { kube -> read(kube, types, admin) }
   }
 
   /** The kind an object page or a search asks for: from the catalog, read first if needed. */
@@ -1148,7 +1178,9 @@ class ClusterData(
       catalog.state.value.let { it.value ?: it.error?.let { failure -> throw ReadFailedException(failure) } }
     }
     // A link may name a kind as kubectl takes it: plural, singular or short name, any case.
-    return known?.find(kind, group) ?: known?.resolve(kind, group)
+    fun served(by: ApiCatalog): ApiKind? = by.find(kind, group) ?: by.resolve(kind, group)
+    // One the catalog does not hold may have been installed since it was read.
+    return known?.let(::served) ?: servedKinds.find("$group/$kind", ::served)
   }
 
   /**
@@ -1341,9 +1373,6 @@ class ClusterData(
    * a leader, as each control plane tells of its own: read as the etcd screen reads them.
    */
   fun etcdMembers(node: String?): Resource<EtcdMembers> = read("talos|etcd-members|$node", SLOW_POLL) { talosCall { talos().etcdViews(node) } }
-
-  /** The alarms etcd raises (NOSPACE, CORRUPT), as the control plane at [node] lists them: one call, whatever the member count. */
-  fun etcdAlarms(node: String?): Resource<List<String>> = read("talos|etcd-alarms|$node", SLOW_POLL) { talosCall { talos().etcdAlarms(node) }.map { it.name }.distinct() }
 
   /** Load, CPU counters and memory of the machine at [node], read every [LIVE_POLL] ms while shown. */
   fun talosStats(node: String?): Resource<MachineStats> = read("talos|stats|$node", LIVE_POLL) { talosCall { talos().stats(node) } }

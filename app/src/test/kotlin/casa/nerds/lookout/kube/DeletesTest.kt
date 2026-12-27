@@ -93,6 +93,14 @@ class DeletesTest {
   }
 
   @Test
+  fun onlyTheDeleteOfAPodDoesNotWaitForWhatGoesWithIt() {
+    assertFalse(Deletes.awaited("Pod", null))
+    assertTrue(Deletes.awaited("PersistentVolumeClaim", ""))
+    assertTrue(Deletes.awaited("Secret", null))
+    assertTrue(Deletes.awaited("Pod", "example.com"))
+  }
+
+  @Test
   fun aPodCanBeForcedOncePastItsGracePeriod() {
     val now = Instant.parse("2026-12-07T10:00:00Z")
     assertTrue(Deletes.forceable("2026-12-07T09:59:00Z", now))
@@ -153,6 +161,13 @@ class DeletesTest {
     assertEquals(listOf("Widget 12"), widgets(12))
     assertEquals(listOf("Widget > 500"), widgets(500, exact = false))
     assertEquals(emptyList<String>(), widgets(0))
+  }
+
+  @Test
+  fun aClaimThatCouldNotBeReadIsNotSaidToTakeNothing() {
+    val timeout = ReadFailure(FailureKind.NO_ANSWER, raw("The cluster did not answer."), raw("timeout"))
+    assertNull(said("PersistentVolumeClaim", null, DeleteScope(claimUnread = timeout))[Fate.DELETED])
+    assertEquals("one without a volume takes nothing", emptyList<String>(), said("PersistentVolumeClaim", null, DeleteScope(mountedBy = emptyList()))[Fate.DELETED])
   }
 
   @Test

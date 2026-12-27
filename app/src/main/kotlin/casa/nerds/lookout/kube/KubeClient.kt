@@ -43,12 +43,12 @@ import kotlin.coroutines.resumeWithException
 
 /**
  * Read access to one API server. Changes to objects go through [writes], commands run in containers through [exec], debug containers are added through [debug], node shell pods are created through [nodeShell].
- * [namespaces] are the ones read when the credentials cannot list across the cluster.
+ * [home] and [namespaces] are the ones read when the credentials cannot list across the cluster ([Access]).
  */
-class KubeClient(private val server: String, private val http: OkHttpClient, namespaces: suspend () -> List<String> = { emptyList() }) {
+class KubeClient(private val server: String, private val http: OkHttpClient, home: String? = null, named: Boolean = true, namespaces: suspend () -> List<String> = { emptyList() }) {
 
   /** What these credentials may list, learned on this connection and kept with it. */
-  val access = Access(server, http, namespaces = namespaces)
+  val access = Access(server, http, home = home, named = named, namespaces = namespaces)
 
   val writes = KubeWrites(server, http)
 
@@ -67,6 +67,15 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       http.newCall(request(path, headers)).await().use { response ->
         if (!response.isSuccessful) throw KubeApiException.from(response)
         decode(deserializer, response)
+      }
+    }
+
+  /** [path] as raw JSON, with the time the server puts on its answer, for what is compared with the times its cluster wrote; that of this device without one. */
+  suspend fun rawAt(path: String): Pair<JsonObject, java.time.Instant> =
+    withContext(Dispatchers.IO) {
+      http.newCall(request(path)).await().use { response ->
+        if (!response.isSuccessful) throw KubeApiException.from(response)
+        decode(JsonObject.serializer(), response) to (response.headers.getDate("Date")?.let { java.time.Instant.ofEpochMilli(it.time) } ?: java.time.Instant.now())
       }
     }
 
@@ -225,7 +234,8 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
       }
     }
 
-  private suspend fun listServices(namespace: String?): List<IndexedObject> =
+  /** The Services of [namespace], or of the whole cluster, with the addresses they answer on. */
+  suspend fun listServices(namespace: String?): List<IndexedObject> =
     withContext(Dispatchers.IO) {
       val req = Request.Builder().url(ApiPath.url(server, collection("/api/v1", "services", namespace) + ServiceIndex.QUERY)).header("Accept", PodTable.ACCEPT).get().build()
       http.newCall(req).await().use { response ->
@@ -264,6 +274,13 @@ class KubeClient(private val server: String, private val http: OkHttpClient, nam
   suspend fun served(): ServedCertificate? =
     withContext(Dispatchers.IO) {
       http.newCall(request("/version")).await().use { response -> response.handshake?.peerCertificates?.firstOrNull()?.let { ServedCertificate.of(X509CertificateHolder(it.encoded)) } }
+    }
+
+  /** The date the server puts on its answer to a small request, whatever it is, between those of this device when it asked and when it had the answer; null without a date on it. */
+  suspend fun dated(): ClusterClock.Answer? =
+    withContext(Dispatchers.IO) {
+      val sent = System.currentTimeMillis()
+      http.newCall(request("/version")).await().use { response -> response.headers.getDate("Date")?.let { ClusterClock.Answer(sent, it.time, System.currentTimeMillis()) } }
     }
 
   /** The client of [probe], made once: its own dispatcher, and a pool that keeps no connection, so each ask connects anew and leaves nothing open. */

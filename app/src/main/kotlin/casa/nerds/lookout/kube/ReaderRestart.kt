@@ -14,7 +14,8 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Restarts the [picked] ones of the [readers] of the ConfigMap or the Secret [name]: workloads whose
- * containers read it as they started, before its last change. Each is sent what `kubectl rollout
+ * containers read it only as they start (a variable, a file mounted by its `subPath`), which they did
+ * before its last change. One that reads it from a volume gets the change by itself. Each is sent what `kubectl rollout
  * restart` sends, one after the other, once each was checked.
  */
 data class ReaderRestart(override val namespace: String, override val name: String, val readers: List<WorkloadRef>, val picked: List<WorkloadRef> = readers, val at: Instant = Instant.EPOCH) : ModuleWrite {
@@ -45,9 +46,9 @@ data class ReaderRestart(override val namespace: String, override val name: Stri
   override fun askedAt(now: Instant): ReaderRestart = copy(at = now.truncatedTo(ChronoUnit.SECONDS))
 
   override suspend fun send(api: WriteApi): Sent {
-    val reach = picked.map { it to TemplateReach.of(api.get(path(it))) }
+    val live = picked.map { it to api.get(path(it)) }
     // A paused Deployment takes the change and replaces no pod until it is resumed.
-    reach.firstOrNull { (_, r) -> r == TemplateReach.ONCE_RESUMED }?.let { (w, _) -> throw TxtException(txt(R.string.write_readers_paused, shown(w))) }
+    live.firstOrNull { (_, obj) -> obj.text("spec", "paused") == "true" }?.let { (w, _) -> throw TxtException(txt(R.string.write_readers_paused, shown(w))) }
     val body = """{"spec":{"template":{"metadata":{"annotations":{"kubectl.kubernetes.io/restartedAt":"$at"}}}}}"""
     val sent = mutableListOf<Sent>()
     for (w in picked) {
@@ -60,18 +61,9 @@ data class ReaderRestart(override val namespace: String, override val name: Stri
         throw PartlyDoneException(txt(R.string.write_readers_partly, shown(w), e.message.orEmpty(), done.joinToString(transform = ::shown)), e, copy(readers = readers - done, picked = picked - done))
       }
     }
-    val otherwise = reach.mapNotNull { (w, r) -> said(r)?.let { raw("${shown(w)}: ") + txt(it) } }
-    return sent.last().copy(ahead = sent.dropLast(1), caution = if (otherwise.isEmpty()) null else otherwise.joined("\n"))
+    val turns = live.mapNotNull { (w, obj) -> PodTurns.of(w.kind, obj)?.let { raw("${shown(w)}: ") + it } }
+    return sent.last().copy(ahead = sent.dropLast(1), caution = if (turns.isEmpty()) null else turns.joined("\n"))
   }
-
-  /** How a restart goes otherwise than pod after pod. */
-  private fun said(reach: TemplateReach): Int? =
-    when (reach) {
-      TemplateReach.ALL_AT_ONCE -> R.string.write_restart_recreate_effect
-      TemplateReach.FROM_PARTITION -> R.string.write_restart_partition_effect
-      TemplateReach.ONCE_DELETED -> R.string.write_restart_on_delete_effect
-      TemplateReach.ROLLOUT, TemplateReach.ONCE_RESUMED -> null
-    }
 
   private fun path(workload: WorkloadRef): String = ResourceTypes.forKind(workload.kind)!!.path(workload.namespace, workload.name)
 

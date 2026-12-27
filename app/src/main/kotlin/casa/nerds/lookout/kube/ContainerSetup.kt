@@ -30,7 +30,7 @@ object ContainerSetup {
       mounts(container, podSpec)?.let { row(R.string.machine_mounts, it) },
     )
 
-  /** The user and the group: what the container sets wins over what its pod sets. */
+  /** The user and the group, and whether the pod has users of its own: what the container sets wins over what its pod sets. */
   private fun user(container: JsonElement?, podSpec: JsonElement?): Txt? {
     fun set(field: String) = container.text("securityContext", field) ?: podSpec.text("securityContext", field)
     val user = set("runAsUser")
@@ -41,7 +41,9 @@ object ContainerSetup {
         set("runAsNonRoot") == "true" -> txt(R.string.runs_as_not_root)
         else -> null
       }
-    return joined(" · ", who, set("runAsGroup")?.let { txt(R.string.runs_as_group, it) })
+    // Its users are then nobody on the machine, root included.
+    val apart = if (podSpec.text("hostUsers") == "false") txt(R.string.runs_as_own_users) else null
+    return joined(" · ", who, set("runAsGroup")?.let { txt(R.string.runs_as_group, it) }, apart)
   }
 
   private fun privileges(container: JsonElement?): Txt? {

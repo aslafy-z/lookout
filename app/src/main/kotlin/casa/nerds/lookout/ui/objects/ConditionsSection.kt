@@ -31,6 +31,7 @@ import casa.nerds.lookout.ui.components.Hairline
 import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.HealthGlyph
 import casa.nerds.lookout.ui.components.SectionTitle
+import androidx.compose.ui.semantics.semantics
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.components.rememberNow
@@ -85,7 +86,7 @@ private val Verdict.health: Health
 /** What the condition means and for how long, then its type as the cluster writes it with its reason, then its message. */
 @Composable
 private fun ConditionRow(r: ConditionReading, now: Instant, key: String) {
-  Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+  Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     HealthGlyph(r.verdict.health, Modifier.padding(top = 4.dp))
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,7 +113,7 @@ private fun ConditionMessage(message: String, key: String) {
       maxLines = if (whole) Int.MAX_VALUE else MESSAGE_LINES,
       overflow = TextOverflow.Ellipsis,
       onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
-      modifier = Modifier.clickable(enabled = cut || whole) { whole = !whole },
+      modifier = if (cut || whole) Modifier.clickable { whole = !whole } else Modifier,
     )
   }
 }

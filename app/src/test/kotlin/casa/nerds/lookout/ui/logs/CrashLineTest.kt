@@ -1,5 +1,9 @@
 package casa.nerds.lookout.ui.logs
 
+import casa.nerds.lookout.kube.KubeClient
+import casa.nerds.lookout.testing.FakeServer
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -90,4 +94,16 @@ class CrashLineTest {
 
   @Test
   fun aRunThatWroteNothingHasNone() = assertNull(crashLine(emptyList()))
+
+  @Test
+  fun theLogOfARunThatGoesOnSaysNothingOfTheOneBefore() = runTest {
+    val server = FakeServer()
+    server.dispatcher = { request ->
+      if (request.url.queryParameter("previous") == "true") MockResponse(code = 400, body = """{"kind":"Status","code":400,"message":"previous terminated container \"app\" in pod \"web-1\" not found"}""")
+      else MockResponse(body = "listening on :8080")
+    }
+    val kube = KubeClient(server.url("").toString().trimEnd('/'), server.client)
+    assertEquals("listening on :8080", kube.crashLine("shop", "web-1", "app", previous = true))
+    assertNull(kube.crashLine("shop", "web-1", "app", previous = true, only = true))
+  }
 }

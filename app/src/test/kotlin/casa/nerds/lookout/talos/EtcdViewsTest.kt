@@ -24,6 +24,9 @@ class EtcdViewsTest {
   /** Whether etcd's member list answers: it does only with a leader. */
   private var leader = true
 
+  /** The machine that answers no call at all, if one is away. */
+  private var away: String? = null
+
   private val machines = listOf("cp-1" to "10.9.0.11", "cp-2" to "10.9.0.12", "cp-3" to "10.9.0.13")
 
   private fun member(name: String, address: String, type: String) =
@@ -44,6 +47,7 @@ class EtcdViewsTest {
     }
     fun failed(message: String) =
       Response.Builder().request(request).protocol(Protocol.HTTP_2).code(200).message("OK").header("grpc-status", "2").header("grpc-message", message.replace(" ", "%20")).body(Buffer().asResponseBody(Grpc.GRPC, 0)).build()
+    if (node != null && node == away) return@Interceptor failed("connection refused")
     when (method) {
       "EtcdMemberList" ->
         if (!leader) failed("etcdserver: no leader")
@@ -104,6 +108,16 @@ class EtcdViewsTest {
     assertEquals(2, reading.quorum)
     // Now's tile counts the members that answer, and says there is no leader.
     assertEquals(EtcdTile(2, noLeader = true), Etcd.tile(read))
+  }
+
+  @Test
+  fun theAlarmsAreToldWhenTheMachineAskedIsAway() = runBlocking {
+    away = "10.9.0.12"
+    val read = client.etcdViews("10.9.0.12")
+    assertFalse(read.listed)
+    assertEquals(setOf("NOSPACE"), read.alarms)
+    away = null
+    assertEquals(setOf("NOSPACE"), client.etcdViews("10.9.0.11").alarms)
   }
 
   @Test

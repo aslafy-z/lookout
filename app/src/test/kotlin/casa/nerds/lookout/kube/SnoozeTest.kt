@@ -45,6 +45,21 @@ class SnoozeTest {
     ArgoModule.item(name, "argo", "Unknown", health, condition, message)
 
   @Test
+  fun aWorkloadThatWaitsForAPersonBringsItsMachineBack() {
+    fun machine(vararg held: HeldPods) = AttentionItem.NodeNotReady(KubeNode(NodeMeta(name = "n1")), held = held.toList())
+    val web = HeldPods(WorkloadRef("Deployment", "shop", "web"), listOf("web-a"))
+    val db = HeldPods(WorkloadRef("StatefulSet", "shop", "db"), listOf("db-0"), blocked = true)
+    for (duration in listOf(hour, null)) {
+      val snoozes = Snoozes.of(listOf(machine()), now, duration)
+      assertEquals(snoozes, Snoozes.live(snoozes, listOf(machine(web)), now + 1))
+      assertEquals(emptyMap<String, Snooze>(), Snoozes.live(snoozes, listOf(machine(web, db)), now + 1))
+      // It was there when the machine was snoozed.
+      val known = Snoozes.of(listOf(machine(db)), now, duration)
+      assertEquals(known, Snoozes.live(known, listOf(machine(web, db)), now + 1))
+    }
+  }
+
+  @Test
   fun anArgoAppIsSnoozedByAppAndTrouble() {
     val slow = ArgoModule.item("roll", "argo", "Synced", "Progressing", progressingSince = "2026-12-02T08:00:00Z")
     val blind = ArgoModule.item("blind", "argo", "Synced", "Unknown")

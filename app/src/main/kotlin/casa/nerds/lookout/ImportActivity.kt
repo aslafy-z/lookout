@@ -30,11 +30,15 @@ class ImportActivity : Activity() {
   private fun take(intent: Intent) {
     val stream = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
     when (val handed = HandedOver.of(intent.action, intent.getCharSequenceExtra(Intent.EXTRA_TEXT), stream?.toString(), intent.dataString)) {
-      is HandedOver.Text -> deliver(Incoming.ofBytes(handed.text.toByteArray()))
-      // A provider may be slow (a drive in the cloud): it is read off the main thread.
-      is HandedOver.File -> thread { Incoming.ofStream { contentResolver.openInputStream(Uri.parse(handed.uri)) }.let { runOnUiThread { deliver(it) } } }
+      // A text may be long and a provider slow (a drive in the cloud): both are read off the main thread.
+      is HandedOver.Text -> read { Incoming.ofBytes(handed.text.toByteArray()) }
+      is HandedOver.File -> read { Incoming.ofStream { contentResolver.openInputStream(Uri.parse(handed.uri)) } }
       HandedOver.Nothing -> deliver(Incoming.ofBytes(null))
     }
+  }
+
+  private fun read(what: () -> Incoming) {
+    thread { what().let { runOnUiThread { deliver(it) } } }
   }
 
   private fun deliver(incoming: Incoming) {

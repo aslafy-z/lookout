@@ -30,6 +30,10 @@ data class ConditionReading(val type: String, val status: String, val verdict: V
   val written: String
     get() = "$type=$status"
 
+  /** How a list names it: its type alone while it holds, as `kubectl describe` heads it, else with its status. */
+  val told: String
+    get() = if (status == "True") type else written
+
   /** What it is called beside others: its type while it holds, else what that means ("In use" for Unused=False). */
   val short: Txt
     get() = if (status == "True") raw(type) else words ?: raw(written)
@@ -49,6 +53,7 @@ object ConditionReadings {
     val yes = c.status == "True"
     return when {
       c.neutral || c.type.substringAfterLast('/') in FACTS || (!yes && c.reason in AT_REST) -> Verdict.FINE
+      !yes && c.reason in ON_ITS_WAY -> Verdict.WAITING
       // Over because it failed, or under way for good as what it waits for failed.
       c.type in PASSING -> if (stopped(c)) Verdict.LOOK else if (yes) Verdict.WAITING else Verdict.FINE
       c.type in ALARMS -> if (yes) Verdict.LOOK else Verdict.FINE
@@ -100,9 +105,9 @@ object ConditionReadings {
   /** Named after a problem that stops the object, not one it lives with. */
   private val BREAKS = setOf("Failed", "Stalled", "ReplicaFailure", "NotReady")
 
-  /** True while a controller, the kubelet or the person who looks after a machine works on it, False once it is done or was not needed. */
+  /** True while a controller, the kubelet, the cloud or the person who looks after a machine works on it, False once it is done or was not needed. */
   private val UNDER_WAY =
-    setOf("Reconciling", "Issuing", "Resizing", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress")
+    setOf("Reconciling", "Issuing", "Resizing", "ModifyingVolume", "AllContainersRestarting", "GracefulNodeShutdownInProgress", "DrainInProgress", "MaintenanceInProgress", "VMEventScheduled")
 
   /** Named after what the object waits for: fine when False. */
   private val WAITS = setOf("FileSystemResizePending", "DisruptionTarget", "NamespaceContentRemaining", "NamespaceFinalizersRemaining", "NonStructuralSchema")
@@ -110,16 +115,19 @@ object ConditionReadings {
   /**
    * What an object goes through, True while it does: False, or Unknown as nobody ever asked for it, is an object
    * at rest. An autoscaler paused by a person, a cluster that adds or replaces machines, a volume being restored, a
-   * pod given other requests or limits.
+   * pod given other requests or limits, volumes a job leaves for its next run.
    */
   private val PASSING =
-    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress")
+    setOf("Paused", "RollingUpdate", "RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Deleting", "Restore", "WaitForBackingImage", "OfflineRebuilding", "ReplacementHeld", "HeldByOtherRun", "PodResizeInProgress", "VolumesSkipped")
 
   /** What is out of the ordinary, True once it is there: an autoscaler that lost its metric and keeps to a set count, a warning of the operator. */
   private val ALARMS = setOf("Fallback", "TooManySnapshots", "MassDeletionHeld", "FanoutCapped", "TimezoneDefaultAmbiguous", "Warning", "ReconciliationPaused", "Dangling", "SchedulingBlocked")
 
   /** Why a condition is False on an object with nothing to do: an autoscaler whose workload is at 0, on purpose or as no trigger is active, a revision without traffic. */
   private val AT_REST = setOf(Autoscalers.DISABLED, "ScalerNotActive", "ScalerCooldown", "NoTraffic")
+
+  /** What a controller gives as the reason both ways, where False only says that an update is not over. */
+  private val ON_ITS_WAY = setOf("RolloutCompleted", "RolloutHealthy")
 
   /** Why a condition is False on an object whose turn has not come: a Job its queue has no room for yet. */
   private val NOT_YET = setOf("Pending", "Waiting", "InProgress", "Progressing")

@@ -4,6 +4,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import casa.nerds.lookout.store.DraftId
 import casa.nerds.lookout.store.DraftStore
 import casa.nerds.lookout.store.SecretBox
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
@@ -94,10 +96,45 @@ class YamlDraftsTest {
   }
 
   @Test
+  fun aTextKeptOverANewerObjectRemembersTheOneItWasWrittenFrom() {
+    val draft = type("kind: ConfigMap\ndata: {}\n")
+    val newer = JsonObject(live + ("kept" to JsonPrimitive(true)))
+    draft.rebase(newer, keepText = true)
+    assertEquals(listOf(newer, live), listOf(draft.base, draft.written))
+    draft.rebase(newer, keepText = false)
+    assertEquals(newer, draft.written)
+  }
+
+  @Test
   fun aTextThatMayHoldACredentialStaysInMemory() {
     type("kind: ConfigMap\ndata: {}\n")
     // The person goes on to write a Secret in the same text.
     type("kind: ConfigMap\n---\nkind: Secret\nstringData: {a: b}\n")
+    assertTrue(YamlDrafts.has(id))
+    restart()
+    assertFalse(YamlDrafts.has(id))
+  }
+
+  @Test
+  fun aTextWithTheLoginOfAnAddressStaysInMemory() {
+    type("kind: ConfigMap\ndata: {database: 'postgres://db/web'}\n")
+    restart()
+    assertTrue("an address without a login", YamlDrafts.has(id))
+    type("kind: ConfigMap\ndata: {database: 'postgres://web:not-a-real-one@db/web'}\n")
+    restart()
+    assertFalse("a login typed", YamlDrafts.has(id))
+  }
+
+  @Test
+  fun aTextWrittenFromAnObjectWithALoginStaysInMemory() {
+    val base = buildJsonObject {
+      put("kind", "ConfigMap")
+      put("data", buildJsonObject { put("database", "postgres://web:not-a-real-one@db/web") })
+    }
+    val draft = YamlDrafts.of(id, base)
+    draft.type(TextFieldValue(draft.value.text + "# a note\n"))
+    assertFalse(draft.value.text, "not-a-real" in draft.value.text)
+    YamlDrafts.keep(id, draft, draft.kept())
     assertTrue(YamlDrafts.has(id))
     restart()
     assertFalse(YamlDrafts.has(id))

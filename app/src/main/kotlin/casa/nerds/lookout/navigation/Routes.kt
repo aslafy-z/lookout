@@ -22,16 +22,17 @@ fun objectKeyOf(group: String, kind: String, namespace: String?, name: String, c
 }
 
 /**
- * What the page of a machine, a volume or a StorageClass is read with: they are outside every
- * namespace, so refused to credentials held to some. Null for any other object.
+ * What the page of an object outside every namespace (a machine, a StorageClass, a ClusterRole) is
+ * read with: such an object is refused to credentials held to some namespaces. Its kind is one of
+ * [catalog], else a built-in one. Null for an object in a namespace, for a kind neither knows, and
+ * for a Namespace, whose page tells what is in it.
  */
-fun rightToOpen(key: ObjectKey): Right? =
-  when (key.kind to key.group.orEmpty()) {
-    "Node" to "" -> Right("get", "", "nodes", key.name)
-    "PersistentVolume" to "" -> Right("get", "", "persistentvolumes", key.name)
-    "StorageClass" to "storage.k8s.io" -> Right("get", "storage.k8s.io", "storageclasses", key.name)
-    else -> null
-  }
+fun rightToOpen(key: ObjectKey, catalog: ApiCatalog?): Right? {
+  if (key.namespace != null || key.builtIn == "Namespace") return null
+  val group = key.group.orEmpty()
+  val type = catalog?.find(key.kind, group)?.type ?: ResourceTypes.forKind(key.kind)?.takeIf { it.group == group }
+  return type?.takeIf { !it.namespaced }?.let { Right("get", it.group, it.plural, key.name) }
+}
 
 /** The integration screen an object has in place of the object page, when Lookout has one ([IntegrationModules.screenOf]), whichever way it was reached. */
 fun integrationScreen(key: ObjectKey): IntegrationScreen? = IntegrationModules.screenOf(key)

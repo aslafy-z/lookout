@@ -139,6 +139,9 @@ fun MutableList<NavKey>.openInPanes(owner: NavKey, target: NavKey, docked: Boole
     }
   }
 
+/** Whether the pages open are left by their cluster: [now] is in use where [last] was, and not through a link ([linked]), which opened pages of its own. */
+fun leavesPages(last: String?, now: String?, linked: String?): Boolean = last != null && now != last && (now == null || now != linked)
+
 /** The pages that read the cluster in use close, after a switch to another: the tabs, Settings, the clusters' pages and the licenses stay. */
 fun MutableList<NavKey>.closeClusterPages() {
   val root = firstOrNull() ?: return
@@ -158,6 +161,9 @@ fun List<NavKey>.shellClosedBy(change: MutableList<NavKey>.() -> Unit): ShellKey
   val after = toMutableList().apply(change)
   return shells.firstOrNull { it !in after }
 }
+
+/** The shell open in this stack that a link, or another cluster, closes only once the person agrees ([asksBeforeClosing]). */
+fun List<NavKey>.shellToLeave(open: ShellPlace?, cluster: String?): ShellKey? = filterIsInstance<ShellKey>().firstOrNull { it.asksBeforeClosing(open, cluster) }
 
 /**
  * Whether closing this shell asks first. A node shell always does: its pod outlives it. A Talos

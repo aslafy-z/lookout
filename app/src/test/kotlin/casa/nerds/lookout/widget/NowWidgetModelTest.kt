@@ -69,6 +69,18 @@ class NowWidgetModelTest {
   }
 
   @Test
+  fun whatOnlyTheAppReadsSaysWhenItWasSeenOnceThatIsLongAgo() {
+    val volume = AttentionItem.VolumeFilling("db", "pg-main-1", 91, null, 91, 100, listOf("pg-main-1"))
+    val disk = AttentionItem.NodePressure("w1", emptyList())
+    fun seen(appReadAt: Long?) =
+      one(snapshot(listOf(failing("api"), AttentionItem.NodePressure("w1", listOf("DiskPressure")))).copy(volumes = listOf(volume, disk), appReadAt = appReadAt), emptyMap(), namesHidden = false).items.associate { it.name.en() to it.seenAt }
+    val old = NOW - RefreshSchedule.OLD_AFTER - 1
+    assertEquals("the pressure of the machine was just read", mapOf("api" to null, "pg-main-1" to old, "w1" to null), seen(old))
+    assertEquals(setOf(null), seen(NOW - 60_000).values.toSet())
+    assertEquals("saved by the app, as the line of its age says", setOf(null), seen(null).values.toSet())
+  }
+
+  @Test
   fun leavesSnoozedItemsOutAsNowDoes() {
     val snoozed = cordoned("w1")
     val snoozes = mapOf(snoozed.id.key to Snooze(until = NOW + 60_000))

@@ -102,19 +102,31 @@ class RoutesTest {
 
   @Test
   fun anObjectOutsideEveryNamespaceOpensWithARightOfItsOwn() {
-    assertEquals(Right("get", "", "nodes", "node-1"), rightToOpen(ObjectKey("Node", null, "node-1")))
-    assertEquals(Right("get", "", "persistentvolumes", "pv-1"), rightToOpen(ObjectKey("PersistentVolume", null, "pv-1")))
-    assertEquals(Right("get", "storage.k8s.io", "storageclasses", "fast"), rightToOpen(ObjectKey("StorageClass", null, "fast", "storage.k8s.io")))
-    assertNull("in a namespace", rightToOpen(ObjectKey("Service", "shop", "web")))
-    assertNull("its page tells what is in it", rightToOpen(ObjectKey("Namespace", null, "shop")))
-    assertNull("another group's Node", rightToOpen(ObjectKey("Node", null, "node-1", "example.com")))
+    val catalog =
+      ApiCatalog(
+        listOf(
+          ApiKind(ResourceType("PriorityClass", "scheduling.k8s.io", "v1", "priorityclasses", namespaced = false), "priorityclass", emptyList()),
+          ApiKind(ResourceType("ClusterIssuer", "cert-manager.io", "v1", "clusterissuers", namespaced = false), "clusterissuer", emptyList()),
+          ApiKind(ResourceType("Issuer", "cert-manager.io", "v1", "issuers", namespaced = true), "issuer", emptyList()),
+        )
+      )
+    assertEquals(Right("get", "scheduling.k8s.io", "priorityclasses", "high"), rightToOpen(ObjectKey("PriorityClass", null, "high", "scheduling.k8s.io"), catalog))
+    assertEquals(Right("get", "cert-manager.io", "clusterissuers", "acme"), rightToOpen(ObjectKey("ClusterIssuer", null, "acme", "cert-manager.io"), catalog))
+    // The built-in kinds need no catalog.
+    assertEquals(Right("get", "", "nodes", "node-1"), rightToOpen(ObjectKey("Node", null, "node-1"), null))
+    assertEquals(Right("get", "", "persistentvolumes", "pv-1"), rightToOpen(ObjectKey("PersistentVolume", null, "pv-1"), catalog))
+    assertNull("in a namespace", rightToOpen(ObjectKey("Service", "shop", "web"), catalog))
+    assertNull("in a namespace its key does not give", rightToOpen(ObjectKey("Issuer", null, "acme", "cert-manager.io"), catalog))
+    assertNull("its page tells what is in it", rightToOpen(ObjectKey("Namespace", null, "shop"), catalog))
+    assertNull("another group's Node", rightToOpen(ObjectKey("Node", null, "node-1", "example.com"), catalog))
+    assertNull("not known yet", rightToOpen(ObjectKey("PriorityClass", null, "high", "scheduling.k8s.io"), null))
   }
 
   @Test
   fun aViewerOfOneNamespaceDoesNotOpenItsMachines() {
     val held = NamespaceRules.parse("""{"status":{"incomplete":false,"resourceRules":[{"verbs":["get","list"],"apiGroups":[""],"resources":["pods"]}]}}""")
     val wide = NamespaceRules.parse("""{"status":{"incomplete":false,"resourceRules":[{"verbs":["get"],"apiGroups":[""],"resources":["nodes"]}]}}""")
-    val right = rightToOpen(ObjectKey("Node", null, "node-1"))!!
+    val right = rightToOpen(ObjectKey("Node", null, "node-1"), null)!!
     assertFalse(held.allows(right))
     assertTrue(wide.allows(right))
     assertTrue(NamespaceRules.UNKNOWN.allows(right))

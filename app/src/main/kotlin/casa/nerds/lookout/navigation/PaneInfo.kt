@@ -113,8 +113,8 @@ private const val REST_SETTLE_MS = 1_500L
 @Composable fun isSelected(target: NavKey?): Boolean = target != null && target.toString() in LocalPane.current.selected
 
 /**
- * Switches to another cluster, as the cluster switchers do. In two panes a shell open beside the
- * list would close with the switch: the person is asked first. Provided by the app around its
- * whole navigation, the rail included: a switcher composed without it is a fault.
+ * Switches to another cluster, as the cluster switchers do. A shell that is open would close with
+ * the switch: the person is asked first. Provided by the app around its whole navigation, the rail
+ * included, and the sheet of an import: a switcher composed without it is a fault.
  */
 val LocalClusterSwitch = staticCompositionLocalOf<(StoredCluster) -> Unit> { error("No cluster switch provided") }

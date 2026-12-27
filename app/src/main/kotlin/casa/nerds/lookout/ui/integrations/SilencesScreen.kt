@@ -2,6 +2,7 @@ package casa.nerds.lookout.ui.integrations
 
 import androidx.annotation.StringRes
 import casa.nerds.lookout.integrations.AlertmanagerModule
+import casa.nerds.lookout.kube.instant
 import casa.nerds.lookout.ui.components.rememberActionsOff
 import casa.nerds.lookout.ui.components.reason
 import casa.nerds.lookout.ui.components.EmptyNote
@@ -64,10 +65,11 @@ import casa.nerds.lookout.ui.components.Health
 import casa.nerds.lookout.ui.components.LoadContent
 import casa.nerds.lookout.ui.components.PageAction
 import casa.nerds.lookout.ui.components.ScreenHeader
+import casa.nerds.lookout.ui.components.SectionTitle
 import casa.nerds.lookout.ui.components.Selectable
 import casa.nerds.lookout.ui.components.StatusPill
-import casa.nerds.lookout.ui.components.ago
 import casa.nerds.lookout.ui.components.agoPhrase
+import casa.nerds.lookout.ui.components.lasted
 import casa.nerds.lookout.ui.components.text
 import casa.nerds.lookout.ui.theme.LookoutTheme
 import casa.nerds.lookout.ui.theme.Mono
@@ -166,8 +168,8 @@ private fun SilenceCard(silence: AmSilence, state: SilenceState, alerts: List<Am
 /** From when to when [silence] runs, on the phone's clock; null when Alertmanager gives neither. */
 @Composable
 private fun span(silence: AmSilence, now: Instant): String? {
-  val starts = Silences.instant(silence.startsAt) ?: return null
-  val ends = Silences.instant(silence.endsAt) ?: return null
+  val starts = instant(silence.startsAt) ?: return null
+  val ends = instant(silence.endsAt) ?: return null
   return stringResource(R.string.silence_span, clockOf(starts, now).text(), clockOf(ends, now).text())
 }
 
@@ -175,9 +177,9 @@ private fun span(silence: AmSilence, now: Instant): String? {
 @Composable
 private fun timing(silence: AmSilence, state: SilenceState, now: Instant): String? =
   when (state) {
-    SilenceState.ACTIVE -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, ago(now, it)) }
-    SilenceState.PENDING -> Silences.instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, ago(now, it)) }
-    SilenceState.EXPIRED -> Silences.instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
+    SilenceState.ACTIVE -> instant(silence.endsAt)?.let { stringResource(R.string.silence_ends_in, lasted(now, it)) }
+    SilenceState.PENDING -> instant(silence.startsAt)?.let { stringResource(R.string.silence_starts_in, lasted(now, it)) }
+    SilenceState.EXPIRED -> instant(silence.endsAt)?.let { stringResource(R.string.silence_ended, agoPhrase(it, now)) }
   }
 
 /** One silence: its state, comment, author, times and matchers, the alerts it covers; Longer and Expire, or the same again once it is over. */
@@ -252,8 +254,8 @@ private enum class SilenceAsk(@StringRes val label: Int) {
 
 @Composable
 private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List<AmAlert>?, now: Instant, navigate: (NavKey) -> Unit) {
-  val starts = Silences.instant(silence.startsAt)
-  val ends = Silences.instant(silence.endsAt)
+  val starts = instant(silence.startsAt)
+  val ends = instant(silence.endsAt)
   val covered = remember(silence, alerts) { alerts?.let { Silences.covered(silence, it, now) } }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     item(key = "state") {
@@ -288,7 +290,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     }
     item(key = "matchers") {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.silence_matchers), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        SectionTitle(stringResource(R.string.silence_matchers))
         Surface(shape = Corners.card, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
           Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
             silence.matchers.forEachIndexed { i, m ->
@@ -305,7 +307,7 @@ private fun SilenceContent(silence: AmSilence, state: SilenceState, alerts: List
     if (state != SilenceState.EXPIRED && covered != null) {
       item(key = "covered") {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+          SectionTitle(stringResource(if (state == SilenceState.ACTIVE) R.string.silence_covered_title else R.string.silence_would_cover_title))
           Text(
             if (covered.isEmpty()) stringResource(R.string.silence_covered_none)
             else pluralStringResource(if (state == SilenceState.ACTIVE) R.plurals.silence_covers else R.plurals.silence_would_cover, covered.size, covered.size),

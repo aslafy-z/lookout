@@ -274,6 +274,37 @@ class DrainTest {
   }
 
   @Test
+  fun aPodThatTakesANodePerCopyHasNowhereToGoOnceEachHasOne() {
+    fun node(name: String, zone: String, cordoned: Boolean = false) =
+      json(
+        """{"metadata":{"name":"$name","labels":{"kubernetes.io/hostname":"$name","topology.kubernetes.io/zone":"$zone"}},"spec":{"unschedulable":$cordoned},"status":{"conditions":[{"type":"Ready","status":"True"}]}}"""
+      )
+    fun line(name: String, node: String?, app: String = "web", status: String = "Running", namespace: String = "shop") = PodSummary(namespace, name, node, status, 1, 1, 0, meta = PodMeta(labels = mapOf("app" to app)))
+    fun apart(key: String = "kubernetes.io/hostname", app: String = "web", more: String = "") =
+      ""","affinity":{"podAntiAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":[{"topologyKey":"$key","labelSelector":{"matchLabels":{"app":"$app"}}$more}]}}"""
+    val nodes = listOf(node("n1", "a"), node("n2", "a"), node("n3", "b"))
+    fun of(extra: String, vararg lines: PodSummary, among: List<JsonObject> = nodes) = Drain.plan("n1", false, listOf(pod("web-1", extra = extra)), emptyList(), among, everywhere = listOf(line("web-1", "n1")) + lines)
+    val full = arrayOf(line("web-2", "n2"), line("web-3", "n3"))
+
+    assertEquals(Nowhere.APART, of(apart(), *full).pods.single().nowhere)
+    assertEquals("it asks for no room", emptyList<ToPlace>(), of(apart(), *full).toPlace)
+    val free = of(apart(), line("web-2", "n2"))
+    assertEquals("n3 has none", null to listOf("n3"), free.pods.single().nowhere to free.toPlace.single().nodes)
+    assertEquals("one that ended, one without a node", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", status = "Completed"), line("web-4", null)).pods.single().nowhere)
+    assertEquals("one that failed for good", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", status = "Error").copy(ended = true)).pods.single().nowhere)
+    assertEquals("of another namespace", null, of(apart(), line("web-2", "n2"), line("web-3", "n3", namespace = "blog")).pods.single().nowhere)
+    val blog = arrayOf(line("web-2", "n2", namespace = "blog"), line("web-3", "n3", namespace = "blog"))
+    assertEquals(Nowhere.APART, of(apart(more = ""","namespaces":["blog"]"""), *blog).pods.single().nowhere)
+    assertEquals("of every namespace", Nowhere.APART, of(apart(more = ""","namespaceSelector":{}"""), *blog).pods.single().nowhere)
+    assertEquals("of namespaces not known here", null, of(apart(more = ""","namespaceSelector":{"matchLabels":{"team":"a"}}"""), *full).pods.single().nowhere)
+    assertEquals("a pod of the zone of n1, one of the other", Nowhere.APART, of(apart("topology.kubernetes.io/zone"), *full).pods.single().nowhere)
+    assertEquals("its own zone, once it left", null, of(apart("topology.kubernetes.io/zone"), line("web-3", "n3")).pods.single().nowhere)
+    assertEquals("a label no node has", null, of(apart("rack"), *full).pods.single().nowhere)
+    assertEquals("n3 is cordoned, n2 taken", Nowhere.APART, of(apart(), line("web-2", "n2"), among = nodes.dropLast(1) + node("n3", "b", cordoned = true)).pods.single().nowhere)
+    assertEquals("nothing keeps it", null, of("", *full).pods.single().nowhere)
+  }
+
+  @Test
   fun aWorkloadWithoutACopyElsewhereIsDownWhileItsPodMoves() {
     fun line(name: String, node: String, owner: String = "StatefulSet", ready: Int = 1) =
       PodSummary("shop", name, node, "Running", ready, 1, 0, meta = PodMeta(ownerReferences = listOf(OwnerReference(owner, "own-" + name.substringBefore('-'), controller = true))))

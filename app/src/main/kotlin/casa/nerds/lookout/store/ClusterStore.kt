@@ -16,6 +16,7 @@ import casa.nerds.lookout.kube.ExecPluginException
 import casa.nerds.lookout.kube.Impersonation
 import casa.nerds.lookout.kube.KubeconfigException
 import casa.nerds.lookout.kube.ResolvedContext
+import casa.nerds.lookout.kube.ServerAddress
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -47,18 +48,22 @@ data class StoredCluster(
   val ends: CertificateEnd? = null,
   /** Who the kubeconfig's user acts as (`as`, `as-groups`, `as-uid`, `as-user-extra`): the Act as setting until the person changes it. */
   val kubeconfigActAs: Impersonation = Impersonation.NONE,
-  /** The server its kubeconfig names, known for a context with a [problem] too. */
+  /** The server its kubeconfig names, known for a context with a [problem] too; [server] is another one when the person gave it. */
   val address: String? = server,
   /** The namespaces its kubeconfig names for the same server and user ([Kubeconfig.namespacesBeside]). */
   val namespacesBeside: List<String> = emptyList(),
 ) {
-  /** True when [problem] is an exec plugin Lookout does not know. */
-  val execPlugin: Boolean
-    get() = execProgram != null
-
   /** True when it takes a sign-in, at a cloud or an issuer, before it opens. */
   val signsIn: Boolean
     get() = cloud != null || oidcIssuer != null
+
+  /** True when the person gave it another address than its kubeconfig's. */
+  val moved: Boolean
+    get() = server != null && server != address
+
+  /** True when its address is the device itself, which only a tunnel on it makes right, and no proxy takes it elsewhere. */
+  val here: Boolean
+    get() = way?.proxy == null && server?.let(ServerAddress::here) == true
 
   /** Stable id for what is kept per cluster: recents, pins, integrations, Talos pairing. */
   val key: String
@@ -88,7 +93,7 @@ data class UnreadableFile(
 /**
  * Imported kubeconfigs, encrypted at rest, and which context is in use. The files are kept in
  * [dir], sealed by [box]; the selection, the read-only set, the added namespaces, the names, the
- * colors and who each cluster acts as in [prefs].
+ * colors, the addresses given and who each cluster acts as in [prefs].
  */
 class ClusterStore internal constructor(private val dir: File, private val prefs: SharedPreferences, private val box: SecretBox) {
 
@@ -114,8 +119,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   /** Keys of the clusters set read-only: Lookout sends those no change and opens no shell in them. */
   val readOnly: StateFlow<Set<String>> = _readOnly.asStateFlow()
 
-  private val _namespaces =
-    MutableStateFlow(prefs.all.filterKeys { it.startsWith(KEY_NAMESPACES) }.mapKeys { it.key.removePrefix(KEY_NAMESPACES) }.mapValues { (it.value as? String).orEmpty().split(',').filter(String::isNotEmpty) })
+  private val _namespaces = MutableStateFlow(namespacesUnder(KEY_NAMESPACES))
 
   /**
    * The namespaces the person added to each cluster, by its key: read, after the one of the
@@ -124,10 +128,33 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   val namespaces: StateFlow<Map<String, List<String>>> = _namespaces.asStateFlow()
 
   /** Keeps [namespaces] for the cluster [clusterKey], in the order given. */
-  fun setNamespaces(clusterKey: String, namespaces: List<String>) {
+  fun setNamespaces(clusterKey: String, namespaces: List<String>) = keepNamespaces(_namespaces, KEY_NAMESPACES, clusterKey, namespaces)
+
+  private val _namedNamespaces = MutableStateFlow(namespacesUnder(KEY_NAMED_NAMESPACES))
+
+  /** The namespaces the imports of each cluster named beside the one of its context, by its key: one it does not read was removed by hand. */
+  val namedNamespaces: StateFlow<Map<String, List<String>>> = _namedNamespaces.asStateFlow()
+
+  /**
+   * An import names [namespaces] for the cluster [clusterKey]: it reads those from now on, but for the ones an
+   * earlier import named, which it reads already unless the person removed them. Whether there was any to add.
+   */
+  fun takeNamespaces(clusterKey: String, namespaces: List<String>): Boolean {
+    val named = _namedNamespaces.value[clusterKey].orEmpty()
+    val new = namespaces - named.toSet()
+    if (new.isEmpty()) return false
+    keepNamespaces(_namedNamespaces, KEY_NAMED_NAMESPACES, clusterKey, named + new)
+    setNamespaces(clusterKey, _namespaces.value[clusterKey].orEmpty() + new)
+    return true
+  }
+
+  private fun namespacesUnder(prefix: String): Map<String, List<String>> =
+    prefs.all.filterKeys { it.startsWith(prefix) }.mapKeys { it.key.removePrefix(prefix) }.mapValues { (it.value as? String).orEmpty().split(',').filter(String::isNotEmpty) }
+
+  private fun keepNamespaces(held: MutableStateFlow<Map<String, List<String>>>, prefix: String, clusterKey: String, namespaces: List<String>) {
     val kept = namespaces.distinct()
-    prefs.edit().apply { if (kept.isEmpty()) remove(KEY_NAMESPACES + clusterKey) else putString(KEY_NAMESPACES + clusterKey, kept.joinToString(",")) }.apply()
-    _namespaces.value = if (kept.isEmpty()) _namespaces.value - clusterKey else _namespaces.value + (clusterKey to kept)
+    prefs.edit().apply { if (kept.isEmpty()) remove(prefix + clusterKey) else putString(prefix + clusterKey, kept.joinToString(",")) }.apply()
+    held.value = if (kept.isEmpty()) held.value - clusterKey else held.value + (clusterKey to kept)
   }
 
   private val _names = MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_NAME) && v is String) k.removePrefix(KEY_NAME) to v else null }.toMap())
@@ -183,6 +210,24 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     _actAs.value = if (kept == null) _actAs.value - clusterKey else _actAs.value + (clusterKey to kept)
   }
 
+  private val _servers = MutableStateFlow(prefs.all.mapNotNull { (k, v) -> if (k.startsWith(KEY_SERVER) && v is String) k.removePrefix(KEY_SERVER) to v else null }.toMap())
+
+  /**
+   * Has the cluster [clusterKey] reached at [address] in place of the `server` of its
+   * kubeconfig, which is never changed. Null, or what the kubeconfig says, goes back to it.
+   */
+  suspend fun setServer(clusterKey: String, address: String?) =
+    withContext(Dispatchers.IO) {
+      val written = _clusters.value.firstOrNull { it.key == clusterKey }?.address
+      keepServer(clusterKey, address?.let(ServerAddress::typed)?.takeIf { it != written })
+      refresh()
+    }
+
+  private fun keepServer(clusterKey: String, address: String?) {
+    prefs.edit().apply { if (address == null) remove(KEY_SERVER + clusterKey) else putString(KEY_SERVER + clusterKey, address) }.apply()
+    _servers.value = if (address == null) _servers.value - clusterKey else _servers.value + (clusterKey to address)
+  }
+
   private val loaded = CompletableDeferred<Unit>()
 
   suspend fun load() =
@@ -205,7 +250,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     withContext(Dispatchers.IO) {
       val config = Kubeconfig.parse(text)
       if (config.contexts.isEmpty()) throw KubeconfigException(txt(R.string.kubeconfig_no_context), fix = txt(R.string.kubeconfig_fix_export))
-      val plan = KubeImport.plan(_clusters.value, config.servers)
+      val plan = KubeImport.plan(_clusters.value, config.servers, config.ways)
       // Every text is made before any is written: a file that cannot be read again leaves all as they are.
       val own = UUID.randomUUID().toString()
       val written =
@@ -253,7 +298,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
   suspend fun remove(fileId: String): List<String> =
     withContext(Dispatchers.IO) {
       val listed = _clusters.value.filter { it.fileId == fileId }.map { it.key }
-      val kept = (_readOnly.value + _namespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys).filter { it.startsWith("$fileId/") }
+      val kept = (_readOnly.value + _namespaces.value.keys + _namedNamespaces.value.keys + _names.value.keys + _colors.value.keys + _actAs.value.keys + _servers.value.keys).filter { it.startsWith("$fileId/") }
       val gone = (listed + kept).distinct()
       if (fileId == DEMO_FILE) prefs.edit().putBoolean(KEY_DEMO, false).apply() else File(dir, "$fileId.enc").deleteWhole()
       val wasSelected = _selected.value?.fileId == fileId
@@ -261,9 +306,11 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
       keepReadOnly(_readOnly.value - gone.toSet())
       gone.forEach {
         setNamespaces(it, emptyList())
+        keepNamespaces(_namedNamespaces, KEY_NAMED_NAMESPACES, it, emptyList())
         setName(it, null)
         setColor(it, null)
         setActAs(it, null)
+        keepServer(it, null)
       }
       refresh()
       if (wasSelected) _clusters.value.firstOrNull { it.problem == null }?.let(::select)
@@ -271,7 +318,10 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
     }
 
   suspend fun resolve(cluster: StoredCluster): ResolvedContext =
-    withContext(Dispatchers.IO) { read(cluster.fileId).resolve(cluster.context) }
+    withContext(Dispatchers.IO) {
+      val written = read(cluster.fileId).resolve(cluster.context)
+      _servers.value[cluster.key]?.let(written::movedTo) ?: written
+    }
 
   private fun read(fileId: String): Kubeconfig = Kubeconfig.parse(open(fileId))
 
@@ -295,7 +345,7 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
           StoredCluster(
             fileId = id,
             context = named.name,
-            server = resolved.getOrNull()?.server,
+            server = resolved.getOrNull()?.let { _servers.value["$id/${named.name}"] ?: it.server },
             problem = (failure as? ConfigException)?.what ?: failure?.txt(),
             fix = (failure as? ConfigException)?.fix,
             execProgram = (resolved.exceptionOrNull() as? ExecPluginException)?.program,
@@ -326,6 +376,12 @@ class ClusterStore internal constructor(private val dir: File, private val prefs
 
     /** Followed by a cluster's key: its added namespaces, joined by commas, which no namespace name holds. */
     private const val KEY_NAMESPACES = "namespaces|"
+
+    /** Followed by a cluster's key: the namespaces its imports named, joined the same way. */
+    private const val KEY_NAMED_NAMESPACES = "named_namespaces|"
+
+    /** Followed by a cluster's key: the address the person gave it. */
+    private const val KEY_SERVER = "server|"
 
     /** Followed by a cluster's key: the name the person gave it. */
     private const val KEY_NAME = "name|"
