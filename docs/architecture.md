@@ -497,6 +497,11 @@ package `casa.nerds.lookout`).
   link to the node when it is gone. A reboot is held the same way from the
   moment the machine took it (`Drains.reboot`), but runs in the app's scope,
   as nothing on screen has to last until the machine is back.
+- `shell/ShellService.kt`: the foreground service, of the same type, that
+  keeps the process running while a shell session of `data/OpenShells.kt` is
+  open. Android freezes a cached app after ten seconds and closes its TCP
+  sockets, which would end every shell left for another app. It holds no
+  shell longer than `data/ShellWindow.kt` allows.
 - `talos/`: talosconfig parsing and the Talos API client. Talos client keys are
   Ed25519 up to Talos 1.14, which Android's TLS stack cannot sign with, and
   EC on a cluster made with 1.15, so this connection uses

@@ -2915,7 +2915,7 @@
     <string name="cluster_node_shells_failed">Node shell pods could not be listed: %1$s</string>
     <string name="shell_mode_terminal">Terminal</string>
     <string name="shell_mode_line">Line by line</string>
-    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than a minute away from Lookout ends it, with what runs in it.</string>
+    <string name="shell_mode_terminal_hint">A terminal: the shell keeps its state, and vi, top and less work. More than 10 minutes away from Lookout ends it, with what runs in it.</string>
     <string name="shell_mode_terminal_missing">The terminal does not run on this device. Each line runs on its own: cd and variables do not carry over.</string>
     <string name="shell_custom_hint_terminal">The command the terminal runs, with its arguments</string>
     <string name="shell_reconnect">Reconnect</string>
@@ -2923,6 +2923,10 @@
     <string name="shell_term_exit">session ended · exit %1$d · %2$s</string>
     <string name="shell_term_dropped">session ended · %1$s · %2$s</string>
     <string name="shell_term_locked">session ended · locked</string>
+    <string name="shells_channel">Open shells</string>
+    <string name="shell_notify_title">Shell in %1$s</string>
+    <string name="shell_notify_unnamed">Shell open</string>
+    <string name="shell_notify_text">Ends after 10 min away from Lookout</string>
     <string name="shell_font_smaller">Smaller text</string>
     <string name="shell_font_larger">Larger text</string>
     <string name="shell_key_esc">Esc</string>
