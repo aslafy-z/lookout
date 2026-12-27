@@ -219,6 +219,11 @@ own tool does:
   db-2 up, 1 at a time"), and when none is replaced: paused, `OnDelete`, no
   replica. The count of a DaemonSet comes from its status; without it the
   sheet says that its update strategy decides.
+- A restart that may not bring what was pushed last says so under that line
+  (`kube/ImageKept.kt`): "imagePullPolicy IfNotPresent: a machine that has
+  web:latest keeps its build". Only for an image named by a tag without a
+  digit (`latest`, `stable`) or without a tag, which its `imagePullPolicy`
+  does not pull again; a version, a commit or a digest names one build.
 - StatefulSets with `volumeClaimTemplates`: Grow volumes, in the menu, asks
   for one size for the bound claims of one template (a set with several picks
   which). It names the claims that ask for less and leaves the others, those
