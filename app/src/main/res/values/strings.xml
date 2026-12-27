@@ -906,6 +906,9 @@
     <string name="updates_toast_dismiss">Dismiss the update notice</string>
     <string name="settings_update_waiting">Settings, an update is ready</string>
     <string name="settings_title">Settings</string>
+    <!-- What the keys of a hardware keyboard do, in the list Android shows of them. -->
+    <string name="key_find">Find on this page</string>
+    <string name="key_refresh">Refresh this page</string>
     <string name="settings_clusters">Clusters</string>
     <string name="now_switch_cluster">Switch cluster</string>
     <string name="cluster_edit">Edit %1$s</string>

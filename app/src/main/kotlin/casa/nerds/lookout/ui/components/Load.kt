@@ -39,6 +39,8 @@ import casa.nerds.lookout.LookoutApplication
 import androidx.compose.ui.res.pluralStringResource
 import casa.nerds.lookout.R
 import casa.nerds.lookout.kube.Kept
+import casa.nerds.lookout.navigation.OnShortcut
+import casa.nerds.lookout.navigation.Shortcut
 import casa.nerds.lookout.data.Clients
 import casa.nerds.lookout.data.Priority
 import casa.nerds.lookout.data.Resource
@@ -107,6 +109,8 @@ fun rememberPagePull(onRefresh: () -> Unit): () -> Unit {
  * read: Now leaves out what asks every machine of the cluster. [refreshing] keeps its spinner for
  * what is not a read of the page (a reveal waiting for the unlock).
  *
+ * A keyboard asks for the same ([Shortcut.REFRESH]), as a mouse has nothing to pull with.
+ *
  * Only a finger pulls. A scroll the system asks for (a scrolling screenshot, a screen reader)
  * comes to a page as a drag does: at the top of the page the pull would take it and answer that
  * the page moved, and the screenshot would hold the same strip again and again.
@@ -119,7 +123,9 @@ fun PullToRead(onRefresh: () -> Unit, modifier: Modifier = Modifier, refreshing:
   var touched by remember { mutableStateOf(false) }
   // A pull under way ends as it would, once the finger is up.
   val pulled by remember(state) { derivedStateOf { state.distanceFraction > 0f } }
-  PullToRefreshBox(isRefreshing = refreshing, onRefresh = if (wholePage) whole else onRefresh, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
+  val read = if (wholePage) whole else onRefresh
+  OnShortcut(Shortcut.REFRESH, read)
+  PullToRefreshBox(isRefreshing = refreshing, onRefresh = read, modifier = modifier.touched { touched = it }, state = state, enabled = touched || pulled || refreshing, content = content)
 }
 
 /** Tells [onTouch] while a finger is on it, without taking anything from what is under it. */
