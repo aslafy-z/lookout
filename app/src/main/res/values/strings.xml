@@ -1376,6 +1376,10 @@
         <item quantity="one">Reconnected · %1$d line while away</item>
         <item quantity="other">Reconnected · %1$d lines while away</item>
     </plurals>
+    <string name="tail_waiting">Waiting to start</string>
+    <string name="tail_waiting_on">Waiting for %1$s</string>
+    <string name="tail_waiting_failing">Cannot start: %1$s</string>
+    <string name="tail_waiting_on_failing">Waiting for %1$s: %2$s</string>
     <string name="tail_pod_deleted">Pod deleted</string>
     <string name="tail_stream_ended">Stream ended</string>
     <string name="tail_exited">Container exited</string>
@@ -1394,6 +1398,10 @@
         <item quantity="one">%d failed</item>
         <item quantity="other">%d failed</item>
     </plurals>
+    <plurals name="tail_count_waiting">
+        <item quantity="one">%d waiting to start</item>
+        <item quantity="other">%d waiting to start</item>
+    </plurals>
     <plurals name="tail_count_deleted">
         <item quantity="one">%d deleted</item>
         <item quantity="other">%d deleted</item>
@@ -1401,6 +1409,10 @@
     <string name="tail_containers_live">%1$d of %2$d containers live · %3$s</string>
     <string name="tail_pod_reconnecting">%1$s reconnecting</string>
     <string name="tail_pod_failed">%1$s failed</string>
+    <string name="tail_pod_waiting">%1$s waiting to start</string>
+    <string name="tail_pod_waiting_on">%1$s waiting for %2$s</string>
+    <string name="tail_pod_waiting_failing">%1$s cannot start: %2$s</string>
+    <string name="tail_pod_waiting_on_failing">%1$s waiting for %2$s: %3$s</string>
     <string name="tail_pod_ended">%1$s ended</string>
     <string name="tail_pod_deleted_short">%1$s deleted</string>
     <string name="logs_lines">log lines</string>

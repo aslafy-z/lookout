@@ -148,4 +148,18 @@ class LogStreamsTest {
     // The pods read keep the workload's order (failing first), not the sorted one they are shown in.
     assertEquals(listOf("web-z", "web-a", "web-m"), LogStreams.readOrder(listOf("web-a", "web-z"), emptySet(), listOf("web-z", "web-m", "web-a")))
   }
+
+  @Test
+  fun anInitContainerThatStartsAfterTheLogOpenedIsReadOnce() {
+    val inits = listOf(ContainerSpec("plugins"), ContainerSpec("own-data"), ContainerSpec("migrate"))
+    val done = ContainerState(terminated = StateTerminated(reason = "Completed", exitCode = 0))
+    val containers = listOf("app", "plugins", "own-data", "migrate")
+    val first = pod("web-1", listOf("app"), inits, listOf(ContainerStatus("plugins", state = running)))
+    val known = LogStreams.plan(listOf(first), containers, all = true).read.mapTo(HashSet()) { it.key }
+    assertEquals(emptyList<LogStream>(), LogStreams.started(first, containers, known))
+    // One that ran between two looks is read too, though it is over; the one not started is not.
+    val later = pod("web-1", listOf("app"), inits, listOf(ContainerStatus("plugins", state = done), ContainerStatus("own-data", state = done), ContainerStatus("migrate")))
+    assertEquals(listOf("web-1/own-data"), LogStreams.started(later, containers, known).map { it.key })
+    assertEquals(emptyList<LogStream>(), LogStreams.started(later, containers, known + "web-1/own-data"))
+  }
 }

@@ -94,7 +94,8 @@ pod in a workload's. Picking one container then shows its lines alone,
 and All containers all of them again. All
 containers reads the regular containers, the sidecars and the init
 containers that had run when the log was read (one that ended well is
-read, not followed: it has no more to write); debug containers stay out
+read, not followed: it has no more to write), and each init container
+that starts while the log is open; debug containers stay out
 (each is one person's session in one pod), and a tap on one reads it
 alone. With All containers off, a
 tap on a chip reads that container instead. A log opens on All

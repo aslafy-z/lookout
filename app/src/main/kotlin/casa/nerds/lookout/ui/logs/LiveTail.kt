@@ -25,8 +25,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Why the stream of a source stopped, when opening it again at once is of no use: it is over ([TailEnd]), or not started ([StartWait]). */
+sealed interface TailStop
+
 /** Why a source of a live log sends no more. */
-sealed interface TailEnd {
+sealed interface TailEnd : TailStop {
   /** Its container stopped, with [code] at [at] as far as its pod says. */
   data class Exited(val code: Int?, val at: Instant?) : TailEnd
 
@@ -44,6 +47,9 @@ sealed interface TailState {
 
   /** Its stream broke at [since] and is being opened again ([attempt] so far). */
   data class Reconnecting(val since: Instant, val attempt: Int) : TailState
+
+  /** Its container has not started: nothing is asked of it until [LiveTail.revive], once it runs. */
+  data class Waiting(val wait: StartWait) : TailState
 
   /** It sends no more, for [end]. */
   data class Ended(val end: TailEnd) : TailState
@@ -197,8 +203,8 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 /**
  * The live streams of a log, one per source (a pod of a workload, a Talos service), each kept
  * open by itself, healthy once its server answers ([open]'s `answered`, or a first line): a
- * stream that ends or breaks ([ended] is told how) is asked whether its source is over,
- * else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
+ * stream that ends or breaks ([ended] is told how) is asked whether its source is over, or not
+ * started, which waits for [revive] however long it takes, else opened again after [backoffMs] up to [ATTEMPTS] times, from the last line shown of its
  * source ([Resume]: the lines it sent, which [shown] gives at first), so nothing is lost or
  * shown twice. Lines of every source reach
  * [deliver] a batch at a time. [stop] closes the streams and keeps how they stood (the screen
@@ -224,7 +230,7 @@ fun backoffMs(attempt: Int): Long = 1_000L shl (attempt - 1).coerceIn(0, 5)
 class LiveTail(
   private val scope: CoroutineScope,
   private val open: (source: String, since: Instant?, answered: () -> Unit) -> Flow<LogLine>,
-  private val ended: suspend (source: String, broke: Throwable?) -> TailEnd?,
+  private val ended: suspend (source: String, broke: Throwable?) -> TailStop?,
   private val describe: (Throwable) -> ReadFailure,
   private val shown: (source: String) -> List<LogLine>,
   private val deliver: suspend (List<LogLine>) -> Unit,
@@ -328,7 +334,10 @@ class LiveTail(
     if (stopped) unopened += source else follow(source, reconnect = false)
   }
 
-  /** Opens the stream of [source] again, though it failed or was over: its container runs now. It follows on from its last line. */
+  /** What [source] waits for now, while its container has not started. */
+  fun waits(source: String, wait: StartWait) = _states.update { if (it[source] is TailState.Waiting) it + (source to TailState.Waiting(wait)) else it }
+
+  /** Opens the stream of [source] again, though it failed, was over or waited: its container runs now. It follows on from its last line. */
   fun revive(source: String) {
     if (source !in _states.value) return
     synchronized(jobs) { jobs.remove(source)?.cancel() }
@@ -382,7 +391,7 @@ class LiveTail(
     }
 
   /**
-   * Opens again the streams that are not over: with [all], every one that is not open now (the
+   * Opens again the streams that are not over and whose container started: with [all], every one that is not open now (the
    * screen came back); else only the broken ones, at once and with their attempts anew (a person
    * asked). With [force], open ones too: the network changed, and a stream on the old one may hang
    * without ever failing. After [stop], only [all] opens any: the screen is back.
@@ -396,7 +405,7 @@ class LiveTail(
     _states.value.forEach { (source, state) ->
       val running = synchronized(jobs) { jobs[source]?.isActive == true }
       val broken = state is TailState.Reconnecting || state is TailState.Failed
-      if (state is TailState.Ended || !(broken || force || (all && !running))) return@forEach
+      if (state is TailState.Ended || state is TailState.Waiting || !(broken || force || (all && !running))) return@forEach
       synchronized(jobs) { jobs.remove(source)?.cancel() }
       val down =
         when (state) {
@@ -542,7 +551,7 @@ class LiveTail(
           if (broke is StreamIdleException && healthy) continue
           // Down is a state the last row tells: the log stops waiting for lines.
           _settled.value = true
-          val end =
+          val stop =
             try {
               ended(source, broke)
             } catch (e: CancellationException) {
@@ -550,11 +559,15 @@ class LiveTail(
             } catch (_: Exception) {
               null
             }
-          if (end != null) {
+          if (stop != null) {
             stopped(source)
-            _settled.value = true
-            set(source, TailState.Ended(end))
-            onEnd(source, end)
+            when (stop) {
+              is StartWait -> set(source, TailState.Waiting(stop))
+              is TailEnd -> {
+                set(source, TailState.Ended(stop))
+                onEnd(source, stop)
+              }
+            }
             settleReconnect()
             return@launch
           }

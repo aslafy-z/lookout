@@ -57,6 +57,16 @@ object LogStreams {
   }
 
   /**
+   * The init containers of [pod] among [containers] that started since the log opened: they run,
+   * or ran, and their streams are not [known].
+   */
+  fun started(pod: KubePod, containers: List<String?>, known: Set<String>): List<LogStream> {
+    val sidecars = pod.spec.sidecars.toSet()
+    val plainInit = pod.spec.initContainers.map { it.name }.filterTo(HashSet()) { it !in sidecars }
+    return of(pod, containers, all = true).first.filter { it.container in plainInit && it.key !in known }
+  }
+
+  /**
    * The pods of [order] a log reads and their streams: the pods in that order, those with none of
    * the containers read left out, while they are at most [maxPods] and their followed streams at
    * most [maxStreams]. The first pod is always read, its streams cut to [maxStreams].
