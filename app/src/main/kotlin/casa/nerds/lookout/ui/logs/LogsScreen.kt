@@ -76,7 +76,8 @@ fun LogsScreen(key: LogsKey, onBack: () -> Unit, navigate: ((NavKey) -> Unit)? =
       value = Instant.now()
     }
   }
-  val tailStatus = tailStatus(tailStates, paused = !state.follow, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
+  val inits = remember(state.containers) { state.containers.filter { it.role == ContainerRole.INIT }.mapTo(HashSet()) { it.name } }
+  val tailStatus = tailStatus(counted(tailStates, inits), paused = !state.follow, lastLineAt = lastLineAt, reconnected = reconnected, now = now, lines = state.lines.isNotEmpty())
 
   val place = logPlace()
   val docked = place == LogPlace.DOCK

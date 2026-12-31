@@ -42,7 +42,7 @@ class LiveTailTest {
   private val failure = ReadFailure(FailureKind.NO_ANSWER, raw("no answer"), raw("no answer"))
 
   /** A tail over fake streams: each opening takes the next channel of [opens], and what was delivered is the screen. */
-  private class Fixture(scope: TestScope, private val start: Instant, var end: TailEnd? = null, var closedEnds: Boolean = false, var answers: Boolean = true, ran: Boolean = false) {
+  private class Fixture(scope: TestScope, private val start: Instant, var end: TailStop? = null, var closedEnds: Boolean = false, var answers: Boolean = true, ran: Boolean = false) {
     val opens = ArrayList<Channel<LogLine>>()
     val sinces = ArrayList<Instant?>()
     val screen = ArrayList<LogLine>()
@@ -445,6 +445,58 @@ class LiveTailTest {
     advanceTimeBy(LiveTail.SETTLE_MS + 200)
     assertEquals(TailState.Live, f.tail.states.value["web"])
     assertEquals(listOf("started"), f.screen.map { it.text })
+  }
+
+  @Test
+  fun aContainerThatHasNotStartedIsWaitedForHoweverLongItTakes() = runTest {
+    val f = Fixture(this, t0, end = StartWait("own-data", null))
+    f.tail.start(listOf("web"))
+    runCurrent()
+    f.opens[0].close(IOException("container is waiting to start: PodInitializing"))
+    runCurrent()
+    assertEquals(TailState.Waiting(StartWait("own-data", null)), f.tail.states.value["web"])
+    // Far past the attempts of a broken stream, nothing is asked again; nor when the screen comes back.
+    advanceTimeBy(600_000)
+    f.tail.stop()
+    f.tail.reopen(all = true)
+    runCurrent()
+    assertEquals(1, f.opens.size)
+    // The next init container took over, and cannot start.
+    f.tail.waits("web", StartWait("migrate", "ImagePullBackOff"))
+    assertEquals(TailState.Waiting(StartWait("migrate", "ImagePullBackOff")), f.tail.states.value["web"])
+    f.end = null
+    f.tail.revive("web")
+    runCurrent()
+    f.opens[1].send(line(1, "started"))
+    advanceTimeBy(LiveTail.SETTLE_MS + 200)
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+    assertEquals(listOf("started"), f.screen.map { it.text })
+    // It never was live before: no reconnect to tell. A stream that runs is not put back to waiting.
+    assertNull(f.tail.reconnected.value)
+    f.tail.waits("web", StartWait(null, null))
+    assertEquals(TailState.Live, f.tail.states.value["web"])
+  }
+
+  @Test
+  fun theLastRowSaysWhatAContainerWaitsFor() {
+    val waiting = TailState.Waiting(StartWait("own-data", null))
+    assertEquals(TailStatus.Waiting(StartWait("own-data", null)), tailStatus(mapOf("web/app" to waiting), paused = false, lastLineAt = null, reconnected = null, now = t0, lines = false))
+    assertEquals(
+      TailStatus.Pods(1, 2, listOf("web/app" to waiting)),
+      tailStatus(mapOf("web/app" to waiting, "web/own-data" to TailState.Live), paused = false, lastLineAt = null, reconnected = null, now = t0, lines = true),
+    )
+  }
+
+  @Test
+  fun anInitContainerThatEndedWellIsNotCounted() {
+    val done = TailState.Ended(TailEnd.Exited(0, t0))
+    val failed = TailState.Ended(TailEnd.Exited(1, t0))
+    val inits = setOf("own-data")
+    assertEquals(mapOf("web/app" to TailState.Live), counted(mapOf("web/app" to TailState.Live, "web/own-data" to done), inits))
+    val broken = mapOf("web/app" to TailState.Live, "web/own-data" to failed)
+    assertEquals(broken, counted(broken, inits))
+    // Read alone, its end is what the row says.
+    assertEquals(mapOf("web/own-data" to done), counted(mapOf("web/own-data" to done), inits))
   }
 
   @Test

@@ -1667,6 +1667,13 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   Retry and the fix its cause asks for (Cluster settings, Talos settings
   for a Talos log), where the missing lines would be, never over the lines. It leaves
   as soon as a stream is open again.
+- **Waiting**: a container that has not started has no log, and the API
+  server refuses it. It is no broken stream: the row says what it waits
+  for, "Waiting for own-data" (the init container before it) or "Waiting to
+  start" (its machine, its volumes, its image), for as long as it takes, and
+  the log opens from its first line once the pods show it started. What
+  keeps it from starting is named, with a glyph: "Cannot start:
+  ImagePullBackOff", "Waiting for own-data: CrashLoopBackOff".
 - **Over**: "Container exited (code 1) at 05:51:12", "Pod deleted", or
   "Stream ended" for a Talos log whose stream closed by itself (an empty one
   ends its skeleton there and shows this row alone). A container that
@@ -1680,7 +1687,9 @@ quiet row after its newest line (`TailRow`, `ui/logs/TailRow.kt`), in
   worst.
 - **Several containers**: with All containers, each container of each pod
   is a stream of its own, reconnected and resumed apart, and the row counts
-  them: "5 of 6 containers live · jclkh/app reconnecting". A pod takes the
+  them: "5 of 6 containers live · jclkh/app reconnecting", or "1 of 2
+  containers live · jclkh/app waiting for own-data". An init container that
+  ended well is not counted. A pod takes the
   glyph when one of its streams failed or all of them ended; in a pod's
   log, a container's chip does.
 - **No line yet**: a live log that is open and holds no line at all shows
